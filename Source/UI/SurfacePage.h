@@ -39,6 +39,8 @@ public:
     bool isPlaying() const                  { return playing; }
     bool isLoopOn() const                   { return loopOn; }
     void playOrStop();
+    /** Play without a moving playhead: nothing on screen follows the sound (as "play prescheduled" in the roll). */
+    void playPrescheduled();
     void stopPlaying();
     void toggleLoop();
     void toStart();
@@ -157,7 +159,8 @@ private:
 
     juce::Component headerHolder;
     juce::OwnedArray<Header> headers;
-    juce::TextButton playButton { "Play" }, stopButton { "Stop" }, loopButton { "Loop" };
+    juce::TextButton playButton { "Play" }, stillButton { "Play ps" }, stopButton { "Stop" }, loopButton { "Loop" };
+    bool still = false;                     // this play goes without a moving playhead: nothing is drawn while it sounds
     juce::TextButton addTrackButton { "+ Track" }, addSoundButton { "+ Sound" };
     juce::TextButton zoomOutButton { juce::String::fromUTF8 ("\xe2\x88\x92") }, zoomInButton { "+" }, fitButton { "Fit" };
     juce::ScrollBar scrollBar { false }, downBar { true };

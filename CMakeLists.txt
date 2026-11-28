@@ -18,7 +18,7 @@ endif()
 
 # The build stage this source stands at; shown at the right of the tab row,
 # so that it is clear which build is being tested.
-set(MAKET_BUILD_STAGE "3d.2")
+set(MAKET_BUILD_STAGE "3d.3")
 
 # --- JUCE --------------------------------------------------------------------
 # By default JUCE is downloaded automatically (first build takes a few minutes).
@@ -77,6 +77,16 @@ set(MAKET_DEFINITIONS
     JUCE_USE_CURL=0
     MAKET_VERSION="${PROJECT_VERSION}"
     MAKET_BUILD_STAGE="${MAKET_BUILD_STAGE}")
+
+# An experiment of stage 3d.3 (`./build.sh metal`): the window drawn through JUCE's Metal layer.
+# Without it, macOS takes all parts of the window that are to be drawn again in one frame together
+# as one rectangle, and every such drawing costs a fixed amount however small the part is. With
+# it, JUCE keeps the window in textures and renews only the parts that changed. It changes how the
+# whole app is drawn, so it is off until it has been compared on Joost's Mac.
+option(MAKET_METAL_LAYER "Draw the window through JUCE's Metal layer (macOS)" OFF)
+if(MAKET_METAL_LAYER)
+    list(APPEND MAKET_DEFINITIONS JUCE_COREGRAPHICS_RENDER_WITH_MULTIPLE_PAINT_CALLS=1 MAKET_METAL_LAYER=1)
+endif()
 
 # --- The app -----------------------------------------------------------------
 # NSAppSleepDisabled: macOS does not "nap" Maket when it is not in front. A

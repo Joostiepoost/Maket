@@ -23,13 +23,16 @@ SoundPage::SoundPage (maket::SoundPlayer& p) : player (p)
     stopButton.setTooltip ("Stop  (space)");
     loopButton.setTooltip (juce::String::fromUTF8 ("Go round the loop  (L). Set the loop by dragging in the ruler with \xe2\x8c\xa5 held; \xe2\x8c\xa5-click takes it away."));
     loopButton.setClickingTogglesState (false);
+    stillButton.setTooltip (juce::String::fromUTF8 ("Play without a moving playhead: nothing on screen follows the sound  (\xe2\x87\xa7space)"));
     playButton.onClick = [this] { if (! isPlaying()) playOrStop(); };
+    stillButton.onClick = [this] { playPrescheduled(); };
     stopButton.onClick = [this] { stopPlaying(); };
     loopButton.onClick = [this] { toggleLoop(); };
     zoomOutButton.onClick = [this] { zoomAcross (-1); };
     zoomInButton.onClick  = [this] { zoomAcross (1); };
     fitButton.onClick     = [this] { zoomToFit(); };
-    for (auto* b : { &playButton, &stopButton, &loopButton, &zoomOutButton, &zoomInButton, &fitButton })
+    setOpaque (true);       // it fills its whole area: what lies behind it need not be drawn
+    for (auto* b : { &playButton, &stillButton, &stopButton, &loopButton, &zoomOutButton, &zoomInButton, &fitButton })
     {
         b->setWantsKeyboardFocus (false);
         b->setMouseClickGrabsKeyboardFocus (false);
@@ -62,6 +65,14 @@ void SoundPage::showSound (std::shared_ptr<const maket::Sound> s, const juce::St
 
 //==============================================================================
 
+void SoundPage::playPrescheduled()
+{
+    if (isPlaying()) return;
+    still = true;
+    playOrStop();
+    still = isPlaying() && still;
+}
+
 void SoundPage::playOrStop()
 {
     if (isPlaying()) { stopPlaying(); return; }
@@ -78,8 +89,9 @@ void SoundPage::playOrStop()
     const bool loop = loopOn && loopEnd > loopStart;
     player.play (sound, playhead, loop, loopStart, loopEnd);
     mine = true;
-    startTimerHz (30);
+    startTimerHz (still ? 4 : 30);      // without a moving playhead the timer only looks whether the sound has ended
     updateBar();
+    repaint();
 }
 
 void SoundPage::stopPlaying()
@@ -87,6 +99,7 @@ void SoundPage::stopPlaying()
     if (mine && player.isPlaying()) player.stop();
     if (mine) playhead = playedFrom;                    // back to where the play began, as in the roll
     mine = false;
+    still = false;
     stopTimer();
     updateBar();
     repaint();
@@ -111,7 +124,7 @@ void SoundPage::toStart()
 
 void SoundPage::audioChanged (bool isOn, const juce::String&)
 {
-    if (! isOn && mine) { mine = false; stopTimer(); playhead = playedFrom; updateBar(); repaint(); }
+    if (! isOn && mine) { mine = false; still = false; stopTimer(); playhead = playedFrom; updateBar(); repaint(); }
 }
 
 void SoundPage::timerCallback()
@@ -121,12 +134,14 @@ void SoundPage::timerCallback()
     {
         // The sound came to its end.
         mine = false;
+        still = false;
         stopTimer();
         playhead = playedFrom;
         updateBar();
         repaint();
         return;
     }
+    if (still) return;                  // no moving playhead: nothing to draw
     const double before = playhead;
     playhead = player.positionMs();
     // Turn the page when the playhead runs out of view, as the roll does.
@@ -143,6 +158,7 @@ void SoundPage::updateBar()
 {
     const bool playing = isPlaying();
     playButton.setEnabled (sound != nullptr && ! playing);
+    stillButton.setEnabled (sound != nullptr && ! playing);
     stopButton.setEnabled (playing);
     loopButton.setToggleState (loopOn, juce::dontSendNotification);
     repaint();
@@ -265,6 +281,8 @@ void SoundPage::resized()
     auto second = getLocalBounds().withTrimmedTop (rowHeight).removeFromTop (rowHeight).reduced (10, 6);
     playButton.setBounds (second.removeFromLeft (56));
     second.removeFromLeft (4);
+    stillButton.setBounds (second.removeFromLeft (72));
+    second.removeFromLeft (4);
     stopButton.setBounds (second.removeFromLeft (56));
     second.removeFromLeft (12);
     loopButton.setBounds (second.removeFromLeft (56));
@@ -342,12 +360,12 @@ void SoundPage::paint (juce::Graphics& g)
     g.setFont (Theme::font (12.5f));
     g.drawText (facts, top, juce::Justification::centredLeft, true);
 
-    auto second = getLocalBounds().withTrimmedTop (rowHeight).removeFromTop (rowHeight).reduced (14, 0).withTrimmedLeft (200);
+    auto second = getLocalBounds().withTrimmedTop (rowHeight).removeFromTop (rowHeight).reduced (14, 0).withTrimmedLeft (276);
     g.setColour (noticeIsProblem ? Theme::warning : Theme::textMuted);
     g.setFont (Theme::font (12.5f));
     juce::String text = notice;
     if (text.isEmpty() && sound != nullptr)
-        text = (isPlaying() ? juce::String ("playing") : "from " + timeText (playhead, true))
+        text = (isPlaying() ? juce::String (still ? "playing without a moving playhead, from " + timeText (playedFrom, true) : juce::String ("playing")) : "from " + timeText (playhead, true))
                + (loopEnd > loopStart ? juce::String::fromUTF8 ("   \xc2\xb7   loop ") + timeText (loopStart, true) + juce::String::fromUTF8 (" \xe2\x80\x93 ") + timeText (loopEnd, true) : juce::String());
     g.drawText (text, second, juce::Justification::centredLeft, true);
 
@@ -410,6 +428,6 @@ void SoundPage::paint (juce::Graphics& g)
     juce::Path head;
     head.addTriangle ((float) x - 5.0f, (float) ruler.getY(), (float) x + 7.0f, (float) ruler.getY(), (float) x + 1.0f, (float) ruler.getY() + 9.0f);
     g.fillPath (head);
-    if (isPlaying()) playheadflag::draw (g, playheadflag::bounds (x, ruler.getY(), wave.getRight()), playhead, playColour);
+    if (isPlaying() && ! still) playheadflag::draw (g, playheadflag::bounds (x, ruler.getY(), wave.getRight()), playhead, playColour);
     g.restoreState();
 }

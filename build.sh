@@ -4,6 +4,8 @@
 #   ./build.sh debug    build a Debug version and launch
 #   ./build.sh xcode    generate an Xcode project in build-xcode/ and open it
 #   ./build.sh tests    build and run the console test program (report in Measurements/)
+#   ./build.sh metal    stage 3d.3's experiment: the same app drawn through JUCE's Metal layer,
+#                       built beside the normal one in build-metal/ (quit Maket first)
 set -e
 cd "$(dirname "$0")"
 JOBS="$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)"
@@ -30,6 +32,22 @@ if [ "$1" = "tests" ]; then
     ./build-tests/MaketTests_artefacts/Release/MaketTests --out Measurements "$@" || STATUS=$?
     echo "Report: Measurements/report.md"
     exit $STATUS
+fi
+
+if [ "$1" = "metal" ]; then
+    # Use the JUCE the app build already has, so that nothing is downloaded twice.
+    JUCE_ARG=()
+    if [ -d build/_deps/juce-src ]; then
+        JUCE_ARG=("-DMAKET_JUCE_PATH=$(pwd)/build/_deps/juce-src")
+    fi
+    cmake -B build-metal -DCMAKE_BUILD_TYPE=Release -DMAKET_METAL_LAYER=ON "${JUCE_ARG[@]}"
+    cmake --build build-metal --config Release -j "$JOBS"
+    APP="build-metal/Maket_artefacts/Release/Maket.app"
+    if [ -d "$APP" ]; then
+        echo "Built: $APP  (its stage reads \"3d.3 Metal\")"
+        open -n "$APP"
+    fi
+    exit 0
 fi
 
 CONFIG=Release

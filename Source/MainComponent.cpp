@@ -418,7 +418,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case cmdPlayPrescheduled:
             info.setInfo ("Play prescheduled", "Play from the playhead without anything on screen following the sound", "Transport", 0);
             info.addDefaultKeypress (juce::KeyPress::spaceKey, juce::ModifierKeys::shiftModifier);
-            info.setActive (rollInFront);
+            info.setActive (anyInFront);
             return;
         case cmdDrawingTimes:
             info.setInfo ("Show drawing times", "Write in the corner of the roll how long its last drawing took", "View", 0);
@@ -486,6 +486,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdZoomAcrossOut:  surface->zoomAcross (-1);       return true;
             case cmdZoomToFit:      surface->zoomToFit();           return true;
             case cmdPlayStop:       surface->playOrStop();          commandManager.commandStatusChanged(); return true;
+            case cmdPlayPrescheduled: surface->playPrescheduled();  commandManager.commandStatusChanged(); return true;
             case cmdToggleLoop:     surface->toggleLoop();          commandManager.commandStatusChanged(); return true;
             case cmdToStart:        surface->toStart();             return true;
             case cmdUndo:           surface->undo();                return true;
@@ -503,6 +504,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdZoomAcrossOut:  sound->zoomAcross (-1);     return true;
             case cmdZoomToFit:      sound->zoomToFit();         return true;
             case cmdPlayStop:       sound->playOrStop();        commandManager.commandStatusChanged(); return true;
+            case cmdPlayPrescheduled: sound->playPrescheduled(); commandManager.commandStatusChanged(); return true;
             case cmdToggleLoop:     sound->toggleLoop();        commandManager.commandStatusChanged(); return true;
             case cmdToStart:        sound->toStart();           return true;
             default: break;

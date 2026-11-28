@@ -71,7 +71,7 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 3a | Audio on / Audio off in the tab row; panels of adjustable width; the window remembers how it was left; small tags when staves stand close; the sound card's clock held against the Mac's | done; tested by Joost on 26 Nov |
 | 3b | Projects (a folder), a start panel with the projects opened last, the library for notes: bach rolls imported, a miniature of each, several open at once as tabs | done; tested by Joost on 27 Nov (3b and 3b.1) |
 | 3c | Audio snippets in the library: import as lossless copies at the project's rate, a waveform miniature, a waveform view with play, stop and loop | done; tested by Joost on 28 Nov (a first round, also against Reaper; he goes on testing) |
-| 3d | The build surface with audio: tracks, blocks, edges, gain, fades, crossfades, play and loop, undo. In parts: **3d.1** tracks, blocks, moving, edges, crossings, play, undo; **3d.2** drawing while playing made light, a block dragged below the last track makes a track; **3d.3** a block's own gain and fades, dragging from the library | 3d.1 tested by Joost on 28 Nov; 3d.2 built 28 Nov, to be tested |
+| 3d | The build surface with audio: tracks, blocks, edges, gain, fades, crossfades, play and loop, undo. In parts: **3d.1** tracks, blocks, moving, edges, crossings, play, undo; **3d.2** drawing while playing made light, a block dragged below the last track makes a track; **3d.3** play without a moving playhead, and the Metal-layer experiment; **3d.4** a block's own gain and fades, dragging from the library | 3d.1 and 3d.2 tested by Joost on 28 Nov; 3d.3 built 28 Nov, to be tested |
 | 3e | Note blocks linked to their snippet, playing in time with the audio | |
 | 3f | The closing test of step 3 | |
 | 4 | Roll editing: bach's gestures, linear entry, grids, copy and paste, undo, save | |
@@ -962,7 +962,7 @@ The tab **Build surface** now holds the project's surface: tracks under one anot
 - The inspector shows the selected block: where it starts and ends, which part of its sound it uses.
 - A sound taken out of the library leaves its blocks on the surface, hatched and silent.
 
-Not yet (3d.3): a block's own gain and fades with handles, dragging a sound from the library's list onto the surface, snapping. Not yet (3e): note blocks. For now one thing sounds at a time: a play on the surface stops a roll or sound playing in the library, and the other way round.
+Not yet (3d.4): a block's own gain and fades with handles, dragging a sound from the library's list onto the surface, snapping. Not yet (3e): note blocks. For now one thing sounds at a time: a play on the surface stops a roll or sound playing in the library, and the other way round.
 
 ### Testing stage 3d.1
 
@@ -999,6 +999,30 @@ Stage 3d.2:
 5. Play the large roll once more: Maket's share against the 22 % of before.
 6. Drag a block below the last track; then undo. With so many tracks that they fill the view: hold the block at the bottom edge and move it a little, the tracks scroll.
 7. Push `Measurements/report.md`.
+
+### After the test of 3d.2 (28 Nov), and stage 3d.3
+
+All checks passed on Joost's Mac. The time on the playhead reads well; dragging a block down to a new track works.
+
+The processor, six tracks playing: with the build surface in front Maket now takes about 15 % (half of before) and WindowServer about 20 %; with the *Utilities* tab in front, where nothing of the surface is drawn, Maket takes 3 %. The large roll, all voices on the synth: 20 % each for Maket and WindowServer with the roll in front, 8 % and 14 % with *Utilities* in front; conTimbre playback about 10 %.
+
+So the sound costs 3 %, and what is left is still drawing: about 12 % for a strip of the playhead thirty times a second, in the surface and in the roll alike. That is more than Maket's own drawing of such a strip can explain. It looks like a fixed cost per drawing of the way a JUCE window is handed to macOS by default (the window's whole picture is renewed even when a small part changed), which is the very thing JUCE's Metal layer is there to avoid.
+
+Stage 3d.3:
+
+- **Play without a moving playhead** (Joost's wish: he often listens with his eyes closed, and a heavily loaded surface should spend nothing on drawing). *Play ps* (⇧space) now also works on the build surface and in a sound's view: the playhead stays where the play began and nothing is drawn while it sounds. The bar says `playing without a moving playhead, from …`.
+- **An experiment: `./build.sh metal`** builds the same Maket drawn through JUCE's Metal layer, beside the normal one (in `build-metal/`; its stage reads `3d.3 Metal`). Nothing else differs. It is not the default, because it changes how the whole app is drawn and could not be tried in the cloud.
+- The pages now say that they fill their whole area, so that what lies behind them is not drawn first.
+
+### Testing stage 3d.3
+
+1. `git pull`, then `./build.sh`: `stage 3d.3`. `./build.sh tests` ends with `All 239 checks passed.`
+2. Build surface, your six tracks: *Play ps* or ⇧space. The playhead stays; Activity Monitor: Maket and WindowServer? (Expected: as with *Utilities* in front.) The same in a sound's view.
+3. Plain play once more, for the figure with the moving playhead in this build.
+4. Quit Maket. `./build.sh metal` (the first time it builds everything again, a few minutes). The stage reads `3d.3 Metal`.
+5. In the Metal build: the same surface, plain play: Maket and WindowServer? The large roll with the synth: the same two figures?
+6. In the Metal build, look around: does text look the same (sharpness, weight)? Scrolling and zooming a roll, resizing the window, dragging the panel edges, the menus and the hints over buttons: anything that flickers, lags, or is drawn wrongly?
+7. Quit it; `./build.sh` gives the normal build again. Push `Measurements/report.md`.
 
 ## The repository
 

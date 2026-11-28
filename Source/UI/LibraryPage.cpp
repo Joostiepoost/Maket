@@ -396,6 +396,7 @@ private:
 LibraryPage::LibraryPage (maket::Settings& s, maket::WindowState& w, maket::OscScheduler& o, maket::Synth& sy, AudioOutput& a, maket::SoundPlayer& sp)
     : settings (s), windowState (w), scheduler (o), synth (sy), audio (a), soundPlayer (sp)
 {
+    setOpaque (true);       // it fills its whole area: what lies behind it need not be drawn
     list = std::make_unique<List> (*this);
     tabs = std::make_unique<Tabs> (*this);
     start = std::make_unique<Start> (*this);

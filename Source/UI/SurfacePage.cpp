@@ -172,7 +172,9 @@ SurfacePage::SurfacePage (maket::SurfaceEngine& e, const maket::Project& p) : en
     loopButton.setTooltip (juce::String::fromUTF8 ("Go round the loop  (L). Set the loop by dragging in the ruler with \xe2\x8c\xa5 held; \xe2\x8c\xa5-click takes it away."));
     addTrackButton.setTooltip ("Add a track at the bottom");
     addSoundButton.setTooltip ("Put a sound of the library at the playhead, on the track last clicked");
+    stillButton.setTooltip (juce::String::fromUTF8 ("Play without a moving playhead: nothing on screen follows the sound, so that drawing costs nothing  (\xe2\x87\xa7space)"));
     playButton.onClick = [this] { if (! isPlaying()) playOrStop(); };
+    stillButton.onClick = [this] { playPrescheduled(); };
     stopButton.onClick = [this] { stopPlaying(); };
     loopButton.onClick = [this] { toggleLoop(); };
     addTrackButton.onClick = [this] { addTrack(); };
@@ -180,7 +182,8 @@ SurfacePage::SurfacePage (maket::SurfaceEngine& e, const maket::Project& p) : en
     zoomOutButton.onClick = [this] { zoomAcross (-1); };
     zoomInButton.onClick  = [this] { zoomAcross (1); };
     fitButton.onClick     = [this] { zoomToFit(); };
-    for (auto* b : { &playButton, &stopButton, &loopButton, &addTrackButton, &addSoundButton, &zoomOutButton, &zoomInButton, &fitButton })
+    setOpaque (true);       // it fills its whole area: what lies behind it need not be drawn
+    for (auto* b : { &playButton, &stillButton, &stopButton, &loopButton, &addTrackButton, &addSoundButton, &zoomOutButton, &zoomInButton, &fitButton })
     {
         b->setWantsKeyboardFocus (false);
         b->setMouseClickGrabsKeyboardFocus (false);
@@ -665,6 +668,14 @@ int SurfacePage::edgeAt (const maket::Placement& p, juce::Point<int> at) const
 //==============================================================================
 // Play
 
+void SurfacePage::playPrescheduled()
+{
+    if (isPlaying()) return;
+    still = true;
+    playOrStop();
+    still = isPlaying() && still;
+}
+
 void SurfacePage::playOrStop()
 {
     if (isPlaying()) { stopPlaying(); return; }
@@ -682,7 +693,7 @@ void SurfacePage::playOrStop()
     playedFrom = playhead;
     engine.play (playhead, loopOn && loopEnd > loopStart, loopStart, loopEnd);
     playing = true;
-    startTimerHz (30);
+    startTimerHz (still ? 4 : 30);      // without a moving playhead the timer only looks whether the play has ended
     updateBar();
 }
 
@@ -691,6 +702,7 @@ void SurfacePage::stopPlaying()
     if (! playing) return;
     engine.stop();
     playing = false;
+    still = false;
     playhead = playedFrom;              // back to where the play began, as in the roll
     stopTimer();
     updateBar();
@@ -718,6 +730,7 @@ void SurfacePage::audioChanged (bool isOn)
     if (isOn || ! playing) return;
     engine.halt();
     playing = false;
+    still = false;
     playhead = playedFrom;
     stopTimer();
     updateBar();
@@ -730,11 +743,13 @@ void SurfacePage::timerCallback()
     {
         // It came to the end of the last block.
         playing = false;
+        still = false;
         stopTimer();
         playhead = playedFrom;
         updateBar();
         return;
     }
+    if (still) return;                  // no moving playhead: nothing to draw
     const double before = playhead;
     playhead = engine.positionMs();
     const double visible = lanesArea().getWidth() / pixelsPerMs;
@@ -758,6 +773,7 @@ void SurfacePage::updateBar()
 {
     const bool open = project.isOpen();
     playButton.setEnabled (open && ! playing);
+    stillButton.setEnabled (open && ! playing);
     stopButton.setEnabled (playing);
     loopButton.setEnabled (open);
     loopButton.setToggleState (loopOn, juce::dontSendNotification);
@@ -1021,6 +1037,8 @@ void SurfacePage::resized()
     auto second = getLocalBounds().withTrimmedTop (rowHeight).removeFromTop (rowHeight).reduced (10, 6);
     playButton.setBounds (second.removeFromLeft (56));
     second.removeFromLeft (4);
+    stillButton.setBounds (second.removeFromLeft (72));
+    second.removeFromLeft (4);
     stopButton.setBounds (second.removeFromLeft (56));
     second.removeFromLeft (12);
     loopButton.setBounds (second.removeFromLeft (56));
@@ -1137,11 +1155,11 @@ void SurfacePage::paint (juce::Graphics& g)
                     top, juce::Justification::centredLeft, true);
     }
 
-    auto second = getLocalBounds().withTrimmedTop (rowHeight).removeFromTop (rowHeight).reduced (14, 0).withTrimmedLeft (380);
+    auto second = getLocalBounds().withTrimmedTop (rowHeight).removeFromTop (rowHeight).reduced (14, 0).withTrimmedLeft (456);
     g.setColour (noticeIsProblem ? Theme::warning : Theme::textMuted);
     juce::String text = notice;
     if (text.isEmpty() && project.isOpen())
-        text = (isPlaying() ? juce::String ("playing") : "from " + timeText (playhead, true))
+        text = (isPlaying() ? juce::String (still ? "playing without a moving playhead, from " + timeText (playedFrom, true) : juce::String ("playing")) : "from " + timeText (playhead, true))
                + (loopEnd > loopStart ? juce::String::fromUTF8 ("   \xc2\xb7   loop ") + timeText (loopStart, true) + juce::String::fromUTF8 (" \xe2\x80\x93 ") + timeText (loopEnd, true) : juce::String());
     g.drawText (text, second, juce::Justification::centredLeft, true);
 
@@ -1313,6 +1331,6 @@ void SurfacePage::paint (juce::Graphics& g)
     juce::Path head;
     head.addTriangle ((float) x - 5.0f, (float) ruler.getY(), (float) x + 7.0f, (float) ruler.getY(), (float) x + 1.0f, (float) ruler.getY() + 9.0f);
     g.fillPath (head);
-    if (isPlaying()) playheadflag::draw (g, playheadflag::bounds (x, ruler.getY(), ruler.getRight()), playhead, playColour);
+    if (isPlaying() && ! still) playheadflag::draw (g, playheadflag::bounds (x, ruler.getY(), ruler.getRight()), playhead, playColour);
     g.restoreState();
 }
