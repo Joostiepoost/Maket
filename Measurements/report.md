@@ -1,6 +1,6 @@
 # Maket: test report
 
-Maket 0.0.1, stage 3d.3. Machine: Apple M4, Mac OSX 27.2.1. Date: 28 Nov 2026 10:04:38pm.
+Maket 0.0.1, stage 3d.4. Machine: Apple M4, Mac OSX 27.2.1. Date: 28 Nov 2026 11:38:40pm.
 
 ## 1. The test program
 
@@ -9,7 +9,7 @@ This program builds Maket's sources that hold no interface code (model, file for
 | Check | Passed |
 | --- | --- |
 | The version reads as three numbers (`0.0.1`) | yes |
-| The build stage reads as a step number and a letter, with the number of a part where there is one (`3d.3`) | yes |
+| The build stage reads as a step number and a letter, with the number of a part where there is one (`3d.4`) | yes |
 | A work folder can be made in the system's temporary folder and removed again | yes |
 | A text file of 4114 bytes with accents and both kinds of line ending reads back byte for byte | yes |
 | The report folder can be written | yes |
@@ -279,8 +279,8 @@ A listener inside the test program takes the place of Max. This shows that the m
 | --- | --- |
 | Without a target nothing is sent; with one, 50 messages arrive at the listener one by one, each as it was sent | yes |
 | 200 messages, one every 5 ms, all leave and all arrive, in order | yes |
-| None leaves before its time (the earliest: -0.026 ms) | yes |
-| 95 in 100 leave within 2 ms after their time (within 0.004 ms; the latest of all: 0.040 ms, a measurement and not a check, since a busy computer can hold any program up for a moment) | yes |
+| None leaves before its time (the earliest: -0.023 ms) | yes |
+| 95 in 100 leave within 2 ms after their time (within 0.007 ms; the latest of all: 0.015 ms, a measurement and not a check, since a busy computer can hold any program up for a moment) | yes |
 | Six messages with the same time (a chord) leave in the order they were given | yes |
 | A note-off that is due in a minute is sent at once when asked; and what still waits can be dropped and `all_notes_off` sent in its place (as when Maket quits) | yes |
 
@@ -288,8 +288,8 @@ How punctual the send thread was in the run of 200 messages, in milliseconds aft
 
 | | Half of them within | 95 in 100 within | The latest |
 | --- | --- | --- | --- |
-| Left Maket | -0.011 | 0.004 | 0.040 |
-| Arrived at the listener in this program | 0.138 | 0.365 | 11.572 |
+| Left Maket | -0.007 | 0.007 | 0.015 |
+| Arrived at the listener in this program | 0.156 | 0.346 | 0.565 |
 
 ### A command from a typed line (stage 1f.5)
 
@@ -344,13 +344,13 @@ The first three seconds of the dense passage go through the send thread to a lis
 | Check | Passed |
 | --- | --- |
 | All 240 messages are found in the listener's log, none out of order | yes |
-| 95 in 100 arrive within 2 ms of their time (within 0.07 ms; the farthest 0.32 ms) | yes |
+| 95 in 100 arrive within 2 ms of their time (within 0.07 ms; the farthest 0.14 ms) | yes |
 
 ```
 Arrived: 240 of 240 messages; out of order: 0.
-All messages: half within 0.04 ms of their time, 95 in 100 within 0.07 ms, 99 in 100 within 0.11 ms; the farthest 0.32 ms (earliest -0.11, latest +0.32).
-The note-ons alone: half within 0.04 ms of their time, 95 in 100 within 0.07 ms, 99 in 100 within 0.09 ms; the farthest 0.17 ms (earliest -0.09, latest +0.17).
-  Part 1 (a line, 40 notes a second): 95 in 100 within 0.07 ms, the farthest 0.32 ms.
+All messages: half within 0.03 ms of their time, 95 in 100 within 0.07 ms, 99 in 100 within 0.09 ms; the farthest 0.14 ms (earliest -0.09, latest +0.14).
+The note-ons alone: half within 0.05 ms of their time, 95 in 100 within 0.07 ms, 99 in 100 within 0.09 ms; the farthest 0.14 ms (earliest -0.09, latest +0.14).
+  Part 1 (a line, 40 notes a second): 95 in 100 within 0.07 ms, the farthest 0.14 ms.
 Leaving Maket: 95 in 100 within 0.02 ms of their time, the latest 0.01 ms after it.
 ```
 
@@ -687,17 +687,17 @@ A roll far larger than Joost's own is written into `Temp/written by Maket` and t
 
 | What | Time here |
 | --- | --- |
-| The roll: 24 voices, 20 minutes, 41191 chords, 74157 notes, 7518 of them gliding, 239 markers; as a file 5.9 MB | made in 28 ms |
-| Writing it as a bach.roll text | 81 ms |
-| Reading the file | 90 ms |
+| The roll: 24 voices, 20 minutes, 41191 chords, 74157 notes, 7518 of them gliding, 239 markers; as a file 5.9 MB | made in 29 ms |
+| Writing it as a bach.roll text | 83 ms |
+| Reading the file | 94 ms |
 | Working out staves, spelling, heads, accidentals and glides for every note | 19 ms |
-| Preparing a play of the whole roll: 106273 commands for the ePlayer, 37220 notes for the synth | 63 ms |
+| Preparing a play of the whole roll: 106273 commands for the ePlayer, 37220 notes for the synth | 69 ms |
 | Making the roll ready for the transport (once after opening, and after a change of who plays a voice) | 34 ms |
-| After that: a play from the middle to the end | 11 ms |
+| After that: a play from the middle to the end | 12 ms |
 | After that: one round of a loop of 10 s (963 commands, 322 synth notes) | 0.8 ms |
-| From the press of Play to everything being scheduled | 64 ms |
-| Stop: taking back what was scheduled | 6.2 ms |
-| The synth with 128 gliding notes at once: 10 s of sound | 389 ms (3.9 % of the time it lasts) |
+| From the press of Play to everything being scheduled | 62 ms |
+| Stop: taking back what was scheduled | 6.0 ms |
+| The synth with 128 gliding notes at once: 10 s of sound | 385 ms (3.8 % of the time it lasts) |
 | One block of sound (10.7 ms long) while 37220 synth notes wait their turn | 0.023 ms |
 
 | Check | Passed |
@@ -755,7 +755,7 @@ Blocks of sound on tracks, played many at once. The sounds here are made by the 
 
 | Check | Passed |
 | --- | --- |
-| A surface with two tracks and two blocks is written and read back the same (names, gain, pan, solo; each block's place, part, gain and fades), also through a project; a track taken away takes its blocks with it; a new track never gets a name that is in use | yes |
+| A surface with two tracks and two blocks is written and read back the same (names, gain, pan, solo; each block's place, part, gain and fades), also through a project; a track taken away takes its blocks with it; a new track never gets a name that is in use; a time snaps to the nearest target within reach and stays where none is near | yes |
 | A block at 1 s that uses 300 ms of a sound from 100 ms in: every sample out is that sample of the sound, left and right, in blocks of 512 and of 37; silence before and after; the play ends by itself a quarter of a second after the last block | yes |
 | Levels: a sound of one channel goes to both sides at its own level; a block at -6 dB is half; a track at +6 dB is double; pan hard left silences the right, pan half right halves the left; a muted track is silent; with a track on solo only that one sounds; two tracks add up | yes |
 | A block's own fades run in a straight line (half way up at half the fade). Two blocks on one track that overlap by 200 ms cross over at equal power: the earlier goes out as the later comes in, each at 0.707 in the middle; on two tracks they simply add up | yes |
