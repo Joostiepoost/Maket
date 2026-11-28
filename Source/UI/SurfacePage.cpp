@@ -10,6 +10,7 @@ namespace
 {
     const juce::Colour paper (0xfffaf9f5), paperAlt (0xfff4f2ec), ink (0xff26262b), gridLine (0xffe1dfd8), playColour (0xff57de33), loopColour (0xffad7ab0);
     const juce::Colour card (0xffe6e2d5), cardSelected (0xfff2e4bd), chosen (0xff2f6fb7), crossColour (0xff2f6fb7);
+    const juce::Colour noteCard (0xffdbe3ea);       // a block of notes is a shade of blue, a block of sound a shade of sand
 
     juce::String timeText (double ms, bool tenths)
     {
@@ -189,7 +190,7 @@ public:
     {
         std::vector<const maket::SnippetInfo*> list;
         if (page.project.isOpen())
-            for (const auto& info : page.project.getSnippets()) if (info.isAudio()) list.push_back (&info);
+            for (const auto& info : page.project.getSnippets()) list.push_back (&info);       // sounds and notes (stage 3e)
         return list;
     }
 
@@ -210,7 +211,7 @@ public:
         auto head = getLocalBounds().removeFromTop (headHeight).reduced (12, 0);
         g.setColour (Theme::text);
         g.setFont (Theme::font (13.5f, true));
-        g.drawText ("Sounds", head.removeFromTop (40), juce::Justification::centredLeft, true);
+        g.drawText ("Snippets", head.removeFromTop (40), juce::Justification::centredLeft, true);
         g.setColour (Theme::textMuted);
         g.setFont (Theme::font (12.0f));
         g.drawText (sounds().empty() ? juce::String::fromUTF8 ("none yet: File > Import\xe2\x80\xa6") : juce::String ("drag one onto a track"),
@@ -241,7 +242,18 @@ private:
                 g.setColour (paper);
                 g.fillRoundedRectangle (mini, 3.0f);
                 const auto inner = mini.reduced (4.0f, 4.0f);
-                const int columns = (int) info.overview.size() / 2;
+                if (! info.isAudio())
+                {
+                    // Notes: every note a line, across by time, up and down by pitch (the library's picture).
+                    if (const auto* lines = shelf.page.miniatureOf ? shelf.page.miniatureOf (info.id) : nullptr)
+                        for (const auto& l : *lines)
+                        {
+                            g.setColour (ink.withAlpha (0.3f + 0.65f * l.weight));
+                            const float x0 = inner.getX() + l.x0 * inner.getWidth(), x1 = juce::jmax (x0 + 1.0f, inner.getX() + l.x1 * inner.getWidth());
+                            g.drawLine (x0, inner.getY() + l.y0 * inner.getHeight(), x1, inner.getY() + l.y1 * inner.getHeight(), 1.0f);
+                        }
+                }
+                const int columns = info.isAudio() ? (int) info.overview.size() / 2 : 0;
                 g.setColour (ink.withAlpha (0.85f));
                 const float middle = inner.getCentreY(), half = inner.getHeight() * 0.5f;
                 for (int c = 0; c < columns; ++c)
@@ -303,8 +315,10 @@ private:
 
 //==============================================================================
 
-SurfacePage::SurfacePage (maket::SurfaceEngine& e, const maket::Project& p) : engine (e), project (p)
+SurfacePage::SurfacePage (maket::SurfaceEngine& e, const maket::Project& p, maket::Settings& set, maket::OscScheduler& sched, maket::Synth& syn)
+    : engine (e), project (p), settings (set), scheduler (sched), synth (syn), transport (sched, 5)       // 5: the mark on this transport's commands (a roll's page has 4)
 {
+    transport.setSynth (&synth);
     shelf = std::make_unique<Shelf> (*this);
     addChildComponent (*shelf);
     snapButton.setTooltip (juce::String::fromUTF8 ("Snap: while you drag, a block's start and end, the playhead and the loop's ends catch on the starts and ends of the other blocks, "
@@ -315,7 +329,7 @@ SurfacePage::SurfacePage (maket::SurfaceEngine& e, const maket::Project& p) : en
     stopButton.setTooltip ("Stop  (space)");
     loopButton.setTooltip (juce::String::fromUTF8 ("Go round the loop  (L). Set the loop by dragging in the ruler with \xe2\x8c\xa5 held; \xe2\x8c\xa5-click takes it away."));
     addTrackButton.setTooltip ("Add a track at the bottom");
-    addSoundButton.setTooltip ("Put a sound of the library at the playhead, on the track last clicked");
+    addSoundButton.setTooltip ("Put a snippet of the library, a sound or notes, at the playhead, on the track clicked last");
     stillButton.setTooltip (juce::String::fromUTF8 ("Play without a moving playhead: nothing on screen follows the sound, so that drawing costs nothing  (\xe2\x87\xa7space)"));
     playButton.onClick = [this] { if (! isPlaying()) playOrStop(); };
     stillButton.onClick = [this] { playPrescheduled(); };
@@ -347,6 +361,7 @@ SurfacePage::SurfacePage (maket::SurfaceEngine& e, const maket::Project& p) : en
 
 SurfacePage::~SurfacePage()
 {
+    transport.stop();
     engine.halt();
     engine.setArrangement (nullptr);
 }
@@ -364,8 +379,10 @@ void SurfacePage::projectChanged()
         playing = false;
         stopTimer();
         loadedFolder = juce::File();
+        transport.stop();
         surface = maket::Surface();
         sounds.clear();
+        rolls.clear();
         undoStack.clear();
         redoStack.clear();
         selected.clear();
@@ -405,8 +422,10 @@ void SurfacePage::load()
     engine.halt();
     playing = false;
     stopTimer();
+    transport.stop();
     loadedFolder = project.getFolder();
     sounds.clear();
+    rolls.clear();
     undoStack.clear();
     redoStack.clear();
     selected.clear();
@@ -456,30 +475,79 @@ std::shared_ptr<const maket::Sound> SurfacePage::soundOf (const juce::String& sn
     return result;
 }
 
+std::shared_ptr<const maket::Roll> SurfacePage::rollOf (const juce::String& snippetId)
+{
+    const auto found = rolls.find (snippetId);
+    if (found != rolls.end()) return found->second;
+
+    std::shared_ptr<const maket::Roll> result;
+    const auto* info = project.find (snippetId);
+    if (info != nullptr && ! info->isAudio())
+    {
+        auto roll = std::make_shared<maket::Roll>();
+        juce::StringArray remarks;
+        const auto read = project.loadRoll (snippetId, *roll, remarks);
+        if (read.wasOk()) result = roll;
+        else setNotice ("\"" + info->name + "\": " + read.getErrorMessage(), true);
+    }
+    rolls[snippetId] = result;
+    return result;
+}
+
+bool SurfacePage::isNotes (const juce::String& snippetId) const
+{
+    const auto* info = project.find (snippetId);
+    return info != nullptr && ! info->isAudio();
+}
+
+/** The whole length of a snippet, sound or notes. */
 double SurfacePage::soundLength (const juce::String& snippetId) const
 {
     const auto found = sounds.find (snippetId);
     if (found != sounds.end() && found->second != nullptr) return found->second->lengthMs();
     const auto* info = project.find (snippetId);
-    return info != nullptr && info->isAudio() ? info->length : 0.0;
+    return info != nullptr ? info->length : 0.0;
+}
+
+std::vector<maket::NoteBlock> SurfacePage::noteBlocks()
+{
+    bool anySolo = false;
+    for (const auto& t : surface.tracks) anySolo = anySolo || t.solo;
+    std::vector<maket::NoteBlock> blocks;
+    for (const auto& p : surface.placements)
+    {
+        const int track = surface.trackIndex (p.trackId);
+        if (track < 0 || ! isNotes (p.snippetId)) continue;
+        const auto& t = surface.tracks[(size_t) track];
+        if (t.mute || (anySolo && ! t.solo)) continue;
+        if (auto roll = rollOf (p.snippetId)) blocks.push_back ({ roll, p.start, p.offset, p.length });
+    }
+    return blocks;
 }
 
 void SurfacePage::rebuild()
 {
     if (! project.isOpen()) { engine.setArrangement (nullptr); return; }
-    for (const auto& p : surface.placements) soundOf (p.snippetId);        // also of a muted track: its blocks are drawn all the same
-    engine.setArrangement (maket::buildArrangement (surface, project.getSampleRate(), [this] (const juce::String& id) { return soundOf (id); }));
+    // Every block's sound or roll is read, also of a muted track: its blocks are drawn all the same.
+    double notesEnd = 0.0;
+    for (const auto& p : surface.placements)
+    {
+        if (isNotes (p.snippetId)) { rollOf (p.snippetId); notesEnd = juce::jmax (notesEnd, p.end()); }
+        else soundOf (p.snippetId);
+    }
+    engine.setArrangement (maket::buildArrangement (surface, project.getSampleRate(), [this] (const juce::String& id) { return soundOf (id); }, notesEnd));
 }
 
 void SurfacePage::snippetChanged (const juce::String& id)
 {
     if (! project.isOpen()) return;
     sounds.erase (id);
-    // A sound that became shorter: its blocks keep within it.
+    rolls.erase (id);
+    // A snippet that became shorter: its blocks keep within it.
     bool fitted = false;
     if (project.find (id) != nullptr)
     {
-        const double length = soundOf (id) != nullptr ? soundOf (id)->lengthMs() : 0.0;
+        const double length = isNotes (id) ? soundLength (id) : soundOf (id) != nullptr ? soundOf (id)->lengthMs() : 0.0;
         if (length > 0.0)
             for (auto& p : surface.placements)
                 if (p.snippetId == id && p.offset + p.length > length + 0.5)
@@ -615,13 +683,39 @@ void SurfacePage::showSelection()
     lines.set ("Starts at", preciseTime (p->start));
     lines.set ("Ends at", preciseTime (p->end()));
     lines.set ("Length", preciseTime (p->length));
-    lines.set ("Part of its sound", whole <= 0.0 ? juce::String ("its sound is not in the library: the block is silent")
-                                    : p->offset < 0.5 && p->length > whole - 0.5 ? "the whole sound (" + preciseTime (whole) + ")"
-                                                                                : "from " + preciseTime (p->offset) + " to " + preciseTime (p->offset + p->length) + " of " + preciseTime (whole));
-    lines.set ("Gain", (p->gainDb > 0.0 ? "+" : "") + juce::String (p->gainDb, 1) + " dB");
-    lines.set ("Fades", p->fadeIn > 0.0 || p->fadeOut > 0.0 ? "in " + preciseTime (p->fadeIn) + ", out " + preciseTime (p->fadeOut) : juce::String ("none of its own"));
+    const bool notes = isNotes (p->snippetId);
+    lines.set (notes ? "Part of its roll" : "Part of its sound",
+               whole <= 0.0 ? juce::String ("its snippet is not in the library: the block is silent")
+               : p->offset < 0.5 && p->length > whole - 0.5 ? juce::String (notes ? "the whole roll (" : "the whole sound (") + preciseTime (whole) + ")"
+                                                           : "from " + preciseTime (p->offset) + " to " + preciseTime (p->offset + p->length) + " of " + preciseTime (whole));
+    if (notes)
+    {
+        // Which voice plays where: the ePlayer voice of its name in the project's list, the synth, or nothing.
+        const auto found = rolls.find (p->snippetId);
+        if (found != rolls.end() && found->second != nullptr)
+        {
+            const auto& roll = *found->second;
+            const auto engines = maket::playing::defaultEngines (roll);
+            juce::StringArray plays;
+            for (size_t v = 0; v < roll.voices.size() && v < engines.size(); ++v)
+            {
+                const auto name = roll.voices[v].name.trim().isNotEmpty() ? roll.voices[v].name.trim() : "voice " + juce::String ((int) v + 1);
+                const int number = project.voiceNumber (roll.voices[v].name);
+                plays.add (name + juce::String::fromUTF8 (" \xe2\x86\x92 ")
+                           + (engines[v] == maket::playing::VoiceEngine::synth ? juce::String ("synth")
+                              : engines[v] == maket::playing::VoiceEngine::silent ? juce::String ("silent")
+                              : number > 0 ? "ePlayer voice " + juce::String (number) : juce::String ("not in the project's list of voices: silent")));
+            }
+            lines.set ("Its voices play on", plays.joinIntoString ("\n"));
+        }
+    }
+    else
+    {
+        lines.set ("Gain", (p->gainDb > 0.0 ? "+" : "") + juce::String (p->gainDb, 1) + " dB");
+        lines.set ("Fades", p->fadeIn > 0.0 || p->fadeOut > 0.0 ? "in " + preciseTime (p->fadeIn) + ", out " + preciseTime (p->fadeOut) : juce::String ("none of its own"));
+    }
     showDetail (juce::String::fromUTF8 ("Block  \xc2\xb7  ") + (track >= 0 ? surface.tracks[(size_t) track].name : juce::String ("no track")),
-                info != nullptr ? info->name : juce::String ("a sound that is not in the library"), lines);
+                info != nullptr ? info->name : juce::String ("a snippet that is not in the library"), lines);
 }
 
 //==============================================================================
@@ -696,26 +790,29 @@ juce::PopupMenu SurfacePage::soundsMenu (int firstId, std::vector<juce::String>&
     juce::PopupMenu m;
     for (const auto& s : project.getSnippets())
     {
-        if (! s.isAudio()) continue;
-        m.addItem (firstId + (int) ids.size(), s.name + "     " + timeText (s.length, true) + (s.channels == 2 ? "  stereo" : "  mono"));
+        m.addItem (firstId + (int) ids.size(), s.name + "     " + timeText (s.length, true)
+                                               + (! s.isAudio() ? juce::String ("  notes, ") + juce::String (s.voices) + (s.voices == 1 ? " voice" : " voices")
+                                                                : juce::String (s.channels == 2 ? "  sound, stereo" : "  sound, mono")));
         ids.push_back (s.id);
     }
-    if (ids.empty()) m.addItem (firstId, juce::String::fromUTF8 ("The library has no sounds yet: File > Import\xe2\x80\xa6"), false);
+    if (ids.empty()) m.addItem (firstId, juce::String::fromUTF8 ("The library has no snippets yet: File > Import\xe2\x80\xa6"), false);
     return m;
 }
 
 void SurfacePage::addBlock (const juce::String& snippetId, const juce::String& trackId, double atMs)
 {
     juce::MouseCursor::showWaitCursor();
-    const auto sound = soundOf (snippetId);
+    const bool notes = isNotes (snippetId);
+    const bool there = notes ? rollOf (snippetId) != nullptr : soundOf (snippetId) != nullptr;
     juce::MouseCursor::hideWaitCursor();
-    if (sound == nullptr) return;       // (the notice says why)
+    if (! there) return;                // (the notice says why)
+    const double length = soundLength (snippetId);
     edit ([&]
     {
         auto track = trackId;
         if (surface.trackIndex (track) < 0) track = surface.addTrack().id;
         currentTrack = track;
-        selected = surface.addPlacement (snippetId, track, atMs, sound->lengthMs()).id;
+        selected = surface.addPlacement (snippetId, track, atMs, length).id;
     });
 }
 
@@ -736,7 +833,7 @@ void SurfacePage::showLaneMenu (int trackIndex, double atMs)
     auto ids = std::make_shared<std::vector<juce::String>>();
     juce::PopupMenu m;
     const juce::String trackId = trackIndex >= 0 ? surface.tracks[(size_t) trackIndex].id : juce::String();
-    m.addSubMenu (trackIndex >= 0 ? "Add a sound here, at " + timeText (atMs, true) : juce::String ("Add a sound on a new track"), soundsMenu (100, *ids));
+    m.addSubMenu (trackIndex >= 0 ? "Add a snippet here, at " + timeText (atMs, true) : juce::String ("Add a snippet on a new track"), soundsMenu (100, *ids));
     m.addSeparator();
     m.addItem (1, "Add a track");
     m.showMenuAsync (juce::PopupMenu::Options(), [safe = juce::Component::SafePointer<SurfacePage> (this), ids, trackId, atMs] (int picked)
@@ -754,7 +851,7 @@ void SurfacePage::showBlockMenu (const juce::String& placementId)
     const double whole = soundLength (p->snippetId);
     juce::PopupMenu m;
     m.addItem (1, juce::String::fromUTF8 ("Duplicate, right after it     \xe2\x8c\x98" "D"));
-    m.addItem (2, "Use the whole sound again", whole > 0.0 && (p->offset > 0.5 || p->length < whole - 0.5));
+    m.addItem (2, "Use the whole snippet again", whole > 0.0 && (p->offset > 0.5 || p->length < whole - 0.5));
     m.addItem (4, "Gain back to 0 dB", std::abs (p->gainDb) > 0.049);
     m.addItem (5, "Take its fades away", p->fadeIn > 0.0 || p->fadeOut > 0.0);
     m.addSeparator();
@@ -883,7 +980,7 @@ SurfacePage::Part SurfacePage::partAt (const maket::Placement& p, juce::Point<in
 {
     const auto b = blockBounds (p);
     if (! b.contains (at)) return Part::none;
-    const bool roomy = b.getWidth() >= 44;          // a narrow block has no handles: zoom in for them
+    const bool roomy = b.getWidth() >= 44 && ! isNotes (p.snippetId);      // a narrow block has no handles (zoom in for them), nor has a block of notes
     if (roomy && gainTagBounds (p).contains (at)) return Part::gain;
     if (roomy && at.y < b.getY() + 14)
     {
@@ -944,9 +1041,41 @@ void SurfacePage::playOrStop()
     noticeIsProblem = false;
 
     rebuild();
-    if (! (loopOn && loopEnd > loopStart) && playhead >= surface.length() - 1.0) playhead = 0.0;
-    playedFrom = playhead;
-    engine.play (playhead, loopOn && loopEnd > loopStart, loopStart, loopEnd);
+    // The play's times fall on whole samples of the project's rate, so that the sound (which counts samples) and the
+    // notes (which go by the clock) go round a loop of exactly the same length.
+    const double perSample = 1000.0 / project.getSampleRate();
+    const auto onSample = [perSample] (double ms) { return std::round (ms / perSample) * perSample; };
+    const double loopFrom = onSample (loopStart), loopTo = onSample (loopEnd);
+    const bool round = loopOn && loopTo - loopFrom >= maket::Transport::shortestLoop;
+    double from = onSample (playhead);
+    if (round && from >= loopTo) from = loopFrom;                               // past the loop: from the loop's start
+    else if (! round && from >= surface.length() - 1.0) from = 0.0;
+    playhead = playedFrom = from;
+
+    // The note blocks, as one roll on the transport (stage 3e).
+    bool notesPlay = false;
+    const auto blocks = noteBlocks();
+    if (! blocks.empty())
+    {
+        const auto made = maket::rollOfNoteBlocks (blocks, project.getVoices());
+        if (! made.unknownVoices.isEmpty())
+            setNotice (juce::String::fromUTF8 ("Not in the project's list of ePlayer voices, so silent: ") + made.unknownVoices.joinIntoString (", ")
+                       + juce::String::fromUTF8 ("  (File > Voices of the ePlayer\xe2\x80\xa6)"), true);
+        scheduler.setPlayer (settings.get ("ePlayerHost"), settings.getInt ("ePlayerPort"));
+        synth.setStandardPitch (project.getStandardPitch());
+        synth.setLevel (settings.getDouble ("synthLevel"));
+        transport.setRoll (made.roll);
+        transport.setEngines (made.engines);
+        transport.setSynthOffset (settings.getDouble ("synthOffset"));
+        transport.setLoop (loopFrom, loopTo);
+        transport.setLoopOn (round);
+        juce::String nothing;
+        notesPlay = transport.play (from, project.getStandardPitch(), nothing);    // (false when no note lies ahead: the sound then plays alone)
+    }
+    // The sound begins for the moment the notes begin: the ePlayer's commands are due at the transport's moment and are
+    // heard the ePlayer's delay later (the setting "synth timing"), as the synth's notes are.
+    if (notesPlay) engine.playAt (from, transport.clockStartOfPlay() + settings.getDouble ("synthOffset"), round, loopFrom, loopTo);
+    else           engine.play (from, round, loopFrom, loopTo);
     playing = true;
     startTimerHz (still ? 4 : 30);      // without a moving playhead the timer only looks whether the play has ended
     updateBar();
@@ -955,6 +1084,7 @@ void SurfacePage::playOrStop()
 void SurfacePage::stopPlaying()
 {
     if (! playing) return;
+    transport.stop();
     engine.stop();
     playing = false;
     still = false;
@@ -983,6 +1113,7 @@ void SurfacePage::toStart()
 void SurfacePage::audioChanged (bool isOn)
 {
     if (isOn || ! playing) return;
+    transport.stop();
     engine.halt();
     playing = false;
     still = false;
@@ -994,9 +1125,11 @@ void SurfacePage::audioChanged (bool isOn)
 void SurfacePage::timerCallback()
 {
     if (! playing) { stopTimer(); return; }
+    transport.service();                // hands the next rounds of a loop to the send thread
     if (! engine.isPlaying())
     {
         // It came to the end of the last block.
+        transport.stop();
         playing = false;
         still = false;
         stopTimer();
@@ -1392,18 +1525,38 @@ void SurfacePage::paintBlock (juce::Graphics& g, const maket::Placement& p, juce
     const auto found = sounds.find (p.snippetId);
     const auto* sound = found != sounds.end() ? found->second.get() : nullptr;
     const auto* info = project.find (p.snippetId);
+    const bool notes = info != nullptr && ! info->isAudio();
+    const auto foundRoll = rolls.find (p.snippetId);
+    const bool rollThere = notes && foundRoll != rolls.end() && foundRoll->second != nullptr;
 
     g.saveState();
     g.reduceClipRegion (shown);
     // Where it comes in over the end of the block before it, that block shows through.
     const int crossing = juce::jlimit (0, b.getWidth(), juce::roundToInt (crossingInMs * pixelsPerMs));
-    const auto colour = isSelected ? cardSelected : card;
+    const auto colour = isSelected ? cardSelected : notes ? noteCard : card;
     g.setColour (colour.withAlpha (0.55f));
     g.fillRect (b.withWidth (crossing));
     g.setColour (colour);
     g.fillRect (b.withTrimmedLeft (crossing));
 
-    if (sound == nullptr)
+    if (rollThere)
+    {
+        // A block of notes: the roll's small picture, at the block's scale of time; the part the block uses.
+        if (const auto* lines = miniatureOf ? miniatureOf (p.snippetId) : nullptr)
+        {
+            const double whole = juce::jmax (1.0, info->length);
+            const float top = (float) b.getY() + 18.0f, height = (float) b.getHeight() - 24.0f;
+            for (const auto& l : *lines)
+            {
+                const float x0 = (float) b.getX() + (float) ((l.x0 * whole - p.offset) * pixelsPerMs);
+                const float x1 = juce::jmax (x0 + 1.0f, (float) b.getX() + (float) ((l.x1 * whole - p.offset) * pixelsPerMs));
+                if (x1 < (float) shown.getX() || x0 > (float) shown.getRight()) continue;
+                g.setColour (ink.withAlpha (0.35f + 0.6f * l.weight));
+                g.drawLine (x0, top + l.y0 * height, x1, top + l.y1 * height, 1.3f);
+            }
+        }
+    }
+    else if (sound == nullptr)
     {
         // Its sound is not there: a hatched block, silent.
         g.setColour (Theme::warning.withAlpha (0.55f));
@@ -1455,7 +1608,7 @@ void SurfacePage::paintBlock (juce::Graphics& g, const maket::Placement& p, juce
 
     g.setColour (ink);
     g.setFont (Theme::font (11.5f, true));
-    g.drawText (info != nullptr ? info->name : juce::String ("sound not in the library"), b.getX() + 6, b.getY() + 2, juce::jmax (0, b.getWidth() - 10), 15,
+    g.drawText (info != nullptr ? info->name : juce::String ("snippet not in the library"), b.getX() + 6, b.getY() + 2, juce::jmax (0, b.getWidth() - 10), 15,
                 juce::Justification::centredLeft, false);
     g.restoreState();
 
@@ -1466,7 +1619,7 @@ void SurfacePage::paintBlock (juce::Graphics& g, const maket::Placement& p, juce
 void SurfacePage::paintHandles (juce::Graphics& g, const maket::Placement& p) const
 {
     const auto b = blockBounds (p);
-    if (b.getWidth() < 44) return;
+    if (b.getWidth() < 44 || isNotes (p.snippetId)) return;
     const bool active = p.id == selected || p.id == hovered;
     if (active)
     {

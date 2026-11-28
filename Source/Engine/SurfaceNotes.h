@@ -1,0 +1,55 @@
+// SurfaceNotes.h — what the note blocks of a build surface play (stage 3e).
+//
+// A note block is one appearance of a notes snippet on the surface: it is
+// linked to the snippet's roll (the roll is not copied), stands at a time,
+// and uses a part of the roll, as a block of sound uses a part of its sound.
+//
+// For playing, all note blocks together are written out as ONE roll, which
+// the transport plays as it plays any roll: from any point, round a loop,
+// with a stop that ends what sounds. In that roll
+//
+//   - the voices are the project's voices for the ePlayer, in their order,
+//     so that a voice's place is its number in the ePlayer's orchestra. A
+//     voice of a snippet that plays on conTimbre goes to the voice of its
+//     name, whichever snippet it comes from;
+//   - one more voice, the last, takes every note that plays on Maket's synth;
+//   - mute and solo are a snippet's own affair: they are applied to each
+//     snippet by itself (a solo in one snippet does not silence another);
+//   - a block that uses a part of its roll plays that part as a play from
+//     the middle and a stop do: a note sounding where the part begins plays
+//     its remainder, a note sounding where it ends ends there.
+//
+// No interface code.
+
+#pragma once
+
+#include <JuceHeader.h>
+#include <memory>
+#include <vector>
+
+#include "../Model/Roll.h"
+#include "Playing.h"
+
+namespace maket
+{
+
+struct NoteBlock
+{
+    std::shared_ptr<const Roll> roll;
+    double start = 0.0;         // ms on the surface
+    double offset = 0.0;        // ms into the roll: where the block's part begins
+    double length = 0.0;        // ms
+};
+
+struct SurfaceRoll
+{
+    Roll roll;
+    std::vector<playing::VoiceEngine> engines;      // one per voice of `roll`
+    juce::StringArray unknownVoices;                // conTimbre voices whose name the project's list does not have: they do not play
+    int conTimbreNotes = 0, synthNotes = 0;
+};
+
+/** The note blocks as one roll; `voiceTable` is the project's list of ePlayer voices. */
+SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::StringArray& voiceTable);
+
+} // namespace maket

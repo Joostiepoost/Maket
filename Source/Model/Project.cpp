@@ -1,6 +1,7 @@
 // Project.cpp — see Project.h.
 
 #include "Project.h"
+#include "../Engine/Playing.h"
 #include "../Formats/BachRoll.h"
 #include "../Sound/Sound.h"
 
@@ -64,6 +65,10 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
     if (! sampleRateAllowed (rate)) remarks.add ("The project's sample rate was not 48000 or 96000; 48000 is used.");
     const double pitch = (double) object->getProperty ("standardPitch");
     result.standardPitch = pitch >= 380.0 && pitch <= 480.0 ? pitch : 442.0;
+    // The voices of the ePlayer (stage 3e). A project from before has no list: it is made from its rolls, in their order.
+    const bool hasVoices = object->hasProperty ("voices");
+    if (auto* listed = object->getProperty ("voices").getArray())
+        for (const auto& v : *listed) result.voices.add (v.toString());
 
     // The library in its order; then whatever lies in Snippets without being listed (nothing gets lost by a damaged list).
     juce::StringArray ids;
@@ -108,12 +113,54 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
         {
             Roll roll;
             juce::StringArray rollRemarks;
-            if (readBachRollFile (result.rollFile (id), roll, rollRemarks).wasOk()) result.measure (s, roll);
+            if (readBachRollFile (result.rollFile (id), roll, rollRemarks).wasOk())
+            {
+                result.measure (s, roll);
+                if (! hasVoices) result.learnVoices (roll);
+            }
             else remarks.add ("The notes of \"" + s.name + "\" could not be read (" + result.rollFile (id).getFileName() + ").");
         }
         result.snippets.push_back (std::move (s));
     }
+    if (! hasVoices) result.writeProjectFile();     // the list just made is kept (should this fail, it is made again next time)
     return juce::Result::ok();
+}
+
+void Project::addVoicesOf (const Roll& roll, juce::StringArray& list)
+{
+    if (list.isEmpty())
+    {
+        // The first roll: its voices in their order, so that each keeps the number it has in that roll.
+        for (const auto& v : roll.voices) list.add (v.name.trim());
+        while (list.size() > 0 && list[list.size() - 1].isEmpty()) list.remove (list.size() - 1);
+        return;
+    }
+    // A later roll: the names of its conTimbre voices that are not there yet, at the end. (A voice that plays on
+    // the synth or not at all needs no number on the ePlayer.)
+    const auto engines = playing::defaultEngines (roll);
+    for (size_t i = 0; i < roll.voices.size() && i < engines.size(); ++i)
+    {
+        const auto name = roll.voices[i].name.trim();
+        if (engines[i] == playing::VoiceEngine::conTimbre && name.isNotEmpty() && ! list.contains (name)) list.add (name);
+    }
+}
+
+void Project::learnVoices (const Roll& roll)      { addVoicesOf (roll, voices); }
+
+juce::Result Project::setVoices (const juce::StringArray& names)
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    voices.clear();
+    for (const auto& n : names) voices.add (n.trim());
+    while (voices.size() > 0 && voices[voices.size() - 1].isEmpty()) voices.remove (voices.size() - 1);
+    return writeProjectFile();
+}
+
+int Project::voiceNumber (const juce::String& name) const
+{
+    const auto wanted = name.trim();
+    if (wanted.isEmpty()) return 0;
+    return voices.indexOf (wanted) + 1;         // (the first of that name, should the list hold it twice)
 }
 
 juce::Result Project::writeProjectFile() const
@@ -126,6 +173,9 @@ juce::Result Project::writeProjectFile() const
     juce::Array<juce::var> ids;
     for (const auto& s : snippets) ids.add (s.id);
     object->setProperty ("snippets", ids);
+    juce::Array<juce::var> names;
+    for (const auto& v : voices) names.add (v);
+    object->setProperty ("voices", names);
     return writeJson (folder.getChildFile ("project.json"), root) ? juce::Result::ok()
                                                                     : juce::Result::fail ("project.json could not be written in " + folder.getFullPathName());
 }
@@ -212,6 +262,7 @@ juce::Result Project::importRoll (const juce::File& bachFile, juce::String& idOu
 
     idOut = s.id;
     snippets.push_back (std::move (s));
+    learnVoices (roll);
     return writeProjectFile();
 }
 
@@ -274,6 +325,9 @@ juce::Result Project::updateFromFile (const juce::String& id, juce::StringArray&
     if (wrote.failed()) return wrote;
     s->sourceModified = source.getLastModificationTime().toMilliseconds();
     measure (*s, roll);
+    const int voicesBefore = voices.size();
+    learnVoices (roll);
+    if (voices.size() != voicesBefore) writeProjectFile();
     return writeInfo (*s);
 }
 

@@ -113,5 +113,5 @@ void AudioOutput::audioDeviceIOCallbackWithContext (const float* const*, int, fl
     if (soundPlayer != nullptr)
         soundPlayer->render (numOutputs > 0 ? outputs[0] : nullptr, numOutputs > 1 ? outputs[1] : nullptr, numSamples, sampleRate);
     if (surfaceEngine != nullptr)
-        surfaceEngine->render (numOutputs > 0 ? outputs[0] : nullptr, numOutputs > 1 ? outputs[1] : nullptr, numSamples, sampleRate);
+        surfaceEngine->render (numOutputs > 0 ? outputs[0] : nullptr, numOutputs > 1 ? outputs[1] : nullptr, numSamples, sampleRate, heardAt);
 }

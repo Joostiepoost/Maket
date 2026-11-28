@@ -54,11 +54,12 @@ MainComponent::MainComponent()
         {
             // Stage 3d. The library's page was made just before this one and outlives it.
             audioOutput.setSurfaceEngine (&surfaceEngine);
-            auto page = std::make_unique<SurfacePage> (surfaceEngine, library->getProject());
+            auto page = std::make_unique<SurfacePage> (surfaceEngine, library->getProject(), settings, oscScheduler, synth);
             surface = page.get();
             surface->turnAudioOn = [this] { return setAudioOn (true); };
             surface->onWillPlay = [this] { if (library != nullptr) library->stopEverything(); };
             surface->onChanged = [this] { commandManager.commandStatusChanged(); };
+            surface->miniatureOf = [this] (const juce::String& id) { return library != nullptr ? library->miniature (id) : nullptr; };
             surface->showDetail = [this] (const juce::String& kind, const juce::String& name, const juce::StringPairArray& lines) { inspector.showDetail (kind, name, lines); };
             surface->clearDetail = [this] { if (tabBar.getCurrent() == Tabs::buildSurface) inspector.clearDetail(); };
             pages[(size_t) i] = std::move (page);
@@ -279,7 +280,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     for (auto id : { cmdOpen, cmdZoomAcrossIn, cmdZoomAcrossOut, cmdZoomDownIn, cmdZoomDownOut, cmdZoomToFit, cmdDrawingTimes,
                      cmdPlayStop, cmdPlayPrescheduled, cmdPlayOn, cmdToggleLoop, cmdToStart, cmdToggleAudio,
                      cmdNewProject, cmdOpenProject, cmdCloseProject, cmdImportRolls, cmdProjectPitch, cmdCloseTab,
-                     cmdUndo, cmdRedo, cmdDeleteBlock, cmdDuplicateBlock, cmdAddTrack })
+                     cmdUndo, cmdRedo, cmdDeleteBlock, cmdDuplicateBlock, cmdAddTrack, cmdProjectVoices })
         c.add (id);
 }
 
@@ -356,6 +357,10 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             info.setInfo (juce::String::fromUTF8 ("Import\xe2\x80\xa6"), "Bring bach.roll text files and sound files into the project's library", "File", 0);
             info.addDefaultKeypress ('i', cmd);
             info.setActive (project);
+            return;
+        case cmdProjectVoices:
+            info.setInfo (juce::String::fromUTF8 ("Voices of the ePlayer\xe2\x80\xa6"), "The project's voices for the conTimbre ePlayer: which name plays on which of its voices", "File", 0);
+            info.setActive (library != nullptr && library->hasProject());
             return;
         case cmdProjectPitch:
             info.setInfo (juce::String::fromUTF8 ("The project's standard pitch\xe2\x80\xa6"), "Set the frequency of the A for everything in this project", "File", 0);
@@ -483,6 +488,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdCloseProject:   library->closeProject();                                    return true;
             case cmdImportRolls:    showTab (Tabs::library); library->chooseRollsToImport();    return true;
             case cmdProjectPitch:   library->editStandardPitch();                               return true;
+            case cmdProjectVoices:  library->editVoices();                                      return true;
             case cmdCloseTab:       library->closeFrontTab();                                   return true;
             default: break;
         }
@@ -555,6 +561,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdImportRolls);
         m.addCommandItem (&commandManager, cmdProjectPitch);
+        m.addCommandItem (&commandManager, cmdProjectVoices);
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdOpen);
         m.addCommandItem (&commandManager, cmdCloseTab);

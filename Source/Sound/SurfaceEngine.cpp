@@ -28,7 +28,8 @@ double Clip::fadeAt (double into) const
 }
 
 std::shared_ptr<const Arrangement> buildArrangement (const Surface& surface, double projectRate,
-                                                     const std::function<std::shared_ptr<const Sound> (const juce::String&)>& soundOf)
+                                                     const std::function<std::shared_ptr<const Sound> (const juce::String&)>& soundOf,
+                                                     double lengthAtLeastMs)
 {
     auto arrangement = std::make_shared<Arrangement>();
     arrangement->sampleRate = projectRate;
@@ -81,6 +82,7 @@ std::shared_ptr<const Arrangement> buildArrangement (const Surface& surface, dou
             if (over > b.fadeIn)  { b.fadeIn = over;  b.fadeInEqualPower = true; }
         }
     }
+    arrangement->length = lengthAtLeastMs * perMs;        // (the end of the notes: the play does not end before them)
     for (const auto& c : arrangement->clips) arrangement->length = juce::jmax (arrangement->length, c.start + c.length);
     return arrangement;
 }
@@ -106,10 +108,20 @@ void SurfaceEngine::play (double fromMs, bool loopOn, double loopStartMs, double
     looping = loopOn && loopEnd - loopStart >= current->sampleRate * 0.02;
     if (looping && place >= loopEnd) place = loopStart;
     stopping = false;
+    waiting = false;
     gain = 0.0;
     gainTarget = 1.0;
     position.store (place / perMs);
     playing.store (true);
+}
+
+void SurfaceEngine::playAt (double fromMs, double clockMs, bool loopOn, double loopStartMs, double loopEndMs)
+{
+    const juce::ScopedLock sl (lock);       // (taken again inside `play`: the two belong together, no block may be rendered between them)
+    play (fromMs, loopOn, loopStartMs, loopEndMs);
+    if (! playing.load()) return;
+    waiting = true;
+    startClock = clockMs;
 }
 
 void SurfaceEngine::stop()
@@ -125,7 +137,7 @@ void SurfaceEngine::halt()
     stopping = false;
 }
 
-void SurfaceEngine::render (float* left, float* right, int numSamples, double deviceRate)
+void SurfaceEngine::render (float* left, float* right, int numSamples, double deviceRate, double heardAtMs)
 {
     const juce::ScopedTryLock sl (lock);
     if (! sl.isLocked() || ! playing.load() || current == nullptr || deviceRate <= 0.0) return;
@@ -143,6 +155,19 @@ void SurfaceEngine::render (float* left, float* right, int numSamples, double de
     const double endOfAll = arrangement.length + tailMs * arrangement.sampleRate / 1000.0;
 
     int done = 0;
+    if (waiting)
+    {
+        // A start for a moment on the clock: the first sample goes where that moment falls in this block.
+        if (stopping) { playing.store (false); waiting = false; return; }
+        if (heardAtMs >= 0.0)
+        {
+            const double samplesUntil = (startClock - heardAtMs) * deviceRate / 1000.0;
+            if (samplesUntil >= (double) numSamples - 0.5) return;                      // not yet
+            if (samplesUntil > 0.0) done = (int) std::llround (samplesUntil);
+            else place += std::round (-samplesUntil) * ratio;                           // the moment has passed: begin that much further on
+        }
+        waiting = false;
+    }
     while (done < numSamples && playing.load())
     {
         // A stretch that does not cross the loop's end.

@@ -80,6 +80,9 @@ public:
     double position() const;
 
     double startedFrom() const              { return started; }
+    /** The moment on OscScheduler's clock at which the last play's first place is due (stage 3e: the build
+        surface starts its sound for the same moment). */
+    double clockStartOfPlay() const         { return playClockStart; }
     double stoppedAt() const                { return stopped; }     // where the sound was at the last stop (the end, after a run to the end)
 
     /** How many commands the last play has handed over so far. */
@@ -128,7 +131,7 @@ private:
 
     bool playing = false, looping = false;
     std::deque<Pass> passes;
-    double started = 0.0, stopped = 0.0;
+    double started = 0.0, stopped = 0.0, playClockStart = 0.0;
     double endClock = 0.0;      // without a loop: when the last command is due
     int commands = 0;
 

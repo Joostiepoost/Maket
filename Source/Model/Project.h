@@ -62,6 +62,19 @@ public:
     juce::Result setStandardPitch (double hz);
 
     const std::vector<SnippetInfo>& getSnippets() const     { return snippets; }
+
+    /** Stage 3e: the project's voices for the conTimbre ePlayer, a stopgap until the instruments of step 7.
+        A voice's place in this list is its number in the ePlayer's orchestra (the first is voice 1); an empty
+        line is a number that is passed over. On the build surface a voice of any snippet plays on the ePlayer
+        voice that carries its name here. The list grows by itself: the first roll that comes into the project
+        gives its voices in their order (so they keep the numbers they have in that roll), every later roll
+        adds the names of its conTimbre voices that are not there yet at the end. */
+    const juce::StringArray& getVoices() const              { return voices; }
+    juce::Result setVoices (const juce::StringArray& names);
+    /** The ePlayer's number of the voice of that name (from 1), or 0 when the list does not have it. */
+    int voiceNumber (const juce::String& name) const;
+    /** What `learnVoices` does to a list, apart from any project (for the checks). */
+    static void addVoicesOf (const Roll&, juce::StringArray& list);
     const SnippetInfo* find (const juce::String& id) const;
 
     /** Reads a bach.roll text file and puts it in the library as a note snippet; the file itself is not touched. */
@@ -94,6 +107,7 @@ public:
 
 private:
     juce::Result writeProjectFile() const;
+    void learnVoices (const Roll&);
     juce::Result writeInfo (const SnippetInfo&) const;
     SnippetInfo* findMutable (const juce::String& id);
     juce::String newId() const;
@@ -102,6 +116,7 @@ private:
     juce::File folder;
     double sampleRate = defaultSampleRate, standardPitch = 442.0;
     std::vector<SnippetInfo> snippets;
+    juce::StringArray voices;
 };
 
 } // namespace maket

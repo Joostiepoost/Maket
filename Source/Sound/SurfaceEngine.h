@@ -49,7 +49,8 @@ double gainFromDb (double db);
 
 /** The surface as clips. `soundOf` gives the sound of a snippet (null: that block is left out). */
 std::shared_ptr<const Arrangement> buildArrangement (const Surface&, double projectRate,
-                                                     const std::function<std::shared_ptr<const Sound> (const juce::String& snippetId)>& soundOf);
+                                                     const std::function<std::shared_ptr<const Sound> (const juce::String& snippetId)>& soundOf,
+                                                     double lengthAtLeastMs = 0.0);
 
 class SurfaceEngine
 {
@@ -57,13 +58,19 @@ public:
     /** What is played; may be changed while it plays (an edit is heard at once). */
     void setArrangement (std::shared_ptr<const Arrangement>);
     void play (double fromMs, bool loopOn = false, double loopStartMs = 0.0, double loopEndMs = 0.0);
+    /** Stage 3e: as `play`, but the place `fromMs` is heard at the moment `clockMs` (OscScheduler's clock), so that
+        the sound begins together with the notes handed to the ePlayer and the synth for that moment. `render` is
+        then told when each block is heard. From its start on the engine counts samples: it runs on the sound
+        card's clock. */
+    void playAt (double fromMs, double clockMs, bool loopOn = false, double loopStartMs = 0.0, double loopEndMs = 0.0);
     void stop();
     /** Ends the play at once, without a fade: for when the audio output is closed and nothing is rendered any more. */
     void halt();
     bool isPlaying() const              { return playing.load(); }
     double positionMs() const           { return position.load(); }
 
-    void render (float* left, float* right, int numSamples, double deviceRate);
+    /** `heardAtMs`: the moment on the clock at which the block's first sample is heard (below 0: not known). */
+    void render (float* left, float* right, int numSamples, double deviceRate, double heardAtMs = -1.0);
 
     static constexpr double fadeMs = 4.0;       // at a stop, at a start, and at the seam of a loop
     static constexpr double tailMs = 250.0;     // it plays on this long after the last block, then stops by itself
@@ -75,6 +82,8 @@ private:
     double readerRatio = 0.0;
     double place = 0.0, loopStart = 0.0, loopEnd = 0.0;     // samples at the project's rate
     bool looping = false, stopping = false;
+    bool waiting = false;                       // a start for a moment on the clock that has not come yet
+    double startClock = 0.0;
     double gain = 0.0, gainTarget = 1.0;
     std::atomic<bool> playing { false };
     std::atomic<double> position { 0.0 };

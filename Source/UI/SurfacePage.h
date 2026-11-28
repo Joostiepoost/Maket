@@ -19,6 +19,12 @@
 #include <vector>
 
 #include "../Model/Project.h"
+#include "../Model/Settings.h"
+#include "../Engine/OscScheduler.h"
+#include "../Engine/Synth.h"
+#include "../Engine/Transport.h"
+#include "../Engine/SurfaceNotes.h"
+#include "../Notation/Miniature.h"
 #include "../Model/Surface.h"
 #include "../Sound/SurfaceEngine.h"
 
@@ -27,7 +33,7 @@ class SurfacePage : public juce::Component,
                     private juce::ScrollBar::Listener
 {
 public:
-    SurfacePage (maket::SurfaceEngine&, const maket::Project&);
+    SurfacePage (maket::SurfaceEngine&, const maket::Project&, maket::Settings&, maket::OscScheduler&, maket::Synth&);
     ~SurfacePage() override;
 
     /** The project was opened or closed, or its library changed. */
@@ -68,6 +74,8 @@ public:
     std::function<void()> onChanged;        // something the menus show has changed
     std::function<void (const juce::String& kind, const juce::String& name, const juce::StringPairArray& lines)> showDetail;
     std::function<void()> clearDetail;
+    /** A notes snippet's small picture (the library has them). */
+    std::function<const std::vector<maket::notation::MiniLine>* (const juce::String& id)> miniatureOf;
     void audioChanged (bool isOn);
     /** The tab was brought in front: the inspector shows the selected block again. */
     void tabShown()                         { showSelection(); }
@@ -102,6 +110,9 @@ private:
     void load();
     void save();
     std::shared_ptr<const maket::Sound> soundOf (const juce::String& snippetId);
+    std::shared_ptr<const maket::Roll> rollOf (const juce::String& snippetId);         // stage 3e: a notes snippet's roll
+    bool isNotes (const juce::String& snippetId) const;
+    std::vector<maket::NoteBlock> noteBlocks();                                         // of the tracks that sound
     double soundLength (const juce::String& snippetId) const;
     void rebuild();                         // the arrangement the engine plays, from the surface as it is
     void beginGesture();
@@ -163,6 +174,11 @@ private:
     juce::File loadedFolder;
     maket::Surface surface;
     std::map<juce::String, std::shared_ptr<const maket::Sound>> sounds;     // by snippet; null: could not be read
+    std::map<juce::String, std::shared_ptr<const maket::Roll>> rolls;       // the same for notes snippets
+    maket::Settings& settings;
+    maket::OscScheduler& scheduler;
+    maket::Synth& synth;
+    maket::Transport transport;             // plays the note blocks, as one roll (stage 3e)
     std::vector<maket::Surface> undoStack, redoStack;
     maket::Surface beforeGesture;
     bool gestureOpen = false, gestureChanged = false;
@@ -194,7 +210,7 @@ private:
     juce::OwnedArray<Header> headers;
     juce::TextButton playButton { "Play" }, stillButton { "Play ps" }, stopButton { "Stop" }, loopButton { "Loop" };
     bool still = false;                     // this play goes without a moving playhead: nothing is drawn while it sounds
-    juce::TextButton addTrackButton { "+ Track" }, addSoundButton { "+ Sound" }, snapButton { "Snap" };
+    juce::TextButton addTrackButton { "+ Track" }, addSoundButton { "+ Snippet" }, snapButton { "Snap" };
     juce::TextButton zoomOutButton { juce::String::fromUTF8 ("\xe2\x88\x92") }, zoomInButton { "+" }, fitButton { "Fit" };
     juce::ScrollBar scrollBar { false }, downBar { true };
 

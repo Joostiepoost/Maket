@@ -591,6 +591,47 @@ void LibraryPage::importFiles (const juce::Array<juce::File>& files)
     if (done == 1) openSnippet (last);
 }
 
+void LibraryPage::editVoices()
+{
+    if (! project.isOpen()) return;
+    auto* w = new juce::AlertWindow ("The project's voices for the ePlayer",
+                                     "One voice on every line, in the order of the voices in the ePlayer's orchestra: the first line is its voice 1, the second its voice 2, "
+                                     "and so on. On the build surface a voice of any snippet plays on the ePlayer voice that carries its name here. "
+                                     "The numbers in front are there for reading only: it is the order of the lines that counts, and they are numbered anew. "
+                                     "A line without a name is a number that is passed over.", juce::MessageBoxIconType::NoIcon);
+    // A field of many lines of its own (the window's own fields have one line); it lives as long as the answer is awaited.
+    auto field = std::make_shared<juce::TextEditor>();
+    field->setMultiLine (true, false);
+    field->setReturnKeyStartsNewLine (true);
+    field->setScrollbarsShown (true);
+    field->setFont (Theme::font (14.0f));
+    field->setSize (420, 320);
+    juce::StringArray numbered;
+    for (int i = 0; i < project.getVoices().size(); ++i) numbered.add (juce::String (i + 1) + ":  " + project.getVoices()[i]);
+    field->setText (numbered.joinIntoString ("\n"), false);
+    w->addCustomComponent (field.get());
+    w->addButton ("Set", 1);
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, field] (int result)
+    {
+        if (result != 1) return;
+        juce::StringArray lines, names;
+        lines.addLines (field->getText());
+        for (const auto& line : lines)
+        {
+            // A number and a colon in front are left out: the line's place is its number.
+            const auto text = line.trim();
+            const auto digits = text.initialSectionContainingOnly ("0123456789");
+            const auto rest = text.substring (digits.length()).trimStart();
+            names.add (digits.isNotEmpty() && rest.startsWithChar (':') ? rest.substring (1).trim() : text);
+        }
+        const auto set = project.setVoices (names);
+        setNotice (set.wasOk() ? juce::String (project.getVoices().size()) + " voices for the ePlayer; they hold from the next play." : set.getErrorMessage(), set.failed());
+        changed();
+    }), true);
+    field->grabKeyboardFocus();
+}
+
 void LibraryPage::editStandardPitch()
 {
     if (! project.isOpen()) return;

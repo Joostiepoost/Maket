@@ -117,6 +117,7 @@ bool Transport::play (double from, double standardPitch, juce::String& problem)
 
     // The clock is read only now: working out a very large roll takes a moment, and the first note keeps its lead.
     first.clockStart = OscScheduler::now() + leadTime;
+    playClockStart = first.clockStart;
 
     endClock = first.clockStart;
     for (const auto& m : first.messages) endClock = std::max (endClock, first.clockStart + (m.time - first.rollFrom));

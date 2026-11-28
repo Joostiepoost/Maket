@@ -67,6 +67,14 @@ public:
     std::function<void (const juce::String& id)> onSnippetChanged;
     std::function<void()> onWillPlay;
     void stopEverything()                   { stopAllBut (nullptr); }
+    /** Stage 3e: a notes snippet's small picture (null when there is none), for the build surface's list and blocks. */
+    const std::vector<maket::notation::MiniLine>* miniature (const juce::String& id) const
+    {
+        const auto found = miniatures.find (id);
+        return found != miniatures.end() ? &found->second : nullptr;
+    }
+    /** Stage 3e: the project's voices for the ePlayer, one line each, in a small window. */
+    void editVoices();
     /** Something changed that the menus or the window's title show. */
     std::function<void()> onChanged;
 

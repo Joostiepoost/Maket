@@ -71,8 +71,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 3a | Audio on / Audio off in the tab row; panels of adjustable width; the window remembers how it was left; small tags when staves stand close; the sound card's clock held against the Mac's | done; tested by Joost on 26 Nov |
 | 3b | Projects (a folder), a start panel with the projects opened last, the library for notes: bach rolls imported, a miniature of each, several open at once as tabs | done; tested by Joost on 27 Nov (3b and 3b.1) |
 | 3c | Audio snippets in the library: import as lossless copies at the project's rate, a waveform miniature, a waveform view with play, stop and loop | done; tested by Joost on 28 Nov (a first round, also against Reaper; he goes on testing) |
-| 3d | The build surface with audio: tracks, blocks, edges, gain, fades, crossfades, play and loop, undo. In parts: **3d.1** tracks, blocks, moving, edges, crossings, play, undo; **3d.2** drawing while playing made light, a block dragged below the last track makes a track; **3d.3** play without a moving playhead; **3d.4** a block's own gain and fades, the list of sounds to drag from, snapping | 3d.1 to 3d.3 tested by Joost on 28 Nov; 3d.4 built 28 Nov, to be tested |
-| 3e | Note blocks linked to their snippet, playing in time with the audio | |
+| 3d | The build surface with audio: tracks, blocks, edges, gain, fades, crossfades, play and loop, undo. In parts: **3d.1** tracks, blocks, moving, edges, crossings, play, undo; **3d.2** drawing while playing made light, a block dragged below the last track makes a track; **3d.3** play without a moving playhead; **3d.4** a block's own gain and fades, the list of sounds to drag from, snapping | done; all four parts tested by Joost on 28 Nov |
+| 3e | Note blocks on the build surface, linked to their snippets, playing in time with the sound; the project's list of voices for the ePlayer | built 29 Nov; to be tested by Joost |
 | 3f | The closing test of step 3 | |
 | 4 | Roll editing: bach's gestures, linear entry, grids, copy and paste, undo, save | |
 | 5 | Slot list and data: the project's slots, all built types, import mapping | |
@@ -1051,6 +1051,41 @@ The last part of 3d: what a block can do by itself, and two things that make bui
 7. Undo through a row of these; quit and reopen: gains and fades as you left them.
 8. Against Reaper or Projet: a block with a fade in, a fade out and a gain, the same there (straight-line fades): does it sound the same?
 9. Push `Measurements/report.md`.
+
+### After the test of 3d.4 (28 Nov)
+
+All checks passed on Joost's Mac; nothing unexpected in testing. Stage 3d is closed.
+
+## Using stage 3e
+
+Notes come onto the build surface.
+
+- **Blocks of notes.** The list on the left (now *Snippets*) shows the library's notes snippets as well as its sounds. A notes snippet is dragged onto a track like a sound, and becomes a block: a shade of blue, with the roll's small picture in it. It can be moved, put on another track, cut at its edges (it then plays that part of its roll), duplicated and removed, as a block of sound. It has no gain tag and no fades.
+- **Linked, not copied.** A block is an appearance of its snippet: all blocks of one snippet play that snippet's roll. When the snippet changes (*Update from its file* in the library), every block of it plays the new notes.
+- **How a block of notes plays.** As the roll plays in the library: a voice whose notes name a technique plays on the conTimbre ePlayer, another voice on Maket's synth, a voice without a pitched clef not at all; mute and solo inside the snippet hold (a solo in one snippet does not silence another snippet). A block that begins in the middle of its roll plays the remainder of a note that sounds there; a note still sounding at the block's end ends there.
+- **In time with the sound.** Play, stop, loop and *Play ps* drive notes and sound together. The sound starts for the very moment the notes start: the ePlayer's commands are handed over ahead of time as before, and Maket's own sound (blocks of sound and the synth) is delayed by the setting *Synth timing* (Preferences; on Joost's Mac 91 ms), which is the time the ePlayer takes from a command to its sound.
+- **The project's voices for the ePlayer** (*File > Voices of the ePlayer…*). On the surface, snippets with different voices sound together, so the place of a voice in its own roll can no longer be its number on the ePlayer. The project now keeps one list of voice names, in the order of the ePlayer's orchestra: the first line is the ePlayer's voice 1, and so on. A voice of any snippet plays on the ePlayer voice that carries its name. The list makes itself: the first roll of the library gives its voices in their order (so that roll keeps the numbers it had), every later roll adds the names of its conTimbre voices that are new. Change the order in the window to match your orchestra; a line without a name is a number that is passed over. The inspector shows for a selected block of notes where each of its voices plays.
+
+To know:
+
+- **In the library a roll still plays by the place of its voices in that roll**, as before; on the surface by the project's list. For the first roll these are the same. Whether the library should follow the list too is a question for Joost.
+- A change to a block of notes (moving it, cutting it, muting its track) is heard **from the next play**; the notes of a play are handed to the ePlayer ahead of time. Changes to blocks of sound are still heard at once.
+- A track's gain and pan act on its blocks of sound only. Its mute and solo act on notes too (from the next play).
+- The sound runs on the sound card's clock, the notes on the Mac's. On Joost's Mac these differ by about 3 millionths: 2 ms after ten minutes. Nothing corrects that yet.
+
+### Testing stage 3e
+
+1. `git pull`, then `./build.sh`: `stage 3e`. `./build.sh tests` ends with `All 242 checks passed.`
+2. Open your project. *File > Voices of the ePlayer…*: the list made from your rolls. Put it in the order of the orchestra you load in the ePlayer.
+3. Build surface: drag a notes snippet onto a track and play. Does it sound as it does in the library?
+4. **Notes against sound.** Take a notes snippet whose first note begins at the very start of the roll and has a clear attack, once on the ePlayer and once on the synth. Put a short, sharp sound (a click) on another track and let its start snap to the start of the notes block. Do click and note sound together? If not: by how much, and which comes first?
+5. The same inside a loop that goes round many times: do they stay together?
+6. A long surface (five to ten minutes) with a click and a note together near its end: still together?
+7. Two different snippets that share a voice name, at the same time: the same instrument for both? A snippet with a voice the list does not have: the bar names it.
+8. Cut a block of notes at its start and its end: the notes cut through behave as described?
+9. Stop in the middle of long notes: silence at once, on the ePlayer and the synth.
+10. *Play ps* with a busy surface; Activity Monitor.
+11. Push `Measurements/report.md`.
 
 ## The repository
 
