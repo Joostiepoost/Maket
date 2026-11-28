@@ -92,9 +92,14 @@ void testSurface (const juce::File& work)
         named.addTrack(); named.addTrack();
         named.removeTrack (named.tracks[0].id);
         ok = ok && named.addTrack().name == "Track 3";
+        // Snapping: to the nearest target within reach, else it stays.
+        double caught = 0.0;
+        ok = ok && juce::exactlyEqual (maket::snapTime (1004.0, { 0.0, 1000.0, 1010.0 }, 8.0, &caught), 1000.0) && juce::exactlyEqual (caught, 1000.0)
+                && juce::exactlyEqual (maket::snapTime (1006.0, { 0.0, 1000.0, 1010.0 }, 8.0), 1010.0)
+                && juce::exactlyEqual (maket::snapTime (1030.0, { 0.0, 1000.0, 1010.0 }, 8.0, &caught), 1030.0) && caught < 0.0;
         ok = ok && back.tracks.size() == 1 && back.placements.size() == 1 && back.placements[0].snippetId == "tone" && Surface::fromJson ("{ \"x\": 1 }", wrong).failed();
         checkRow (ok, "A surface with two tracks and two blocks is written and read back the same (names, gain, pan, solo; each block's place, part, gain and fades), "
-                      "also through a project; a track taken away takes its blocks with it; a new track never gets a name that is in use");
+                      "also through a project; a track taken away takes its blocks with it; a new track never gets a name that is in use; a time snaps to the nearest target within reach and stays where none is near");
     }
 
     // --- One block, sample for sample ---

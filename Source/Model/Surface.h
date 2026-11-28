@@ -58,4 +58,8 @@ private:
     juce::String newId (const char* prefix) const;
 };
 
+/** Snapping: `ms` goes to the nearest of `targets` that lies within `reach` of it, else it stays.
+    `caught` (when given) gets that target, or -1 when none was near. */
+double snapTime (double ms, const std::vector<double>& targets, double reach, double* caught = nullptr);
+
 } // namespace maket

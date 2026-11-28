@@ -36,6 +36,12 @@ public:
     void snippetChanged (const juce::String& id);
     bool hasProject() const                 { return project.isOpen(); }
 
+    /** The list on the left: the library's sounds, to be dragged onto the tracks (stage 3d.4). */
+    bool hasList() const                    { return project.isOpen(); }
+    void setListWidth (int width);
+    int getListWidth() const                { return listWidth; }
+    void setListVisible (bool shouldShow);
+
     bool isPlaying() const                  { return playing; }
     bool isLoopOn() const                   { return loopOn; }
     void playOrStop();
@@ -72,6 +78,8 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
     void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void mouseMagnify (const juce::MouseEvent&, float scale) override;
     bool keyPressed (const juce::KeyPress&) override;
@@ -80,8 +88,12 @@ public:
 
 private:
     class Header;
+    class Shelf;
     friend class Header;
-    enum class Drag { none, move, trimStart, trimEnd, playhead, loop };
+    friend class Shelf;
+    enum class Drag { none, move, trimStart, trimEnd, fadeIn, fadeOut, gain, playhead, loop };
+    /** What of a block lies under the mouse. */
+    enum class Part { none, body, start, end, fadeIn, fadeOut, gain };
 
     void timerCallback() override;
     void scrollBarMoved (juce::ScrollBar*, double newRangeStart) override;
@@ -118,8 +130,21 @@ private:
     const maket::Placement* blockAt (juce::Point<int>) const;
     juce::Rectangle<int> blockBounds (const maket::Placement&) const;
     void paintBlock (juce::Graphics&, const maket::Placement&, juce::Rectangle<int> lanes, double crossingInMs) const;
-    /** Which end of a block the mouse is on: -1 its start, 1 its end, 0 neither. */
-    int edgeAt (const maket::Placement&, juce::Point<int>) const;
+    Part partAt (const maket::Placement&, juce::Point<int>) const;
+    juce::Rectangle<int> gainTagBounds (const maket::Placement&) const;
+    void paintHandles (juce::Graphics&, const maket::Placement&) const;
+    void setHovered (const juce::String& placementId);
+
+    // --- Snapping ---
+    bool snapping (const juce::ModifierKeys& m) const       { return snapOn != m.isCommandDown(); }
+    std::vector<double> snapTargets (const juce::String& exceptPlacement, bool withPlayhead) const;
+    double snapReach() const                                { return 8.0 / pixelsPerMs; }
+
+    // --- The list of sounds on the left (called by it) ---
+    void shelfDragged (const juce::String& snippetId, juce::Point<int> at, const juce::ModifierKeys&);
+    void shelfDropped (const juce::String& snippetId, juce::Point<int> at, const juce::ModifierKeys&);
+    void shelfPicked (const juce::String& snippetId);
+    juce::Rectangle<int> workArea() const;      // the page without the list
 
     // --- The view ---
     juce::Rectangle<int> rulerArea() const;
@@ -142,7 +167,15 @@ private:
     maket::Surface beforeGesture;
     bool gestureOpen = false, gestureChanged = false;
 
-    juce::String selected, currentTrack;
+    juce::String selected, currentTrack, hovered;
+    bool snapOn = true;
+    double snapLine = -1.0;                 // where a drag has caught on (ms), shown as a line; -1: nowhere
+    juce::String ghostSnippet;              // a sound being dragged from the list
+    double ghostMs = 0.0;
+    int ghostTrack = -1;                    // the track under it; one past the last: a new track; -1: not over the tracks
+    std::unique_ptr<Shelf> shelf;
+    int listWidth = 200;
+    bool listVisible = true;
     Drag drag = Drag::none;
     maket::Placement grabbed;               // the block as it was when the drag began
     double grabMs = 0.0, dragAnchor = 0.0;
@@ -161,7 +194,7 @@ private:
     juce::OwnedArray<Header> headers;
     juce::TextButton playButton { "Play" }, stillButton { "Play ps" }, stopButton { "Stop" }, loopButton { "Loop" };
     bool still = false;                     // this play goes without a moving playhead: nothing is drawn while it sounds
-    juce::TextButton addTrackButton { "+ Track" }, addSoundButton { "+ Sound" };
+    juce::TextButton addTrackButton { "+ Track" }, addSoundButton { "+ Sound" }, snapButton { "Snap" };
     juce::TextButton zoomOutButton { juce::String::fromUTF8 ("\xe2\x88\x92") }, zoomInButton { "+" }, fitButton { "Fit" };
     juce::ScrollBar scrollBar { false }, downBar { true };
 

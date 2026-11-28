@@ -71,7 +71,7 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 3a | Audio on / Audio off in the tab row; panels of adjustable width; the window remembers how it was left; small tags when staves stand close; the sound card's clock held against the Mac's | done; tested by Joost on 26 Nov |
 | 3b | Projects (a folder), a start panel with the projects opened last, the library for notes: bach rolls imported, a miniature of each, several open at once as tabs | done; tested by Joost on 27 Nov (3b and 3b.1) |
 | 3c | Audio snippets in the library: import as lossless copies at the project's rate, a waveform miniature, a waveform view with play, stop and loop | done; tested by Joost on 28 Nov (a first round, also against Reaper; he goes on testing) |
-| 3d | The build surface with audio: tracks, blocks, edges, gain, fades, crossfades, play and loop, undo. In parts: **3d.1** tracks, blocks, moving, edges, crossings, play, undo; **3d.2** drawing while playing made light, a block dragged below the last track makes a track; **3d.3** play without a moving playhead, and the Metal-layer experiment; **3d.4** a block's own gain and fades, dragging from the library | 3d.1 and 3d.2 tested by Joost on 28 Nov; 3d.3 built 28 Nov, to be tested |
+| 3d | The build surface with audio: tracks, blocks, edges, gain, fades, crossfades, play and loop, undo. In parts: **3d.1** tracks, blocks, moving, edges, crossings, play, undo; **3d.2** drawing while playing made light, a block dragged below the last track makes a track; **3d.3** play without a moving playhead; **3d.4** a block's own gain and fades, the list of sounds to drag from, snapping | 3d.1 to 3d.3 tested by Joost on 28 Nov; 3d.4 built 28 Nov, to be tested |
 | 3e | Note blocks linked to their snippet, playing in time with the audio | |
 | 3f | The closing test of step 3 | |
 | 4 | Roll editing: bach's gestures, linear entry, grids, copy and paste, undo, save | |
@@ -1023,6 +1023,34 @@ Stage 3d.3:
 5. In the Metal build: the same surface, plain play: Maket and WindowServer? The large roll with the synth: the same two figures?
 6. In the Metal build, look around: does text look the same (sharpness, weight)? Scrolling and zooming a roll, resizing the window, dragging the panel edges, the menus and the hints over buttons: anything that flickers, lags, or is drawn wrongly?
 7. Quit it; `./build.sh` gives the normal build again. Push `Measurements/report.md`.
+
+### After the test of 3d.3 (28 Nov)
+
+All checks passed on Joost's Mac. With *Play ps* Maket takes 4 % of a processor, in the build surface and in the library alike. **The Metal build made no difference**: the same figures in every case. So the reading given above (a fixed cost of the default way of handing the window to macOS) was not borne out, and what the remaining 12 % or so for a moving playhead goes to is not known.
+
+Decided with Joost: Maket stays on the normal build, and no more time goes into this. *Play ps* is the answer for heavy combinations of rolls and sounds; for single ones about 20 % of one processor core leaves room enough. `./build.sh metal` and its option were taken out again (the folder `build-metal/` on your Mac can be thrown away).
+
+## Using stage 3d.4
+
+The last part of 3d: what a block can do by itself, and two things that make building quicker.
+
+- **The list of sounds.** On the left of the build surface stands the library's list of sounds, each with its small picture. Drag one onto a track: an amber outline shows where it will land, also below the last track for a new track. A double click puts it at the playhead on the track clicked last. The list has the width of the library's list (drag its edge) and is hidden and shown with the same button, top right.
+- **A block's gain.** The block under the mouse, and the selected one, show a small tag at the bottom left with the gain. Drag it up and down (a fifth of a dB per pixel; with ⇧ a fiftieth); a double click sets it back to 0 dB. The waveform grows and shrinks with it, and a gain other than 0 dB always stays visible.
+- **A block's fades.** Two small squares at the top, where the block begins and ends: drag them inward for a fade in and a fade out. The fades run in a straight line; a pale corner shows what they take away. A double click on a square takes the fade away. Where two blocks cross over on a track, the longer of the two (the crossing, or the block's own fade) counts.
+- **Snapping.** While you drag, a block's start and end, a sound from the list, the playhead and the ends of the loop catch on the starts and ends of the other blocks, on the playhead, on the loop and on the start of the surface; a thin line shows where. *Snap* in the bar turns it off and on; holding ⌘ while dragging gives the opposite for that drag.
+- The block's menu (right click) has *Gain back to 0 dB* and *Take its fades away*. The inspector shows gain and fades.
+
+### Testing stage 3d.4
+
+1. `git pull`, then `./build.sh`: `stage 3d.4`. `./build.sh tests` ends with `All 239 checks passed.`
+2. Drag sounds from the list onto tracks, also below the last track, and double click one. Make the list wider and narrower; hide and show it.
+3. Gain: drag a block's tag while it plays in a loop; ⇧ for fine steps; double click. Is a fifth of a dB per pixel a good speed?
+4. Fades: a short and a long fade in and out; listen to them; fade a block that also crosses over another.
+5. Snapping: put a block exactly against another one, a block's start on the playhead, the playhead on a block's start, a loop exactly around a block. Then with ⌘ held, and with *Snap* off. Is the reach (8 pixels) right, or does it grab too soon or too late?
+6. Are the handles easy to take hold of, and do they ever get in the way of moving a block or dragging its edges?
+7. Undo through a row of these; quit and reopen: gains and fades as you left them.
+8. Against Reaper or Projet: a block with a fade in, a fade out and a gain, the same there (straight-line fades): does it sound the same?
+9. Push `Measurements/report.md`.
 
 ## The repository
 

@@ -164,9 +164,153 @@ private:
 };
 
 //==============================================================================
+// The list on the left: the sounds of the library, each with its small picture. A sound is dragged from here
+// onto a track; a double click puts it at the playhead.
+
+class SurfacePage::Shelf : public juce::Component
+{
+public:
+    explicit Shelf (SurfacePage& p) : page (p), rows (*this)
+    {
+        viewport.setViewedComponent (&rows, false);
+        viewport.setScrollBarsShown (true, false);
+        viewport.setScrollBarThickness (10);
+        addAndMakeVisible (viewport);
+    }
+
+    void refresh()
+    {
+        rows.setSize (juce::jmax (1, viewport.getMaximumVisibleWidth()), juce::jmax (1, (int) sounds().size() * rowHeight()));
+        rows.repaint();
+        repaint();
+    }
+
+    std::vector<const maket::SnippetInfo*> sounds() const
+    {
+        std::vector<const maket::SnippetInfo*> list;
+        if (page.project.isOpen())
+            for (const auto& info : page.project.getSnippets()) if (info.isAudio()) list.push_back (&info);
+        return list;
+    }
+
+    int rowHeight() const       { return juce::jlimit (34, 150, juce::roundToInt ((float) getWidth() * 0.2f)) + captionHeight + 10; }
+
+    void resized() override
+    {
+        viewport.setBounds (getLocalBounds().withTrimmedTop (headHeight).withTrimmedRight (1));
+        refresh();
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (Theme::panel);
+        g.setColour (Theme::line);
+        g.fillRect (getWidth() - 1, 0, 1, getHeight());
+        g.fillRect (0, headHeight - 1, getWidth(), 1);
+        auto head = getLocalBounds().removeFromTop (headHeight).reduced (12, 0);
+        g.setColour (Theme::text);
+        g.setFont (Theme::font (13.5f, true));
+        g.drawText ("Sounds", head.removeFromTop (40), juce::Justification::centredLeft, true);
+        g.setColour (Theme::textMuted);
+        g.setFont (Theme::font (12.0f));
+        g.drawText (sounds().empty() ? juce::String::fromUTF8 ("none yet: File > Import\xe2\x80\xa6") : juce::String ("drag one onto a track"),
+                    head.removeFromTop (28), juce::Justification::topLeft, true);
+    }
+
+    static constexpr int headHeight = 80, captionHeight = 20;
+
+private:
+    struct Rows : public juce::Component, public juce::SettableTooltipClient
+    {
+        explicit Rows (Shelf& s) : shelf (s)      { setTooltip ("Drag onto a track; a double click puts it at the playhead, on the track clicked last"); }
+
+        void paint (juce::Graphics& g) override
+        {
+            const auto list = shelf.sounds();
+            const int height = shelf.rowHeight(), width = getWidth();
+            const auto clip = g.getClipBounds();
+            for (int i = 0; i < (int) list.size(); ++i)
+            {
+                const juce::Rectangle<int> row (0, i * height, width, height);
+                if (! row.intersects (clip)) continue;
+                const auto& info = *list[(size_t) i];
+                if (info.id == pressed) { g.setColour (Theme::accent.withAlpha (0.16f)); g.fillRect (row); }
+
+                // The small picture: from the lowest to the highest value, column by column (as in the library's list).
+                const juce::Rectangle<float> mini (10.0f, (float) row.getY() + 7.0f, (float) width - 20.0f, (float) (height - captionHeight - 10));
+                g.setColour (paper);
+                g.fillRoundedRectangle (mini, 3.0f);
+                const auto inner = mini.reduced (4.0f, 4.0f);
+                const int columns = (int) info.overview.size() / 2;
+                g.setColour (ink.withAlpha (0.85f));
+                const float middle = inner.getCentreY(), half = inner.getHeight() * 0.5f;
+                for (int c = 0; c < columns; ++c)
+                {
+                    const float x = inner.getX() + inner.getWidth() * (float) c / (float) columns;
+                    const float top = middle - info.overview[(size_t) c * 2 + 1] * half, bottom = middle - info.overview[(size_t) c * 2] * half;
+                    g.fillRect (x, top, juce::jmax (1.0f, inner.getWidth() / (float) columns), juce::jmax (1.0f, bottom - top));
+                }
+                auto caption = row.withTrimmedTop (height - captionHeight - 2).withHeight (captionHeight).reduced (12, 0);
+                g.setColour (Theme::textMuted);
+                g.setFont (Theme::font (11.5f));
+                g.drawText (timeText (info.length, true), caption.removeFromRight (58), juce::Justification::centredRight, false);
+                g.setColour (Theme::text);
+                g.setFont (Theme::font (12.5f));
+                g.drawText (info.name, caption, juce::Justification::centredLeft, true);
+            }
+        }
+
+        juce::String idAt (int y) const
+        {
+            const auto list = shelf.sounds();
+            const int index = y / juce::jmax (1, shelf.rowHeight());
+            return y >= 0 && index < (int) list.size() ? list[(size_t) index]->id : juce::String();
+        }
+
+        void mouseDown (const juce::MouseEvent& e) override       { pressed = idAt (e.y); dragging = false; repaint(); }
+
+        void mouseDrag (const juce::MouseEvent& e) override
+        {
+            if (pressed.isEmpty()) return;
+            if (! dragging && e.getDistanceFromDragStart() < 5) return;
+            dragging = true;
+            shelf.page.shelfDragged (pressed, e.getEventRelativeTo (&shelf.page).getPosition(), e.mods);
+        }
+
+        void mouseUp (const juce::MouseEvent& e) override
+        {
+            if (dragging && pressed.isNotEmpty()) shelf.page.shelfDropped (pressed, e.getEventRelativeTo (&shelf.page).getPosition(), e.mods);
+            pressed.clear();
+            dragging = false;
+            repaint();
+        }
+
+        void mouseDoubleClick (const juce::MouseEvent& e) override
+        {
+            const auto id = idAt (e.y);
+            if (id.isNotEmpty()) shelf.page.shelfPicked (id);
+        }
+
+        Shelf& shelf;
+        juce::String pressed;
+        bool dragging = false;
+    };
+
+    SurfacePage& page;
+    juce::Viewport viewport;
+    Rows rows;
+};
+
+//==============================================================================
 
 SurfacePage::SurfacePage (maket::SurfaceEngine& e, const maket::Project& p) : engine (e), project (p)
 {
+    shelf = std::make_unique<Shelf> (*this);
+    addChildComponent (*shelf);
+    snapButton.setTooltip (juce::String::fromUTF8 ("Snap: while you drag, a block's start and end, the playhead and the loop's ends catch on the starts and ends of the other blocks, "
+                                                   "on the playhead, on the loop and on the start of the surface. Hold \xe2\x8c\x98 while dragging for the opposite."));
+    snapButton.onClick = [this] { snapOn = ! snapOn; updateBar(); };
+    snapButton.setToggleState (true, juce::dontSendNotification);
     playButton.setTooltip ("Play the surface from the playhead through Maket's audio output  (space)");
     stopButton.setTooltip ("Stop  (space)");
     loopButton.setTooltip (juce::String::fromUTF8 ("Go round the loop  (L). Set the loop by dragging in the ruler with \xe2\x8c\xa5 held; \xe2\x8c\xa5-click takes it away."));
@@ -183,7 +327,7 @@ SurfacePage::SurfacePage (maket::SurfaceEngine& e, const maket::Project& p) : en
     zoomInButton.onClick  = [this] { zoomAcross (1); };
     fitButton.onClick     = [this] { zoomToFit(); };
     setOpaque (true);       // it fills its whole area: what lies behind it need not be drawn
-    for (auto* b : { &playButton, &stillButton, &stopButton, &loopButton, &addTrackButton, &addSoundButton, &zoomOutButton, &zoomInButton, &fitButton })
+    for (auto* b : { &playButton, &stillButton, &stopButton, &loopButton, &addTrackButton, &addSoundButton, &snapButton, &zoomOutButton, &zoomInButton, &fitButton })
     {
         b->setWantsKeyboardFocus (false);
         b->setMouseClickGrabsKeyboardFocus (false);
@@ -230,11 +374,30 @@ void SurfacePage::projectChanged()
         syncHeaders();
         if (clearDetail) clearDetail();
         updateBar();
-        viewChanged();
+        resized();
         return;
     }
     if (project.getFolder() != loadedFolder) load();
-    else repaint();                     // a name in the library may have changed
+    else { shelf->refresh(); repaint(); }       // the library's sounds or their names may have changed
+}
+
+void SurfacePage::setListWidth (int width)
+{
+    if (listWidth == width) return;
+    listWidth = width;
+    resized();
+}
+
+void SurfacePage::setListVisible (bool shouldShow)
+{
+    if (listVisible == shouldShow) return;
+    listVisible = shouldShow;
+    resized();
+}
+
+juce::Rectangle<int> SurfacePage::workArea() const
+{
+    return getLocalBounds().withTrimmedLeft (listVisible && project.isOpen() ? juce::jmin (listWidth, getWidth() / 2) : 0);
 }
 
 void SurfacePage::load()
@@ -263,6 +426,7 @@ void SurfacePage::load()
     juce::MouseCursor::hideWaitCursor();
     syncHeaders();
     if (clearDetail) clearDetail();
+    resized();                          // the list of sounds takes its place
     zoomToFit();
     updateBar();
 }
@@ -454,7 +618,7 @@ void SurfacePage::showSelection()
     lines.set ("Part of its sound", whole <= 0.0 ? juce::String ("its sound is not in the library: the block is silent")
                                     : p->offset < 0.5 && p->length > whole - 0.5 ? "the whole sound (" + preciseTime (whole) + ")"
                                                                                 : "from " + preciseTime (p->offset) + " to " + preciseTime (p->offset + p->length) + " of " + preciseTime (whole));
-    lines.set ("Gain", juce::String (p->gainDb, 1) + " dB");
+    lines.set ("Gain", (p->gainDb > 0.0 ? "+" : "") + juce::String (p->gainDb, 1) + " dB");
     lines.set ("Fades", p->fadeIn > 0.0 || p->fadeOut > 0.0 ? "in " + preciseTime (p->fadeIn) + ", out " + preciseTime (p->fadeOut) : juce::String ("none of its own"));
     showDetail (juce::String::fromUTF8 ("Block  \xc2\xb7  ") + (track >= 0 ? surface.tracks[(size_t) track].name : juce::String ("no track")),
                 info != nullptr ? info->name : juce::String ("a sound that is not in the library"), lines);
@@ -591,6 +755,8 @@ void SurfacePage::showBlockMenu (const juce::String& placementId)
     juce::PopupMenu m;
     m.addItem (1, juce::String::fromUTF8 ("Duplicate, right after it     \xe2\x8c\x98" "D"));
     m.addItem (2, "Use the whole sound again", whole > 0.0 && (p->offset > 0.5 || p->length < whole - 0.5));
+    m.addItem (4, "Gain back to 0 dB", std::abs (p->gainDb) > 0.049);
+    m.addItem (5, "Take its fades away", p->fadeIn > 0.0 || p->fadeOut > 0.0);
     m.addSeparator();
     m.addItem (3, juce::String::fromUTF8 ("Remove the block     \xe2\x8c\xab"));
     m.showMenuAsync (juce::PopupMenu::Options(), [safe = juce::Component::SafePointer<SurfacePage> (this), placementId, whole] (int picked)
@@ -600,6 +766,14 @@ void SurfacePage::showBlockMenu (const juce::String& placementId)
         page.selected = placementId;
         if (picked == 1) page.duplicateSelected();
         else if (picked == 3) page.deleteSelected();
+        else if (picked == 4 || picked == 5) page.edit ([&page, placementId, picked]
+        {
+            if (auto* block = page.surface.find (placementId))
+            {
+                if (picked == 4) block->gainDb = 0.0;
+                else block->fadeIn = block->fadeOut = 0.0;
+            }
+        });
         else if (picked == 2) page.edit ([&page, placementId, whole]
         {
             if (auto* block = page.surface.find (placementId))
@@ -612,6 +786,50 @@ void SurfacePage::showBlockMenu (const juce::String& placementId)
             }
         });
     });
+}
+
+void SurfacePage::shelfDragged (const juce::String& snippetId, juce::Point<int> at, const juce::ModifierKeys& mods)
+{
+    // A sound held over the tracks shows where it would land: on the track under it, or on a new one below the last.
+    ghostSnippet = snippetId;
+    ghostTrack = -1;
+    snapLine = -1.0;
+    if (lanesArea().contains (at))
+    {
+        const int tracks = (int) surface.tracks.size();
+        ghostTrack = at.y >= trackTop (tracks) ? tracks : trackIndexAt (at.y);
+        double start = juce::jmax (0.0, msAt (at.x));
+        if (snapping (mods))
+        {
+            const double length = soundLength (snippetId), reach = snapReach();
+            const auto targets = snapTargets ({}, true);
+            double atStart = -1.0, atEnd = -1.0;
+            const double byStart = maket::snapTime (start, targets, reach, &atStart) - start;
+            const double byEnd = maket::snapTime (start + length, targets, reach, &atEnd) - (start + length);
+            if (atStart >= 0.0 && (atEnd < 0.0 || std::abs (byStart) <= std::abs (byEnd))) { start += byStart; snapLine = atStart; }
+            else if (atEnd >= 0.0 && start + byEnd >= 0.0)                                  { start += byEnd; snapLine = atEnd; }
+        }
+        ghostMs = juce::jmax (0.0, start);
+    }
+    repaint();
+}
+
+void SurfacePage::shelfDropped (const juce::String& snippetId, juce::Point<int> at, const juce::ModifierKeys& mods)
+{
+    shelfDragged (snippetId, at, mods);
+    const int track = ghostTrack;
+    const double ms = ghostMs;
+    ghostSnippet.clear();
+    ghostTrack = -1;
+    snapLine = -1.0;
+    if (track >= 0)         // (one past the last track: addBlock makes the track)
+        addBlock (snippetId, track < (int) surface.tracks.size() ? surface.tracks[(size_t) track].id : juce::String(), ms);
+    repaint();
+}
+
+void SurfacePage::shelfPicked (const juce::String& snippetId)
+{
+    addBlock (snippetId, currentTrack, playhead);
 }
 
 void SurfacePage::deleteSelected()
@@ -648,9 +866,12 @@ juce::Rectangle<int> SurfacePage::blockBounds (const maket::Placement& p) const
 const maket::Placement* SurfacePage::blockAt (juce::Point<int> at) const
 {
     if (! lanesArea().contains (at)) return nullptr;
-    // The edges of the selected block can always be taken, also where another block lies over them.
+    // The edges and handles of the selected block can always be taken, also where another block lies over them.
     if (const auto* s = surface.find (selected))
-        if (blockBounds (*s).contains (at) && edgeAt (*s, at) != 0) return s;
+    {
+        const auto part = partAt (*s, at);
+        if (part != Part::none && part != Part::body) return s;
+    }
     // Otherwise: a block that begins later lies over one that begins earlier.
     const maket::Placement* found = nullptr;
     for (const auto& p : surface.placements)
@@ -658,11 +879,45 @@ const maket::Placement* SurfacePage::blockAt (juce::Point<int> at) const
     return found;
 }
 
-int SurfacePage::edgeAt (const maket::Placement& p, juce::Point<int> at) const
+SurfacePage::Part SurfacePage::partAt (const maket::Placement& p, juce::Point<int> at) const
 {
     const auto b = blockBounds (p);
+    if (! b.contains (at)) return Part::none;
+    const bool roomy = b.getWidth() >= 44;          // a narrow block has no handles: zoom in for them
+    if (roomy && gainTagBounds (p).contains (at)) return Part::gain;
+    if (roomy && at.y < b.getY() + 14)
+    {
+        // The fade handles stand at the top, where each fade ends.
+        const int inX = b.getX() + juce::roundToInt (p.fadeIn * pixelsPerMs), outX = b.getRight() - juce::roundToInt (p.fadeOut * pixelsPerMs);
+        const int toIn = std::abs (at.x - inX), toOut = std::abs (at.x - outX);
+        if (toIn <= 9 || toOut <= 9) return toIn <= toOut ? Part::fadeIn : Part::fadeOut;
+    }
     const int edge = juce::jmin (7, b.getWidth() / 3);
-    return at.x < b.getX() + edge ? -1 : at.x >= b.getRight() - edge ? 1 : 0;
+    return at.x < b.getX() + edge ? Part::start : at.x >= b.getRight() - edge ? Part::end : Part::body;
+}
+
+juce::Rectangle<int> SurfacePage::gainTagBounds (const maket::Placement& p) const
+{
+    const auto b = blockBounds (p);
+    return { b.getX() + 4, b.getBottom() - 19, 58, 15 };
+}
+
+void SurfacePage::setHovered (const juce::String& placementId)
+{
+    if (hovered == placementId) return;
+    for (const auto& id : { hovered, placementId })
+        if (const auto* p = surface.find (id)) repaint (blockBounds (*p).expanded (6));
+    hovered = placementId;
+}
+
+std::vector<double> SurfacePage::snapTargets (const juce::String& exceptPlacement, bool withPlayhead) const
+{
+    std::vector<double> targets { 0.0 };
+    if (withPlayhead) targets.push_back (playhead);
+    if (loopEnd > loopStart) { targets.push_back (loopStart); targets.push_back (loopEnd); }
+    for (const auto& p : surface.placements)
+        if (p.id != exceptPlacement) { targets.push_back (p.start); targets.push_back (p.end()); }
+    return targets;
 }
 
 //==============================================================================
@@ -779,6 +1034,8 @@ void SurfacePage::updateBar()
     loopButton.setToggleState (loopOn, juce::dontSendNotification);
     addTrackButton.setEnabled (open);
     addSoundButton.setEnabled (open);
+    snapButton.setEnabled (open);
+    snapButton.setToggleState (snapOn, juce::dontSendNotification);
     for (auto* b : { &zoomOutButton, &zoomInButton, &fitButton }) b->setEnabled (open);
     repaint();
     if (playing != wasPlaying)
@@ -793,12 +1050,12 @@ void SurfacePage::updateBar()
 
 juce::Rectangle<int> SurfacePage::rulerArea() const
 {
-    return getLocalBounds().withTrimmedTop (2 * rowHeight).removeFromTop (rulerHeight).withTrimmedLeft (headerWidth).withTrimmedRight (barThickness);
+    return workArea().withTrimmedTop (2 * rowHeight).removeFromTop (rulerHeight).withTrimmedLeft (headerWidth).withTrimmedRight (barThickness);
 }
 
 juce::Rectangle<int> SurfacePage::lanesArea() const
 {
-    return getLocalBounds().withTrimmedTop (2 * rowHeight + rulerHeight).withTrimmedBottom (barThickness).withTrimmedLeft (headerWidth).withTrimmedRight (barThickness);
+    return workArea().withTrimmedTop (2 * rowHeight + rulerHeight).withTrimmedBottom (barThickness).withTrimmedLeft (headerWidth).withTrimmedRight (barThickness);
 }
 
 double SurfacePage::msAt (int x) const        { return scrollMs + (x - lanesArea().getX()) / pixelsPerMs; }
@@ -891,9 +1148,38 @@ void SurfacePage::mouseMagnify (const juce::MouseEvent& e, float scale)     { zo
 void SurfacePage::mouseMove (const juce::MouseEvent& e)
 {
     auto shape = juce::MouseCursor::NormalCursor;
-    if (const auto* p = blockAt (e.getPosition()))
-        if (edgeAt (*p, e.getPosition()) != 0) shape = juce::MouseCursor::LeftRightResizeCursor;
+    const auto* p = blockAt (e.getPosition());
+    if (p != nullptr)
+        switch (partAt (*p, e.getPosition()))
+        {
+            case Part::start: case Part::end:       shape = juce::MouseCursor::LeftRightResizeCursor; break;
+            case Part::fadeIn: case Part::fadeOut:  shape = juce::MouseCursor::CrosshairCursor; break;
+            case Part::gain:                        shape = juce::MouseCursor::UpDownResizeCursor; break;
+            case Part::none: case Part::body:       break;
+        }
     setMouseCursor (shape);
+    setHovered (p != nullptr ? p->id : juce::String());       // its handles show
+}
+
+void SurfacePage::mouseExit (const juce::MouseEvent&)       { setHovered ({}); }
+
+void SurfacePage::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    // A double click on a handle sets it back: the gain to 0 dB, a fade to nothing.
+    const auto* p = blockAt (e.getPosition());
+    if (p == nullptr) return;
+    const auto part = partAt (*p, e.getPosition());
+    const auto id = p->id;
+    if (part != Part::gain && part != Part::fadeIn && part != Part::fadeOut) return;
+    edit ([&]
+    {
+        if (auto* block = surface.find (id))
+        {
+            if (part == Part::gain) block->gainDb = 0.0;
+            else if (part == Part::fadeIn) block->fadeIn = 0.0;
+            else block->fadeOut = 0.0;
+        }
+    });
 }
 
 void SurfacePage::mouseDown (const juce::MouseEvent& e)
@@ -903,7 +1189,9 @@ void SurfacePage::mouseDown (const juce::MouseEvent& e)
     drag = Drag::none;
     downAt = e.getPosition();
     const auto ruler = rulerArea(), lanes = lanesArea();
-    const double ms = juce::jmax (0.0, msAt (e.x));
+    const double at = juce::jmax (0.0, msAt (e.x));
+    // The playhead and the loop's ends catch on the blocks' starts and ends.
+    const double ms = snapping (e.mods) ? maket::snapTime (at, snapTargets ({}, false), snapReach()) : at;
 
     if (ruler.contains (e.getPosition()))
     {
@@ -924,11 +1212,13 @@ void SurfacePage::mouseDown (const juce::MouseEvent& e)
 
     if (const auto* p = blockAt (e.getPosition()))
     {
-        const int end = edgeAt (*p, e.getPosition());
+        const auto part = partAt (*p, e.getPosition());
         grabbed = *p;
         select (grabbed.id);
         if (e.mods.isPopupMenu()) { showBlockMenu (grabbed.id); return; }
-        drag = end < 0 ? Drag::trimStart : end > 0 ? Drag::trimEnd : Drag::move;
+        drag = part == Part::start ? Drag::trimStart : part == Part::end ? Drag::trimEnd
+             : part == Part::fadeIn ? Drag::fadeIn : part == Part::fadeOut ? Drag::fadeOut
+             : part == Part::gain ? Drag::gain : Drag::move;
         grabMs = msAt (e.x);
         return;
     }
@@ -941,19 +1231,22 @@ void SurfacePage::mouseDown (const juce::MouseEvent& e)
 void SurfacePage::mouseDrag (const juce::MouseEvent& e)
 {
     if (drag == Drag::none) return;
-    const double ms = juce::jmax (0.0, msAt (e.x));
+    const bool snap = snapping (e.mods);
+    const double reach = snapReach();
+    snapLine = -1.0;
 
-    if (drag == Drag::loop)
+    if (drag == Drag::loop || drag == Drag::playhead)
     {
-        loopStart = juce::jmin (dragAnchor, ms);
-        loopEnd = juce::jmax (dragAnchor, ms);
-        if (loopEnd - loopStart >= 20.0) loopOn = true;
-        updateBar();
-        return;
-    }
-    if (drag == Drag::playhead)
-    {
-        if (! isPlaying()) { playhead = ms; repaint(); }
+        const double at = juce::jmax (0.0, msAt (e.x));
+        const double ms = snap ? maket::snapTime (at, snapTargets ({}, false), reach, &snapLine) : at;
+        if (drag == Drag::loop)
+        {
+            loopStart = juce::jmin (dragAnchor, ms);
+            loopEnd = juce::jmax (dragAnchor, ms);
+            if (loopEnd - loopStart >= 20.0) loopOn = true;
+            updateBar();
+        }
+        else if (! isPlaying()) { playhead = ms; repaint(); }
         return;
     }
 
@@ -962,12 +1255,23 @@ void SurfacePage::mouseDrag (const juce::MouseEvent& e)
     auto* p = surface.find (selected);
     if (p == nullptr) return;
     beginGesture();
-    const double moved = msAt (e.x) - grabMs;
+    double moved = msAt (e.x) - grabMs;
     const double whole = soundLength (grabbed.snippetId);
+    const auto targets = snap ? snapTargets (grabbed.id, true) : std::vector<double>();
 
     if (drag == Drag::move)
     {
-        p->start = juce::jmax (0.0, grabbed.start + moved);
+        // Its start or its end catches on what is near, whichever is nearer.
+        double start = juce::jmax (0.0, grabbed.start + moved);
+        if (snap)
+        {
+            double atStart = -1.0, atEnd = -1.0;
+            const double byStart = maket::snapTime (start, targets, reach, &atStart) - start;
+            const double byEnd = maket::snapTime (start + grabbed.length, targets, reach, &atEnd) - (start + grabbed.length);
+            if (atStart >= 0.0 && (atEnd < 0.0 || std::abs (byStart) <= std::abs (byEnd))) { start += byStart; snapLine = atStart; }
+            else if (atEnd >= 0.0 && start + byEnd >= 0.0)                                  { start += byEnd; snapLine = atEnd; }
+        }
+        p->start = juce::jmax (0.0, start);
         // Near the bottom edge the tracks scroll up, so that the room under the last track can be reached.
         const auto lanes = lanesArea();
         if (e.y > lanes.getBottom() - 16) scrollY = juce::jmin (scrollY + 16, juce::jmax (0, rowsToShow() * trackHeight - lanes.getHeight()));
@@ -981,16 +1285,35 @@ void SurfacePage::mouseDrag (const juce::MouseEvent& e)
     else if (drag == Drag::trimStart)
     {
         // The sound stays where it sounds; the block begins later or earlier in it.
+        double caught = -1.0;
+        if (snap) moved = maket::snapTime (grabbed.start + moved, targets, reach, &caught) - grabbed.start;
         const double by = juce::jlimit (-juce::jmin (grabbed.offset, grabbed.start), grabbed.length - maket::Surface::shortestBlock, moved);
         p->start = grabbed.start + by;
         p->offset = grabbed.offset + by;
         p->length = grabbed.length - by;
+        if (caught >= 0.0 && std::abs (p->start - caught) < 1.0e-6) snapLine = caught;
     }
     else if (drag == Drag::trimEnd)
     {
+        double caught = -1.0;
+        if (snap) moved = maket::snapTime (grabbed.end() + moved, targets, reach, &caught) - grabbed.end();
         const double most = whole > 0.0 ? whole - grabbed.offset : grabbed.length;
         p->length = juce::jlimit (maket::Surface::shortestBlock, juce::jmax (maket::Surface::shortestBlock, most), grabbed.length + moved);
+        if (caught >= 0.0 && std::abs (p->end() - caught) < 1.0e-6) snapLine = caught;
     }
+    else if (drag == Drag::fadeIn)
+        p->fadeIn = juce::jlimit (0.0, juce::jmax (0.0, grabbed.length - grabbed.fadeOut), grabbed.fadeIn + moved);
+    else if (drag == Drag::fadeOut)
+        p->fadeOut = juce::jlimit (0.0, juce::jmax (0.0, grabbed.length - grabbed.fadeIn), grabbed.fadeOut - moved);
+    else if (drag == Drag::gain)
+    {
+        // Up is louder: a fifth of a dB for every pixel, a fiftieth with shift held.
+        const double perPixel = e.mods.isShiftDown() ? 0.02 : 0.2;
+        p->gainDb = juce::jlimit (-60.0, 24.0, std::round ((grabbed.gainDb + (downAt.y - e.y) * perPixel) * 10.0) / 10.0);
+    }
+    // A block made shorter keeps its fades within it.
+    p->fadeIn = juce::jmin (p->fadeIn, p->length);
+    p->fadeOut = juce::jmin (p->fadeOut, p->length - p->fadeIn);
     touched();
     syncHeaders();
     showSelection();
@@ -1006,7 +1329,8 @@ void SurfacePage::mouseUp (const juce::MouseEvent&)
         touched();
     }
     newTrackBelow = false;
-    const bool wasBlock = drag == Drag::move || drag == Drag::trimStart || drag == Drag::trimEnd;
+    if (snapLine >= 0.0) { snapLine = -1.0; repaint(); }
+    const bool wasBlock = drag != Drag::none && drag != Drag::playhead && drag != Drag::loop;
     drag = Drag::none;                  // (before the gesture ends: the view then no longer keeps room for one more track)
     if (wasBlock) endGesture();
 }
@@ -1027,14 +1351,17 @@ bool SurfacePage::keyPressed (const juce::KeyPress& key)
 
 void SurfacePage::resized()
 {
-    auto top = getLocalBounds().removeFromTop (rowHeight).reduced (10, 6);
+    const auto work = workArea();
+    shelf->setVisible (work.getX() > 0);
+    shelf->setBounds (0, 0, work.getX(), getHeight());
+    auto top = work.withHeight (rowHeight).reduced (10, 6);
     fitButton.setBounds (top.removeFromRight (54));
     top.removeFromRight (14);
     zoomInButton.setBounds (top.removeFromRight (30));
     top.removeFromRight (4);
     zoomOutButton.setBounds (top.removeFromRight (30));
 
-    auto second = getLocalBounds().withTrimmedTop (rowHeight).removeFromTop (rowHeight).reduced (10, 6);
+    auto second = work.withTrimmedTop (rowHeight).withHeight (rowHeight).reduced (10, 6);
     playButton.setBounds (second.removeFromLeft (56));
     second.removeFromLeft (4);
     stillButton.setBounds (second.removeFromLeft (72));
@@ -1046,9 +1373,11 @@ void SurfacePage::resized()
     addTrackButton.setBounds (second.removeFromLeft (72));
     second.removeFromLeft (4);
     addSoundButton.setBounds (second.removeFromLeft (76));
+    second.removeFromLeft (20);
+    snapButton.setBounds (second.removeFromLeft (56));
 
     const auto lanes = lanesArea();
-    headerHolder.setBounds (0, lanes.getY(), headerWidth, lanes.getHeight());
+    headerHolder.setBounds (work.getX(), lanes.getY(), headerWidth, lanes.getHeight());
     scrollBar.setBounds (lanes.getX(), lanes.getBottom(), lanes.getWidth(), barThickness);
     downBar.setBounds (lanes.getRight(), lanes.getY(), barThickness, lanes.getHeight());
     viewChanged();
@@ -1088,6 +1417,7 @@ void SurfacePage::paintBlock (juce::Graphics& g, const maket::Placement& p, juce
         const double perPixel = sound->sampleRate / 1000.0 / pixelsPerMs;
         const int length = sound->numSamples(), channels = sound->numChannels();
         const bool fromOverview = perPixel >= maket::Sound::overviewStep && ! sound->overview.empty();
+        const float gain = (float) maket::gainFromDb (p.gainDb);       // the picture follows the block's gain
         juce::RectangleList<float> columns;
         for (int x = shown.getX(); x < shown.getRight(); ++x)
         {
@@ -1110,7 +1440,7 @@ void SurfacePage::paintBlock (juce::Graphics& g, const maket::Placement& p, juce
                 }
             }
             if (low > high) continue;
-            const float top = middle - juce::jlimit (-1.0f, 1.0f, high) * half, bottom = middle - juce::jlimit (-1.0f, 1.0f, low) * half;
+            const float top = middle - juce::jlimit (-1.0f, 1.0f, high * gain) * half, bottom = middle - juce::jlimit (-1.0f, 1.0f, low * gain) * half;
             columns.addWithoutMerging ({ (float) x, top, 1.0f, juce::jmax (1.0f, bottom - top) });
         }
         g.setColour (ink.withAlpha (0.82f));
@@ -1133,12 +1463,44 @@ void SurfacePage::paintBlock (juce::Graphics& g, const maket::Placement& p, juce
     g.drawRect (b, 1);
 }
 
+void SurfacePage::paintHandles (juce::Graphics& g, const maket::Placement& p) const
+{
+    const auto b = blockBounds (p);
+    if (b.getWidth() < 44) return;
+    const bool active = p.id == selected || p.id == hovered;
+    if (active)
+    {
+        // Fade handles: a small square at the top where each fade ends.
+        for (int end = 0; end < 2; ++end)
+        {
+            const int x = end == 0 ? b.getX() + juce::roundToInt (p.fadeIn * pixelsPerMs) : b.getRight() - juce::roundToInt (p.fadeOut * pixelsPerMs);
+            const juce::Rectangle<int> square (juce::jlimit (b.getX(), b.getRight() - 8, x - 4), b.getY() + 1, 8, 8);
+            g.setColour (juce::Colours::white);
+            g.fillRect (square);
+            g.setColour (crossColour);
+            g.drawRect (square, 2);
+        }
+    }
+    if (active || std::abs (p.gainDb) > 0.049)
+    {
+        // The gain: a small tag at the bottom left, dragged up and down.
+        const auto tag = gainTagBounds (p);
+        g.setColour (active ? crossColour : ink.withAlpha (0.55f));
+        g.fillRoundedRectangle (tag.toFloat(), 3.0f);
+        g.setColour (juce::Colours::white);
+        g.setFont (Theme::font (10.5f, true));
+        g.drawText (p.gainDb <= -60.0 ? juce::String ("silent") : (p.gainDb > 0.0 ? "+" : "") + juce::String (p.gainDb, 1) + " dB", tag, juce::Justification::centred, false);
+    }
+}
+
 void SurfacePage::paint (juce::Graphics& g)
 {
     g.fillAll (Theme::background);
 
     // The two rows of the bar.
-    auto top = getLocalBounds().removeFromTop (rowHeight).reduced (14, 0).withTrimmedRight (150);
+    const auto work = workArea();
+    const int left = work.getX();
+    auto top = work.withHeight (rowHeight).reduced (14, 0).withTrimmedRight (150);
     g.setColour (Theme::text);
     g.setFont (Theme::font (15.0f, true));
     const juce::String title ("Build surface");
@@ -1155,7 +1517,7 @@ void SurfacePage::paint (juce::Graphics& g)
                     top, juce::Justification::centredLeft, true);
     }
 
-    auto second = getLocalBounds().withTrimmedTop (rowHeight).removeFromTop (rowHeight).reduced (14, 0).withTrimmedLeft (456);
+    auto second = work.withTrimmedTop (rowHeight).withHeight (rowHeight).reduced (14, 0).withTrimmedLeft (532);
     g.setColour (noticeIsProblem ? Theme::warning : Theme::textMuted);
     juce::String text = notice;
     if (text.isEmpty() && project.isOpen())
@@ -1175,18 +1537,19 @@ void SurfacePage::paint (juce::Graphics& g)
 
     // The corner over the track headers, and what lies under the last header.
     g.setColour (Theme::panel);
-    g.fillRect (0, ruler.getY(), headerWidth, getHeight() - ruler.getY());
+    g.fillRect (left, ruler.getY(), headerWidth, getHeight() - ruler.getY());
     g.setColour (Theme::line);
-    g.fillRect (headerWidth - 1, ruler.getY(), 1, getHeight() - ruler.getY());
-    g.fillRect (0, ruler.getBottom() - 1, headerWidth, 1);
+    g.fillRect (left + headerWidth - 1, ruler.getY(), 1, getHeight() - ruler.getY());
+    g.fillRect (left, ruler.getBottom() - 1, headerWidth, 1);
 
-    if (newTrackBelow && drag == Drag::move)
+    const bool newTrackShows = (newTrackBelow && drag == Drag::move) || (ghostSnippet.isNotEmpty() && ghostTrack == (int) surface.tracks.size());
+    if (newTrackShows)
     {
-        const juce::Rectangle<int> cell (0, trackTop ((int) surface.tracks.size()), headerWidth - 1, trackHeight);
+        const juce::Rectangle<int> cell (left, trackTop ((int) surface.tracks.size()), headerWidth - 1, trackHeight);
         if (cell.getY() >= lanes.getY() - trackHeight)
         {
             g.saveState();
-            g.reduceClipRegion (0, lanes.getY(), headerWidth, lanes.getHeight());
+            g.reduceClipRegion (left, lanes.getY(), headerWidth, lanes.getHeight());
             g.setColour (Theme::accent.withAlpha (0.14f));
             g.fillRect (cell);
             g.setColour (Theme::accent);
@@ -1236,7 +1599,7 @@ void SurfacePage::paint (juce::Graphics& g)
     }
 
     // A block dragged below the last track: the track it will make.
-    if (newTrackBelow && drag == Drag::move)
+    if (newTrackShows)
     {
         const int y = trackTop ((int) surface.tracks.size());
         const juce::Rectangle<int> row (lanes.getX(), y, lanes.getWidth(), trackHeight);
@@ -1302,9 +1665,20 @@ void SurfacePage::paint (juce::Graphics& g)
                 const float y = (float) b.getBottom() - level * (float) b.getHeight();
                 if (i == 0) line.startNewSubPath (x, y); else line.lineTo (x, y);
             }
+            // What the fade takes away lies under a veil: the corner above the line.
+            juce::Path corner (line);
+            corner.lineTo (end == 0 ? (float) b.getX() : (float) b.getRight(), (float) b.getY());
+            corner.closeSubPath();
+            g.setColour (paper.withAlpha (0.6f));
+            g.fillPath (corner);
+            g.setColour (crossColour);
             g.strokePath (line, juce::PathStrokeType (1.6f));
         }
     }
+    // The handles of the block under the mouse and of the selected one; a gain other than 0 dB always shows.
+    for (const auto& p : surface.placements)
+        if (blockBounds (p).intersects (g.getClipBounds())) paintHandles (g, p);
+
     // A track that does not sound now (muted, or others are on solo) lies under a veil.
     bool anySolo = false;
     for (const auto& t : surface.tracks) anySolo = anySolo || t.solo;
@@ -1322,7 +1696,31 @@ void SurfacePage::paint (juce::Graphics& g)
         g.setColour (chosen);
         g.drawRect (blockBounds (*s), 2);
     }
+
+    // A sound dragged from the list: where it would land.
+    if (ghostSnippet.isNotEmpty() && ghostTrack >= 0)
+    {
+        const int x0 = xOf (ghostMs), x1 = xOf (ghostMs + soundLength (ghostSnippet));
+        const juce::Rectangle<int> ghost (x0, trackTop (ghostTrack) + 5, juce::jmax (3, x1 - x0), trackHeight - 11);
+        g.setColour (Theme::accent.withAlpha (0.3f));
+        g.fillRect (ghost);
+        g.setColour (Theme::accent);
+        g.drawRect (ghost, 2);
+        if (const auto* info = project.find (ghostSnippet))
+        {
+            g.setColour (ink);
+            g.setFont (Theme::font (11.5f, true));
+            g.drawText (info->name, ghost.reduced (6, 2), juce::Justification::topLeft, false);
+        }
+    }
     g.restoreState();
+
+    // Where a drag has caught on.
+    if (snapLine >= 0.0)
+    {
+        g.setColour (chosen);
+        g.fillRect (xOf (snapLine), ruler.getY(), 1, lanes.getBottom() - ruler.getY());
+    }
 
     // The playhead.
     const int x = xOf (playhead);

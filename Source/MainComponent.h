@@ -93,7 +93,8 @@ public:
 private:
     /** True when the tab in front has a list on its left. */
     bool currentTabHasList() const      { return tabBar.getCurrent() == Tabs::utilities
-                                                 || (tabBar.getCurrent() == Tabs::library && library != nullptr && library->hasList()); }
+                                                 || (tabBar.getCurrent() == Tabs::library && library != nullptr && library->hasList())
+                                                 || (tabBar.getCurrent() == Tabs::buildSurface && surface != nullptr && surface->hasList()); }
     /** The editor of the snippet in front in the Library and edition tab; null when none is open. */
     EditionPage* editor() const         { return library != nullptr ? library->front() : nullptr; }
 

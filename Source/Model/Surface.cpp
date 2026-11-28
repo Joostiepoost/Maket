@@ -1,6 +1,7 @@
 // Surface.cpp — see Surface.h.
 
 #include "Surface.h"
+#include <cmath>
 
 namespace maket
 {
@@ -80,6 +81,15 @@ Placement& Surface::addPlacement (const juce::String& snippetId, const juce::Str
 void Surface::removePlacement (const juce::String& placementId)
 {
     placements.erase (std::remove_if (placements.begin(), placements.end(), [&] (const Placement& p) { return p.id == placementId; }), placements.end());
+}
+
+double snapTime (double ms, const std::vector<double>& targets, double reach, double* caught)
+{
+    double best = reach, result = ms, target = -1.0;
+    for (double t : targets)
+        if (std::abs (t - ms) <= best) { best = std::abs (t - ms); result = t; target = t; }
+    if (caught != nullptr) *caught = target;
+    return result;
 }
 
 juce::String Surface::toJson() const

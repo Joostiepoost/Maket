@@ -92,6 +92,11 @@ MainComponent::MainComponent()
         library->setListWidth (windowState.listWidth());
         library->setListVisible (listShown);
     }
+    if (surface != nullptr)
+    {
+        surface->setListWidth (windowState.listWidth());
+        surface->setListVisible (listShown);
+    }
     inspector.setVisible (inspectorShown);
 
     commandManager.registerAllCommandsForTarget (this);
@@ -159,7 +164,8 @@ void MainComponent::resized()
     listEdge.setVisible (list);
     if (list)
     {
-        const int width = tabBar.getCurrent() == Tabs::library ? library->getListWidth() : utilities->getListWidth();
+        const int width = tabBar.getCurrent() == Tabs::library ? library->getListWidth()
+                        : tabBar.getCurrent() == Tabs::buildSurface && surface != nullptr ? surface->getListWidth() : utilities->getListWidth();
         listEdge.setBounds (area.getX() + width - PanelEdge::thickness / 2 - 1, area.getY(), PanelEdge::thickness, area.getHeight());
     }
     listEdge.toFront (false);
@@ -171,6 +177,7 @@ void MainComponent::applyPanelWidths()
     const int listWidth = juce::jmin (windowState.listWidth(), juce::jmax (maket::WindowState::listWidthMin, getWidth() / 3));
     if (utilities != nullptr) utilities->setListWidth (listWidth);
     if (library != nullptr)   library->setListWidth (listWidth);
+    if (surface != nullptr)   surface->setListWidth (listWidth);
     resized();
 }
 
@@ -220,6 +227,7 @@ void MainComponent::setListShown (bool shouldShow)
     windowState.setListShown (listShown);
     if (utilities != nullptr) utilities->setListVisible (listShown);
     if (library != nullptr)   library->setListVisible (listShown);
+    if (surface != nullptr)   surface->setListVisible (listShown);
     resized();
     updatePanelButtons();
     commandManager.commandStatusChanged();
