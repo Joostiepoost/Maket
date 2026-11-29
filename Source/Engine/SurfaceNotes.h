@@ -15,6 +15,8 @@
 //   - one more voice, the last, takes every note that plays on Maket's synth;
 //   - mute and solo are a snippet's own affair: they are applied to each
 //     snippet by itself (a solo in one snippet does not silence another);
+//   - the markers that lie in a block's part come along at their moments (a
+//     marker whose name begins with `cpe` is a command to the ePlayer);
 //   - a block that uses a part of its roll plays that part as a play from
 //     the middle and a stop do: a note sounding where the part begins plays
 //     its remainder, a note sounding where it ends ends there.
@@ -39,6 +41,9 @@ struct NoteBlock
     double start = 0.0;         // ms on the surface
     double offset = 0.0;        // ms into the roll: where the block's part begins
     double length = 0.0;        // ms
+    /** Which engine each voice of the roll plays on; empty: `playing::defaultEngines`. (The library's page
+        of a roll gives the choice made there by its voice tags.) */
+    std::vector<playing::VoiceEngine> engines;
 };
 
 struct SurfaceRoll

@@ -54,7 +54,7 @@ public:
         cmdPlayPrescheduled, cmdPlayOn, cmdToggleLoop, cmdToStart,
         cmdToggleAudio = 0x3040,    // stage 3a
         cmdNewProject = 0x3050, cmdOpenProject, cmdCloseProject, cmdImportRolls, cmdProjectPitch, cmdCloseTab,    // stage 3b
-        cmdUndo = 0x3060, cmdRedo, cmdDeleteBlock, cmdDuplicateBlock, cmdAddTrack, cmdProjectVoices                                 // stage 3d
+        cmdUndo = 0x3060, cmdRedo, cmdDeleteBlock, cmdDuplicateBlock, cmdAddTrack, cmdProjectVoices, cmdBackToSurface                                 // stage 3d
     };
 
     /** Audio on: Maket's audio output is open. Off: it is closed and Maket makes no sound of its own and spends no
@@ -122,6 +122,7 @@ private:
     UtilitiesPage* utilities = nullptr;         // owned by `pages`
     LibraryPage* library = nullptr;             // owned by `pages`
     SurfacePage* surface = nullptr;             // owned by `pages`
+    bool cameFromSurface = false;               // a snippet was opened from a block of the build surface: Escape goes back there
     /** True when the build surface is in front and a project is open. */
     bool surfaceInFront() const         { return surface != nullptr && tabBar.getCurrent() == Tabs::buildSurface && surface->hasProject(); }
     bool listShown = true;

@@ -27,10 +27,15 @@ SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::
     {
         if (block.roll == nullptr || block.length <= 0.0) continue;
         // Which engine each voice plays on is decided on the whole roll, not on the part.
-        const auto engines = playing::defaultEngines (*block.roll);
+        const auto engines = block.engines.size() == block.roll->voices.size() ? block.engines : playing::defaultEngines (*block.roll);
         // Mute and solo within the snippet; then its part.
         const auto part = playing::excerpt (playing::audible (*block.roll), block.offset, block.offset + block.length);
         const double shift = block.start - block.offset;
+        for (auto marker : part.markers)
+        {
+            marker.position += shift;
+            result.roll.markers.push_back (std::move (marker));
+        }
 
         for (size_t v = 0; v < part.voices.size() && v < engines.size(); ++v)
         {
@@ -53,6 +58,7 @@ SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::
             }
         }
     }
+    std::stable_sort (result.roll.markers.begin(), result.roll.markers.end(), [] (const Marker& a, const Marker& b) { return a.position < b.position; });
     for (auto& voice : result.roll.voices)
         std::stable_sort (voice.chords.begin(), voice.chords.end(), [] (const Chord& a, const Chord& b) { return a.onset < b.onset; });
     return result;

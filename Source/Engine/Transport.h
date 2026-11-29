@@ -49,6 +49,19 @@ public:
     /** What sounds each voice (stage 2e). Without this every voice gets its default (`playing::defaultEngines`).
         Takes effect at the next play. */
     void setEngines (std::vector<playing::VoiceEngine> newEngines)     { engines = std::move (newEngines); preparedValid = false; }
+
+    /** Stage 3f, "one project, one orchestra" (decided by Joost on 29 Nov 2026). With a list of voice names (the
+        project's voices for the ePlayer) a conTimbre voice plays on the ePlayer voice at the place its NAME has in
+        the list, not at the place the voice has in the roll. An empty list: by the place in the roll, as a roll
+        outside any project plays. A conTimbre voice whose name the list lacks does not play; `unknownVoices` names
+        them after a play. */
+    void setVoiceTable (const juce::StringArray& names)
+    {
+        if (names == voiceTable) return;
+        voiceTable = names;
+        preparedValid = false;
+    }
+    const juce::StringArray& unknownVoices() const          { return unknown; }
     const std::vector<playing::VoiceEngine>& getEngines() const        { return engines; }
 
     /** Where the synth's notes go (null: nowhere), and by how many ms they are moved against the ePlayer's
@@ -122,6 +135,8 @@ private:
     std::vector<playing::VoiceEngine> engines;
     mutable playing::Prepared prepared;         // the roll split by engine, made at the first pass after a change
     mutable bool preparedValid = false;
+    juce::StringArray voiceTable;
+    mutable juce::StringArray unknown;
     NoteSink* synth = nullptr;
     double synthOffset = 0.0;
     bool rollSet = false;

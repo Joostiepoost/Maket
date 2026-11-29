@@ -14,6 +14,8 @@
 #include "../Source/Sound/SurfaceEngine.h"
 #include "../Source/Engine/SurfaceNotes.h"
 #include "../Source/Engine/Playing.h"
+#include "../Source/Engine/Transport.h"
+#include "../Source/Engine/OscScheduler.h"
 #include "../Source/Formats/BachRoll.h"
 #include "../Source/Formats/LlllText.h"
 #include <limits>
@@ -49,7 +51,7 @@ namespace
     }
 }
 
-void testSurface (const juce::File& work)
+void testSurface (const juce::File& work, const juce::File& temp)
 {
     line ("## 15. The build surface and its engine (stage 3d)");
     line();
@@ -386,7 +388,7 @@ void testSurface (const juce::File& work)
         // --- Stage 3e: note blocks as one roll ---
         // A whole at 10 s; B's first second at 11 s; A from 500 ms for one second at 20 s.
         const juce::StringArray table { "Flute", "", "Cello" };
-        const auto made = maket::rollOfNoteBlocks ({ { a, 10000.0, 0.0, 3000.0 }, { b, 11000.0, 0.0, 1000.0 }, { a, 20000.0, 500.0, 1000.0 } }, table);
+        const auto made = maket::rollOfNoteBlocks ({ { a, 10000.0, 0.0, 3000.0, {} }, { b, 11000.0, 0.0, 1000.0, {} }, { a, 20000.0, 500.0, 1000.0, {} } }, table);
         auto onsets = [&made] (size_t voice) { juce::String text; for (const auto& ch : made.roll.voices[voice].chords) text << juce::String (ch.onset, 0) << " "; return text.trim(); };
         bool notes = made.roll.voices.size() == 4 && made.engines.size() == 4 && made.engines[3] == maket::playing::VoiceEngine::synth
                      && onsets (0) == "10000 12000 20000" && onsets (1).isEmpty() && onsets (2) == "11000" && onsets (3) == "10500 20000"
@@ -404,11 +406,175 @@ void testSurface (const juce::File& work)
         notes = notes && sent.trim() == "10000:v1 11000:v3 12000:v1 20000:v1" && used == 4
                 && maket::playing::synthNotesForPass (prepared, 0.0, std::numeric_limits<double>::max()).size() == 2;
         // A voice the list does not have does not play, and is named.
-        const auto without = maket::rollOfNoteBlocks ({ { b, 0.0, 0.0, 1000.0 } }, { "Flute" });
+        const auto without = maket::rollOfNoteBlocks ({ { b, 0.0, 0.0, 1000.0, {} } }, { "Flute" });
         notes = notes && without.unknownVoices == juce::StringArray ({ "Cello" }) && without.conTimbreNotes == 0;
         checkRow (notes, "Note blocks as one roll: a voice plays on the ePlayer voice that carries its name in the project's list, whichever snippet it comes from "
                          "(flute on voice 1, cello on voice 3); notes of the synth go to one voice of their own; times are the surface's; a block that uses a part of its roll "
                          "plays the remainder of a note sounding at its start; a solo inside one snippet does not silence another; a voice the list lacks is named and does not play");
+
+        // --- Stage 3f: one project, one orchestra: a roll in the library plays by the list too ---
+        {
+            // Roll B by itself: Cello at place 1, Flute at place 2 (the Flute's note is not solo: for this check the solo is taken off).
+            maket::Roll alone = *b;
+            alone.voices[0].chords[0].flags = 0;
+            maket::Marker command;
+            command.position = 300.0;
+            maket::readLlllText ("cpe test", command.names);
+            alone.markers.push_back (command);
+
+            auto voicesOf = [] (maket::Transport& t)
+            {
+                const auto pass = t.nextPass (nullptr, 0.0, 100000.0);
+                juce::String text;
+                for (const auto& m : pass.messages)
+                    if (m.message.address == "ctnote") text << "v" << m.message.arguments[0].integer << " ";
+                    else if (m.message.address == "test") text << "cpe@" << juce::String (m.time, 0) << " ";
+                return text.trim();
+            };
+            maket::OscScheduler scheduler;
+            maket::Transport byPlace (scheduler, 9), byName (scheduler, 9), tagged (scheduler, 9), lacking (scheduler, 9);
+            byPlace.setRoll (alone);
+            byName.setRoll (alone);
+            byName.setVoiceTable ({ "Flute", "", "Cello" });
+            // The choice made by a voice's tag holds by name as well: the Flute set to the synth sends no command.
+            tagged.setRoll (alone);
+            tagged.setEngines ({ maket::playing::VoiceEngine::conTimbre, maket::playing::VoiceEngine::synth });
+            tagged.setVoiceTable ({ "Flute", "", "Cello" });
+            lacking.setRoll (alone);
+            lacking.setVoiceTable ({ "Flute" });
+            const auto placeText = voicesOf (byPlace), nameText = voicesOf (byName), taggedText = voicesOf (tagged), lackingText = voicesOf (lacking);
+            const bool one = placeText == "v1 v2 cpe@300" && nameText == "v3 v1 cpe@300" && byName.unknownVoices().isEmpty()
+                             && taggedText == "v3 cpe@300" && lackingText == "v1 cpe@300" && lacking.unknownVoices() == juce::StringArray ({ "Cello" });
+            if (! one) std::cout << "[" << placeText << "] [" << nameText << "] [" << taggedText << "] [" << lackingText << "] " << lacking.unknownVoices().joinIntoString (",") << std::endl;
+            checkRow (one, "One project, one orchestra: without a list a roll's cello and flute play on the ePlayer's voices 1 and 2 (their places in the roll); with the list "
+                           "Flute, (none), Cello they play on voices 3 and 1 (the places of their names); a voice set to the synth by its tag sends no command; "
+                           "a voice the list lacks is named; a `cpe` marker is sent either way");
+        }
+    }
+
+    // --- Stage 3f: material for the closing tests, written as two projects ---
+    {
+        const auto folder = temp.getChildFile ("written by Maket");
+        const auto rollFile = folder.getChildFile ("Synth and conTimbre by Maket.txt");        // written in section 10: a plucked cello and the synth at 1 to 8 s, held from 10 s
+        juce::StringArray remarks;
+
+        auto writeWav = [] (const juce::File& file, const juce::AudioBuffer<float>& samples)
+        {
+            file.deleteFile();
+            std::unique_ptr<juce::OutputStream> stream = file.createOutputStream();
+            if (stream == nullptr) return false;
+            juce::WavAudioFormat wav;
+            auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (samples.getNumChannels()).withBitsPerSample (24));
+            return writer != nullptr && writer->writeFromAudioSampleBuffer (samples, 0, samples.getNumSamples());
+        };
+
+        // 1. The timing project: clicks in a sound file on the very moments of the roll's notes.
+        juce::AudioBuffer<float> clicks (1, 12 * 48000);
+        clicks.clear();
+        for (double at : { 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 10.0 })
+            for (int i = 0; i < 144; ++i)       // 3 ms of 4 kHz, dying away; its first sample on the moment
+                clicks.setSample (0, (int) (at * rate) + i, (float) (0.8 * std::exp (-i / 30.0) * std::cos (2.0 * 3.14159265358979323846 * 4000.0 * i / rate)));
+        const auto clickFile = folder.getChildFile ("Clicks for Synth and conTimbre by Maket.wav");
+        const auto timing = folder.getChildFile ("Timing project by Maket");
+        timing.deleteRecursively();
+        maket::Project project;
+        juce::String rollId, clickId;
+        bool ok = folder.isDirectory() && rollFile.existsAsFile() && writeWav (clickFile, clicks)
+                  && maket::Project::create (timing, rate, 442.0, project).wasOk()
+                  && project.importRoll (rollFile, rollId, remarks).wasOk() && project.importSound (clickFile, clickId, remarks).wasOk();
+        if (ok)
+        {
+            Surface s;
+            const auto t1 = s.addTrack().id;
+            const auto t2 = s.addTrack().id;
+            s.tracks[0].name = "Clicks";
+            s.tracks[1].name = "Notes";
+            s.addPlacement (clickId, t1, 0.0, project.find (clickId)->length);
+            s.addPlacement (rollId, t2, 0.0, project.find (rollId)->length);
+            ok = project.saveSurface (s).wasOk() && project.getVoices().size() == 3 && project.voiceNumber ("cello") == 1;
+        }
+
+        // 2. A large surface: 24 tracks, ten minutes, a thousand blocks of six sounds, and the roll ten times.
+        const auto large = folder.getChildFile ("Large surface by Maket");
+        large.deleteRecursively();
+        maket::Project big;
+        juce::StringArray soundIds;
+        std::vector<double> lengths;
+        bool bigOk = ok && maket::Project::create (large, rate, 442.0, big).wasOk();
+        for (int n = 0; bigOk && n < 6; ++n)
+        {
+            // A tone that swells and dies, each sound at its own pitch and length (3 to 13 s); stereo, the two sides a little apart.
+            const double seconds = 3.0 + 2.0 * n, pitch = 110.0 * std::pow (2.0, n * 5.0 / 12.0);
+            juce::AudioBuffer<float> tone (2, (int) (seconds * rate));
+            for (int c = 0; c < 2; ++c)
+                for (int i = 0; i < tone.getNumSamples(); ++i)
+                {
+                    const double t = i / rate, shape = std::sin (3.14159265358979323846 * t / seconds);
+                    tone.setSample (c, i, (float) (0.12 * shape * shape * std::sin (2.0 * 3.14159265358979323846 * pitch * (1.0 + 0.002 * c) * t)));
+                }
+            const auto file = folder.getChildFile ("Tone " + juce::String (n + 1) + " by Maket.wav");
+            juce::String id;
+            bigOk = writeWav (file, tone) && big.importSound (file, id, remarks).wasOk();
+            file.deleteFile();          // (the project holds its own copy)
+            soundIds.add (id);
+            lengths.push_back (seconds * 1000.0);
+        }
+        Surface bigSurface;
+        int blocks = 0;
+        double buildMs = 0.0, share = 0.0;
+        if (bigOk)
+        {
+            juce::String bigRoll;
+            bigOk = big.importRoll (rollFile, bigRoll, remarks).wasOk();
+            juce::Random random (20261129);
+            for (int t = 0; t < 24; ++t)
+            {
+                const auto id = bigSurface.addTrack().id;
+                bigSurface.tracks.back().pan = (t % 7 - 3) / 3.0;
+                bigSurface.tracks.back().gainDb = -6.0;
+                double at = random.nextDouble() * 4000.0;
+                while (at < 600000.0)
+                {
+                    const int which = random.nextInt (6);
+                    auto& p = bigSurface.addPlacement (soundIds[which], id, at, lengths[(size_t) which]);
+                    p.offset = std::floor (random.nextDouble() * lengths[(size_t) which] * 0.3);
+                    p.length = std::floor ((lengths[(size_t) which] - p.offset) * (0.5 + 0.5 * random.nextDouble()));
+                    p.fadeIn = 50.0; p.fadeOut = 200.0;
+                    p.gainDb = -std::floor (random.nextDouble() * 6.0);
+                    at = p.end() + (random.nextDouble() - 0.25) * 6000.0;      // a gap, or an overlap that crosses over
+                }
+            }
+            const auto notesTrack = bigSurface.addTrack().id;
+            bigSurface.tracks.back().name = "Notes";
+            for (int i = 0; i < 10; ++i) bigSurface.addPlacement (bigRoll, notesTrack, 60000.0 * i, big.find (bigRoll)->length);
+            blocks = (int) bigSurface.placements.size();
+            bigOk = bigOk && big.saveSurface (bigSurface).wasOk();
+
+            // How long it takes to make it ready, and to play it.
+            std::map<juce::String, std::shared_ptr<const maket::Sound>> held;
+            for (const auto& id : soundIds)
+            {
+                auto sound = std::make_shared<maket::Sound>();
+                bigOk = bigOk && maket::readSoundFile (big.soundFile (id), *sound).wasOk();
+                held[id] = sound;
+            }
+            const auto bigSoundOf = [&held] (const juce::String& id) { const auto f = held.find (id); return f != held.end() ? f->second : std::shared_ptr<const maket::Sound>(); };
+            const double before = juce::Time::getMillisecondCounterHiRes();
+            const auto arrangement = maket::buildArrangement (bigSurface, rate, bigSoundOf);
+            buildMs = juce::Time::getMillisecondCounterHiRes() - before;
+            maket::SurfaceEngine engine;
+            engine.setArrangement (arrangement);
+            engine.play (120000.0);
+            const double started = juce::Time::getMillisecondCounterHiRes();
+            play (engine, 10.0);
+            share = (juce::Time::getMillisecondCounterHiRes() - started) / 10000.0 * 100.0;
+            bigOk = bigOk && blocks > 900 && arrangement->clips.size() + 10 == (size_t) blocks;
+        }
+        checkRow (ok && bigOk && buildMs < 200.0 && share < 50.0,
+                  "Two projects are written into `Temp/written by Maket`: **Timing project by Maket** (a sound with clicks on the very moments of the roll's notes, "
+                  "sound and roll both at the start of the surface) and **Large surface by Maket** (25 tracks, ten minutes, " + juce::String (blocks)
+                  + " blocks). The large one is made ready to play in " + juce::String (buildMs, 1) + " ms, and ten seconds of it play in "
+                  + juce::String (share, 1) + " % of real time");
     }
 
     // --- What it costs ---

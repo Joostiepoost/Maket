@@ -595,10 +595,11 @@ void LibraryPage::editVoices()
 {
     if (! project.isOpen()) return;
     auto* w = new juce::AlertWindow ("The project's voices for the ePlayer",
-                                     "One voice on every line, in the order of the voices in the ePlayer's orchestra: the first line is its voice 1, the second its voice 2, "
-                                     "and so on. On the build surface a voice of any snippet plays on the ePlayer voice that carries its name here. "
-                                     "The numbers in front are there for reading only: it is the order of the lines that counts, and they are numbered anew. "
-                                     "A line without a name is a number that is passed over.", juce::MessageBoxIconType::NoIcon);
+                                     juce::String::fromUTF8 ("One voice of your rolls on every line. The voice on the first line plays on the voice that is NAMED voice1 in the ePlayer's "
+                                     "orchestra, the one on the second line on voice2, and so on, in every roll of the project and on the build surface. "
+                                     "(The order of the voices inside the orchestra does not matter; their names voice1, voice2 \xe2\x80\xa6 do.) "
+                                     "What stands before the colon is there for reading only: the place of a line counts, and the lines are numbered anew. "
+                                     "A line without a name is a number that is passed over."), juce::MessageBoxIconType::NoIcon);
     // A field of many lines of its own (the window's own fields have one line); it lives as long as the answer is awaited.
     auto field = std::make_shared<juce::TextEditor>();
     field->setMultiLine (true, false);
@@ -607,7 +608,7 @@ void LibraryPage::editVoices()
     field->setFont (Theme::font (14.0f));
     field->setSize (420, 320);
     juce::StringArray numbered;
-    for (int i = 0; i < project.getVoices().size(); ++i) numbered.add (juce::String (i + 1) + ":  " + project.getVoices()[i]);
+    for (int i = 0; i < project.getVoices().size(); ++i) numbered.add ("voice" + juce::String (i + 1) + ":  " + project.getVoices()[i]);
     field->setText (numbered.joinIntoString ("\n"), false);
     w->addCustomComponent (field.get());
     w->addButton ("Set", 1);
@@ -619,10 +620,11 @@ void LibraryPage::editVoices()
         lines.addLines (field->getText());
         for (const auto& line : lines)
         {
-            // A number and a colon in front are left out: the line's place is its number.
+            // "voice3:" or "3:" in front is left out: the line's place is its number.
             const auto text = line.trim();
-            const auto digits = text.initialSectionContainingOnly ("0123456789");
-            const auto rest = text.substring (digits.length()).trimStart();
+            const auto afterWord = text.startsWithIgnoreCase ("voice") ? text.substring (5).trimStart() : text;
+            const auto digits = afterWord.initialSectionContainingOnly ("0123456789");
+            const auto rest = afterWord.substring (digits.length()).trimStart();
             names.add (digits.isNotEmpty() && rest.startsWithChar (':') ? rest.substring (1).trim() : text);
         }
         const auto set = project.setVoices (names);
@@ -707,6 +709,7 @@ void LibraryPage::openSnippet (const juce::String& id)
     auto& o = addEditor();
     o.id = id;
     o.page->standardPitchNow = [this] { return project.isOpen() ? project.getStandardPitch() : settings.getDouble ("standardPitch"); };
+    o.page->projectVoices = [this] { return project.isOpen() ? project.getVoices() : juce::StringArray(); };       // a snippet plays by the project's list of voices
     o.page->showRoll (roll, info->name);
     bringToFront ((int) open.size() - 1);
 }

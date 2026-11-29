@@ -74,6 +74,8 @@ public:
     std::function<void()> onChanged;        // something the menus show has changed
     std::function<void (const juce::String& kind, const juce::String& name, const juce::StringPairArray& lines)> showDetail;
     std::function<void()> clearDetail;
+    /** A double click on a block: its snippet is to be opened in the library (stage 3f). */
+    std::function<void (const juce::String& snippetId)> onOpenSnippet;
     /** A notes snippet's small picture (the library has them). */
     std::function<const std::vector<maket::notation::MiniLine>* (const juce::String& id)> miniatureOf;
     void audioChanged (bool isOn);

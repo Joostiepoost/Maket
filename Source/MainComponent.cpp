@@ -59,6 +59,14 @@ MainComponent::MainComponent()
             surface->turnAudioOn = [this] { return setAudioOn (true); };
             surface->onWillPlay = [this] { if (library != nullptr) library->stopEverything(); };
             surface->onChanged = [this] { commandManager.commandStatusChanged(); };
+            surface->onOpenSnippet = [this] (const juce::String& id)
+            {
+                if (library == nullptr) return;
+                library->showSnippet (id);
+                showTab (Tabs::library);
+                cameFromSurface = true;         // (after the change of tab, which forgets it)
+                commandManager.commandStatusChanged();
+            };
             surface->miniatureOf = [this] (const juce::String& id) { return library != nullptr ? library->miniature (id) : nullptr; };
             surface->showDetail = [this] (const juce::String& kind, const juce::String& name, const juce::StringPairArray& lines) { inspector.showDetail (kind, name, lines); };
             surface->clearDetail = [this] { if (tabBar.getCurrent() == Tabs::buildSurface) inspector.clearDetail(); };
@@ -209,6 +217,7 @@ void MainComponent::showTab (int index)
 {
     index = juce::jlimit (0, (int) Tabs::count - 1, index);
     if (index == tabBar.getCurrent()) return;
+    cameFromSurface = false;
 
     for (int i = 0; i < Tabs::count; ++i)
         pages[(size_t) i]->setVisible (i == index);
@@ -280,7 +289,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     for (auto id : { cmdOpen, cmdZoomAcrossIn, cmdZoomAcrossOut, cmdZoomDownIn, cmdZoomDownOut, cmdZoomToFit, cmdDrawingTimes,
                      cmdPlayStop, cmdPlayPrescheduled, cmdPlayOn, cmdToggleLoop, cmdToStart, cmdToggleAudio,
                      cmdNewProject, cmdOpenProject, cmdCloseProject, cmdImportRolls, cmdProjectPitch, cmdCloseTab,
-                     cmdUndo, cmdRedo, cmdDeleteBlock, cmdDuplicateBlock, cmdAddTrack, cmdProjectVoices })
+                     cmdUndo, cmdRedo, cmdDeleteBlock, cmdDuplicateBlock, cmdAddTrack, cmdProjectVoices, cmdBackToSurface })
         c.add (id);
 }
 
@@ -357,6 +366,11 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             info.setInfo (juce::String::fromUTF8 ("Import\xe2\x80\xa6"), "Bring bach.roll text files and sound files into the project's library", "File", 0);
             info.addDefaultKeypress ('i', cmd);
             info.setActive (project);
+            return;
+        case cmdBackToSurface:
+            info.setInfo ("Back to the build surface", "After a double click on a block has opened its snippet: back to the build surface", "View", 0);
+            info.addDefaultKeypress (juce::KeyPress::escapeKey, 0);
+            info.setActive (cameFromSurface && tabBar.getCurrent() == Tabs::library);
             return;
         case cmdProjectVoices:
             info.setInfo (juce::String::fromUTF8 ("Voices of the ePlayer\xe2\x80\xa6"), "The project's voices for the conTimbre ePlayer: which name plays on which of its voices", "File", 0);
@@ -489,6 +503,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdImportRolls:    showTab (Tabs::library); library->chooseRollsToImport();    return true;
             case cmdProjectPitch:   library->editStandardPitch();                               return true;
             case cmdProjectVoices:  library->editVoices();                                      return true;
+            case cmdBackToSurface:  showTab (Tabs::buildSurface);                               return true;
             case cmdCloseTab:       library->closeFrontTab();                                   return true;
             default: break;
         }
@@ -584,6 +599,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addSeparator();
         for (int i = 0; i < Tabs::count; ++i)
             m.addCommandItem (&commandManager, cmdShowTab + i);
+        m.addCommandItem (&commandManager, cmdBackToSurface);
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdToggleList);
         m.addCommandItem (&commandManager, cmdToggleInspector);

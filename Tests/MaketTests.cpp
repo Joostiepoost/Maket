@@ -435,7 +435,7 @@ int main (int argc, char** argv)
     std::cout << "State..." << std::endl;                testState (work);
     std::cout << "Project..." << std::endl;              testProject (work, sourceDir.getChildFile ("Temp"));
     std::cout << "Sound..." << std::endl;                testSound (work);
-    std::cout << "Surface..." << std::endl;              testSurface (work);
+    std::cout << "Surface..." << std::endl;              testSurface (work, sourceDir.getChildFile ("Temp"));
     std::cout << "Test material..." << std::endl;        testMaterial (sourceDir.getChildFile ("Temp"));
 
     work.deleteRecursively();

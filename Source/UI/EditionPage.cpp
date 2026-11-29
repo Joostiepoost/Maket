@@ -285,6 +285,7 @@ void EditionPage::startPlaying (double from, bool follow)
     synth.setStandardPitch (standardPitch());
     synth.setLevel (settings.getDouble ("synthLevel"));
     transport.setSynthOffset (settings.getDouble ("synthOffset"));
+    transport.setVoiceTable (projectVoices ? projectVoices() : juce::StringArray());       // one project, one orchestra
     openAudioIfNeeded();
     const auto audioProblem = notice;
 
@@ -298,6 +299,9 @@ void EditionPage::startPlaying (double from, bool follow)
 
     following = follow;
     if (! (noticeIsProblem && audioProblem.isNotEmpty())) notice.clear();     // a problem with the audio output stays in sight
+    if (! transport.unknownVoices().isEmpty())
+        setNotice ("Not in the project's list of ePlayer voices, so silent: " + transport.unknownVoices().joinIntoString (", ")
+                   + juce::String::fromUTF8 ("  (File > Voices of the ePlayer\xe2\x80\xa6)"), true);
     if (! follow) view.setPlayhead (cursor);        // prescheduled: the playhead stays where play began
     startTimer (follow ? 33 : 200);                 // prescheduled: only to keep a loop supplied and to notice the end
     updateBar();

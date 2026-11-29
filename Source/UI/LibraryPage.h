@@ -67,6 +67,8 @@ public:
     std::function<void (const juce::String& id)> onSnippetChanged;
     std::function<void()> onWillPlay;
     void stopEverything()                   { stopAllBut (nullptr); }
+    /** Stage 3f: opens a snippet of the library in a tab (as a click in the list does); for a double click on a block of the build surface. */
+    void showSnippet (const juce::String& id)   { openSnippet (id); }
     /** Stage 3e: a notes snippet's small picture (null when there is none), for the build surface's list and blocks. */
     const std::vector<maket::notation::MiniLine>* miniature (const juce::String& id) const
     {

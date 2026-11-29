@@ -1,6 +1,7 @@
 // Transport.cpp — see Transport.h.
 
 #include "Transport.h"
+#include "SurfaceNotes.h"
 #include "ConTimbre.h"
 #include "Playing.h"
 
@@ -53,7 +54,19 @@ Transport::Pass Transport::nextPass (const Pass* previous, double from, double c
     }
     if (! preparedValid)
     {
-        prepared = playing::prepare (roll, engines);
+        unknown.clear();
+        if (voiceTable.isEmpty()) prepared = playing::prepare (roll, engines);
+        else
+        {
+            // By name: the roll written out on the list's voices, as the build surface does with its note blocks.
+            NoteBlock whole;
+            whole.roll = std::make_shared<Roll> (roll);
+            whole.length = 1.0e15;
+            whole.engines = engines;
+            const auto made = rollOfNoteBlocks ({ whole }, voiceTable);
+            prepared = playing::prepare (made.roll, made.engines);
+            unknown = made.unknownVoices;
+        }
         preparedValid = true;
     }
     pass.messages = playing::messagesForPass (prepared, pass.rollFrom, pass.rollTo, pass.firstNumber, pass.numbers);

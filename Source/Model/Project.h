@@ -64,9 +64,11 @@ public:
     const std::vector<SnippetInfo>& getSnippets() const     { return snippets; }
 
     /** Stage 3e: the project's voices for the conTimbre ePlayer, a stopgap until the instruments of step 7.
-        A voice's place in this list is its number in the ePlayer's orchestra (the first is voice 1); an empty
-        line is a number that is passed over. On the build surface a voice of any snippet plays on the ePlayer
-        voice that carries its name here. The list grows by itself: the first roll that comes into the project
+        A voice's place in this list is its number for the ePlayer: the voice on line k plays on the voice that is
+        NAMED "voice" + k in the ePlayer's orchestra (the ePlayer goes by that name, not by the order of the voices
+        in the orchestra; found at stage 1f.3). An empty line is a number that is passed over. Every roll of the
+        project, in the library and on the build surface, plays by this list ("one project, one orchestra",
+        decided by Joost on 29 Nov 2026). The list grows by itself: the first roll that comes into the project
         gives its voices in their order (so they keep the numbers they have in that roll), every later roll
         adds the names of its conTimbre voices that are not there yet at the end. */
     const juce::StringArray& getVoices() const              { return voices; }

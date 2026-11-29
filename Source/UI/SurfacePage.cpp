@@ -520,7 +520,7 @@ std::vector<maket::NoteBlock> SurfacePage::noteBlocks()
         if (track < 0 || ! isNotes (p.snippetId)) continue;
         const auto& t = surface.tracks[(size_t) track];
         if (t.mute || (anySolo && ! t.solo)) continue;
-        if (auto roll = rollOf (p.snippetId)) blocks.push_back ({ roll, p.start, p.offset, p.length });
+        if (auto roll = rollOf (p.snippetId)) blocks.push_back ({ roll, p.start, p.offset, p.length, {} });
     }
     return blocks;
 }
@@ -704,7 +704,7 @@ void SurfacePage::showSelection()
                 plays.add (name + juce::String::fromUTF8 (" \xe2\x86\x92 ")
                            + (engines[v] == maket::playing::VoiceEngine::synth ? juce::String ("synth")
                               : engines[v] == maket::playing::VoiceEngine::silent ? juce::String ("silent")
-                              : number > 0 ? "ePlayer voice " + juce::String (number) : juce::String ("not in the project's list of voices: silent")));
+                              : number > 0 ? "the ePlayer's voice" + juce::String (number) : juce::String ("not in the project's list of voices: silent")));
             }
             lines.set ("Its voices play on", plays.joinIntoString ("\n"));
         }
@@ -1303,6 +1303,12 @@ void SurfacePage::mouseDoubleClick (const juce::MouseEvent& e)
     if (p == nullptr) return;
     const auto part = partAt (*p, e.getPosition());
     const auto id = p->id;
+    if (part == Part::body)
+    {
+        // A double click on the block itself opens its snippet in the library; Escape there comes back.
+        if (onOpenSnippet && project.find (p->snippetId) != nullptr) onOpenSnippet (p->snippetId);
+        return;
+    }
     if (part != Part::gain && part != Part::fadeIn && part != Part::fadeOut) return;
     edit ([&]
     {

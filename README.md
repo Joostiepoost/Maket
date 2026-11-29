@@ -72,8 +72,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 3b | Projects (a folder), a start panel with the projects opened last, the library for notes: bach rolls imported, a miniature of each, several open at once as tabs | done; tested by Joost on 27 Nov (3b and 3b.1) |
 | 3c | Audio snippets in the library: import as lossless copies at the project's rate, a waveform miniature, a waveform view with play, stop and loop | done; tested by Joost on 28 Nov (a first round, also against Reaper; he goes on testing) |
 | 3d | The build surface with audio: tracks, blocks, edges, gain, fades, crossfades, play and loop, undo. In parts: **3d.1** tracks, blocks, moving, edges, crossings, play, undo; **3d.2** drawing while playing made light, a block dragged below the last track makes a track; **3d.3** play without a moving playhead; **3d.4** a block's own gain and fades, the list of sounds to drag from, snapping | done; all four parts tested by Joost on 28 Nov |
-| 3e | Note blocks on the build surface, linked to their snippets, playing in time with the sound; the project's list of voices for the ePlayer | built 29 Nov; to be tested by Joost |
-| 3f | The closing test of step 3 | |
+| 3e | Note blocks on the build surface, linked to their snippets, playing in time with the sound; the project's list of voices for the ePlayer | done; tested by Joost on 29 Nov |
+| 3f | The closing: one project, one orchestra (the library plays by the project's list too); a double click on a block opens its snippet; the timing project and the large surface for the closing tests | built 29 Nov; to be tested by Joost |
 | 4 | Roll editing: bach's gestures, linear entry, grids, copy and paste, undo, save | |
 | 5 | Slot list and data: the project's slots, all built types, import mapping | |
 | 6 | Slot editing: slot window, slot layer, function editor, dynamics slot | |
@@ -1064,7 +1064,7 @@ Notes come onto the build surface.
 - **Linked, not copied.** A block is an appearance of its snippet: all blocks of one snippet play that snippet's roll. When the snippet changes (*Update from its file* in the library), every block of it plays the new notes.
 - **How a block of notes plays.** As the roll plays in the library: a voice whose notes name a technique plays on the conTimbre ePlayer, another voice on Maket's synth, a voice without a pitched clef not at all; mute and solo inside the snippet hold (a solo in one snippet does not silence another snippet). A block that begins in the middle of its roll plays the remainder of a note that sounds there; a note still sounding at the block's end ends there.
 - **In time with the sound.** Play, stop, loop and *Play ps* drive notes and sound together. The sound starts for the very moment the notes start: the ePlayer's commands are handed over ahead of time as before, and Maket's own sound (blocks of sound and the synth) is delayed by the setting *Synth timing* (Preferences; on Joost's Mac 91 ms), which is the time the ePlayer takes from a command to its sound.
-- **The project's voices for the ePlayer** (*File > Voices of the ePlayer…*). On the surface, snippets with different voices sound together, so the place of a voice in its own roll can no longer be its number on the ePlayer. The project now keeps one list of voice names, in the order of the ePlayer's orchestra: the first line is the ePlayer's voice 1, and so on. A voice of any snippet plays on the ePlayer voice that carries its name. The list makes itself: the first roll of the library gives its voices in their order (so that roll keeps the numbers it had), every later roll adds the names of its conTimbre voices that are new. Change the order in the window to match your orchestra; a line without a name is a number that is passed over. The inspector shows for a selected block of notes where each of its voices plays.
+- **The project's voices for the ePlayer** (*File > Voices of the ePlayer…*). On the surface, snippets with different voices sound together, so the place of a voice in its own roll can no longer be its number on the ePlayer. The project now keeps one list of voice names: the voice on the first line plays on the voice that is *named* `voice1` in the ePlayer's orchestra, the one on the second line on `voice2`, and so on. A voice of any snippet plays on the ePlayer voice that its name leads to. The list makes itself: the first roll of the library gives its voices in their order (so that roll keeps the numbers it had), every later roll adds the names of its conTimbre voices that are new. Change the order in the window to match your orchestra; a line without a name is a number that is passed over. The inspector shows for a selected block of notes where each of its voices plays. (Corrected at 3f: an earlier wording spoke of "the order of the voices in the orchestra". The ePlayer goes by the *names* voice1, voice2 …, not by their order.)
 
 To know:
 
@@ -1086,6 +1086,42 @@ To know:
 9. Stop in the middle of long notes: silence at once, on the ePlayer and the synth.
 10. *Play ps* with a busy surface; Activity Monitor.
 11. Push `Measurements/report.md`.
+
+### After the test of 3e (29 Nov)
+
+All checks passed on Joost's Mac and the tests went as expected. **Decided by Joost: one project, one orchestra.** The ePlayer becomes unstable with many voice names, and loading an orchestra is slow (about two minutes for the eight to ten voices of Doodsbed), so he loads all voices in one orchestra; adding a voice to one orchestra is faster and steadier than changing orchestras.
+
+## How a voice of a roll reaches a voice of the ePlayer
+
+1. **In the roll** a voice has a name (bach's `voicenames`), say `Vlc`, and each of its notes may name a technique in slot 1, say `pizz`.
+2. **In the project** the list of voices (*File > Voices of the ePlayer…*) gives every name a number: its line. Say `Vlc` stands on line 3.
+3. **Maket sends**, for a note of that voice: `program voice3 pizz` (the word `voice3` as text: the technique is set on the ePlayer voice of that *name*), then `ctnote 3 <note number> <pitch> <velocity> <duration>` (the voice as the number 3, and a number of its own for the note). Everything that follows for that note goes by the note's number alone: `ctdynamic <note number> …`, `ctglissando <note number> …`, `ctnoteoff <note number>`. A `gain` goes to `voice3` like the program.
+4. **The ePlayer** plays `ctnote 3 …` on the voice of its orchestra that is *named* `voice3`. It does not count the voices of the orchestra: their order in the file does not matter, their names do (measured at stage 1f.3: a note for number 1 sounded on the voice named `voice1` although another voice stood first). The technique `pizz` must be a program of that name on that orchestra voice.
+
+So the chain is: **name in the roll → line in the project's list → `voiceN` → the orchestra voice of that name → its program of the technique's name.** The names in your rolls never reach the ePlayer; only `voiceN` does. That is why the orchestra `doodsbed by number` has its voices named `voice3` … `voice8`.
+
+Why not send the roll's own names, as ScAst does (`noteon Vlc 57. 110`)? Because that way of the ePlayer addresses a note by its voice and pitch, so two sounding notes of one pitch in one voice cannot be told apart; and the way that gives every note a number (`ctnote`) takes the voice as a number only. It was chosen on 23 Nov for that reason.
+
+Until 3e a roll in the library took N from the place of the voice in that roll. From 3f every roll of a project takes it from the project's list. A roll opened outside any project (*File > Open a bach roll*) still goes by the place of its voices.
+
+## Using stage 3f
+
+- **One project, one orchestra.** A roll of the project now plays in the library on the same ePlayer voices as on the build surface: by the project's list. A voice whose name the list does not have is silent and named in the bar. The choice made with a voice's tag (conTimbre, synth, silent) holds as before.
+- **A double click on a block** of the build surface opens its snippet in *Library and edition*. **Escape** there comes back to the build surface (so does ⌘2 at any time).
+- The voices window shows the lines as `voice1:`, `voice2:` …, the names the ePlayer's orchestra must carry.
+- A marker whose name begins with `cpe` (a command to the ePlayer) is now sent from note blocks on the surface too.
+- **Two projects for the closing tests** are written by `./build.sh tests` into `Temp/written by Maket`:
+  - **Timing project by Maket**: the roll *Synth and conTimbre by Maket* (a plucked cello and the synth together at 1 to 8 s, held from 10 s) and a sound with a click on each of those moments, both at the start of the surface. Its list of voices puts the cello on `voice1`, as the orchestra of stage 2e has it.
+  - **Large surface by Maket**: 25 tracks, ten minutes, over two thousand blocks of six made-up sounds with gains, fades and crossings, and the roll ten times.
+
+### Testing stage 3f
+
+1. `git pull`, then `./build.sh`: `stage 3f`. `./build.sh tests` ends with `All 244 checks passed.`
+2. Your own project: play a roll in the library and the same snippet on the build surface: the same instruments? Then a roll whose voices are not the first roll's: does it play on the right voices now?
+3. Double click a block of notes and a block of sound; Escape.
+4. **Timing, measured.** Open `Temp/written by Maket/Timing project by Maket` (*File > Open project*), load the orchestra of stage 2e in the ePlayer, and record Maket's output and the ePlayer's together, as you did at 2e: play the surface once from the start to 16 s. Then the same with a loop from 0 to 9 s, five rounds. Send the recording: I measure click against pluck against synth.
+5. **Speed.** Open `Temp/written by Maket/Large surface by Maket`. How long does it take to open? Zoom, scroll, drag a block, drag a track's gain: does anything lag? Play it (plain and *Play ps*) with Activity Monitor.
+6. Push `Measurements/report.md`.
 
 ## The repository
 
