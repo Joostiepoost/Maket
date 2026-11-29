@@ -1,6 +1,6 @@
 # Maket: test report
 
-Maket 0.0.1, stage 3d.4. Machine: Apple M4, Mac OSX 27.2.1. Date: 28 Nov 2026 11:38:40pm.
+Maket 0.0.1, stage 3e. Machine: Apple M4, Mac OSX 27.2.1. Date: 29 Nov 2026 10:09:35am.
 
 ## 1. The test program
 
@@ -9,7 +9,7 @@ This program builds Maket's sources that hold no interface code (model, file for
 | Check | Passed |
 | --- | --- |
 | The version reads as three numbers (`0.0.1`) | yes |
-| The build stage reads as a step number and a letter, with the number of a part where there is one (`3d.4`) | yes |
+| The build stage reads as a step number and a letter, with the number of a part where there is one (`3e`) | yes |
 | A work folder can be made in the system's temporary folder and removed again | yes |
 | A text file of 4114 bytes with accents and both kinds of line ending reads back byte for byte | yes |
 | The report folder can be written | yes |
@@ -279,8 +279,8 @@ A listener inside the test program takes the place of Max. This shows that the m
 | --- | --- |
 | Without a target nothing is sent; with one, 50 messages arrive at the listener one by one, each as it was sent | yes |
 | 200 messages, one every 5 ms, all leave and all arrive, in order | yes |
-| None leaves before its time (the earliest: -0.023 ms) | yes |
-| 95 in 100 leave within 2 ms after their time (within 0.007 ms; the latest of all: 0.015 ms, a measurement and not a check, since a busy computer can hold any program up for a moment) | yes |
+| None leaves before its time (the earliest: -0.027 ms) | yes |
+| 95 in 100 leave within 2 ms after their time (within 0.008 ms; the latest of all: 0.014 ms, a measurement and not a check, since a busy computer can hold any program up for a moment) | yes |
 | Six messages with the same time (a chord) leave in the order they were given | yes |
 | A note-off that is due in a minute is sent at once when asked; and what still waits can be dropped and `all_notes_off` sent in its place (as when Maket quits) | yes |
 
@@ -288,8 +288,8 @@ How punctual the send thread was in the run of 200 messages, in milliseconds aft
 
 | | Half of them within | 95 in 100 within | The latest |
 | --- | --- | --- | --- |
-| Left Maket | -0.007 | 0.007 | 0.015 |
-| Arrived at the listener in this program | 0.156 | 0.346 | 0.565 |
+| Left Maket | -0.010 | 0.008 | 0.014 |
+| Arrived at the listener in this program | 0.074 | 0.120 | 0.460 |
 
 ### A command from a typed line (stage 1f.5)
 
@@ -344,14 +344,14 @@ The first three seconds of the dense passage go through the send thread to a lis
 | Check | Passed |
 | --- | --- |
 | All 240 messages are found in the listener's log, none out of order | yes |
-| 95 in 100 arrive within 2 ms of their time (within 0.07 ms; the farthest 0.14 ms) | yes |
+| 95 in 100 arrive within 2 ms of their time (within 0.08 ms; the farthest 0.57 ms) | yes |
 
 ```
 Arrived: 240 of 240 messages; out of order: 0.
-All messages: half within 0.03 ms of their time, 95 in 100 within 0.07 ms, 99 in 100 within 0.09 ms; the farthest 0.14 ms (earliest -0.09, latest +0.14).
-The note-ons alone: half within 0.05 ms of their time, 95 in 100 within 0.07 ms, 99 in 100 within 0.09 ms; the farthest 0.14 ms (earliest -0.09, latest +0.14).
-  Part 1 (a line, 40 notes a second): 95 in 100 within 0.07 ms, the farthest 0.14 ms.
-Leaving Maket: 95 in 100 within 0.02 ms of their time, the latest 0.01 ms after it.
+All messages: half within 0.04 ms of their time, 95 in 100 within 0.08 ms, 99 in 100 within 0.13 ms; the farthest 0.57 ms (earliest -0.13, latest +0.57).
+The note-ons alone: half within 0.05 ms of their time, 95 in 100 within 0.09 ms, 99 in 100 within 0.21 ms; the farthest 0.57 ms (earliest -0.13, latest +0.57).
+  Part 1 (a line, 40 notes a second): 95 in 100 within 0.08 ms, the farthest 0.57 ms.
+Leaving Maket: 95 in 100 within 0.02 ms of their time, the latest 0.03 ms after it.
 ```
 
 ### The takes of 22 Nov on Joost's Mac
@@ -687,26 +687,26 @@ A roll far larger than Joost's own is written into `Temp/written by Maket` and t
 
 | What | Time here |
 | --- | --- |
-| The roll: 24 voices, 20 minutes, 41191 chords, 74157 notes, 7518 of them gliding, 239 markers; as a file 5.9 MB | made in 29 ms |
-| Writing it as a bach.roll text | 83 ms |
-| Reading the file | 94 ms |
-| Working out staves, spelling, heads, accidentals and glides for every note | 19 ms |
-| Preparing a play of the whole roll: 106273 commands for the ePlayer, 37220 notes for the synth | 69 ms |
-| Making the roll ready for the transport (once after opening, and after a change of who plays a voice) | 34 ms |
-| After that: a play from the middle to the end | 12 ms |
-| After that: one round of a loop of 10 s (963 commands, 322 synth notes) | 0.8 ms |
-| From the press of Play to everything being scheduled | 62 ms |
-| Stop: taking back what was scheduled | 6.0 ms |
-| The synth with 128 gliding notes at once: 10 s of sound | 385 ms (3.8 % of the time it lasts) |
-| One block of sound (10.7 ms long) while 37220 synth notes wait their turn | 0.023 ms |
+| The roll: 24 voices, 20 minutes, 41191 chords, 74157 notes, 7518 of them gliding, 239 markers; as a file 5.9 MB | made in 60 ms |
+| Writing it as a bach.roll text | 172 ms |
+| Reading the file | 180 ms |
+| Working out staves, spelling, heads, accidentals and glides for every note | 39 ms |
+| Preparing a play of the whole roll: 106273 commands for the ePlayer, 37220 notes for the synth | 135 ms |
+| Making the roll ready for the transport (once after opening, and after a change of who plays a voice) | 75 ms |
+| After that: a play from the middle to the end | 25 ms |
+| After that: one round of a loop of 10 s (963 commands, 322 synth notes) | 2.2 ms |
+| From the press of Play to everything being scheduled | 137 ms |
+| Stop: taking back what was scheduled | 14 ms |
+| The synth with 128 gliding notes at once: 10 s of sound | 772 ms (7.7 % of the time it lasts) |
+| One block of sound (10.7 ms long) while 37220 synth notes wait their turn | 0.044 ms |
 
 | Check | Passed |
 | --- | --- |
 | `Temp/written by Maket/Large roll by Maket.txt` is written (74157 notes) and, read back, holds the same | yes |
 | Writing, reading and working out the notation each take seconds at most, far less on a fast machine | yes |
 | A play of the whole roll, and of a part of it, is prepared in seconds at most | yes |
-| A round of a loop is worked out from its own ten seconds, not from the whole roll (0.8 ms), and gives the same commands as the plain way | yes |
-| However long the preparing takes, the first note keeps its lead: when everything is scheduled, the start of the roll still lies ahead (here 111 ms), so the opening is not played late or bunched together | yes |
+| A round of a loop is worked out from its own ten seconds, not from the whole roll (2.2 ms), and gives the same commands as the plain way | yes |
+| However long the preparing takes, the first note keeps its lead: when everything is scheduled, the start of the roll still lies ahead (here 100 ms), so the opening is not played late or bunched together | yes |
 | The synth at full load makes sound several times faster than it is heard, and waiting notes cost next to nothing | yes |
 
 ## 12. The window's state and the two clocks (stage 3a)
@@ -760,7 +760,10 @@ Blocks of sound on tracks, played many at once. The sounds here are made by the 
 | Levels: a sound of one channel goes to both sides at its own level; a block at -6 dB is half; a track at +6 dB is double; pan hard left silences the right, pan half right halves the left; a muted track is silent; with a track on solo only that one sounds; two tracks add up | yes |
 | A block's own fades run in a straight line (half way up at half the fade). Two blocks on one track that overlap by 200 ms cross over at equal power: the earlier goes out as the later comes in, each at 0.707 in the middle; on two tracks they simply add up | yes |
 | A loop of 200 ms goes round without a click; Stop ends in silence; a track muted while it plays falls silent at once; through a device at 96 kHz a tone comes out as it is (110 dB clean) | yes |
-| 24 tracks of stereo sound at once take 0.1 % of real time through a device at the project's rate, and 3.8 % through a device at 96 kHz (where every sample is worked out anew) | yes |
+| A start for a moment on the clock: the sound's first sample comes out at the very sample that is heard at that moment, silence before it; when the moment has passed it begins that much further on; a stop before the moment leaves silence | yes |
+| The project's voices for the ePlayer: the first roll gives its voices in their order, a later roll adds the names of its conTimbre voices that are new; learnt at import, kept in project.json, changed by hand, and made from its rolls for a project that has no list yet | yes |
+| Note blocks as one roll: a voice plays on the ePlayer voice that carries its name in the project's list, whichever snippet it comes from (flute on voice 1, cello on voice 3); notes of the synth go to one voice of their own; times are the surface's; a block that uses a part of its roll plays the remainder of a note sounding at its start; a solo inside one snippet does not silence another; a voice the list lacks is named and does not play | yes |
+| 24 tracks of stereo sound at once take 0.3 % of real time through a device at the project's rate, and 7.6 % through a device at 96 kHz (where every sample is worked out anew) | yes |
 
 ## 16. Test material
 
@@ -951,4 +954,4 @@ Needed for the coming stages:
 | 1c maket log | 1d: Maket's send log of 22 Nov, to check the measuring | yes, as `support materials/1c maket log.txt` |
 | 1c max log | 1d: the Max patch's log of 22 Nov, to check the measuring | yes, as `support materials/1c max log.txt` |
 
-All 239 checks passed.
+All 242 checks passed.
