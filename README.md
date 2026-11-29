@@ -73,7 +73,7 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 3c | Audio snippets in the library: import as lossless copies at the project's rate, a waveform miniature, a waveform view with play, stop and loop | done; tested by Joost on 28 Nov (a first round, also against Reaper; he goes on testing) |
 | 3d | The build surface with audio: tracks, blocks, edges, gain, fades, crossfades, play and loop, undo. In parts: **3d.1** tracks, blocks, moving, edges, crossings, play, undo; **3d.2** drawing while playing made light, a block dragged below the last track makes a track; **3d.3** play without a moving playhead; **3d.4** a block's own gain and fades, the list of sounds to drag from, snapping | done; all four parts tested by Joost on 28 Nov |
 | 3e | Note blocks on the build surface, linked to their snippets, playing in time with the sound; the project's list of voices for the ePlayer | done; tested by Joost on 29 Nov |
-| 3f | The closing: one project, one orchestra (the library plays by the project's list too); a double click on a block opens its snippet; the timing project and the large surface for the closing tests | built 29 Nov; to be tested by Joost |
+| 3f | The closing: one project, one orchestra (the library plays by the project's list too); a double click on a block opens its snippet; the timing project and the large surface for the closing tests; **3f.1** a redraw of a large surface made lighter | 3f tested by Joost on 29 Nov; 3f.1 built 29 Nov |
 | 4 | Roll editing: bach's gestures, linear entry, grids, copy and paste, undo, save | |
 | 5 | Slot list and data: the project's slots, all built types, import mapping | |
 | 6 | Slot editing: slot window, slot layer, function editor, dynamics slot | |
@@ -1122,6 +1122,28 @@ Until 3e a roll in the library took N from the place of the voice in that roll. 
 4. **Timing, measured.** Open `Temp/written by Maket/Timing project by Maket` (*File > Open project*), load the orchestra of stage 2e in the ePlayer, and record Maket's output and the ePlayer's together, as you did at 2e: play the surface once from the start to 16 s. Then the same with a loop from 0 to 9 s, five rounds. Send the recording: I measure click against pluck against synth.
 5. **Speed.** Open `Temp/written by Maket/Large surface by Maket`. How long does it take to open? Zoom, scroll, drag a block, drag a track's gain: does anything lag? Play it (plain and *Play ps*) with Activity Monitor.
 6. Push `Measurements/report.md`.
+
+### After the test of 3f (29 Nov): the closing of step 3
+
+All checks passed on Joost's Mac. Rolls play the same in the library as on the surface ("this works well and is very clear"); a double click opens the snippet.
+
+**The timing, measured** from his recording of the timing project (one play from the start, then twelve rounds of a loop of 9.023 s; 104 moments, each with a click in the sound, a plucked cello note on the ePlayer and a synth note):
+
+| | against the click | spread |
+| --- | --- | --- |
+| The synth's notes (Maket's own, timed by the Mac's clock) | together: within 2 ms (the measure itself is no finer) | 0.15 ms |
+| The cello's pluck on the ePlayer: where its attack begins | about 6 ms after the click | |
+| The cello's pluck: half-way up its attack | 11 ms after the click | between 9 and 13.5 ms |
+| The cello's pluck: its first peak | 18 ms after the click | |
+
+- The pluck's times move within a window of 2.6 ms, in a sawtooth from note to note: that is the ePlayer starting notes on its blocks of 128 samples. Maket cannot make that finer.
+- With *Synth timing* at 91 ms the click therefore comes just before the pluck's attack rather than in its middle. That is close to what the ear takes as together for sounds with different attacks. A few ms more (97 to 100) would put the click further into the attack; that is a matter of ear, and Joost's to set.
+- **The loop holds:** every round is 9.02325 s long, to the sample, and the pluck stands in the same place against the click in round 12 as in round 1. Sound and notes go round a loop of the same length.
+- **The two clocks:** over the 108 s of the loop the synth's notes moved 0.3 ms against the clicks: 3 millionths, the same figure as measured at 3a between the sound card's clock and the Mac's. So a surface of ten minutes ends 2 ms apart. Left as it is.
+
+**Speed, the large surface** (25 tracks, 2188 blocks): with *Play ps* about 8 % of a core, with a moving playhead about 40 %. As with the six tracks at 3d: the sound is cheap, the redraw of the playhead's strip is not. Part of that was Maket's own doing: every redraw sorted all blocks and worked out all crossings anew. **Stage 3f.1** keeps these from one change of the surface to the next. What remains is the cost of drawing itself, which was looked into at 3d.3 and left; *Play ps* is the way for heavy surfaces.
+
+Step 3 is closed with this. Still open, noted for later: changes to note blocks heard while playing; a track's gain for notes; typing values in the inspector; several blocks selected at once; looping of a fragment of sound; the start window's credits, the statement on bach and the licence (Joost's wording to come).
 
 ## The repository
 

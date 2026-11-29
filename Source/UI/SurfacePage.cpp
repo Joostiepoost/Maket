@@ -388,6 +388,7 @@ void SurfacePage::projectChanged()
         selected.clear();
         currentTrack.clear();
         notice.clear();
+        derive();
         syncHeaders();
         if (clearDetail) clearDetail();
         updateBar();
@@ -527,7 +528,7 @@ std::vector<maket::NoteBlock> SurfacePage::noteBlocks()
 
 void SurfacePage::rebuild()
 {
-    if (! project.isOpen()) { engine.setArrangement (nullptr); return; }
+    if (! project.isOpen()) { engine.setArrangement (nullptr); derive(); return; }
     // Every block's sound or roll is read, also of a muted track: its blocks are drawn all the same.
     double notesEnd = 0.0;
     for (const auto& p : surface.placements)
@@ -536,6 +537,23 @@ void SurfacePage::rebuild()
         else soundOf (p.snippetId);
     }
     engine.setArrangement (maket::buildArrangement (surface, project.getSampleRate(), [this] (const juce::String& id) { return soundOf (id); }, notesEnd));
+    derive();
+}
+
+void SurfacePage::derive()
+{
+    const int count = (int) surface.placements.size();
+    drawn.order.resize ((size_t) count);
+    for (int i = 0; i < count; ++i) drawn.order[(size_t) i] = i;
+    std::stable_sort (drawn.order.begin(), drawn.order.end(), [this] (int a, int b) { return surface.placements[(size_t) a].start < surface.placements[(size_t) b].start; });
+    const auto fades = fadesOf (surface, [this] (const juce::String& id) { const auto f = sounds.find (id); return f != sounds.end() && f->second != nullptr; });
+    drawn.fadeIn.assign ((size_t) count, 0.0);
+    drawn.fadeOut.assign ((size_t) count, 0.0);
+    for (int i = 0; i < count; ++i)
+    {
+        const auto f = fades.find (surface.placements[(size_t) i].id);
+        if (f != fades.end()) { drawn.fadeIn[(size_t) i] = f->second.first; drawn.fadeOut[(size_t) i] = f->second.second; }
+    }
 }
 
 void SurfacePage::snippetChanged (const juce::String& id)
@@ -1789,29 +1807,30 @@ void SurfacePage::paint (juce::Graphics& g)
     // The blocks, the earlier first so that a later one lies over it; the selected one last.
     g.saveState();
     g.reduceClipRegion (lanes);
-    const auto fades = fadesOf (surface, [this] (const juce::String& id) { const auto f = sounds.find (id); return f != sounds.end() && f->second != nullptr; });
-    std::vector<const maket::Placement*> order;
-    for (const auto& p : surface.placements) order.push_back (&p);
-    std::stable_sort (order.begin(), order.end(), [] (const maket::Placement* a, const maket::Placement* b) { return a->start < b->start; });
-    for (const auto* p : order)
-    {
-        const auto f = fades.find (p->id);
-        const double in = f != fades.end() ? f->second.first : 0.0;
-        paintBlock (g, *p, lanes, in > p->fadeIn + 0.01 ? in : 0.0);
-    }
+    // (The order and the fades come from `drawn`, worked out when the surface last changed.)
+    const bool derived = drawn.order.size() == surface.placements.size();
+    const auto clipNow = g.getClipBounds();
+    if (derived)
+        for (int i : drawn.order)
+        {
+            const auto& p = surface.placements[(size_t) i];
+            const double in = drawn.fadeIn[(size_t) i];
+            paintBlock (g, p, lanes, in > p.fadeIn + 0.01 ? in : 0.0);
+        }
 
     // Fades and crossings: the line of each block's level at its ends.
     g.setColour (crossColour);
-    for (const auto& p : surface.placements)
+    for (size_t n = 0; derived && n < surface.placements.size(); ++n)
     {
-        const auto f = fades.find (p.id);
-        if (f == fades.end()) continue;
+        const double fadeInNow = drawn.fadeIn[n], fadeOutNow = drawn.fadeOut[n];
+        if (fadeInNow * pixelsPerMs < 2.0 && fadeOutNow * pixelsPerMs < 2.0) continue;       // nothing to show: most blocks at most scales
+        const auto& p = surface.placements[n];
         const auto b = blockBounds (p);
-        if (b.isEmpty() || ! b.intersects (lanes) || ! b.intersects (g.getClipBounds())) continue;
-        const bool crossedIn = f->second.first > p.fadeIn + 0.01, crossedOut = f->second.second > p.fadeOut + 0.01;
+        if (b.isEmpty() || ! b.intersects (lanes) || ! b.intersects (clipNow)) continue;
+        const bool crossedIn = fadeInNow > p.fadeIn + 0.01, crossedOut = fadeOutNow > p.fadeOut + 0.01;
         for (int end = 0; end < 2; ++end)
         {
-            const double fade = end == 0 ? f->second.first : f->second.second;
+            const double fade = end == 0 ? fadeInNow : fadeOutNow;
             const float width = (float) (fade * pixelsPerMs);
             if (width < 2.0f) continue;
             const bool equalPower = end == 0 ? crossedIn : crossedOut;
@@ -1836,7 +1855,7 @@ void SurfacePage::paint (juce::Graphics& g)
     }
     // The handles of the block under the mouse and of the selected one; a gain other than 0 dB always shows.
     for (const auto& p : surface.placements)
-        if (blockBounds (p).intersects (g.getClipBounds())) paintHandles (g, p);
+        if ((p.id == selected || p.id == hovered || std::abs (p.gainDb) > 0.049) && blockBounds (p).intersects (clipNow)) paintHandles (g, p);
 
     // A track that does not sound now (muted, or others are on solo) lies under a veil.
     bool anySolo = false;

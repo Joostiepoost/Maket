@@ -117,6 +117,7 @@ private:
     std::vector<maket::NoteBlock> noteBlocks();                                         // of the tracks that sound
     double soundLength (const juce::String& snippetId) const;
     void rebuild();                         // the arrangement the engine plays, from the surface as it is
+    void derive();                          // what drawing needs of the surface, worked out once per change (see `drawn`)
     void beginGesture();
     void touched();
     void endGesture();
@@ -182,6 +183,12 @@ private:
     maket::Synth& synth;
     maket::Transport transport;             // plays the note blocks, as one roll (stage 3e)
     std::vector<maket::Surface> undoStack, redoStack;
+    /** Stage 3f.1. What a redraw needs to know of all blocks together, kept from one change of the surface to the
+        next, so that the thirty redraws a second of a moving playhead do not work it out anew for thousands of
+        blocks: the order in which blocks are drawn (by their start), and how long each fades in and out (its own
+        fades and the crossings with its neighbours). One entry per placement, in the surface's order. */
+    struct Drawn { std::vector<int> order; std::vector<double> fadeIn, fadeOut; };
+    Drawn drawn;
     maket::Surface beforeGesture;
     bool gestureOpen = false, gestureChanged = false;
 
