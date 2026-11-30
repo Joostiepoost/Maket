@@ -95,6 +95,7 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
         s.kind = info->getProperty ("kind").toString();
         s.name = cleanName (info->getProperty ("name").toString());
         s.added = info->getProperty ("added").toString();
+        s.edited = (bool) info->getProperty ("edited");
         if (auto* source = info->getProperty ("source").getDynamicObject())
         {
             s.sourcePath = source->getProperty ("path").toString();
@@ -189,6 +190,7 @@ juce::Result Project::writeInfo (const SnippetInfo& s) const
     object->setProperty ("id", s.id);
     object->setProperty ("name", s.name);
     object->setProperty ("added", s.added);
+    if (s.edited) object->setProperty ("edited", true);
     auto* source = new juce::DynamicObject();
     source->setProperty ("path", s.sourcePath);
     source->setProperty ("modified", s.sourceModified);
@@ -324,6 +326,7 @@ juce::Result Project::updateFromFile (const juce::String& id, juce::StringArray&
     const auto wrote = writeBachRollFile (rollFile (id), roll);
     if (wrote.failed()) return wrote;
     s->sourceModified = source.getLastModificationTime().toMilliseconds();
+    s->edited = false;              // the notes are the file's again
     measure (*s, roll);
     const int voicesBefore = voices.size();
     learnVoices (roll);
@@ -395,8 +398,11 @@ juce::Result Project::saveRoll (const juce::String& id, const Roll& roll)
     auto* s = findMutable (id);
     if (s == nullptr) return juce::Result::fail ("That snippet is not in the library.");
     const auto wrote = writeBachRollFile (rollFile (id), roll);
-    if (wrote.wasOk()) measure (*s, roll);
-    return wrote;
+    if (wrote.failed()) return wrote;
+    measure (*s, roll);
+    if (s->edited) return wrote;
+    s->edited = true;               // stage 4a: "update from its file" asks before it puts the file's notes over these
+    return writeInfo (*s);
 }
 
 } // namespace maket

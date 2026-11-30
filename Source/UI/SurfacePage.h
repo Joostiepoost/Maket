@@ -13,6 +13,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "../Model/Bindings.h"
 #include <functional>
 #include <map>
 #include <memory>
@@ -82,6 +83,10 @@ public:
     /** The tab was brought in front: the inspector shows the selected block again. */
     void tabShown()                         { showSelection(); }
 
+    /** Stage 4a: where the keys and the added keys of the mouse gestures are read from; and: they were changed. */
+    void setBindings (const maket::Bindings* b)     { bindings = b; keysChanged(); }
+    void keysChanged();
+
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
@@ -150,9 +155,10 @@ private:
     void setHovered (const juce::String& placementId);
 
     // --- Snapping ---
-    bool snapping (const juce::ModifierKeys& m) const       { return snapOn != m.isCommandDown(); }
+    bool snapping (const juce::ModifierKeys& m) const;
     std::vector<double> snapTargets (const juce::String& exceptPlacement, bool withPlayhead) const;
     double snapReach() const                                { return 8.0 / pixelsPerMs; }
+    const maket::Bindings* bindings = nullptr;
 
     // --- The list of sounds on the left (called by it) ---
     void shelfDragged (const juce::String& snippetId, juce::Point<int> at, const juce::ModifierKeys&);
@@ -204,6 +210,10 @@ private:
     Drag drag = Drag::none;
     maket::Placement grabbed;               // the block as it was when the drag began
     double grabMs = 0.0, dragAnchor = 0.0;
+    // Stage 4a: an end of the loop, or the bar under it, caught in the ruler.
+    int loopCaught = 0;             // a loophandles::Part
+    bool loopCaughtMoved = false;
+    double loopStartAtPress = 0.0, loopEndAtPress = 0.0, pressedMs = 0.0;
     juce::Point<int> downAt;
 
     double pixelsPerMs = 0.05, scrollMs = 0.0;

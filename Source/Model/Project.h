@@ -32,6 +32,7 @@ struct SnippetInfo
     juce::String sourcePath;        // the file it was imported from, for "update from file"; may be empty
     juce::int64 sourceModified = 0; // that file's time of change when it was read, ms
     juce::String added;             // ISO date and time
+    bool edited = false;            // stage 4a: its notes were changed in Maket since they were read from its file (stored)
 
     // Read from the notes or the sound when the project is opened, not stored:
     int voices = 0, notes = 0;

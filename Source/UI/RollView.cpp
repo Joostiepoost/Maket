@@ -1,6 +1,7 @@
 // RollView.cpp
 
 #include "RollView.h"
+#include "Keys.h"
 #include "PlayheadFlag.h"
 #include "MusicFont.h"
 #include "Theme.h"
@@ -29,6 +30,8 @@ namespace
     const juce::Colour rulerLine   { 0xffb9b9b4 };
     const juce::Colour loopColour  = juce::Colour::fromFloatRGBA (0.68f, 0.48f, 0.69f, 1.0f);      // bach's
     const juce::Colour playColour  = juce::Colour::fromFloatRGBA (0.34f, 0.87f, 0.20f, 1.0f);      // bach's
+    const juce::Colour selectionColour = juce::Colour::fromFloatRGBA (0.8f, 0.0f, 0.8f, 1.0f);     // bach's "selectioncolor"
+    const juce::Colour regionColour { 0xff2f6fd0 };                                                 // the band of "zoom into the region"
 
     juce::String clockLabel (double seconds, bool withTenths)
     {
@@ -70,6 +73,7 @@ namespace
 RollView::RollView()
 {
     setOpaque (true);
+    setWantsKeyboardFocus (true);       // a click on the paper takes the keys away from a text field
     paperLayer.setOpaque (true);
     paperLayer.setBufferedToImage (true);
     for (auto* layer : { &paperLayer, &overlayLayer })
@@ -92,6 +96,7 @@ RollView::~RollView() = default;
 void RollView::clear()
 {
     roll = {};
+    selected.clear();
     voices.clear();
     rollLength = heightUnits = 0.0;
     scrollMs = scrollY = 0.0;
@@ -122,10 +127,79 @@ namespace
 void RollView::setRoll (const maket::Roll& newRoll)
 {
     roll = newRoll;
+    selected.clear();
     rebuild();
     scrollMs = scrollY = 0.0;
     updateScrollBars();
     paperLayer.repaint();
+}
+
+void RollView::updateRoll (const maket::Roll& newRoll)
+{
+    roll = newRoll;
+    maket::edit::fit (roll, selected);
+    rebuild();
+    viewChanged();          // the roll may have become shorter: the place is brought within its limits
+}
+
+void RollView::setSelection (const maket::RollSelection& newSelection)
+{
+    if (newSelection == selected) return;
+    selected = newSelection;
+    markSelection();
+    paperLayer.repaint();
+}
+
+void RollView::markSelection()
+{
+    const bool none = selected.notes.empty();
+    for (auto& v : voices)
+        for (auto& c : v.chords)
+        {
+            bool all = ! c.notes.empty();
+            for (auto& n : c.notes)
+            {
+                n.selected = ! none && selected.has ({ v.place.voice, c.index, n.index });
+                all = all && n.selected;
+            }
+            c.selected = all;
+        }
+}
+
+void RollView::revealSelection()
+{
+    const auto area = rollArea();
+    if (area.isEmpty()) return;
+    for (const auto& v : voices)
+    {
+        if (v.place.hidden) continue;
+        const bool voiceItself = selected.voice == v.place.voice;
+        for (const auto& c : v.chords)
+            for (const auto& n : c.notes)
+            {
+                if (! n.selected && ! voiceItself) continue;
+                const double x = xOf (c.onset), y = voiceItself ? yOf (v.place.offset + 0.5 * (v.place.clef.topUnits() + v.place.clef.bottomUnits())) : yOf (n.units);
+                bool moved = false;
+                if (! voiceItself && (x < area.getX() + 4.0 * spacePixels() || x > area.getRight() - 6.0 * spacePixels()))
+                {
+                    scrollMs = c.onset - 0.3 * area.getWidth() / pixelsPerMs();
+                    moved = true;
+                }
+                if (y < area.getY() + 3.0 * spacePixels() || y > area.getBottom() - 3.0 * spacePixels())
+                {
+                    scrollY += y - area.getCentreY();
+                    moved = true;
+                }
+                if (moved) viewChanged();
+                return;
+            }
+    }
+}
+
+void RollView::scrollByPages (double pages)
+{
+    scrollMs += pages * rollArea().getWidth() / pixelsPerMs();
+    viewChanged();
 }
 
 void RollView::setToneDivision (int newDivision)
@@ -198,6 +272,7 @@ void RollView::rebuild()
             if (chord.notes.empty()) continue;
 
             ChordItem c;
+            c.index = (int) (&chord - voice.chords.data());
             c.onset = chord.onset;
             c.flags = chord.flags | voice.flags;
             int lowest = 1 << 20, highest = -(1 << 20);
@@ -213,6 +288,7 @@ void RollView::rebuild()
             {
                 const auto& note = *notePointer;
                 NoteItem n;
+                n.index = (int) (notePointer - chord.notes.data());
                 const auto spelling = spellAs (note.pitchName, note.cents, division);
                 n.step = spelling.steps;
                 n.accidental = signOf (accidentalOf (spelling.alteration));
@@ -297,6 +373,7 @@ void RollView::rebuild()
         markers.push_back (std::move (item));
     }
     std::stable_sort (markers.begin(), markers.end(), [] (const MarkerItem& a, const MarkerItem& b) { return a.ms < b.ms; });
+    markSelection();
     rebuildMs = juce::Time::getMillisecondCounterHiRes() - began;
 }
 
@@ -458,12 +535,13 @@ void RollView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheel
 {
     if (! hasRoll()) return;
 
-    if (e.mods.isCommandDown())
+    // Which added key makes the wheel zoom comes from the keys table (stage 4a).
+    if (mouseIs ("mouse.wheel.zoom", e.mods))
     {
         setHorizontalZoom (zoomX * std::pow (2.0, wheel.deltaY * 2.0), e.position.x);
         return;
     }
-    if (e.mods.isAltDown())
+    if (mouseIs ("mouse.wheel.staves", e.mods))
     {
         setVerticalZoom (zoomY * std::pow (2.0, wheel.deltaY * 2.0), e.position.y);
         return;
@@ -542,6 +620,9 @@ void RollView::paintPaper (juce::Graphics& g)
             g.setColour (loopColour.withAlpha (loopShownOn ? 1.0f : 0.5f));
             g.fillRect (juce::Rectangle<float> (x1 - 1.0f, 0.0f, 2.0f, (float) rulerHeight));
             g.fillRect (juce::Rectangle<float> (x2 - 1.0f, 0.0f, 2.0f, (float) rulerHeight));
+            // The bar under the loop region (stage 4a): dragged, it moves the whole loop.
+            g.setColour (loopColour.darker (0.35f).withAlpha (loopShownOn ? 1.0f : 0.6f));
+            g.fillRect (juce::Rectangle<float> (x1, (float) (rulerHeight - loopBarHeight), x2 - x1, (float) loopBarHeight - 1.0f));
         }
     }
 
@@ -592,6 +673,27 @@ void RollView::paintOverlay (juce::Graphics& g)
 {
     if (! hasRoll()) return;
     const auto area = rollArea();
+
+    // Stage 4a: the rectangle of a selection being dragged, and the band of "zoom into the region".
+    if (dragged && gesture == Gesture::rectangle)
+    {
+        const auto box = juce::Rectangle<float> (pressedAt, draggedTo).getIntersection (area.toFloat());
+        g.setColour (ink.withAlpha (0.06f));
+        g.fillRect (box);
+        g.setColour (ink.withAlpha (0.55f));
+        g.drawRect (box, 1.0f);
+    }
+    else if (dragged && (gesture == Gesture::zoomIn || gesture == Gesture::zoomOut))
+    {
+        const float x1 = juce::jlimit ((float) area.getX(), (float) area.getRight(), juce::jmin (pressedAt.x, draggedTo.x));
+        const float x2 = juce::jlimit ((float) area.getX(), (float) area.getRight(), juce::jmax (pressedAt.x, draggedTo.x));
+        g.setColour (regionColour.withAlpha (gesture == Gesture::zoomIn ? 0.14f : 0.07f));
+        g.fillRect (juce::Rectangle<float> (x1, (float) area.getY(), x2 - x1, (float) area.getHeight()));
+        g.setColour (regionColour.withAlpha (0.8f));
+        g.fillRect (juce::Rectangle<float> (x1 - 0.5f, (float) area.getY(), 1.0f, (float) area.getHeight()));
+        g.fillRect (juce::Rectangle<float> (x2 - 0.5f, (float) area.getY(), 1.0f, (float) area.getHeight()));
+    }
+
     const float x = (float) xOf (playheadMs);
     if (x < (float) area.getX() - 1.0f || x > (float) area.getRight() + 1.0f) return;
 
@@ -645,8 +747,125 @@ juce::Rectangle<float> RollView::tagBounds (const VoiceItem& v) const
     return { name.getCentreX() - 0.5f * width, name.getBottom() + (shared ? -1.0f : 1.0f), width, shared ? 13.0f : 15.0f };
 }
 
+// --- The mouse (stage 2d: the ruler; stage 4a: selecting and the rest) ----------------
+
+int RollView::addedKeys (const juce::ModifierKeys& mods)                               { return keys::addedKeys (mods); }
+bool RollView::mouseIs (const char* gestureName, const juce::ModifierKeys& mods) const  { return keys::mouseIs (bindings, gestureName, mods); }
+
+RollView::NotePlace RollView::placeOf (const VoiceItem& v, const ChordItem& c, const NoteItem& n) const
+{
+    // As paintNotes draws it.
+    const float space = spacePixels();
+    NotePlace p;
+    p.headWidth = MusicFont::get().noteheadWidth() * space;
+    p.stemX = (float) xOf (c.onset) + (float) c.direction * 0.5f * p.headWidth;
+    p.y = (float) yOf (n.units);
+    p.headLeft = p.stemX + n.headLeft * space;
+    p.lineStart = p.headLeft + p.headWidth - 0.08f * space;
+    p.lineEnd = (float) xOf (n.end);
+    p.tailY = n.glide.empty() ? p.y : (float) yOf (v.place.offset + v.place.clef.unitsOf (n.glide.back().steps));
+    return p;
+}
+
+RollView::Hit RollView::hitAt (juce::Point<float> point) const
+{
+    Hit head, line, stem;
+    if (! rollArea().toFloat().contains (point)) return head;
+    const float space = spacePixels();
+    const double fromMs = timeAt (point.x - 4.0 * space), toMs = timeAt (point.x + 4.0 * space);
+    const float reach = juce::jmax (3.0f, space / 3.0f);
+
+    for (const auto& v : voices)
+    {
+        if (v.place.hidden) continue;
+        for (const auto& c : v.chords)
+        {
+            if (c.end < fromMs || c.onset > toMs) continue;
+            for (const auto& n : c.notes)
+            {
+                const auto p = placeOf (v, c, n);
+                const maket::NoteRef ref { v.place.voice, c.index, n.index };
+                if (juce::Rectangle<float> (p.headLeft, p.y - 0.5f * space, p.headWidth, space).expanded (1.5f).contains (point))
+                    head = { Part::head, ref };
+
+                if (n.glide.empty())
+                {
+                    if (point.x >= p.lineStart - 1.0f && point.x <= p.lineEnd + 3.0f && std::abs (point.y - p.y) <= reach)
+                        line = { Part::line, ref };
+                }
+                else
+                {
+                    // A glide: from point to point, as straight pieces (near enough for a click).
+                    const double onsetX = xOf (c.onset), length = (double) p.lineEnd - onsetX;
+                    juce::Point<float> from (p.lineStart, p.y);
+                    for (size_t i = 1; i < n.glide.size(); ++i)
+                    {
+                        const juce::Point<float> to ((float) (onsetX + n.glide[i].position * length),
+                                                     (float) yOf (v.place.offset + v.place.clef.unitsOf (n.glide[i].steps)));
+                        juce::Point<float> nearest;
+                        if (juce::Line<float> (from, to).getDistanceFromPoint (point, nearest) <= reach + 1.0f) line = { Part::line, ref };
+                        from = to;
+                    }
+                }
+            }
+
+            const float stemX = (float) xOf (c.onset) + (float) c.direction * 0.5f * MusicFont::get().noteheadWidth() * space;
+            const float y1 = (float) yOf (c.stemFromUnits), y2 = (float) yOf (c.stemToUnits);
+            if (std::abs (point.x - stemX) <= 3.0f && point.y >= juce::jmin (y1, y2) && point.y <= juce::jmax (y1, y2) && ! c.notes.empty())
+                stem = { Part::stem, { v.place.voice, c.index, c.notes.front().index } };
+        }
+    }
+    return head.part != Part::none ? head : stem.part != Part::none ? stem : line;
+}
+
+maket::RollSelection RollView::notesIn (juce::Rectangle<float> box) const
+{
+    maket::RollSelection found;
+    const float space = spacePixels();
+    const double fromMs = timeAt (box.getX() - 4.0 * space), toMs = timeAt (box.getRight() + 4.0 * space);
+    for (const auto& v : voices)
+    {
+        if (v.place.hidden) continue;
+        for (const auto& c : v.chords)
+        {
+            if (c.onset < fromMs || c.onset > toMs) continue;
+            for (const auto& n : c.notes)
+            {
+                const auto p = placeOf (v, c, n);
+                // bach takes a note whose head lies in the rectangle.
+                if (box.intersects (juce::Rectangle<float> (p.headLeft, p.y - 0.5f * space, p.headWidth, space)))
+                    found.notes.insert ({ v.place.voice, c.index, n.index });
+            }
+        }
+    }
+    return found;
+}
+
+RollView::LoopPart RollView::loopPartAt (juce::Point<float> point) const
+{
+    if (loopEndMs <= loopStartMs || point.y < 0.0f || point.y >= (float) rulerHeight) return LoopPart::none;
+    const float x1 = (float) xOf (loopStartMs), x2 = (float) xOf (loopEndMs);
+    const bool nearStart = std::abs (point.x - x1) <= 5.0f, nearEnd = std::abs (point.x - x2) <= 5.0f;
+    if (nearStart && nearEnd) return point.x < 0.5f * (x1 + x2) ? LoopPart::start : LoopPart::end;
+    if (nearStart) return LoopPart::start;
+    if (nearEnd)   return LoopPart::end;
+    return point.x > x1 && point.x < x2 && point.y >= (float) (rulerHeight - loopBarHeight - 1) ? LoopPart::bar : LoopPart::none;
+}
+
+void RollView::mouseMove (const juce::MouseEvent& e)
+{
+    // In the ruler the ends of the loop and the bar under it show that they can be dragged.
+    const auto part = hasRoll() && addedKeys (e.mods) == 0 ? loopPartAt (e.position) : LoopPart::none;
+    setMouseCursor (part == LoopPart::start || part == LoopPart::end ? juce::MouseCursor::LeftRightResizeCursor
+                    : part == LoopPart::bar ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor);
+}
+
 void RollView::mouseDown (const juce::MouseEvent& e)
 {
+    gesture = Gesture::none;
+    dragged = false;
+    pressedAt = draggedTo = e.position;
+
     // A click on a voice's tag.
     if (hasRoll() && e.x < rollArea().getX() && e.y > rulerHeight && onVoiceTagClicked)
         for (size_t i = 0; i < voices.size(); ++i)
@@ -654,42 +873,219 @@ void RollView::mouseDown (const juce::MouseEvent& e)
                 && tagBounds (voices[i]).expanded (2.0f).contains (e.position))
             {
                 onVoiceTagClicked (voices[i].place.voice);
-                pressInRuler = draggingLoop = false;
                 return;
             }
 
+    if (! hasRoll()) return;
+    grabKeyboardFocus();
     const auto area = rollArea();
-    pressInRuler = hasRoll() && e.y < rulerHeight && e.x >= area.getX() && e.x < area.getRight();
-    draggingLoop = loopDragged = false;
-    if (! pressInRuler) return;
+    const bool rightButton = e.mods.isRightButtonDown();
 
-    const double ms = juce::jlimit (0.0, rollLength, timeAt (e.x));
-    if (e.mods.isAltDown())
+    // --- The ruler: the playhead and the loop ---
+    if (e.y < rulerHeight && e.x >= area.getX() && e.x < area.getRight())
     {
-        draggingLoop = true;
-        loopAnchorMs = ms;
+        if (rightButton) return;
+        pressMs = juce::jlimit (0.0, rollLength, timeAt (e.x));
+        loopStartAtPress = loopStartMs;
+        loopEndAtPress = loopEndMs;
+        if (mouseIs ("mouse.ruler.loop", e.mods))
+        {
+            gesture = Gesture::loopNew;
+            loopAnchorMs = pressMs;
+            return;
+        }
+        if (addedKeys (e.mods) != 0) return;
+        switch (loopPartAt (e.position))
+        {
+            case LoopPart::start:   gesture = Gesture::loopStart; return;      // a click without a drag still sets the playhead: see mouseUp
+            case LoopPart::end:     gesture = Gesture::loopEnd; return;
+            case LoopPart::bar:     gesture = Gesture::loopMove; return;
+            case LoopPart::none:    break;
+        }
+        gesture = Gesture::playhead;
+        if (onPlayheadSet) onPlayheadSet (pressMs, false);
+        return;
     }
-    else if (onPlayheadSet) onPlayheadSet (ms, false);
+    if (! area.contains (e.getPosition())) return;
+
+    // --- The paper ---
+    if (rightButton)
+    {
+        // The real right button only: with the control key the click is bach's, for later stages.
+        const auto hit = hitAt (e.position);
+        if (hit.part != Part::none)
+        {
+            const bool isIn = hit.part == Part::stem ? maket::edit::wholeChord (roll, selected, hit.note.voice, hit.note.chord) : selected.has (hit.note);
+            if (! isIn)
+            {
+                maket::RollSelection only;
+                if (hit.part == Part::stem) maket::edit::addChord (roll, only, hit.note.voice, hit.note.chord);
+                else                        only.notes.insert (hit.note);
+                setSelection (only);
+                if (onSelectionChanged) onSelectionChanged (selected);
+            }
+        }
+        if (onMenuWanted) onMenuWanted (hit.part != Part::none, juce::jmax (0.0, timeAt (e.x)));
+        return;
+    }
+
+    if (mouseIs ("mouse.roll.zoomIn", e.mods))      { gesture = Gesture::zoomIn; return; }
+    if (mouseIs ("mouse.roll.zoomOut", e.mods))     { gesture = Gesture::zoomOut; return; }
+    if (mouseIs ("mouse.roll.hand", e.mods) || mouseIs ("mouse.roll.handFine", e.mods))
+    {
+        gesture = Gesture::hand;
+        handFine = mouseIs ("mouse.roll.handFine", e.mods);
+        scrollMsAtPress = scrollMs;
+        scrollYAtPress = scrollY;
+        setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+        return;
+    }
+
+    addingToSelection = mouseIs ("mouse.roll.add", e.mods);
+    if (! addingToSelection && addedKeys (e.mods) != 0) return;         // a gesture of a later stage of step 4
+
+    selectionAtPress = selected;
+    const auto hit = hitAt (e.position);
+    if (hit.part == Part::none)
+    {
+        gesture = Gesture::rectangle;
+        return;
+    }
+
+    auto next = selected;
+    if (hit.part == Part::stem)
+    {
+        // The stem stands for the whole chord.
+        const bool whole = maket::edit::wholeChord (roll, selected, hit.note.voice, hit.note.chord);
+        if (addingToSelection && whole)
+        {
+            for (auto it = next.notes.begin(); it != next.notes.end();)
+                it = it->voice == hit.note.voice && it->chord == hit.note.chord ? next.notes.erase (it) : std::next (it);
+        }
+        else if (! whole)
+        {
+            if (! addingToSelection) next.clear();
+            maket::edit::addChord (roll, next, hit.note.voice, hit.note.chord);
+        }
+    }
+    else if (addingToSelection) maket::edit::toggle (next, hit.note);
+    else if (! selected.has (hit.note))
+    {
+        next.clear();
+        next.notes.insert (hit.note);
+    }
+    gesture = Gesture::pressOnNote;
+    if (next != selected)
+    {
+        setSelection (next);
+        if (onSelectionChanged) onSelectionChanged (selected);
+    }
 }
 
 void RollView::mouseDrag (const juce::MouseEvent& e)
 {
-    if (! pressInRuler) return;
+    if (gesture == Gesture::none) return;
+    draggedTo = e.position;
+    if (! dragged && e.getDistanceFromDragStart() < 3) return;
+    dragged = true;
     const double ms = juce::jlimit (0.0, rollLength, timeAt (e.x));
-    if (draggingLoop)
+    constexpr double shortest = 50.0;       // the shortest loop the transport takes
+
+    switch (gesture)
     {
-        if (std::abs (e.getDistanceFromDragStartX()) < 3) return;
-        loopDragged = true;
-        if (onLoopSet) onLoopSet (juce::jmin (loopAnchorMs, ms), juce::jmax (loopAnchorMs, ms));
+        case Gesture::playhead:
+            if (onPlayheadSet) onPlayheadSet (ms, true);
+            break;
+        case Gesture::loopNew:
+            if (onLoopSet) onLoopSet (juce::jmin (loopAnchorMs, ms), juce::jmax (loopAnchorMs, ms));
+            break;
+        case Gesture::loopStart:
+            if (onLoopMoved) onLoopMoved (juce::jmin (ms, loopEndAtPress - shortest), loopEndAtPress);
+            break;
+        case Gesture::loopEnd:
+            if (onLoopMoved) onLoopMoved (loopStartAtPress, juce::jmax (ms, loopStartAtPress + shortest));
+            break;
+        case Gesture::loopMove:
+        {
+            const double length = loopEndAtPress - loopStartAtPress;
+            const double start = juce::jlimit (0.0, juce::jmax (0.0, rollLength - length), loopStartAtPress + timeAt (e.x) - timeAt (pressedAt.x));
+            if (onLoopMoved) onLoopMoved (start, start + length);
+            break;
+        }
+        case Gesture::rectangle:
+        {
+            auto inBox = notesIn (juce::Rectangle<float> (pressedAt, draggedTo).getIntersection (rollArea().toFloat()));
+            if (addingToSelection)
+                for (const auto& r : selectionAtPress.notes) inBox.notes.insert (r);
+            setSelection (inBox);
+            overlayLayer.repaint();
+            break;
+        }
+        case Gesture::zoomIn:
+        case Gesture::zoomOut:
+            overlayLayer.repaint();
+            break;
+        case Gesture::hand:
+        {
+            const double part = handFine ? 0.25 : 1.0;
+            scrollMs = scrollMsAtPress - part * (e.position.x - pressedAt.x) / pixelsPerMs();
+            scrollY = scrollYAtPress - part * (e.position.y - pressedAt.y);
+            viewChanged();
+            break;
+        }
+        case Gesture::pressOnNote:      // dragging notes: stage 4b
+        case Gesture::none:
+            break;
     }
-    else if (onPlayheadSet) onPlayheadSet (ms, true);
 }
 
-void RollView::mouseUp (const juce::MouseEvent&)
+void RollView::mouseUp (const juce::MouseEvent& e)
 {
-    // The option key and a click without a drag: no loop.
-    if (pressInRuler && draggingLoop && ! loopDragged && onLoopSet) onLoopSet (0.0, 0.0);
-    pressInRuler = draggingLoop = false;
+    const auto was = gesture;
+    const bool wasDragged = dragged;
+    gesture = Gesture::none;
+    dragged = false;
+    const auto area = rollArea();
+
+    switch (was)
+    {
+        case Gesture::loopNew:
+            if (! wasDragged && onLoopSet) onLoopSet (0.0, 0.0);        // the loop's key and a click without a drag: no loop
+            break;
+        case Gesture::loopStart:
+        case Gesture::loopEnd:
+        case Gesture::loopMove:
+            if (! wasDragged && onPlayheadSet) onPlayheadSet (pressMs, false);
+            break;
+        case Gesture::rectangle:
+            if (! wasDragged && ! addingToSelection) setSelection ({});     // a click on empty paper: nothing is selected
+            if (selected != selectionAtPress && onSelectionChanged) onSelectionChanged (selected);
+            break;
+        case Gesture::zoomIn:
+        case Gesture::zoomOut:
+        {
+            const double x1 = juce::jlimit ((double) area.getX(), (double) area.getRight(), (double) juce::jmin (pressedAt.x, draggedTo.x));
+            const double x2 = juce::jlimit ((double) area.getX(), (double) area.getRight(), (double) juce::jmax (pressedAt.x, draggedTo.x));
+            if (! wasDragged || x2 - x1 < 4.0) break;
+            // As bach (`roll_mouseup`): in, the dragged stretch fills the width; out, the zoom shrinks by the same
+            // ratio. Either way the start of the dragged stretch comes to stand at the left.
+            const double fromMs = timeAt (x1);
+            const double ratio = area.getWidth() / (x2 - x1);
+            zoomX = juce::jlimit (minZoomX, maxZoomX, was == Gesture::zoomIn ? zoomX * ratio : zoomX / ratio);
+            scrollMs = fromMs - zeroPad() / pixelsPerMs();
+            viewChanged();
+            break;
+        }
+        case Gesture::hand:
+            setMouseCursor (juce::MouseCursor::NormalCursor);
+            break;
+        case Gesture::playhead:
+        case Gesture::pressOnNote:
+        case Gesture::none:
+            break;
+    }
+    juce::ignoreUnused (e);
+    overlayLayer.repaint();
 }
 
 void RollView::paintStaves (juce::Graphics& g, int fromX, int toX)
@@ -737,7 +1133,7 @@ void RollView::paintNotes (juce::Graphics& g, juce::Rectangle<int> area)
             const float topY = (float) yOf (c.direction == 1 ? c.stemToUnits + 7.0 * stepUnits : c.stemFromUnits);         // the highest note
             const float bottomY = (float) yOf (c.direction == 1 ? c.stemFromUnits : c.stemToUnits - 7.0 * stepUnits);      // the lowest note
             const float stemLength = 3.5f * space;
-            const auto stemColour = colourOf (c.maxVelocity, c.flags);
+            const auto stemColour = c.selected ? selectionColour : colourOf (c.maxVelocity, c.flags);
 
             for (const auto& n : c.notes)
             {
@@ -756,7 +1152,7 @@ void RollView::paintNotes (juce::Graphics& g, juce::Rectangle<int> area)
                 }
 
                 // The duration line and its tail: from the right edge of the head to the note's end.
-                const auto colour = colourOf (n.velocity, n.flags);
+                const auto colour = n.selected ? selectionColour : colourOf (n.velocity, n.flags);
                 const float startX = headLeft + headWidth - 0.08f * space;
                 const float endX = (float) xOf (n.end);
                 g.setColour (colour);
@@ -968,15 +1364,17 @@ void RollView::paintHeader (juce::Graphics& g, juce::Rectangle<int> area)
         }
 
         // The name: in the middle of its column, in the colour of a locked, muted or solo voice, as in ScAst's roll.
-        g.setFont (Theme::font (13.0f));
-        g.setColour (flagColour (v.flags, ink));
+        // A voice selected as such (reached from one of its chords, stage 4a) is written in the selection's colour.
+        const bool voiceSelected = selected.voice == v.place.voice;
+        g.setFont (voiceSelected ? Theme::font (13.0f, true) : Theme::font (13.0f));
+        g.setColour (voiceSelected ? selectionColour : flagColour (v.flags, ink));
         g.drawText (v.name, nameBounds (v), juce::Justification::centred, false);
 
         // The left end of the staves and their clefs: once for voices that share them.
         if (! v.place.ownsStaves) continue;
         g.setColour (flagColour (v.flags, staffLine));
         g.fillRect (juce::Rectangle<float> ((float) staffStart, topY, juce::jmax (1.0f, 0.11f * space), bottomY - topY));
-        g.setColour (flagColour (v.flags, ink));
+        g.setColour (voiceSelected ? selectionColour : flagColour (v.flags, ink));       // a selected voice: its clefs too, as bach marks it
         for (const auto& staff : v.place.clef.staves)
             if (const auto sign = clefSign (staff))
                 font.draw (g, sign, (float) staffStart + 0.7f * space,

@@ -1,6 +1,8 @@
 // SurfacePage.cpp — see SurfacePage.h.
 
 #include "SurfacePage.h"
+#include "Keys.h"
+#include "LoopHandles.h"
 #include "Theme.h"
 #include "PlayheadFlag.h"
 #include <algorithm>
@@ -321,16 +323,11 @@ SurfacePage::SurfacePage (maket::SurfaceEngine& e, const maket::Project& p, make
     transport.setSynth (&synth);
     shelf = std::make_unique<Shelf> (*this);
     addChildComponent (*shelf);
-    snapButton.setTooltip (juce::String::fromUTF8 ("Snap: while you drag, a block's start and end, the playhead and the loop's ends catch on the starts and ends of the other blocks, "
-                                                   "on the playhead, on the loop and on the start of the surface. Hold \xe2\x8c\x98 while dragging for the opposite."));
     snapButton.onClick = [this] { snapOn = ! snapOn; updateBar(); };
     snapButton.setToggleState (true, juce::dontSendNotification);
-    playButton.setTooltip ("Play the surface from the playhead through Maket's audio output  (space)");
-    stopButton.setTooltip ("Stop  (space)");
-    loopButton.setTooltip (juce::String::fromUTF8 ("Go round the loop  (L). Set the loop by dragging in the ruler with \xe2\x8c\xa5 held; \xe2\x8c\xa5-click takes it away."));
     addTrackButton.setTooltip ("Add a track at the bottom");
     addSoundButton.setTooltip ("Put a snippet of the library, a sound or notes, at the playhead, on the track clicked last");
-    stillButton.setTooltip (juce::String::fromUTF8 ("Play without a moving playhead: nothing on screen follows the sound, so that drawing costs nothing  (\xe2\x87\xa7space)"));
+    keysChanged();
     playButton.onClick = [this] { if (! isPlaying()) playOrStop(); };
     stillButton.onClick = [this] { playPrescheduled(); };
     stopButton.onClick = [this] { stopPlaying(); };
@@ -868,12 +865,12 @@ void SurfacePage::showBlockMenu (const juce::String& placementId)
     if (p == nullptr) return;
     const double whole = soundLength (p->snippetId);
     juce::PopupMenu m;
-    m.addItem (1, juce::String::fromUTF8 ("Duplicate, right after it     \xe2\x8c\x98" "D"));
+    m.addItem (1, "Duplicate, right after it     " + keys::signs (bindings, "surface.duplicate"));
     m.addItem (2, "Use the whole snippet again", whole > 0.0 && (p->offset > 0.5 || p->length < whole - 0.5));
     m.addItem (4, "Gain back to 0 dB", std::abs (p->gainDb) > 0.049);
     m.addItem (5, "Take its fades away", p->fadeIn > 0.0 || p->fadeOut > 0.0);
     m.addSeparator();
-    m.addItem (3, juce::String::fromUTF8 ("Remove the block     \xe2\x8c\xab"));
+    m.addItem (3, "Remove the block     " + keys::signs (bindings, "surface.remove"));
     m.showMenuAsync (juce::PopupMenu::Options(), [safe = juce::Component::SafePointer<SurfacePage> (this), placementId, whole] (int picked)
     {
         if (safe == nullptr || picked == 0) return;
@@ -1115,7 +1112,7 @@ void SurfacePage::stopPlaying()
 void SurfacePage::toggleLoop()
 {
     loopOn = ! loopOn;
-    if (loopOn && loopEnd <= loopStart) setNotice (juce::String::fromUTF8 ("No loop is set: drag in the ruler with \xe2\x8c\xa5 held."));
+    if (loopOn && loopEnd <= loopStart) setNotice ("No loop is set: drag in the ruler with " + keys::mouseSigns (bindings, "mouse.ruler.loop") + " held.");
     else if (isPlaying())               setNotice ("The loop takes effect at the next play.");
     updateBar();
 }
@@ -1280,7 +1277,7 @@ void SurfacePage::zoomToFit()
 
 void SurfacePage::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
-    if (e.mods.isCommandDown()) { zoomAround (std::pow (1.5, wheel.deltaY * 4.0), msAt (e.x)); return; }
+    if (keys::mouseIs (bindings, "mouse.wheel.zoom", e.mods)) { zoomAround (std::pow (1.5, wheel.deltaY * 4.0), msAt (e.x)); return; }
     const bool tracksOverflow = (int) surface.tracks.size() * trackHeight > lanesArea().getHeight();
     if (std::abs (wheel.deltaX) > std::abs (wheel.deltaY) || e.mods.isShiftDown() || ! tracksOverflow)
     {
@@ -1298,6 +1295,12 @@ void SurfacePage::mouseMagnify (const juce::MouseEvent& e, float scale)     { zo
 
 void SurfacePage::mouseMove (const juce::MouseEvent& e)
 {
+    // In the ruler the ends of the loop and the bar under it show that they can be dragged (stage 4a).
+    if (keys::addedKeys (e.mods) == 0)
+    {
+        const auto part = loophandles::partAt (e.getPosition(), rulerArea(), xOf (loopStart), xOf (loopEnd), loopEnd > loopStart);
+        if (part != loophandles::Part::none) { setMouseCursor (loophandles::cursorFor (part)); return; }
+    }
     auto shape = juce::MouseCursor::NormalCursor;
     const auto* p = blockAt (e.getPosition());
     if (p != nullptr)
@@ -1352,12 +1355,25 @@ void SurfacePage::mouseDown (const juce::MouseEvent& e)
 
     if (ruler.contains (e.getPosition()))
     {
-        if (e.mods.isAltDown())
+        if (keys::mouseHolds (bindings, "mouse.ruler.loop", e.mods))
         {
             drag = Drag::loop;
             dragAnchor = ms;
             loopStart = loopEnd = 0.0;      // a click with the key held, without a drag, takes the loop away
+            loopCaught = 0;
             updateBar();
+        }
+        else if (const auto part = keys::addedKeys (e.mods) == 0 ? loophandles::partAt (e.getPosition(), ruler, xOf (loopStart), xOf (loopEnd), loopEnd > loopStart)
+                                                                 : loophandles::Part::none;
+                 part != loophandles::Part::none)
+        {
+            // Stage 4a: an end of the loop or the bar under it. Without a drag it is a click: see mouseUp.
+            drag = Drag::loop;
+            loopCaught = (int) part;
+            loopCaughtMoved = false;
+            loopStartAtPress = loopStart;
+            loopEndAtPress = loopEnd;
+            pressedMs = ms;
         }
         else if (! isPlaying()) { drag = Drag::playhead; playhead = ms; repaint(); }
         return;
@@ -1396,7 +1412,26 @@ void SurfacePage::mouseDrag (const juce::MouseEvent& e)
     {
         const double at = juce::jmax (0.0, msAt (e.x));
         const double ms = snap ? maket::snapTime (at, snapTargets ({}, false), reach, &snapLine) : at;
-        if (drag == Drag::loop)
+        if (drag == Drag::loop && loopCaught != 0)
+        {
+            // An end, or the whole loop by its bar; the loop stays on or off as it was.
+            if (! loopCaughtMoved && e.getPosition().getDistanceFrom (downAt) < 3) return;
+            loopCaughtMoved = true;
+            const auto part = (loophandles::Part) loopCaught;
+            if (part == loophandles::Part::start)       loopStart = juce::jmin (ms, loopEndAtPress - loophandles::shortest);
+            else if (part == loophandles::Part::end)    loopEnd = juce::jmax (ms, loopStartAtPress + loophandles::shortest);
+            else
+            {
+                const double length = loopEndAtPress - loopStartAtPress;
+                double start = juce::jmax (0.0, loopStartAtPress + msAt (e.x) - msAt (downAt.x));
+                if (snap) start = maket::snapTime (start, snapTargets ({}, false), reach, &snapLine);
+                loopStart = start;
+                loopEnd = start + length;
+            }
+            updateBar();
+            repaint();
+        }
+        else if (drag == Drag::loop)
         {
             loopStart = juce::jmin (dragAnchor, ms);
             loopEnd = juce::jmax (dragAnchor, ms);
@@ -1465,7 +1500,7 @@ void SurfacePage::mouseDrag (const juce::MouseEvent& e)
     else if (drag == Drag::gain)
     {
         // Up is louder: a fifth of a dB for every pixel, a fiftieth with shift held.
-        const double perPixel = e.mods.isShiftDown() ? 0.02 : 0.2;
+        const double perPixel = keys::mouseHolds (bindings, "mouse.surface.fine", e.mods) ? 0.02 : 0.2;
         p->gainDb = juce::jlimit (-60.0, 24.0, std::round ((grabbed.gainDb + (downAt.y - e.y) * perPixel) * 10.0) / 10.0);
     }
     // A block made shorter keeps its fades within it.
@@ -1486,21 +1521,51 @@ void SurfacePage::mouseUp (const juce::MouseEvent&)
         touched();
     }
     newTrackBelow = false;
+    if (drag == Drag::loop && loopCaught != 0 && ! loopCaughtMoved && ! isPlaying())
+    {
+        playhead = pressedMs;           // a click on an end of the loop, or on its bar: the playhead, as anywhere in the ruler
+        repaint();
+    }
+    loopCaught = 0;
     if (snapLine >= 0.0) { snapLine = -1.0; repaint(); }
     const bool wasBlock = drag != Drag::none && drag != Drag::playhead && drag != Drag::loop;
     drag = Drag::none;                  // (before the gesture ends: the view then no longer keeps room for one more track)
     if (wasBlock) endGesture();
 }
 
+bool SurfacePage::snapping (const juce::ModifierKeys& m) const
+{
+    return snapOn != keys::mouseHolds (bindings, "mouse.surface.snap", m);
+}
+
+void SurfacePage::keysChanged()
+{
+    // The tooltips name the keys as they stand in the preferences (stage 4a).
+    const auto key = [this] (const char* id) { const auto s = keys::signs (bindings, id); return s.isEmpty() ? juce::String() : "  (" + s + ")"; };
+    snapButton.setTooltip ("Snap: while you drag, a block's start and end, the playhead and the loop's ends catch on the starts and ends of the other blocks, "
+                           "on the playhead, on the loop and on the start of the surface. Hold " + keys::mouseSigns (bindings, "mouse.surface.snap") + " while dragging for the opposite.");
+    playButton.setTooltip ("Play the surface from the playhead through Maket's audio output" + key ("transport.play"));
+    stopButton.setTooltip ("Stop" + key ("transport.play"));
+    loopButton.setTooltip ("Go round the loop" + key ("transport.loop") + ". Set the loop by dragging in the ruler with " + keys::mouseSigns (bindings, "mouse.ruler.loop")
+                           + " held; a click with it takes the loop away.");
+    stillButton.setTooltip ("Play without a moving playhead: nothing on screen follows the sound, so that drawing costs nothing" + key ("transport.playPs"));
+}
+
 bool SurfacePage::keyPressed (const juce::KeyPress& key)
 {
-    if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey)
+    // The keys of the table (stage 4a); without a table, the defaults.
+    const auto is = [this, &key] (const char* id)
+    {
+        if (bindings != nullptr) return keys::is (*bindings, id, key);
+        return juce::String (id) == "surface.remove" ? (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey) : key == juce::KeyPress::escapeKey;
+    };
+    if (is ("surface.remove"))
     {
         if (! hasSelection()) return false;
         deleteSelected();
         return true;
     }
-    if (key == juce::KeyPress::escapeKey && hasSelection()) { select ({}); return true; }
+    if (is ("surface.deselect") && hasSelection()) { select ({}); return true; }
     return false;
 }
 
@@ -1795,6 +1860,7 @@ void SurfacePage::paint (juce::Graphics& g)
         g.setColour (loopColour.withAlpha (loopOn ? 0.9f : 0.45f));
         g.fillRect (a, ruler.getY(), 1, lanes.getBottom() - ruler.getY());
         g.fillRect (b, ruler.getY(), 1, lanes.getBottom() - ruler.getY());
+        loophandles::drawBar (g, ruler, a, b, loopColour, loopOn);
     }
 
     if (surface.tracks.empty())

@@ -4,6 +4,13 @@
 // roll view, with a bar above it for the file's name and the zoom. Since 2d
 // a second row holds the transport: the roll plays on the conTimbre ePlayer.
 // The library on the left arrives at step 3, editing at step 4.
+//
+// Stage 4a, the first of editing. The page owns the roll as a document: the
+// roll itself, what is selected in it, and the way back (undo). Every change
+// goes through `change`, which keeps the state before it, shows the new
+// roll, fills the inspector and reports the change (the library keeps it in
+// the snippet's file). What a change does to the notes is in Model/RollEdit;
+// here is only who asks for it: a key, a menu, a field of the inspector.
 
 #pragma once
 
@@ -11,9 +18,12 @@
 #include <functional>
 #include <memory>
 
+#include "Inspector.h"
 #include "RollView.h"
 #include "../Audio/AudioOutput.h"
 #include "../Engine/Transport.h"
+#include "../Model/Bindings.h"
+#include "../Model/RollEdit.h"
 #include "../Model/Settings.h"
 
 class EditionPage : public juce::Component,
@@ -21,7 +31,7 @@ class EditionPage : public juce::Component,
                     private juce::Timer
 {
 public:
-    EditionPage (maket::Settings&, maket::OscScheduler&, maket::Synth&, AudioOutput&);
+    EditionPage (maket::Settings&, maket::Bindings&, maket::OscScheduler&, maket::Synth&, AudioOutput&);
     ~EditionPage() override;
 
     /** Shows the file dialog and opens what is chosen. */
@@ -47,6 +57,51 @@ public:
     std::function<void()> onPlayStateChanged;
 
     bool hasRoll() const                { return view.hasRoll(); }
+
+    // --- Stage 4a: the roll as a document ---
+
+    /** The roll as it stands now, with every change. */
+    const maket::Roll& getRoll() const  { return *document; }
+    /** Called a moment after a change (and at once by `flushChanges`): the roll is to be kept. */
+    std::function<void (const maket::Roll&)> onRollChanged;
+    /** Reports a change that still waits to be reported. Call before the page goes away. */
+    void flushChanges();
+    /** True from the first change until `markKept` (for a roll outside a project: until it is exported). */
+    bool hasUnkeptChanges() const       { return unkept; }
+    void markKept()                     { unkept = false; }
+    /** Called when what the menus show may have changed: the selection, undo, the unkept mark. */
+    std::function<void()> onEditStateChanged;
+
+    bool canUndo() const                { return history.canUndo(); }
+    bool canRedo() const                { return history.canRedo(); }
+    juce::String undoName() const       { return history.undoName(); }
+    juce::String redoName() const       { return history.redoName(); }
+    void undo();
+    void redo();
+
+    bool hasSelection() const           { return ! selection.isEmpty(); }
+    void selectAll();
+    /** bach's ⌘-arrows: to the neighbouring element; with nothing selected left and right scroll. */
+    void stepSelection (maket::edit::Step);
+    /** bach's ⌘L, ⌘U, ⌘J: every selected item to its other state (one of maket::RollFlag). */
+    void toggleFlag (int flag);
+    /** bach's V: the selected notes sound at once, all together. */
+    void soundSelection();
+    /** Plays the selected notes only, in time, from the first of them. */
+    void playSelection();
+    /** ⌘I: the keys go to the inspector. */
+    void inspectWithKeys();
+    /** Asks for a file and writes the roll there as bach.roll text. */
+    void exportRoll();
+
+    /** Where the selection is shown; set by the library's page for every editor. */
+    void setInspector (Inspector* i)    { inspector = i; }
+    /** Fills the inspector with what is selected here (when this page shows). */
+    void refreshInspector();
+    /** Set by the main window: shows the inspector's panel when it is hidden. */
+    std::function<void()> showInspectorPanel;
+    /** The keys were changed in the preferences: the tooltips name them anew. */
+    void keysChanged();
     RollView& rollView()                { return view; }
 
     /** Zoom by a step: +1 in, -1 out. */
@@ -91,7 +146,32 @@ private:
     void take (const maket::Roll&);
     double standardPitch() const;
     bool wasPlaying = false;
-    void startPlaying (double from, bool follow);
+    void startPlaying (double from, bool follow, const maket::Roll* onlyThis = nullptr);
+
+    // Stage 4a.
+    std::shared_ptr<const maket::Roll> document { std::make_shared<maket::Roll>() };
+    maket::RollSelection selection;
+    maket::RollHistory history;
+    Inspector* inspector = nullptr;
+    bool unkept = false;
+    bool transportBehind = false;       // the transport still holds the roll of before the last change (or a selection)
+    bool selectionPlay = false, loopOnBeforeSelectionPlay = false;
+    bool change (const juce::String& what, const std::function<bool (maket::Roll&, maket::RollSelection&)>& how);
+    void show (const std::shared_ptr<const maket::Roll>&, const maket::RollSelection&);
+    void applied();
+    void selectionChanged();
+    void endSelectionPlay();
+    void showMenu (bool onNote, double ms);
+    bool inspectorKey (const juce::KeyPress&);
+    juce::String typedNumber (const juce::String& typed, double& value) const;
+    struct Later : public juce::Timer
+    {
+        std::function<void()> fire;
+        void timerCallback() override   { stopTimer(); if (fire) fire(); }
+    };
+    Later keepLater;
+    juce::TextButton selectionButton;
+    std::unique_ptr<juce::FileChooser> exportChooser;
     void timerCallback() override;
     void setNotice (const juce::String& text, bool isProblem = false);
     juce::String transportText() const;
@@ -101,6 +181,7 @@ private:
     void openAudioIfNeeded();
 
     maket::Settings& settings;
+    maket::Bindings& bindings;
     maket::OscScheduler& scheduler;
     maket::Synth& synth;
     AudioOutput& audio;

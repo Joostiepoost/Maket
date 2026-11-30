@@ -1,8 +1,10 @@
 // EditionPage.cpp
 
 #include "EditionPage.h"
+#include "Keys.h"
 #include "Theme.h"
 #include "../Formats/BachRoll.h"
+#include "../Notation/Spelling.h"
 
 namespace
 {
@@ -19,11 +21,25 @@ namespace
     }
 }
 
-EditionPage::EditionPage (maket::Settings& s, maket::OscScheduler& sched, maket::Synth& syn, AudioOutput& out)
-    : settings (s), scheduler (sched), synth (syn), audio (out), transport (sched, transportTag)
+EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket::OscScheduler& sched, maket::Synth& syn, AudioOutput& out)
+    : settings (s), bindings (keysTable), scheduler (sched), synth (syn), audio (out), transport (sched, transportTag)
 {
     setOpaque (true);
     transport.setSynth (&synth);
+
+    // Stage 4a: selecting, the menus of the right button, the loop's ends.
+    view.setBindings (&bindings);
+    view.onSelectionChanged = [this] (const maket::RollSelection& chosen) { selection = chosen; selectionChanged(); };
+    view.onMenuWanted = [this] (bool onNote, double ms) { showMenu (onNote, ms); };
+    view.onLoopMoved = [this] (double start, double end)
+    {
+        transport.setLoop (start, end);         // on or off as it was
+        view.setLoop (transport.loopStart(), transport.loopEnd(), transport.isLoopOn());
+        if (transport.isPlaying()) setNotice ("The loop takes effect at the next play.");
+    };
+    keepLater.fire = [this] { if (onRollChanged) onRollChanged (*document); };
+    selectionButton.setButtonText ("Play sel");
+    selectionButton.onClick = [this] { playSelection(); };
 
     // A click on a voice's tag: conTimbre, synth, silent, and round again.
     view.onVoiceTagClicked = [this] (int voice)
@@ -46,15 +62,11 @@ EditionPage::EditionPage (maket::Settings& s, maket::OscScheduler& sched, maket:
     stopButton.setButtonText ("Stop");
     loopButton.setButtonText ("Loop");
     loopButton.setClickingTogglesState (false);
-    playButton.setTooltip ("Play from the playhead, on the conTimbre ePlayer and on Maket's synth; the playhead follows the sound  (space)");
-    prescheduledButton.setTooltip (juce::String::fromUTF8 ("Play prescheduled: the same, but nothing on screen follows the sound  (\xe2\x87\xa7space)"));
-    stopButton.setTooltip (juce::String::fromUTF8 ("Stop; the playhead goes back to where play began  (space). \xe2\x8c\xa5space plays on from where it stopped"));
-    loopButton.setTooltip (juce::String::fromUTF8 ("Go round the loop region  (L). Mark the region by dragging in the ruler with \xe2\x8c\xa5 held; \xe2\x8c\xa5-click removes it"));
     playButton.onClick = [this] { if (! transport.isPlaying()) startPlaying (cursor, true); };
     prescheduledButton.onClick = [this] { playPrescheduled(); };
     stopButton.onClick = [this] { stopPlaying(); };
     loopButton.onClick = [this] { toggleLoop(); };
-    for (auto* b : { &playButton, &prescheduledButton, &stopButton, &loopButton })
+    for (auto* b : { &playButton, &prescheduledButton, &selectionButton, &stopButton, &loopButton })
     {
         b->setWantsKeyboardFocus (false);       // the space bar is the transport's, not the last button's
         addAndMakeVisible (*b);
@@ -85,11 +97,6 @@ EditionPage::EditionPage (maket::Settings& s, maket::OscScheduler& sched, maket:
     downOut.setButtonText (juce::String::fromUTF8 ("\xe2\x88\x92"));
     downIn.setButtonText ("+");
     fitButton.setButtonText ("Fit");
-    acrossOut.setTooltip (juce::String::fromUTF8 ("Less time detail  (\xe2\x8c\x98\xe2\x88\x92)"));
-    acrossIn.setTooltip (juce::String::fromUTF8 ("More time detail  (\xe2\x8c\x98+)"));
-    downOut.setTooltip (juce::String::fromUTF8 ("Smaller staves  (\xe2\x8c\xa5\xe2\x8c\x98\xe2\x88\x92)"));
-    downIn.setTooltip (juce::String::fromUTF8 ("Larger staves  (\xe2\x8c\xa5\xe2\x8c\x98+)"));
-    fitButton.setTooltip (juce::String::fromUTF8 ("The whole roll in the window  (\xe2\x8c\x98" "0)"));
     acrossOut.onClick = [this] { zoomAcross (-1); };
     acrossIn.onClick  = [this] { zoomAcross (1); };
     downOut.onClick   = [this] { zoomDown (-1); };
@@ -120,13 +127,35 @@ EditionPage::EditionPage (maket::Settings& s, maket::OscScheduler& sched, maket:
 
     view.onViewChanged = [this] { repaint (barArea); };
     addChildComponent (view);
+    keysChanged();
     updateBar();
 }
-
 EditionPage::~EditionPage()
 {
+    keepLater.stopTimer();
+    if (inspector != nullptr) inspector->release (this);
     stopTimer();
     transport.stop();
+}
+
+void EditionPage::keysChanged()
+{
+    // The tooltips name the keys as they stand in the preferences (stage 4a).
+    const auto key = [this] (const char* id) { return keys::hint (bindings, id); };
+    const auto mouse = [this] (const char* id) { return bindings.get (id).toDisplay(); };
+    playButton.setTooltip ("Play from the playhead, on the conTimbre ePlayer and on Maket's synth; the playhead follows the sound" + key ("transport.play"));
+    prescheduledButton.setTooltip ("Play prescheduled: the same, but nothing on screen follows the sound" + key ("transport.playPs"));
+    selectionButton.setTooltip ("Play the selected notes only, in time, from the first of them" + key ("transport.playSelection")
+                                + ". The key " + bindings.get ("roll.sound").toDisplay() + " lets them sound all at once");
+    stopButton.setTooltip ("Stop; the playhead goes back to where play began" + key ("transport.play")
+                           + ". Play on from where it stopped:" + key ("transport.playOn"));
+    loopButton.setTooltip ("Go round the loop region" + key ("transport.loop") + ". Mark the region by dragging in the ruler with "
+                           + mouse ("mouse.ruler.loop") + " held; a click with it removes the region. Drag its ends, or the bar under it, to move it");
+    acrossOut.setTooltip ("Less time detail" + key ("view.zoomOut"));
+    acrossIn.setTooltip ("More time detail" + key ("view.zoomIn"));
+    downOut.setTooltip ("Smaller staves" + key ("view.stavesSmaller"));
+    downIn.setTooltip ("Larger staves" + key ("view.stavesLarger"));
+    fitButton.setTooltip ("The whole roll in the window" + key ("view.fit"));
 }
 
 void EditionPage::chooseFile()
@@ -172,13 +201,25 @@ double EditionPage::standardPitch() const
     return standardPitchNow ? standardPitchNow() : settings.getDouble ("standardPitch");
 }
 
+namespace
+{
+    juce::String facts (const maket::Roll& roll)
+    {
+        return juce::String ((int) roll.voices.size()) + " voices, " + juce::String (roll.numNotes()) + " notes, "
+               + juce::String (juce::roundToInt (std::floor (roll.length() / 60000.0))) + "'"
+               + juce::String (juce::roundToInt (std::fmod (roll.length() / 1000.0, 60.0))).paddedLeft ('0', 2) + "\"";
+    }
+}
 void EditionPage::take (const maket::Roll& roll)
 {
     problem.clear();
-    detail = juce::String ((int) roll.voices.size()) + " voices, " + juce::String (roll.numNotes()) + " notes, "
-             + juce::String (juce::roundToInt (std::floor (roll.length() / 60000.0))) + "'"
-             + juce::String (juce::roundToInt (std::fmod (roll.length() / 1000.0, 60.0))).paddedLeft ('0', 2) + "\"";
+    detail = facts (roll);
     stopTimer();
+    keepLater.stopTimer();          // what waited to be kept belonged to the roll that goes
+    document = std::make_shared<const maket::Roll> (roll);
+    selection.clear();
+    history.clear();
+    unkept = transportBehind = selectionPlay = false;
     transport.stop();               // a roll that plays is stopped before another takes its place
     transport.setRoll (roll);       // every voice gets its default engine
     transport.setLoop (0.0, 0.0);
@@ -193,6 +234,8 @@ void EditionPage::take (const maket::Roll& roll)
     updateBar();
     resized();
     repaint();
+    refreshInspector();
+    if (onEditStateChanged) onEditStateChanged();
 }
 
 void EditionPage::filesDropped (const juce::StringArray& files, int, int)
@@ -221,6 +264,7 @@ void EditionPage::updateBar()
     const bool playing = transport.isPlaying();
     playButton.setEnabled (has && ! playing);
     prescheduledButton.setEnabled (has && ! playing);
+    selectionButton.setEnabled (has && ! playing && ! selection.isEmpty());
     stopButton.setEnabled (has && playing);
     loopButton.setEnabled (has);
     loopButton.setToggleState (transport.isLoopOn(), juce::dontSendNotification);
@@ -276,10 +320,27 @@ void EditionPage::audioChanged (bool isOn, const juce::String& trouble)
     updateBar();
 }
 
-void EditionPage::startPlaying (double from, bool follow)
+void EditionPage::startPlaying (double from, bool follow, const maket::Roll* onlyThis)
 {
     if (! view.hasRoll()) return;
     if (onWillPlay) onWillPlay();               // whatever else plays is stopped first
+    endSelectionPlay();
+
+    // Stage 4a: the transport gets the roll as it stands now; a change made while it played is heard from here on.
+    // A play of the selection gives it the selected notes alone; the next play gives it the whole roll back.
+    if (onlyThis != nullptr)
+    {
+        transport.updateRoll (*onlyThis);
+        transportBehind = true;
+        selectionPlay = true;
+        loopOnBeforeSelectionPlay = transport.isLoopOn();
+        transport.setLoopOn (false);
+    }
+    else if (transportBehind)
+    {
+        transport.updateRoll (*document);
+        transportBehind = false;
+    }
 
     scheduler.setPlayer (settings.get ("ePlayerHost"), settings.getInt ("ePlayerPort"));
     synth.setStandardPitch (standardPitch());
@@ -292,6 +353,7 @@ void EditionPage::startPlaying (double from, bool follow)
     juce::String why;
     if (! transport.play (from, standardPitch(), why))
     {
+        endSelectionPlay();
         setNotice (why, true);
         updateBar();
         return;
@@ -326,9 +388,16 @@ void EditionPage::playOn()
     startPlaying (from > 0.0 && from < transport.rollLength() ? from : cursor, true);
 }
 
+void EditionPage::endSelectionPlay()
+{
+    if (! selectionPlay) return;
+    selectionPlay = false;
+    transport.setLoopOn (loopOnBeforeSelectionPlay);
+}
 void EditionPage::stopPlaying()
 {
     transport.stop();
+    endSelectionPlay();
     stopTimer();
     view.setPlayhead (cursor);
     updateBar();
@@ -374,6 +443,7 @@ void EditionPage::timerCallback()
         if (playedBefore)
         {
             // The roll has run to its end.
+            endSelectionPlay();
             view.setPlayhead (cursor);
             updateBar();
         }
@@ -395,6 +465,7 @@ juce::String EditionPage::transportText() const
     if (notice.isNotEmpty()) return notice;
     if (! transport.isPlaying()) return "from " + timeText (cursor);
     const juce::String round = transport.isLoopOn() && transport.hasLoop() && transport.startedFrom() < transport.loopEnd() ? ", round the loop" : "";
+    if (selectionPlay) return "the selection plays";
     return following ? "playing" + round
                      : "playing prescheduled from " + timeText (transport.startedFrom()) + round;
 }
@@ -412,18 +483,20 @@ void EditionPage::resized()
     // The second row: the transport at the left, the two menus at the right.
     transportArea = barArea.withTrimmedTop (rowHeight);
     auto row = transportArea.reduced (10, 7).withTrimmedTop (-3).withTrimmedBottom (3);
-    playButton.setBounds (row.removeFromLeft (56));
+    playButton.setBounds (row.removeFromLeft (50));
     row.removeFromLeft (4);
-    prescheduledButton.setBounds (row.removeFromLeft (72));
+    prescheduledButton.setBounds (row.removeFromLeft (66));
     row.removeFromLeft (4);
-    stopButton.setBounds (row.removeFromLeft (56));
+    selectionButton.setBounds (row.removeFromLeft (68));
+    row.removeFromLeft (4);
+    stopButton.setBounds (row.removeFromLeft (50));
+    row.removeFromLeft (10);
+    loopButton.setBounds (row.removeFromLeft (50));
     row.removeFromLeft (12);
-    loopButton.setBounds (row.removeFromLeft (56));
-    row.removeFromLeft (14);
-    velocityBox.setBounds (row.removeFromRight (140));
-    row.removeFromRight (8);
-    gridBox.setBounds (row.removeFromRight (128));
-    row.removeFromRight (12);
+    velocityBox.setBounds (row.removeFromRight (134));
+    row.removeFromRight (6);
+    gridBox.setBounds (row.removeFromRight (120));
+    row.removeFromRight (10);
     transportTextArea = row;
 
     fitButton.setBounds (bar.removeFromRight (44));
@@ -486,4 +559,436 @@ void EditionPage::paint (juce::Graphics& g)
     g.drawFittedText ("The roll is shown as bach.roll shows it and plays on the conTimbre ePlayer. "
                       "The library arrives at step 3, editing at step 4.",
                       column, juce::Justification::topLeft, 4);
+}
+
+// --- Stage 4a: the roll as a document -----------------------------------------------
+
+bool EditionPage::change (const juce::String& what, const std::function<bool (maket::Roll&, maket::RollSelection&)>& how)
+{
+    if (! view.hasRoll()) return false;
+    maket::Roll next = *document;
+    auto nextSelection = selection;
+    if (! how (next, nextSelection)) return false;
+
+    maket::edit::fit (next, nextSelection);
+    auto after = std::make_shared<const maket::Roll> (std::move (next));
+    history.record ({ document, after, selection, nextSelection, what });
+    document = after;
+    selection = nextSelection;
+    applied();
+    return true;
+}
+
+void EditionPage::applied()
+{
+    maket::edit::fit (*document, selection);
+    view.updateRoll (*document);
+    view.setSelection (selection);
+    detail = facts (*document);
+    transportBehind = true;                 // heard from the next play on
+    unkept = true;
+    keepLater.startTimer (400);             // kept a moment later, so that a run of changes is written once
+    if (transport.isPlaying()) setNotice ("The change is heard from the next play.");
+    repaint (barArea);
+    selectionChanged();
+}
+
+void EditionPage::flushChanges()
+{
+    if (! keepLater.isTimerRunning()) return;
+    keepLater.stopTimer();
+    if (onRollChanged) onRollChanged (*document);
+}
+
+void EditionPage::show (const std::shared_ptr<const maket::Roll>& roll, const maket::RollSelection& chosen)
+{
+    if (roll == nullptr) return;
+    document = roll;
+    selection = chosen;
+    applied();
+}
+
+void EditionPage::undo()
+{
+    if (const auto* step = history.undo())
+    {
+        const auto what = step->what;
+        show (step->before, step->selectedBefore);
+        setNotice ("Undone: " + what);
+    }
+}
+
+void EditionPage::redo()
+{
+    if (const auto* step = history.redo())
+    {
+        const auto what = step->what;
+        show (step->after, step->selectedAfter);
+        setNotice ("Redone: " + what);
+    }
+}
+
+void EditionPage::selectionChanged()
+{
+    updateBar();
+    refreshInspector();
+    if (onEditStateChanged) onEditStateChanged();
+}
+
+void EditionPage::selectAll()
+{
+    if (! view.hasRoll()) return;
+    selection = maket::edit::everything (*document);
+    view.setSelection (selection);
+    selectionChanged();
+}
+
+void EditionPage::stepSelection (maket::edit::Step step)
+{
+    if (! view.hasRoll()) return;
+    if (selection.isEmpty())
+    {
+        // bach: with nothing selected the arrows to the sides scroll.
+        if (step == maket::edit::Step::left)        view.scrollByPages (-0.5);
+        else if (step == maket::edit::Step::right)  view.scrollByPages (0.5);
+        return;
+    }
+    if (! maket::edit::step (*document, selection, step)) return;
+    view.setSelection (selection);
+    view.revealSelection();
+    selectionChanged();
+}
+
+void EditionPage::toggleFlag (int flag)
+{
+    if (selection.isEmpty()) { setNotice ("Nothing is selected."); return; }
+    change (flag == maket::flagLocked ? "Lock or unlock" : flag == maket::flagMuted ? "Mute or unmute" : "Solo or unsolo",
+            [flag] (maket::Roll& roll, maket::RollSelection& chosen) { return maket::edit::toggleFlag (roll, chosen, flag); });
+}
+
+void EditionPage::soundSelection()
+{
+    if (selection.isEmpty()) { setNotice ("Nothing is selected."); return; }
+    if (transport.isPlaying()) stopPlaying();
+    const auto notes = maket::edit::onlySelected (*document, selection, true);
+    startPlaying (0.0, false, &notes);
+}
+
+void EditionPage::playSelection()
+{
+    if (selection.isEmpty()) { setNotice ("Nothing is selected."); return; }
+    if (transport.isPlaying()) stopPlaying();
+    const auto notes = maket::edit::onlySelected (*document, selection, false);
+    startPlaying (maket::edit::summary (*document, selection).firstOnset, true, &notes);
+}
+
+void EditionPage::exportRoll()
+{
+    if (! view.hasRoll()) return;
+    const auto folder = current.existsAsFile() ? current.getParentDirectory() : settings.getFolder ("importsFolder");
+    const auto name = current.existsAsFile() ? current.getFileName() : juce::File::createLegalFileName (title) + ".txt";
+    exportChooser = std::make_unique<juce::FileChooser> ("Export as a bach.roll text file", folder.getChildFile (name), "*.txt");
+    exportChooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                                [this] (const juce::FileChooser& fc)
+                                {
+                                    auto file = fc.getResult();
+                                    if (file == juce::File()) return;
+                                    if (file.getFileExtension().isEmpty()) file = file.withFileExtension ("txt");
+                                    const auto wrote = maket::writeBachRollFile (file, *document);
+                                    if (wrote.failed()) { setNotice (wrote.getErrorMessage(), true); return; }
+                                    setNotice ("Exported to " + file.getFullPathName());
+                                    if (current != juce::File()) { unkept = false; if (onEditStateChanged) onEditStateChanged(); }
+                                });
+}
+
+// --- The menus of the right button (bach's popup menus; the entries of later stages come with those stages) ---
+
+void EditionPage::showMenu (bool onNote, double ms)
+{
+    enum { inspect = 1, lock, unlock, mute, unmute, solo, unsolo, noSolos, noMutes, sound, tillHere, fromHere };
+    juce::PopupMenu menu;
+    if (onNote)
+    {
+        const int locked = maket::edit::flagState (*document, selection, maket::flagLocked);
+        const int muted = maket::edit::flagState (*document, selection, maket::flagMuted);
+        const int soloed = maket::edit::flagState (*document, selection, maket::flagSolo);
+        menu.addItem (inspect, "Open Inspector", true, false);
+        menu.addSeparator();
+        menu.addItem (lock, "Lock", locked != 1);
+        menu.addItem (unlock, "Unlock", locked != 0);
+        menu.addItem (mute, "Mute", muted != 1);
+        menu.addItem (unmute, "Unmute", muted != 0);
+        menu.addItem (solo, "Solo", soloed != 1);
+        menu.addItem (unsolo, "Unsolo", soloed != 0);
+        menu.addSeparator();
+        menu.addItem (noSolos, "No Solos");
+        menu.addItem (noMutes, "No Mutes");
+        menu.addSeparator();
+        menu.addItem (sound, "Dump Selection: let it sound at once");
+    }
+    else
+    {
+        menu.addItem (noSolos, "No Solos");
+        menu.addItem (noMutes, "No Mutes");
+        menu.addSeparator();
+        menu.addItem (tillHere, "Select All Items Till Here");
+        menu.addItem (fromHere, "Select All Items From Here");
+    }
+
+    juce::Component::SafePointer<EditionPage> safe (this);
+    menu.showMenuAsync (juce::PopupMenu::Options(), [safe, ms] (int chosen)
+    {
+        if (safe == nullptr || chosen == 0) return;
+        auto& page = *safe;
+        const auto mark = [&page] (const char* what, int flag, bool on)
+        {
+            page.change (what, [flag, on] (maket::Roll& roll, maket::RollSelection& s) { return maket::edit::setFlag (roll, s, flag, on); });
+        };
+        switch (chosen)
+        {
+            case inspect:   page.inspectWithKeys(); break;
+            case lock:      mark ("Lock", maket::flagLocked, true); break;
+            case unlock:    mark ("Unlock", maket::flagLocked, false); break;
+            case mute:      mark ("Mute", maket::flagMuted, true); break;
+            case unmute:    mark ("Unmute", maket::flagMuted, false); break;
+            case solo:      mark ("Solo", maket::flagSolo, true); break;
+            case unsolo:    mark ("Unsolo", maket::flagSolo, false); break;
+            case noSolos:   page.change ("No Solos", [] (maket::Roll& roll, maket::RollSelection&) { return maket::edit::clearFlag (roll, maket::flagSolo); }); break;
+            case noMutes:   page.change ("No Mutes", [] (maket::Roll& roll, maket::RollSelection&) { return maket::edit::clearFlag (roll, maket::flagMuted); }); break;
+            case sound:     page.soundSelection(); break;
+            case tillHere:
+            case fromHere:
+                page.selection = chosen == tillHere ? maket::edit::until (*page.document, ms) : maket::edit::from (*page.document, ms);
+                page.view.setSelection (page.selection);
+                page.selectionChanged();
+                break;
+            default: break;
+        }
+    });
+}
+
+// --- The inspector ----------------------------------------------------------------
+
+void EditionPage::inspectWithKeys()
+{
+    if (showInspectorPanel) showInspectorPanel();
+    refreshInspector();
+    if (inspector != nullptr) inspector->takeKeys();
+}
+
+bool EditionPage::inspectorKey (const juce::KeyPress& key)
+{
+    using maket::edit::Step;
+    const auto go = [this] (Step step)
+    {
+        if (selection.isEmpty())
+        {
+            // From nothing: into the roll, at the first chord of the first voice that has one.
+            if (step != Step::right && step != Step::son) return;
+            for (int v = 0; v < (int) document->voices.size() && selection.isEmpty(); ++v)
+            {
+                maket::RollSelection voice;
+                voice.voice = v;
+                if (maket::edit::step (*document, voice, Step::son)) selection = voice;
+            }
+        }
+        else if (! maket::edit::step (*document, selection, step))
+        {
+            // Out of the outermost element: the keys go back to the roll.
+            if (step == Step::father) view.grabKeyboardFocus();
+            return;
+        }
+        view.setSelection (selection);
+        view.revealSelection();
+        selectionChanged();
+    };
+    if (keys::is (bindings, "inspector.next", key))     { go (Step::right); return true; }
+    if (keys::is (bindings, "inspector.previous", key)) { go (Step::left); return true; }
+    if (keys::is (bindings, "inspector.above", key))    { go (Step::up); return true; }
+    if (keys::is (bindings, "inspector.below", key))    { go (Step::down); return true; }
+    if (keys::is (bindings, "inspector.son", key))      { go (Step::son); return true; }
+    if (keys::is (bindings, "inspector.father", key))   { go (Step::father); return true; }
+    if (keys::is (bindings, "inspector.field", key))    { if (inspector != nullptr) inspector->editNextField(); return true; }
+    return false;
+}
+
+juce::String EditionPage::typedNumber (const juce::String& typed, double& value) const
+{
+    const auto text = typed.trim().replaceCharacter (',', '.');
+    if (text.isEmpty() || ! text.containsOnly ("0123456789.-+") || ! text.containsAnyOf ("0123456789")) return "Type a number.";
+    value = text.getDoubleValue();
+    return {};
+}
+
+void EditionPage::refreshInspector()
+{
+    if (inspector == nullptr || ! isShowing() || ! view.hasRoll()) return;
+    using Field = Inspector::Field;
+    using maket::edit::numberText;
+    const auto& roll = *document;
+    std::vector<Field> fields;
+    juce::String kind, name, note;
+
+    const auto marks = [] (int itemFlags)
+    {
+        juce::StringArray words;
+        if (itemFlags & maket::flagLocked) words.add ("locked");
+        if (itemFlags & maket::flagMuted)  words.add ("muted");
+        if (itemFlags & maket::flagSolo)   words.add ("solo");
+        return words.isEmpty() ? juce::String ("none") : words.joinIntoString (", ");
+    };
+    const auto voiceLabel = [&roll] (int v)
+    {
+        const auto& voice = roll.voices[(size_t) v];
+        return voice.name.isNotEmpty() ? voice.name + "  (voice " + juce::String (v + 1) + ")" : "voice " + juce::String (v + 1);
+    };
+    const auto markKeys = juce::String ("Marks change with ") + bindings.get ("roll.lock").toDisplay() + " (lock), " + bindings.get ("roll.mute").toDisplay()
+                          + " (mute) and " + bindings.get ("roll.solo").toDisplay() + " (solo).";
+
+    // Typed values: each goes through `change`, so it can be undone, and answers with what is wrong.
+    const auto durationField = [this] (const juce::String& shown)
+    {
+        return Field { "Duration (ms)", shown, [this] (const juce::String& typed)
+        {
+            double ms = 0.0;
+            const auto wrong = typedNumber (typed, ms);
+            if (wrong.isNotEmpty()) return wrong;
+            if (ms < 1.0) return juce::String ("A note lasts at least 1 ms.");
+            change ("Duration", [ms] (maket::Roll& r, maket::RollSelection& s) { return maket::edit::setDuration (r, s, ms); });
+            return juce::String();
+        } };
+    };
+    const auto velocityField = [this] (const juce::String& shown)
+    {
+        return Field { "Velocity (1 to 127)", shown, [this] (const juce::String& typed)
+        {
+            double value = 0.0;
+            const auto wrong = typedNumber (typed, value);
+            if (wrong.isNotEmpty()) return wrong;
+            if (value < 1.0 || value > 127.0) return juce::String ("A velocity lies between 1 and 127.");
+            const int velocity = juce::roundToInt (value);
+            change ("Velocity", [velocity] (maket::Roll& r, maket::RollSelection& s) { return maket::edit::setVelocity (r, s, velocity); });
+            return juce::String();
+        } };
+    };
+    const auto onsetField = [this] (int v, int c, double onset)
+    {
+        return Field { "Onset (ms)", numberText (onset), [this, v, c] (const juce::String& typed)
+        {
+            double ms = 0.0;
+            const auto wrong = typedNumber (typed, ms);
+            if (wrong.isNotEmpty()) return wrong;
+            if (ms < 0.0) return juce::String ("A roll begins at 0.");
+            change ("Onset", [v, c, ms] (maket::Roll& r, maket::RollSelection& s) { return maket::edit::setOnset (r, s, v, c, ms); });
+            return juce::String();
+        } };
+    };
+    const auto pitchField = [this] (const maket::NoteRef& ref, const maket::Note& n)
+    {
+        return Field { "Pitch (cents, or a name as C#5)", maket::edit::pitchText (n), [this, ref] (const juce::String& typed)
+        {
+            double cents = 0.0;
+            juce::String asNamed;
+            if (! maket::edit::readPitch (typed, cents, asNamed))
+                return juce::String ("Type cents (6000 is middle C) or a note name (C5 is middle C, C#5, Eb4).");
+            change ("Pitch", [ref, cents, asNamed] (maket::Roll& r, maket::RollSelection&) { return maket::edit::setPitch (r, ref, cents, asNamed); });
+            return juce::String();
+        } };
+    };
+    const auto holds = [] (const maket::Note& n)
+    {
+        juce::StringArray parts;
+        if (! n.breakpoints.empty()) parts.add ("a glide of " + juce::String ((int) n.breakpoints.size()) + " points");
+        if (! n.slots.empty())       parts.add (juce::String ((int) n.slots.size()) + (n.slots.size() == 1 ? " slot" : " slots"));
+        return parts.joinIntoString (", ");
+    };
+    // One value for all selected notes, or "mixed".
+    const auto shared = [&roll, this] (const std::function<juce::String (const maket::Note&)>& of)
+    {
+        juce::String value;
+        bool first = true;
+        for (const auto& r : selection.notes)
+            if (const auto* n = maket::edit::noteAt (roll, r))
+            {
+                const auto text = of (*n);
+                if (first) value = text;
+                else if (text != value) return juce::String ("mixed");
+                first = false;
+            }
+        return value;
+    };
+
+    const auto sum = maket::edit::summary (roll, selection);
+    if (selection.isEmpty())
+    {
+        kind = "Roll";
+        name = title;
+        fields.push_back ({ "Voices", juce::String ((int) roll.voices.size()), nullptr });
+        fields.push_back ({ "Notes", juce::String (roll.numNotes()) + " in " + juce::String (roll.numChords()) + " chords", nullptr });
+        fields.push_back ({ "Length (ms)", numberText (roll.length()), nullptr });
+        note = "Nothing is selected. Click a note, or drag a rectangle from empty paper; " + bindings.get ("mouse.roll.add").toDisplay() + " adds.";
+    }
+    else if (selection.voice >= 0)
+    {
+        const auto& voice = roll.voices[(size_t) selection.voice];
+        kind = "Voice";
+        name = voice.name.isNotEmpty() ? voice.name : "voice " + juce::String (selection.voice + 1);
+        fields.push_back ({ "Number", juce::String (selection.voice + 1) + " of " + juce::String ((int) roll.voices.size()), nullptr });
+        fields.push_back ({ "Clef", voice.clef.isNotEmpty() ? voice.clef : juce::String ("not given"), nullptr });
+        fields.push_back ({ "MIDI channel", juce::String (voice.midiChannel), nullptr });
+        fields.push_back ({ "Holds", juce::String (sum.notes) + " notes in " + juce::String (sum.chords) + " chords", nullptr });
+        fields.push_back ({ "Marks", marks (voice.flags), nullptr });
+        note = markKeys + " A voice's name, clef and channel are changed at stage 4f.";
+    }
+    else if (sum.chords == 1)
+    {
+        const auto first = *selection.notes.begin();
+        const auto& chord = roll.voices[(size_t) first.voice].chords[(size_t) first.chord];
+        const auto& n = chord.notes[(size_t) first.note];
+        const bool wholeChord = sum.wholeChords == 1;
+
+        if (sum.notes == 1)
+        {
+            // One note: a chord of one note (then it is the chord, and its onset can be typed), or one note of a larger chord.
+            kind = wholeChord ? "Chord of one note" : "Note of a chord of " + juce::String ((int) chord.notes.size());
+            name = maket::notation::spellingName (maket::notation::spellAs (n.pitchName, n.cents, view.toneDivision()));
+            if (wholeChord) fields.push_back (onsetField (first.voice, first.chord, chord.onset));
+            else            fields.push_back ({ "Onset of its chord (ms)", numberText (chord.onset), nullptr });
+            fields.push_back (pitchField (first, n));
+            fields.push_back (durationField (numberText (n.duration)));
+            fields.push_back (velocityField (juce::String (n.velocity)));
+            fields.push_back ({ "Marks", marks (wholeChord ? (chord.flags | n.flags) : n.flags), nullptr });
+            if (holds (n).isNotEmpty()) fields.push_back ({ "Also holds", holds (n), nullptr });
+        }
+        else
+        {
+            kind = wholeChord ? "Chord" : juce::String (sum.notes) + " notes of a chord of " + juce::String ((int) chord.notes.size());
+            juce::StringArray names;
+            std::vector<const maket::Note*> byPitch;
+            for (const auto& r : selection.notes) byPitch.push_back (&chord.notes[(size_t) r.note]);
+            std::stable_sort (byPitch.begin(), byPitch.end(), [] (const maket::Note* a, const maket::Note* b) { return a->cents < b->cents; });
+            for (const auto* each : byPitch) names.add (maket::notation::spellingName (maket::notation::spellAs (each->pitchName, each->cents, view.toneDivision())));
+            name = names.joinIntoString (", ");
+            if (wholeChord) fields.push_back (onsetField (first.voice, first.chord, chord.onset));
+            else            fields.push_back ({ "Onset of the chord (ms)", numberText (chord.onset), nullptr });
+            fields.push_back (durationField (shared ([] (const maket::Note& each) { return numberText (each.duration); })));
+            fields.push_back (velocityField (shared ([] (const maket::Note& each) { return juce::String (each.velocity); })));
+            if (wholeChord) fields.push_back ({ "Marks of the chord", marks (chord.flags), nullptr });
+        }
+        fields.push_back ({ "Voice", voiceLabel (first.voice), nullptr });
+        note = markKeys;
+    }
+    else
+    {
+        kind = "Selection";
+        name = juce::String (sum.notes) + " notes in " + juce::String (sum.chords) + " chords";
+        fields.push_back ({ "From, to (ms)", numberText (sum.firstOnset) + "  to  " + numberText (sum.lastEnd), nullptr });
+        fields.push_back ({ "Voices", juce::String (sum.voices), nullptr });
+        fields.push_back (durationField (shared ([] (const maket::Note& each) { return numberText (each.duration); })));
+        fields.push_back (velocityField (shared ([] (const maket::Note& each) { return juce::String (each.velocity); })));
+        note = "A typed duration or velocity goes to every selected note. " + markKeys;
+    }
+
+    inspector->showFields (this, kind, name, std::move (fields), note);
+    inspector->onKey = [this] (const juce::KeyPress& key) { return inspectorKey (key); };
 }

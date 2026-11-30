@@ -1,0 +1,342 @@
+// Bindings.cpp
+
+#include "Bindings.h"
+
+namespace maket
+{
+
+// --- A key with its added keys -------------------------------------------------------
+
+const juce::StringArray& KeyChord::namedKeys()
+{
+    static const juce::StringArray names { "space", "return", "escape", "tab", "delete", "backspace", "left", "right", "up", "down" };
+    return names;
+}
+
+juce::String KeyChord::toText() const
+{
+    juce::StringArray parts;
+    if (mods & modControl)  parts.add ("ctrl");
+    if (mods & modOption)   parts.add ("alt");
+    if (mods & modShift)    parts.add ("shift");
+    if (mods & modCommand)  parts.add ("cmd");
+    if (key.isNotEmpty())   parts.add (key);
+    return parts.joinIntoString ("+");
+}
+
+KeyChord KeyChord::fromText (const juce::String& text)
+{
+    KeyChord chord;
+    auto rest = text.trim();
+    // The key itself may be "+": it is then the last sign of the text.
+    for (;;)
+    {
+        const int plus = rest.indexOfChar ('+');
+        if (plus <= 0 || plus == rest.length() - 1) break;
+        const auto word = rest.substring (0, plus).trim().toLowerCase();
+        if (word == "ctrl")         chord.mods |= modControl;
+        else if (word == "alt")     chord.mods |= modOption;
+        else if (word == "shift")   chord.mods |= modShift;
+        else if (word == "cmd")     chord.mods |= modCommand;
+        else break;
+        rest = rest.substring (plus + 1).trim();
+    }
+    const auto lower = rest.toLowerCase();
+    if (lower == "ctrl")        chord.mods |= modControl;
+    else if (lower == "alt")    chord.mods |= modOption;
+    else if (lower == "shift")  chord.mods |= modShift;
+    else if (lower == "cmd")    chord.mods |= modCommand;
+    else if (namedKeys().contains (lower)) chord.key = lower;
+    else chord.key = rest.toUpperCase();
+    return chord;
+}
+
+juce::String KeyChord::toDisplay() const
+{
+    juce::String s;
+    if (mods & modControl)  s << juce::String::fromUTF8 ("\xe2\x8c\x83");
+    if (mods & modOption)   s << juce::String::fromUTF8 ("\xe2\x8c\xa5");
+    if (mods & modShift)    s << juce::String::fromUTF8 ("\xe2\x87\xa7");
+    if (mods & modCommand)  s << juce::String::fromUTF8 ("\xe2\x8c\x98");
+    if (key == "space")             s << "Space";
+    else if (key == "return")       s << juce::String::fromUTF8 ("\xe2\x86\xa9");
+    else if (key == "escape")       s << "Esc";
+    else if (key == "tab")          s << juce::String::fromUTF8 ("\xe2\x87\xa5");
+    else if (key == "delete")       s << juce::String::fromUTF8 ("\xe2\x8c\xa6");
+    else if (key == "backspace")    s << juce::String::fromUTF8 ("\xe2\x8c\xab");
+    else if (key == "left")         s << juce::String::fromUTF8 ("\xe2\x86\x90");
+    else if (key == "right")        s << juce::String::fromUTF8 ("\xe2\x86\x92");
+    else if (key == "up")           s << juce::String::fromUTF8 ("\xe2\x86\x91");
+    else if (key == "down")         s << juce::String::fromUTF8 ("\xe2\x86\x93");
+    else                            s << key;
+    return s;
+}
+
+// --- The table ------------------------------------------------------------------------
+
+const std::vector<BindingInfo>& Bindings::all()
+{
+    using K = BindingKind;
+    using P = BindingPlace;
+    static const std::vector<BindingInfo> table
+    {
+        // --- File ---
+        { "file.openRoll",      "File", "Open a bach roll",                 K::key, P::everywhere, "", "cmd+O",        "",    "Opens a single bach.roll text file, outside any project." },
+        { "file.newProject",    "File", "New project",                      K::key, P::everywhere, "", "shift+cmd+N",  "",    "Makes a new project: a folder with a library." },
+        { "file.openProject",   "File", "Open project",                     K::key, P::everywhere, "", "shift+cmd+O",  "",    "Opens a project by its folder." },
+        { "file.import",        "File", "Import",                           K::key, P::everywhere, "", "shift+cmd+I",  "K31", "Brings bach.roll text files and sound files into the project's library. It was on \xe2\x8c\x98I until stage 4a; that key is bach's for the inspector." },
+        { "file.export",        "File", "Export as a bach roll",            K::key, P::roll,       "", "shift+cmd+E",  "",    "Writes the roll in front as a bach.roll text file of your choice." },
+        { "file.closeTab",      "File", "Close the snippet's tab",          K::key, P::everywhere, "", "cmd+W",        "",    "Closes the tab in front; the snippet stays in the library." },
+
+        // --- Edit ---
+        { "edit.undo",          "Edit", "Undo",                             K::key, P::everywhere, "", "cmd+Z",        "K10", "Takes back the last change, in the roll or on the build surface, whichever is in front." },
+        { "edit.redo",          "Edit", "Redo",                             K::key, P::everywhere, "", "shift+cmd+Z",  "K11", "Does again what was taken back." },
+
+        // --- View ---
+        { "view.tab1",          "View", "Tab: Library and edition",         K::key, P::everywhere, "", "cmd+1",        "",    "Brings the first tab in front." },
+        { "view.tab2",          "View", "Tab: Build surface",               K::key, P::everywhere, "", "cmd+2",        "",    "Brings the second tab in front." },
+        { "view.tab3",          "View", "Tab: Render",                      K::key, P::everywhere, "", "cmd+3",        "",    "Brings the third tab in front." },
+        { "view.tab4",          "View", "Tab: Utilities",                   K::key, P::everywhere, "", "cmd+4",        "",    "Brings the fourth tab in front." },
+        { "view.list",          "View", "Hide or show the list",            K::key, P::everywhere, "", "alt+cmd+L",    "",    "The list on the left of the tab." },
+        { "view.inspector",     "View", "Hide or show the inspector",       K::key, P::everywhere, "", "alt+cmd+I",    "",    "The panel on the right." },
+        { "view.zoomIn",        "View", "More time detail",                 K::key, P::everywhere, "", "cmd+=",        "",    "Zooms in along the time axis. With this key at its default, \xe2\x8c\x98+ does the same." },
+        { "view.zoomOut",       "View", "Less time detail",                 K::key, P::everywhere, "", "cmd+-",        "",    "Zooms out along the time axis." },
+        { "view.stavesLarger",  "View", "Larger staves",                    K::key, P::roll,       "", "alt+cmd+=",    "",    "Zooms in on the staves of a roll." },
+        { "view.stavesSmaller", "View", "Smaller staves",                   K::key, P::roll,       "", "alt+cmd+-",    "",    "Zooms out on the staves of a roll." },
+        { "view.fit",           "View", "The whole roll in the window",     K::key, P::everywhere, "", "cmd+0",        "",    "Zooms so that everything shows." },
+        { "view.drawingTimes",  "View", "Show drawing times",               K::key, P::roll,       "", "alt+cmd+T",    "",    "Writes in the corner of the roll how long its last drawing took." },
+        { "view.backToSurface", "View", "Back to the build surface",        K::key, P::roll,       "", "escape",       "",    "After a double click on a block has opened its snippet: back to the build surface." },
+
+        // --- Transport ---
+        { "transport.play",         "Transport", "Play or stop",                    K::key, P::everywhere, "", "space",           "",    "Plays what is in front from its playhead, or stops." },
+        { "transport.playPs",       "Transport", "Play prescheduled",               K::key, P::everywhere, "", "shift+space",     "K19", "Plays from the playhead without anything on screen following the sound. In bach this key is pause; Maket keeps it for Play ps (Joost, 30 Nov 2026)." },
+        { "transport.playOn",       "Transport", "Play on from where it stopped",   K::key, P::roll,       "", "alt+space",       "",    "Plays from where the last play was stopped." },
+        { "transport.playSelection","Transport", "Play the selection",              K::key, P::roll,       "", "alt+shift+space", "K20", "Plays only the selected notes, in time, from the first of them. In bach this is \xe2\x87\xa7Space." },
+        { "transport.loop",         "Transport", "Go round the loop",               K::key, P::everywhere, "", "L",               "K29", "Play goes round the loop region marked in the ruler. Maket's one key in the place of bach's \xe2\x8c\x98L and \xe2\x87\xa7\xe2\x8c\x98L with nothing selected." },
+        { "transport.toStart",      "Transport", "Playhead to the start",           K::key, P::everywhere, "", "return",          "K28", "Puts the playhead at the start." },
+        { "transport.audio",        "Transport", "Audio on or off",                 K::key, P::everywhere, "", "shift+cmd+A",     "",    "Opens or closes Maket's audio output." },
+
+        // --- The roll: selecting and marking (stage 4a) ---
+        { "roll.selectAll",     "Roll: selecting and marking", "Select everything",                     K::key, P::roll, "", "cmd+A",     "K34", "Selects every note of the roll." },
+        { "roll.selectRight",   "Roll: selecting and marking", "Select the element to the right",       K::key, P::roll, "", "cmd+right", "K33", "Selects the chord after the selected one; with nothing selected the roll scrolls to the right." },
+        { "roll.selectLeft",    "Roll: selecting and marking", "Select the element to the left",        K::key, P::roll, "", "cmd+left",  "K33", "Selects the chord before the selected one; with nothing selected the roll scrolls to the left." },
+        { "roll.selectUp",      "Roll: selecting and marking", "Select the element above",              K::key, P::roll, "", "cmd+up",    "K33", "Selects the note above in the chord, or the nearest chord of the voice above." },
+        { "roll.selectDown",    "Roll: selecting and marking", "Select the element below",              K::key, P::roll, "", "cmd+down",  "K33", "Selects the note below in the chord, or the nearest chord of the voice below." },
+        { "roll.lock",          "Roll: selecting and marking", "Lock or unlock the selection",          K::key, P::roll, "", "cmd+L",     "K12", "As bach: each selected chord or note changes to the other state." },
+        { "roll.mute",          "Roll: selecting and marking", "Mute or unmute the selection",          K::key, P::roll, "", "cmd+U",     "K27", "As bach: each selected chord or note changes to the other state." },
+        { "roll.solo",          "Roll: selecting and marking", "Solo or unsolo the selection",          K::key, P::roll, "", "cmd+J",     "K26", "As bach: each selected chord or note changes to the other state." },
+        { "roll.sound",         "Roll: selecting and marking", "Let the selection sound at once",       K::key, P::roll, "", "V",         "K21", "bach's off-line play: every selected note sounds now, all together, to hear the pitches." },
+        { "roll.inspect",       "Roll: selecting and marking", "Keys into the inspector",               K::key, P::roll, "", "cmd+I",     "K31", "Shows the inspector if it is hidden and gives it the keyboard: the arrows then go from element to element." },
+
+        // --- The inspector (stage 4a) ---
+        { "inspector.next",     "Inspector (while it has the keys)", "Next element",                K::key, P::inspector, "", "right",  "K32", "The chord after this one." },
+        { "inspector.previous", "Inspector (while it has the keys)", "Previous element",            K::key, P::inspector, "", "left",   "K32", "The chord before this one." },
+        { "inspector.above",    "Inspector (while it has the keys)", "Element above",               K::key, P::inspector, "", "up",     "K32", "The note above in the chord, or the voice above." },
+        { "inspector.below",    "Inspector (while it has the keys)", "Element below",               K::key, P::inspector, "", "down",   "K32", "The note below in the chord, or the voice below." },
+        { "inspector.son",      "Inspector (while it has the keys)", "Into the first son",          K::key, P::inspector, "", "return", "K32", "From a voice to its first chord, from a chord to its lowest note." },
+        { "inspector.father",   "Inspector (while it has the keys)", "Out to the father",           K::key, P::inspector, "", "escape", "K32", "From a note to its chord, from a chord to its voice; from a voice the keys go back to the roll." },
+        { "inspector.field",    "Inspector (while it has the keys)", "Type in the next field",      K::key, P::inspector, "", "tab",    "",    "Opens the next value of the element for typing; Return takes the typed value over." },
+
+        // --- The build surface ---
+        { "surface.duplicate",  "Build surface", "Duplicate the block",     K::key, P::surface, "", "cmd+D",        "", "Puts a copy of the selected block right after it." },
+        { "surface.addTrack",   "Build surface", "Add a track",             K::key, P::surface, "", "shift+cmd+T",  "", "Adds a track at the bottom." },
+        { "surface.remove",     "Build surface", "Remove the block",        K::key, P::surface, "", "backspace",    "", "Takes the selected block off the build surface; its snippet stays in the library. The other delete key does the same." },
+        { "surface.deselect",   "Build surface", "Select nothing",          K::key, P::surface, "", "escape",       "", "No block is selected any more." },
+
+        // --- Mouse: the roll (stage 4a) ---
+        { "mouse.roll.add",         "Mouse: the roll", "Add to the selection, or take out of it",   K::mouse, P::rollPaper, "click on a note, or drag a rectangle",  "shift",              "M12", "A click changes that note's state; a rectangle adds what lies in it." },
+        { "mouse.roll.zoomIn",      "Mouse: the roll", "Zoom into the dragged region",              K::mouse, P::rollPaper, "drag anywhere on the paper",            "alt+cmd",            "M15", "The dragged stretch of time fills the width of the roll." },
+        { "mouse.roll.zoomOut",     "Mouse: the roll", "Zoom out by the dragged region",            K::mouse, P::rollPaper, "drag anywhere on the paper",            "alt+shift+cmd",      "M15", "What fills the width now shrinks into the dragged stretch." },
+        { "mouse.roll.hand",        "Mouse: the roll", "Scroll with a dragging hand",               K::mouse, P::rollPaper, "drag anywhere on the paper",            "ctrl+alt",           "M18", "The paper follows the mouse." },
+        { "mouse.roll.handFine",    "Mouse: the roll", "Scroll with a dragging hand, more finely",  K::mouse, P::rollPaper, "drag anywhere on the paper",            "ctrl+alt+shift+cmd", "M18", "The paper follows the mouse at a quarter of its speed." },
+
+        // --- Mouse: rulers and the wheel ---
+        { "mouse.ruler.loop",       "Mouse: rulers and the wheel", "Mark the loop region",          K::mouse, P::ruler, "drag in a ruler (a click takes the loop away)",     "alt", "M19", "In the ruler of a roll, of a sound and of the build surface. In bach: \xe2\x8c\x83-drag on the background." },
+        { "mouse.wheel.zoom",       "Mouse: rulers and the wheel", "Zoom in time",                  K::mouse, P::wheel, "wheel, or two fingers on the trackpad",             "cmd", "M14", "In a roll, a sound and on the build surface." },
+        { "mouse.wheel.staves",     "Mouse: rulers and the wheel", "Zoom the staves",               K::mouse, P::wheel, "wheel, or two fingers on the trackpad",             "alt", "",    "In a roll." },
+
+        // --- Mouse: the build surface ---
+        { "mouse.surface.snap",     "Mouse: the build surface", "Snapping the other way round",     K::mouse, P::surfaceBlocks, "while dragging a block, an edge or the playhead", "cmd",   "", "With snapping on, the drag is free while the key is held; with snapping off, it snaps." },
+        { "mouse.surface.fine",     "Mouse: the build surface", "Fine change of a block's level",   K::mouse, P::surfaceBlocks, "while dragging a block's level",                  "shift", "", "A tenth of the usual change per pixel." },
+    };
+    return table;
+}
+
+const BindingInfo* Bindings::find (const juce::String& id)
+{
+    for (const auto& b : all())
+        if (id == b.id) return &b;
+    return nullptr;
+}
+
+juce::File Bindings::defaultFile()
+{
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+#if JUCE_MAC
+               .getChildFile ("Application Support")
+#endif
+               .getChildFile ("Maket").getChildFile ("keys.json");
+}
+
+Bindings::Bindings (const juce::File& fileToUse) : file (fileToUse) {}
+
+// --- Reading and changing -------------------------------------------------------------
+
+KeyChord Bindings::get (const juce::String& id) const
+{
+    const auto found = changed.find (id);
+    if (found != changed.end()) return found->second;
+    const auto* info = find (id);
+    return info != nullptr ? KeyChord::fromText (info->defaultValue) : KeyChord();
+}
+
+bool Bindings::isDefault (const juce::String& id) const     { return changed.find (id) == changed.end(); }
+void Bindings::reset (const juce::String& id)               { changed.erase (id); }
+void Bindings::resetAll()                                   { changed.clear(); }
+
+bool Bindings::overlap (BindingPlace a, BindingPlace b)
+{
+    if (a == b) return true;
+    const auto isKeyOfATab = [] (BindingPlace p) { return p == BindingPlace::roll || p == BindingPlace::surface; };
+    return (a == BindingPlace::everywhere && isKeyOfATab (b)) || (b == BindingPlace::everywhere && isKeyOfATab (a));
+}
+
+juce::Result Bindings::usable (const BindingInfo& info, const KeyChord& chord)
+{
+    if (info.kind == BindingKind::mouse)
+    {
+        if (chord.key.isNotEmpty()) return juce::Result::fail (juce::String::fromUTF8 ("A mouse gesture takes added keys only (\xe2\x8c\x98, \xe2\x8c\xa5, \xe2\x8c\x83, \xe2\x87\xa7), no other key."));
+        if (chord.mods == 0)        return juce::Result::fail ("A mouse gesture needs at least one added key: the gesture without any is taken already.");
+        return juce::Result::ok();
+    }
+
+    if (chord.isEmpty()) return juce::Result::ok();                 // no key at all: the command stays in the menu
+    if (chord.key.isEmpty()) return juce::Result::fail ("Added keys alone are not a key: press a letter, a digit, a sign or a named key with them.");
+    if (! KeyChord::namedKeys().contains (chord.key) && chord.key.length() != 1)
+        return juce::Result::fail ("`" + chord.key + "` is not a key Maket knows.");
+
+    // What macOS keeps for itself.
+    if (chord.mods == modCommand && (chord.key == "Q" || chord.key == "H" || chord.key == "M"))
+        return juce::Result::fail (chord.toDisplay() + " belongs to macOS (quit, hide, minimise).");
+    if (chord.mods == (modCommand | modOption) && chord.key == "H")
+        return juce::Result::fail (chord.toDisplay() + " belongs to macOS (hide the others).");
+    if (chord.key == "tab" && (chord.mods & modCommand) != 0)
+        return juce::Result::fail (chord.toDisplay() + " belongs to macOS (the next application).");
+    return juce::Result::ok();
+}
+
+juce::StringArray Bindings::clashes (const juce::String& id, const KeyChord& chord) const
+{
+    juce::StringArray found;
+    const auto* info = find (id);
+    if (info == nullptr || chord.isEmpty()) return found;
+    for (const auto& other : all())
+    {
+        if (id == other.id || other.kind != info->kind || ! overlap (info->place, other.place)) continue;
+        if (get (other.id) == chord) found.add (juce::String::fromUTF8 (other.label));
+    }
+    return found;
+}
+
+juce::StringArray Bindings::allClashes() const
+{
+    juce::StringArray lines;
+    const auto& table = all();
+    for (size_t i = 0; i < table.size(); ++i)
+        for (size_t k = i + 1; k < table.size(); ++k)
+        {
+            const auto& a = table[i];
+            const auto& b = table[k];
+            if (a.kind != b.kind || ! overlap (a.place, b.place)) continue;
+            const auto chord = get (a.id);
+            if (! chord.isEmpty() && chord == get (b.id))
+                lines.add (chord.toDisplay() + ": " + juce::String::fromUTF8 (a.label) + " / " + juce::String::fromUTF8 (b.label));
+        }
+    return lines;
+}
+
+juce::Result Bindings::set (const juce::String& id, const KeyChord& chord)
+{
+    const auto* info = find (id);
+    if (info == nullptr) return juce::Result::fail ("There is no command `" + id + "`.");
+    const auto can = usable (*info, chord);
+    if (can.failed()) return can;
+    const auto taken = clashes (id, chord);
+    if (! taken.isEmpty())
+        return juce::Result::fail (chord.toDisplay() + " is taken by: " + taken.joinIntoString ("; ") + ".");
+
+    if (chord == KeyChord::fromText (info->defaultValue))   changed.erase (id);
+    else                                                    changed[id] = chord;
+    return juce::Result::ok();
+}
+
+// --- The file -------------------------------------------------------------------------
+
+juce::Result Bindings::load()
+{
+    changed.clear();
+    if (! file.existsAsFile()) return juce::Result::ok();
+
+    const auto parsed = juce::JSON::parse (file.loadFileAsString());
+    const auto* root = parsed.getDynamicObject();
+    if (root == nullptr || ! root->hasProperty ("maket-keys"))
+        return juce::Result::fail (file.getFileName() + " is not a file of Maket's keys; the defaults are used.");
+
+    // First every entry that can be used at all, then the clashes of the whole: in this way the order of the
+    // entries in the file does not matter (two commands may have changed keys with each other).
+    juce::StringArray problems;
+    if (const auto* entries = root->getProperty ("changed").getDynamicObject())
+        for (const auto& entry : entries->getProperties())
+        {
+            const auto id = entry.name.toString();
+            const auto* info = find (id);
+            if (info == nullptr) { problems.add (id + ": there is no such command."); continue; }
+            const auto chord = KeyChord::fromText (entry.value.toString());
+            const auto can = usable (*info, chord);
+            if (can.failed()) { problems.add (id + ": " + can.getErrorMessage()); continue; }
+            if (chord != KeyChord::fromText (info->defaultValue)) changed[id] = chord;
+        }
+
+    const auto& table = all();
+    for (bool again = true; again;)
+    {
+        again = false;
+        for (size_t i = 0; i < table.size() && ! again; ++i)
+            for (size_t k = i + 1; k < table.size() && ! again; ++k)
+            {
+                const auto& first = table[i];
+                const auto& second = table[k];
+                if (first.kind != second.kind || ! overlap (first.place, second.place)) continue;
+                const auto chord = get (first.id);
+                if (chord.isEmpty() || chord != get (second.id)) continue;
+                // Of the two, the one that was changed gives way; when both were, the later of the table.
+                const auto* loser = ! isDefault (second.id) ? &second : &first;
+                problems.add (juce::String (loser->id) + ": " + chord.toDisplay() + " is taken.");
+                changed.erase (loser->id);
+                again = true;
+            }
+    }
+    return problems.isEmpty() ? juce::Result::ok()
+                              : juce::Result::fail ("Left at their defaults: " + problems.joinIntoString (" "));
+}
+
+juce::Result Bindings::save() const
+{
+    auto* entries = new juce::DynamicObject();
+    for (const auto& b : all())         // in the table's order, so that the file reads as the page does
+    {
+        const auto found = changed.find (b.id);
+        if (found != changed.end()) entries->setProperty (b.id, found->second.toText());
+    }
+    auto* root = new juce::DynamicObject();
+    root->setProperty ("maket-keys", 1);
+    root->setProperty ("changed", juce::var (entries));
+
+    if (! file.getParentDirectory().createDirectory())
+        return juce::Result::fail ("The folder " + file.getParentDirectory().getFullPathName() + " could not be made.");
+    if (! file.replaceWithText (juce::JSON::toString (juce::var (root)) + "\n"))
+        return juce::Result::fail ("The file " + file.getFullPathName() + " could not be written.");
+    return juce::Result::ok();
+}
+
+} // namespace maket

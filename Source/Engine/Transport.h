@@ -43,6 +43,9 @@ public:
 
     /** The roll to play (a copy is kept). Stops what plays. */
     void setRoll (const Roll&);
+    /** Stage 4a: the roll after a change. As `setRoll`, but what sounds each voice is kept (when the voices are
+        as many as before), and so is the place where the last play stopped. */
+    void updateRoll (const Roll&);
     bool hasRoll() const                    { return rollSet; }
     double rollLength() const               { return length; }
 

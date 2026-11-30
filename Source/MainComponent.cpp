@@ -1,6 +1,7 @@
 // MainComponent.cpp
 
 #include "MainComponent.h"
+#include "UI/Keys.h"
 #include "Model/AppInfo.h"
 #include "Engine/ConTimbre.h"
 
@@ -26,21 +27,46 @@ MainComponent::MainComponent()
     // Read the settings before anything uses them. A problem with the file
     // is shown on the preferences page; Maket starts all the same.
     const auto settingsRead = settings.load();
+    const auto keysRead = bindings.load();          // stage 4a; what could not be used is told on the page "Keys and mouse"
 
     for (int i = 0; i < Tabs::count; ++i)
     {
         if (i == Tabs::utilities)
         {
-            auto page = std::make_unique<UtilitiesPage> (settings, oscScheduler);
+            auto page = std::make_unique<UtilitiesPage> (settings, bindings, oscScheduler);
             utilities = page.get();
             utilities->setSettingsNotice (settingsRead.getErrorMessage());
+            utilities->setKeysNotice (keysRead.getErrorMessage());
+            utilities->onKeysChanged = [this] { keysChanged(); };
+            utilities->onKeySelected = [this] (const maket::BindingInfo& info)
+            {
+                const bool isMouse = info.kind == maket::BindingKind::mouse;
+                const auto now = bindings.get (info.id), usual = maket::KeyChord::fromText (info.defaultValue);
+                juce::StringPairArray lines;
+                lines.set ("What it does", juce::String::fromUTF8 (info.help));
+                if (isMouse) lines.set ("Made on", juce::String::fromUTF8 (info.target));
+                lines.set (isMouse ? "Added keys now" : "Key now", now.isEmpty() ? juce::String ("none") : now.toDisplay());
+                lines.set ("Default", usual.isEmpty() ? juce::String ("none") : usual.toDisplay());
+                lines.set ("Counts", info.place == maket::BindingPlace::everywhere ? "everywhere in the window"
+                                     : info.place == maket::BindingPlace::roll || info.place == maket::BindingPlace::rollPaper ? "while a roll is in front"
+                                     : info.place == maket::BindingPlace::surface || info.place == maket::BindingPlace::surfaceBlocks ? "on the build surface"
+                                     : info.place == maket::BindingPlace::inspector ? "while the inspector has the keys"
+                                     : info.place == maket::BindingPlace::ruler ? "in the ruler of a roll, of a sound and of the build surface"
+                                     : "in a roll, a sound and on the build surface");
+                if (juce::String (info.row).isNotEmpty()) lines.set ("Row in the list of bach's commands", info.row);
+                lines.set ("Name in the keys file", info.id);
+                inspector.showDetail (juce::String::fromUTF8 (isMouse ? "Mouse gesture  \xc2\xb7  " : "Key  \xc2\xb7  ") + juce::String::fromUTF8 (info.group), juce::String::fromUTF8 (info.label), lines);
+            };
             utilities->onSettingSelected = [this] (const maket::SettingInfo& info) { showSetting (info); };
             pages[(size_t) i] = std::move (page);
         }
         else if (i == Tabs::library)
         {
             audioOutput.setSoundPlayer (&soundPlayer);
-            auto page = std::make_unique<LibraryPage> (settings, windowState, oscScheduler, synth, audioOutput, soundPlayer);
+            auto page = std::make_unique<LibraryPage> (settings, bindings, windowState, oscScheduler, synth, audioOutput, soundPlayer);
+            page->setInspector (&inspector);
+            page->showInspectorPanel = [this] { if (! inspectorShown) setInspectorShown (true); };
+            page->onCommandsChanged = [this] { commandManager.commandStatusChanged(); };
             PreferencesPage::audioOutputNames = [this] { return audioOutput.outputNames(); };
             PreferencesPage::audioOutputState = [this] { return audioOutput.describe(); };
             library = page.get();
@@ -55,6 +81,7 @@ MainComponent::MainComponent()
             // Stage 3d. The library's page was made just before this one and outlives it.
             audioOutput.setSurfaceEngine (&surfaceEngine);
             auto page = std::make_unique<SurfacePage> (surfaceEngine, library->getProject(), settings, oscScheduler, synth);
+            page->setBindings (&bindings);
             surface = page.get();
             surface->turnAudioOn = [this] { return setAudioOn (true); };
             surface->onWillPlay = [this] { if (library != nullptr) library->stopEverything(); };
@@ -130,6 +157,11 @@ MainComponent::~MainComponent()
     // A value still being typed on the preferences page is taken over, so
     // that quitting right after typing does not lose it.
     if (utilities != nullptr) utilities->commitPendingEdits();
+    if (library != nullptr)
+    {
+        library->flushChanges();            // stage 4a: a change that still waits is written to its snippet
+        library->setInspector (nullptr);    // the inspector goes before the pages do
+    }
     windowState.save();
     PreferencesPage::audioOutputNames = nullptr;
     PreferencesPage::audioOutputState = nullptr;
@@ -224,6 +256,7 @@ void MainComponent::showTab (int index)
 
     tabBar.setCurrent (index);
     inspector.setTab (index);
+    if (index == Tabs::library && library != nullptr) library->refreshInspector();      // stage 4a: what is selected in the roll in front
     if (index == Tabs::buildSurface && surface != nullptr) surface->tabShown();
     windowState.setTab (index);
     resized();                  // the list's edge shows only in a tab with a list
@@ -255,18 +288,16 @@ void MainComponent::setInspectorShown (bool shouldShow)
 
 void MainComponent::updatePanelButtons()
 {
-    const juce::String alt (juce::String::fromUTF8 ("\xe2\x8c\xa5"));       // the Option key's sign
-    const juce::String cmd (juce::String::fromUTF8 ("\xe2\x8c\x98"));       // the Command key's sign
 
     auto& list = tabBar.listButton;
     list.setEnabled (currentTabHasList());
     list.setPanelShown (listShown);
     list.setTooltip (! currentTabHasList() ? juce::String ("This tab has no list yet")
-                                           : (listShown ? "Hide the list  (" : "Show the list  (") + alt + cmd + "L)");
+                                           : (listShown ? "Hide the list" : "Show the list") + keys::hint (bindings, "view.list"));
 
     auto& insp = tabBar.inspectorButton;
     insp.setPanelShown (inspectorShown);
-    insp.setTooltip ((inspectorShown ? "Hide the inspector  (" : "Show the inspector  (") + alt + cmd + "I)");
+    insp.setTooltip ((inspectorShown ? "Hide the inspector" : "Show the inspector") + keys::hint (bindings, "view.inspector"));
 }
 
 void MainComponent::showSetting (const maket::SettingInfo& info)
@@ -280,6 +311,31 @@ void MainComponent::showSetting (const maket::SettingInfo& info)
 
 // --- Commands and the menu bar -----------------------------------------------
 
+void MainComponent::addKey (juce::ApplicationCommandInfo& info, const char* bindingId) const
+{
+    // Stage 4a: a command's key is what Model/Bindings holds for it (the default, or what the preferences changed it to).
+    const auto chord = bindings.get (bindingId);
+    const auto press = keys::pressOf (chord);
+    if (! press.isValid()) return;
+    info.defaultKeypresses.add (press);
+    // On many keyboards "+" is the shifted "=": with the key of "more time detail" at its default, both do it.
+    if (chord.key == "=" && juce::String (bindingId) == "view.zoomIn")
+        info.defaultKeypresses.add (juce::KeyPress ('+', press.getModifiers(), 0));
+}
+
+void MainComponent::keysChanged()
+{
+    // The command manager keeps each command's keys from the moment it was registered: register them anew.
+    commandManager.clearCommands();
+    commandManager.registerAllCommandsForTarget (this);
+    commandManager.commandStatusChanged();
+    if (library != nullptr) library->keysChanged();
+    if (surface != nullptr) surface->keysChanged();
+    updatePanelButtons();
+    menuItemsChanged();
+}
+
+
 void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
 {
     for (int i = 0; i < Tabs::count; ++i)
@@ -289,7 +345,9 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     for (auto id : { cmdOpen, cmdZoomAcrossIn, cmdZoomAcrossOut, cmdZoomDownIn, cmdZoomDownOut, cmdZoomToFit, cmdDrawingTimes,
                      cmdPlayStop, cmdPlayPrescheduled, cmdPlayOn, cmdToggleLoop, cmdToStart, cmdToggleAudio,
                      cmdNewProject, cmdOpenProject, cmdCloseProject, cmdImportRolls, cmdProjectPitch, cmdCloseTab,
-                     cmdUndo, cmdRedo, cmdDeleteBlock, cmdDuplicateBlock, cmdAddTrack, cmdProjectVoices, cmdBackToSurface })
+                     cmdUndo, cmdRedo, cmdDeleteBlock, cmdDuplicateBlock, cmdAddTrack, cmdProjectVoices, cmdBackToSurface,
+                     cmdExportRoll, cmdSelectAll, cmdSelectRight, cmdSelectLeft, cmdSelectUp, cmdSelectDown,
+                     cmdLock, cmdMute, cmdSolo, cmdSoundSelection, cmdPlaySelection, cmdInspect })
         c.add (id);
 }
 
@@ -319,13 +377,12 @@ void MainComponent::openFiles (const juce::Array<juce::File>& files)
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
 {
-    const auto cmdAlt = juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier;
 
     if (id == cmdToggleList)
     {
         info.setInfo (listShown ? "Hide the list" : "Show the list",
                       "Hide or show the list on the left of the tab", "View", 0);
-        info.addDefaultKeypress ('l', cmdAlt);
+        addKey (info, "view.list");
         info.setActive (currentTabHasList());
         return;
     }
@@ -333,12 +390,10 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
     {
         info.setInfo (inspectorShown ? "Hide the inspector" : "Show the inspector",
                       "Hide or show the inspector on the right", "View", 0);
-        info.addDefaultKeypress ('i', cmdAlt);
+        addKey (info, "view.inspector");
         return;
     }
 
-    const auto cmd = juce::ModifierKeys::commandModifier;
-    const auto cmdShift = juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier;
     const bool rollInFront = editor() != nullptr && editor()->hasRoll() && tabBar.getCurrent() == Tabs::library;
     const bool project = library != nullptr && library->hasProject();
     const bool soundInFront = library != nullptr && library->frontSound() != nullptr && tabBar.getCurrent() == Tabs::library;
@@ -348,15 +403,15 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
     {
         case cmdOpen:
             info.setInfo (juce::String::fromUTF8 ("Open a bach roll\xe2\x80\xa6"), "Open a single bach.roll text file, outside any project", "File", 0);
-            info.addDefaultKeypress ('o', cmd);
+            addKey (info, "file.openRoll");
             return;
         case cmdNewProject:
             info.setInfo (juce::String::fromUTF8 ("New project\xe2\x80\xa6"), "Make a new project: a folder with a library", "File", 0);
-            info.addDefaultKeypress ('n', cmdShift);
+            addKey (info, "file.newProject");
             return;
         case cmdOpenProject:
             info.setInfo (juce::String::fromUTF8 ("Open project\xe2\x80\xa6"), "Open a project by its folder", "File", 0);
-            info.addDefaultKeypress ('o', cmdShift);
+            addKey (info, "file.openProject");
             return;
         case cmdCloseProject:
             info.setInfo ("Close the project", "Close the project; Maket shows the start panel again", "File", 0);
@@ -364,12 +419,12 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             return;
         case cmdImportRolls:
             info.setInfo (juce::String::fromUTF8 ("Import\xe2\x80\xa6"), "Bring bach.roll text files and sound files into the project's library", "File", 0);
-            info.addDefaultKeypress ('i', cmd);
+            addKey (info, "file.import");
             info.setActive (project);
             return;
         case cmdBackToSurface:
             info.setInfo ("Back to the build surface", "After a double click on a block has opened its snippet: back to the build surface", "View", 0);
-            info.addDefaultKeypress (juce::KeyPress::escapeKey, 0);
+            addKey (info, "view.backToSurface");
             info.setActive (cameFromSurface && tabBar.getCurrent() == Tabs::library);
             return;
         case cmdProjectVoices:
@@ -382,18 +437,65 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             return;
         case cmdCloseTab:
             info.setInfo ("Close the snippet's tab", "Close the tab in front; the snippet stays in the library", "File", 0);
-            info.addDefaultKeypress ('w', cmd);
+            addKey (info, "file.closeTab");
             info.setActive (editor() != nullptr && tabBar.getCurrent() == Tabs::library);
             return;
         case cmdUndo:
-            info.setInfo ("Undo", "Take back the last change on the build surface", "Edit", 0);
-            info.addDefaultKeypress ('z', cmd);
-            info.setActive (onSurface && surface->canUndo());
+            info.setInfo (rollInFront && editor()->canUndo() ? "Undo: " + editor()->undoName() : juce::String ("Undo"),
+                          "Take back the last change, in the roll or on the build surface", "Edit", 0);
+            addKey (info, "edit.undo");
+            info.setActive ((onSurface && surface->canUndo()) || (rollInFront && editor()->canUndo()));
             return;
         case cmdRedo:
-            info.setInfo ("Redo", "Do again what was taken back", "Edit", 0);
-            info.addDefaultKeypress ('z', cmdShift);
-            info.setActive (onSurface && surface->canRedo());
+            info.setInfo (rollInFront && editor()->canRedo() ? "Redo: " + editor()->redoName() : juce::String ("Redo"),
+                          "Do again what was taken back", "Edit", 0);
+            addKey (info, "edit.redo");
+            info.setActive ((onSurface && surface->canRedo()) || (rollInFront && editor()->canRedo()));
+            return;
+
+        // --- Stage 4a: the roll ---
+        case cmdExportRoll:
+            info.setInfo (juce::String::fromUTF8 ("Export as a bach roll\xe2\x80\xa6"), "Write the roll in front as a bach.roll text file", "File", 0);
+            addKey (info, "file.export");
+            info.setActive (rollInFront);
+            return;
+        case cmdSelectAll:
+            info.setInfo ("Select everything", "Select every note of the roll", "Edit", 0);
+            addKey (info, "roll.selectAll");
+            info.setActive (rollInFront);
+            return;
+        case cmdSelectRight:
+        case cmdSelectLeft:
+        case cmdSelectUp:
+        case cmdSelectDown:
+            info.setInfo (id == cmdSelectRight ? "Select the element to the right" : id == cmdSelectLeft ? "Select the element to the left"
+                          : id == cmdSelectUp ? "Select the element above" : "Select the element below",
+                          "Go from the selected element to its neighbour; with nothing selected, left and right scroll", "Edit", 0);
+            addKey (info, id == cmdSelectRight ? "roll.selectRight" : id == cmdSelectLeft ? "roll.selectLeft" : id == cmdSelectUp ? "roll.selectUp" : "roll.selectDown");
+            info.setActive (rollInFront);
+            return;
+        case cmdLock:
+        case cmdMute:
+        case cmdSolo:
+            info.setInfo (id == cmdLock ? "Lock or unlock the selection" : id == cmdMute ? "Mute or unmute the selection" : "Solo or unsolo the selection",
+                          "As in bach: every selected chord or note goes to its other state", "Edit", 0);
+            addKey (info, id == cmdLock ? "roll.lock" : id == cmdMute ? "roll.mute" : "roll.solo");
+            info.setActive (rollInFront && editor()->hasSelection());
+            return;
+        case cmdSoundSelection:
+            info.setInfo ("Let the selection sound at once", "bach's off-line play: every selected note sounds now, all together", "Edit", 0);
+            addKey (info, "roll.sound");
+            info.setActive (rollInFront && editor()->hasSelection());
+            return;
+        case cmdPlaySelection:
+            info.setInfo ("Play the selection", "Play the selected notes only, in time, from the first of them", "Transport", 0);
+            addKey (info, "transport.playSelection");
+            info.setActive (rollInFront && editor()->hasSelection());
+            return;
+        case cmdInspect:
+            info.setInfo ("Keys into the inspector", "Show the inspector and give it the keyboard: the arrows then go from element to element", "Edit", 0);
+            addKey (info, "roll.inspect");
+            info.setActive (rollInFront);
             return;
         case cmdDeleteBlock:
             info.setInfo ("Remove the block", "Take the selected block off the build surface; its sound stays in the library", "Edit", 0);
@@ -401,77 +503,76 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             return;
         case cmdDuplicateBlock:
             info.setInfo ("Duplicate the block", "Put a copy of the selected block right after it", "Edit", 0);
-            info.addDefaultKeypress ('d', cmd);
+            addKey (info, "surface.duplicate");
             info.setActive (onSurface && surface->hasSelection());
             return;
         case cmdAddTrack:
             info.setInfo ("Add a track", "Add a track at the bottom of the build surface", "Edit", 0);
-            info.addDefaultKeypress ('t', cmdShift);
+            addKey (info, "surface.addTrack");
             info.setActive (onSurface);
             return;
         case cmdZoomAcrossIn:
             info.setInfo ("More time detail", "Zoom in along the time axis", "View", 0);
-            info.addDefaultKeypress ('=', cmd);
-            info.addDefaultKeypress ('+', cmd);
+            addKey (info, "view.zoomIn");
             info.setActive (anyInFront);
             return;
         case cmdZoomAcrossOut:
             info.setInfo ("Less time detail", "Zoom out along the time axis", "View", 0);
-            info.addDefaultKeypress ('-', cmd);
+            addKey (info, "view.zoomOut");
             info.setActive (anyInFront);
             return;
         case cmdZoomDownIn:
             info.setInfo ("Larger staves", "Zoom in on the staves", "View", 0);
-            info.addDefaultKeypress ('=', cmdAlt);
+            addKey (info, "view.stavesLarger");
             info.setActive (rollInFront);
             return;
         case cmdZoomDownOut:
             info.setInfo ("Smaller staves", "Zoom out on the staves", "View", 0);
-            info.addDefaultKeypress ('-', cmdAlt);
+            addKey (info, "view.stavesSmaller");
             info.setActive (rollInFront);
             return;
         case cmdZoomToFit:
             info.setInfo ("The whole roll in the window", "Zoom so that the whole roll shows", "View", 0);
-            info.addDefaultKeypress ('0', cmd);
+            addKey (info, "view.fit");
             info.setActive (anyInFront);
             return;
         case cmdPlayStop:
             info.setInfo (onSurface ? (surface->isPlaying() ? "Stop" : "Play")
                                     : (editor() != nullptr && editor()->isPlaying()) || (library != nullptr && library->frontSound() != nullptr && library->frontSound()->isPlaying()) ? "Stop" : "Play",
                           "Play what is in front from its playhead, or stop", "Transport", 0);
-            info.addDefaultKeypress (juce::KeyPress::spaceKey, juce::ModifierKeys::noModifiers);
+            addKey (info, "transport.play");
             info.setActive (anyInFront);
             return;
         case cmdPlayPrescheduled:
             info.setInfo ("Play prescheduled", "Play from the playhead without anything on screen following the sound", "Transport", 0);
-            info.addDefaultKeypress (juce::KeyPress::spaceKey, juce::ModifierKeys::shiftModifier);
+            addKey (info, "transport.playPs");
             info.setActive (anyInFront);
             return;
         case cmdDrawingTimes:
             info.setInfo ("Show drawing times", "Write in the corner of the roll how long its last drawing took", "View", 0);
-            info.addDefaultKeypress ('t', cmdAlt);
+            addKey (info, "view.drawingTimes");
             info.setTicked (editor() != nullptr && editor()->showsDrawingTimes());
             info.setActive (rollInFront);
             return;
         case cmdPlayOn:
             info.setInfo ("Play on from where it stopped", "Play from where the last play was stopped", "Transport", 0);
-            info.addDefaultKeypress (juce::KeyPress::spaceKey, juce::ModifierKeys::altModifier);
+            addKey (info, "transport.playOn");
             info.setActive (rollInFront && ! editor()->isPlaying());
             return;
         case cmdToggleLoop:
             info.setInfo ("Go round the loop", "Play goes round the loop region marked in the ruler", "Transport", 0);
-            info.addDefaultKeypress ('l', juce::ModifierKeys::noModifiers);
+            addKey (info, "transport.loop");
             info.setTicked (onSurface ? surface->isLoopOn() : editor() != nullptr && editor()->isLoopOn());
             info.setActive (anyInFront);
             return;
         case cmdToggleAudio:
             info.setInfo ("Audio on", "Open or close Maket's audio output. Off: no sound from Maket itself and no processor time for it; conTimbre plays on", "Transport", 0);
-            info.addDefaultKeypress ('a', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
+            addKey (info, "transport.audio");
             info.setTicked (isAudioOn());
             return;
         case cmdToStart:
             info.setInfo ("Playhead to the start", "Put the playhead at the start of the roll", "Transport", 0);
-            info.addDefaultKeypress (juce::KeyPress::returnKey, juce::ModifierKeys::noModifiers);
+            addKey (info, "transport.toStart");
             info.setActive (anyInFront);
             return;
         default: break;
@@ -483,7 +584,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
     const juce::String name (Tabs::info (tab).name);
     info.setInfo (name, "Bring the tab " + name + " in front", "View", 0);
     info.setTicked (tab == tabBar.getCurrent());
-    info.addDefaultKeypress ('1' + tab, juce::ModifierKeys::commandModifier);
+    addKey (info, tab == 0 ? "view.tab1" : tab == 1 ? "view.tab2" : tab == 2 ? "view.tab3" : "view.tab4");
 }
 
 bool MainComponent::perform (const InvocationInfo& info)
@@ -552,6 +653,22 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdPlayOn:             edition->playOn();              commandManager.commandStatusChanged(); return true;
             case cmdToggleLoop:         edition->toggleLoop();          commandManager.commandStatusChanged(); return true;
             case cmdToStart:            edition->toStart();             return true;
+
+            // Stage 4a.
+            case cmdUndo:               edition->undo();                commandManager.commandStatusChanged(); return true;
+            case cmdRedo:               edition->redo();                commandManager.commandStatusChanged(); return true;
+            case cmdExportRoll:         edition->exportRoll();          return true;
+            case cmdSelectAll:          edition->selectAll();           return true;
+            case cmdSelectRight:        edition->stepSelection (maket::edit::Step::right);  return true;
+            case cmdSelectLeft:         edition->stepSelection (maket::edit::Step::left);   return true;
+            case cmdSelectUp:           edition->stepSelection (maket::edit::Step::up);     return true;
+            case cmdSelectDown:         edition->stepSelection (maket::edit::Step::down);   return true;
+            case cmdLock:               edition->toggleFlag (maket::flagLocked);    return true;
+            case cmdMute:               edition->toggleFlag (maket::flagMuted);     return true;
+            case cmdSolo:               edition->toggleFlag (maket::flagSolo);      return true;
+            case cmdSoundSelection:     edition->soundSelection();      commandManager.commandStatusChanged(); return true;
+            case cmdPlaySelection:      edition->playSelection();       commandManager.commandStatusChanged(); return true;
+            case cmdInspect:            edition->inspectWithKeys();     return true;
             default: break;
         }
 
@@ -575,6 +692,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
             m.addCommandItem (&commandManager, id);
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdImportRolls);
+        m.addCommandItem (&commandManager, cmdExportRoll);
         m.addCommandItem (&commandManager, cmdProjectPitch);
         m.addCommandItem (&commandManager, cmdProjectVoices);
         m.addSeparator();
@@ -586,6 +704,17 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addCommandItem (&commandManager, cmdUndo);
         m.addCommandItem (&commandManager, cmdRedo);
         m.addSeparator();
+        // The roll (stage 4a).
+        m.addCommandItem (&commandManager, cmdSelectAll);
+        for (auto id : { cmdSelectLeft, cmdSelectRight, cmdSelectUp, cmdSelectDown })
+            m.addCommandItem (&commandManager, id);
+        m.addSeparator();
+        for (auto id : { cmdLock, cmdMute, cmdSolo })
+            m.addCommandItem (&commandManager, id);
+        m.addCommandItem (&commandManager, cmdSoundSelection);
+        m.addCommandItem (&commandManager, cmdInspect);
+        m.addSeparator();
+        // The build surface.
         m.addCommandItem (&commandManager, cmdDuplicateBlock);
         m.addCommandItem (&commandManager, cmdDeleteBlock);
         m.addSeparator();
@@ -606,7 +735,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
     }
     else if (menuIndex == 3)
     {
-        for (auto id : { cmdPlayStop, cmdPlayPrescheduled, cmdPlayOn })
+        for (auto id : { cmdPlayStop, cmdPlayPrescheduled, cmdPlayOn, cmdPlaySelection })
             m.addCommandItem (&commandManager, id);
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdToggleLoop);

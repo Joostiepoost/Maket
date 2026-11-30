@@ -57,6 +57,25 @@ public:
 
     void systemRequestedQuit() override
     {
+        // Stage 4a: a roll from outside any project lives in Maket alone; its changes would go with Maket.
+        if (mainWindow != nullptr)
+            if (auto* main = dynamic_cast<MainComponent*> (mainWindow->getContentComponent()))
+            {
+                const auto rolls = main->unexportedRolls();
+                if (! rolls.isEmpty())
+                {
+                    juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                                      .withIconType (juce::MessageBoxIconType::QuestionIcon)
+                                                      .withTitle ("Changes that are in Maket only")
+                                                      .withMessage ("Not part of a project, changed and not exported: " + rolls.joinIntoString (", ")
+                                                                    + ". Quitting loses these changes; File > Export as a bach roll writes them to a file.")
+                                                      .withButton ("Quit and lose them")
+                                                      .withButton ("Do not quit")
+                                                      .withAssociatedComponent (mainWindow.get()),
+                                                  [] (int chosen) { if (chosen == 1) juce::JUCEApplication::quit(); });
+                    return;
+                }
+            }
         quit();
     }
 

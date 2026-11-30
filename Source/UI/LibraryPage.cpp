@@ -393,8 +393,8 @@ private:
 
 //==============================================================================
 
-LibraryPage::LibraryPage (maket::Settings& s, maket::WindowState& w, maket::OscScheduler& o, maket::Synth& sy, AudioOutput& a, maket::SoundPlayer& sp)
-    : settings (s), windowState (w), scheduler (o), synth (sy), audio (a), soundPlayer (sp)
+LibraryPage::LibraryPage (maket::Settings& s, maket::Bindings& b, maket::WindowState& w, maket::OscScheduler& o, maket::Synth& sy, AudioOutput& a, maket::SoundPlayer& sp)
+    : settings (s), bindings (b), windowState (w), scheduler (o), synth (sy), audio (a), soundPlayer (sp)
 {
     setOpaque (true);       // it fills its whole area: what lies behind it need not be drawn
     list = std::make_unique<List> (*this);
@@ -405,7 +405,52 @@ LibraryPage::LibraryPage (maket::Settings& s, maket::WindowState& w, maket::OscS
     addAndMakeVisible (*start);
 }
 
-LibraryPage::~LibraryPage() = default;
+LibraryPage::~LibraryPage()
+{
+    // Changes that still wait are written while the project and the list are still here; then the editors go.
+    flushChanges();
+    for (auto& o : open)
+        if (o.page != nullptr) o.page->onRollChanged = nullptr;
+    open.clear();
+}
+
+// --- Stage 4a: a changed roll is kept ---------------------------------------------
+
+void LibraryPage::flushChanges()
+{
+    for (auto& o : open)
+        if (o.page != nullptr) o.page->flushChanges();
+}
+
+void LibraryPage::keysChanged()
+{
+    for (auto& o : open)
+    {
+        if (o.page != nullptr)  o.page->keysChanged();
+        if (o.sound != nullptr) o.sound->keysChanged();
+    }
+}
+
+juce::StringArray LibraryPage::unexportedRolls() const
+{
+    juce::StringArray names;
+    for (const auto& o : open)
+        if (o.page != nullptr && o.id.isEmpty() && o.page->hasUnkeptChanges()) names.add (o.page->getTitle());
+    return names;
+}
+
+void LibraryPage::keepRoll (const juce::String& id, const maket::Roll& roll)
+{
+    // The snippet's file is bach.roll text: after every change it holds the roll as bach would save it.
+    const auto kept = project.saveRoll (id, roll);
+    if (kept.failed()) { setNotice ("The change could not be written to the snippet: " + kept.getErrorMessage(), true); return; }
+    const int at = indexOfSnippet (id);
+    if (at >= 0 && open[(size_t) at].page != nullptr) open[(size_t) at].page->markKept();
+    miniatures[id] = maket::notation::miniatureOf (roll);
+    if (onSnippetChanged) onSnippetChanged (id);        // the build surface's blocks of this snippet play the new notes
+    if (list != nullptr) list->refresh();
+    if (onCommandsChanged) onCommandsChanged();
+}
 
 juce::String LibraryPage::soundFacts (const maket::SnippetInfo& s) const
 {
@@ -444,7 +489,9 @@ juce::String LibraryPage::tabTitle (int index) const
     const auto& o = open[(size_t) index];
     if (o.id.isNotEmpty())
         if (const auto* s = project.find (o.id)) return s->name;
-    return (o.page != nullptr ? o.page->getTitle() : o.sound->getTitle()) + (project.isOpen() ? juce::String::fromUTF8 ("  \xc2\xb7  not in the library") : juce::String());
+    return (o.page != nullptr ? o.page->getTitle() : o.sound->getTitle())
+           + (o.page != nullptr && o.page->hasUnkeptChanges() ? juce::String::fromUTF8 ("  \xc2\xb7  changed, not exported") : juce::String())
+           + (project.isOpen() ? juce::String::fromUTF8 ("  \xc2\xb7  not in the library") : juce::String());
 }
 
 void LibraryPage::changed()
@@ -540,7 +587,7 @@ void LibraryPage::closeProject()
 {
     // The tabs of the project's snippets close with it; a roll from outside stays.
     for (int i = (int) open.size(); --i >= 0;)
-        if (open[(size_t) i].id.isNotEmpty()) closeTab (i);
+        if (open[(size_t) i].id.isNotEmpty()) reallyCloseTab (i);
     project = maket::Project();
     miniatures.clear();
     notice.clear();
@@ -658,8 +705,11 @@ void LibraryPage::editStandardPitch()
 LibraryPage::Open& LibraryPage::addEditor()
 {
     Open o;
-    o.page = std::make_unique<EditionPage> (settings, scheduler, synth, audio);
+    o.page = std::make_unique<EditionPage> (settings, bindings, scheduler, synth, audio);
     auto* page = o.page.get();
+    page->setInspector (inspector);
+    page->showInspectorPanel = [this] { if (showInspectorPanel) showInspectorPanel(); };
+    page->onEditStateChanged = [this] { tabs->repaint(); if (onCommandsChanged) onCommandsChanged(); };
     page->turnAudioOn = [this, page]
     {
         asking = page;                      // what goes wrong is told on the page that asked, not on every open one
@@ -691,6 +741,7 @@ void LibraryPage::openSnippet (const juce::String& id)
         o.id = id;
         o.sound = std::make_unique<SoundPage> (soundPlayer);
         auto* page = o.sound.get();
+        page->setBindings (&bindings);
         page->turnAudioOn = [this] { return turnAudioOn ? turnAudioOn() : juce::String(); };
         page->onWillPlay = [this, page] { stopAllBut (page); };
         page->onPlayStateChanged = [this] { tabs->repaint(); if (onChanged) onChanged(); };
@@ -710,6 +761,7 @@ void LibraryPage::openSnippet (const juce::String& id)
     o.id = id;
     o.page->standardPitchNow = [this] { return project.isOpen() ? project.getStandardPitch() : settings.getDouble ("standardPitch"); };
     o.page->projectVoices = [this] { return project.isOpen() ? project.getVoices() : juce::StringArray(); };       // a snippet plays by the project's list of voices
+    o.page->onRollChanged = [this, id] (const maket::Roll& changedRoll) { keepRoll (id, changedRoll); };
     o.page->showRoll (roll, info->name);
     bringToFront ((int) open.size() - 1);
 }
@@ -749,6 +801,8 @@ void LibraryPage::bringToFront (int index)
     frontIndex = index;
     for (size_t i = 0; i < open.size(); ++i) open[i].component()->setVisible ((int) i == index);
     changed();
+    refreshInspector();
+    if (open[(size_t) index].page == nullptr && inspector != nullptr) inspector->clearDetail();
 }
 
 void LibraryPage::closeFrontTab()       { closeTab (frontIndex); }
@@ -756,6 +810,46 @@ void LibraryPage::closeFrontTab()       { closeTab (frontIndex); }
 void LibraryPage::closeTab (int index)
 {
     if (index < 0 || index >= (int) open.size()) return;
+
+    // Stage 4a: a roll from outside any project lives in Maket alone; its changes go with its tab.
+    const auto& o = open[(size_t) index];
+    if (o.page != nullptr && o.id.isEmpty() && o.page->hasUnkeptChanges())
+    {
+        auto* page = o.page.get();
+        juce::Component::SafePointer<LibraryPage> safe (this);
+        juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                          .withIconType (juce::MessageBoxIconType::QuestionIcon)
+                                          .withTitle ("\"" + page->getTitle() + "\" has changes")
+                                          .withMessage ("This roll is not part of a project, so its changes are in Maket only. Closing the tab loses them; "
+                                                        "File > Export as a bach roll writes them to a file.")
+                                          .withButton (juce::String::fromUTF8 ("Export\xe2\x80\xa6"))
+                                          .withButton ("Close and lose them")
+                                          .withButton ("Keep the tab open")
+                                          .withAssociatedComponent (this),
+                                      [safe, page] (int chosen)
+                                      {
+                                          if (safe == nullptr || chosen == 0) return;
+                                          for (size_t i = 0; i < safe->open.size(); ++i)
+                                              if (safe->open[i].page.get() == page)
+                                              {
+                                                  if (chosen == 1) page->exportRoll();        // the tab stays; once exported it closes without a question
+                                                  else             safe->reallyCloseTab ((int) i);
+                                                  return;
+                                              }
+                                      });
+        return;
+    }
+    reallyCloseTab (index);
+}
+
+void LibraryPage::reallyCloseTab (int index)
+{
+    if (index < 0 || index >= (int) open.size()) return;
+    if (open[(size_t) index].page != nullptr)
+    {
+        open[(size_t) index].page->flushChanges();      // a change that still waits is written to the snippet first
+        open[(size_t) index].page->onRollChanged = nullptr;
+    }
     open[(size_t) index].stopPlaying();
     removeChildComponent (open[(size_t) index].component());
     open.erase (open.begin() + index);
@@ -764,6 +858,8 @@ void LibraryPage::closeTab (int index)
     else if (index == frontIndex)   frontIndex = juce::jmin (index, (int) open.size() - 1);
     for (size_t i = 0; i < open.size(); ++i) open[i].component()->setVisible ((int) i == frontIndex);
     changed();
+    if (front() != nullptr)         refreshInspector();
+    else if (inspector != nullptr)  inspector->clearDetail();
 }
 
 void LibraryPage::stopAllBut (const juce::Component* keep)
@@ -804,7 +900,21 @@ void LibraryPage::showMenuFor (const juce::String& id)
         if (s == nullptr) return;
         if (chosen == 1) openSnippet (id);
         if (chosen == 2) renameSnippet (id);
-        if (chosen == 3) updateSnippet (id);
+        if (chosen == 3)
+        {
+            // Stage 4a: notes changed in Maket would be lost under the file's.
+            if (! s->edited) { updateSnippet (id); return; }
+            juce::Component::SafePointer<LibraryPage> safe (this);
+            juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                              .withIconType (juce::MessageBoxIconType::WarningIcon)
+                                              .withTitle ("\"" + s->name + "\" was changed in Maket")
+                                              .withMessage ("Updating from its file puts the file's notes in the place of the snippet's notes: the changes made in Maket are lost, and cannot be brought back with undo.")
+                                              .withButton ("Update from the file")
+                                              .withButton ("Cancel")
+                                              .withAssociatedComponent (this),
+                                          [safe, id] (int answer) { if (safe != nullptr && answer == 1) safe->updateSnippet (id); });
+            return;
+        }
         if (chosen == 4) juce::File (s->sourcePath).revealToUser();
         if (chosen == 5) (s->isAudio() ? project.soundFile (id) : project.rollFile (id)).revealToUser();
         if (chosen == 6) removeSnippet (id);

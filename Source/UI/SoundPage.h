@@ -10,6 +10,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "../Model/Bindings.h"
 #include <functional>
 #include <memory>
 
@@ -37,6 +38,10 @@ public:
     void zoomAcross (int direction);
     void zoomToFit();
 
+    /** Stage 4a: where the added keys of the mouse gestures are read from; and: the keys were changed. */
+    void setBindings (const maket::Bindings* b)     { bindings = b; keysChanged(); }
+    void keysChanged();
+
     /** Set by the library's page, as for a roll's editor. */
     std::function<juce::String()> turnAudioOn;
     std::function<void()> onWillPlay;
@@ -47,10 +52,13 @@ public:
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void mouseMagnify (const juce::MouseEvent&, float scale) override;
 
 private:
+    const maket::Bindings* bindings = nullptr;
     void timerCallback() override;
     void scrollBarMoved (juce::ScrollBar*, double newRangeStart) override;
     void viewChanged();
@@ -70,6 +78,11 @@ private:
     double pixelsPerMs = 0.1, scrollMs = 0.0;
     double playhead = 0.0, playedFrom = 0.0;
     double loopStart = 0.0, loopEnd = 0.0, dragAnchor = 0.0;
+    // Stage 4a: an end of the loop, or the bar under it, caught in the ruler.
+    int loopCaught = 0;             // a loophandles::Part
+    bool loopCaughtMoved = false;
+    double loopStartAtPress = 0.0, loopEndAtPress = 0.0, pressedMs = 0.0;
+    juce::Point<int> pressedAt;
     bool loopOn = false, mine = false, wasPlaying = false, draggingLoop = false;
 
     juce::TextButton playButton { "Play" }, stillButton { "Play ps" }, stopButton { "Stop" }, loopButton { "Loop" };

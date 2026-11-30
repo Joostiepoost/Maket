@@ -29,6 +29,19 @@ void Transport::setRoll (const Roll& newRoll)
     started = stopped = 0.0;
 }
 
+void Transport::updateRoll (const Roll& newRoll)
+{
+    if (playing) stop();
+    const auto enginesBefore = engines;
+    const double startedBefore = started, stoppedBefore = stopped;
+    const bool had = rollSet;
+    setRoll (newRoll);
+    if (! had) return;
+    if (enginesBefore.size() == roll.voices.size()) engines = enginesBefore;
+    started = startedBefore;
+    stopped = stoppedBefore;
+}
+
 void Transport::setLoop (double start, double end)
 {
     loopFrom = std::max (0.0, std::min (start, end));

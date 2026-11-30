@@ -7,6 +7,13 @@
 // region. Not yet: the content of slots (step 5), selecting and editing
 // (step 4).
 //
+// Stage 4a, the first of editing: notes are selected with the mouse as in
+// bach.roll (a click, ⇧ to add, a rectangle from empty paper), the real right
+// button asks for a menu, ⌥⌘-drag zooms into a region, ⌃⌥-drag scrolls with a
+// dragging hand; the loop's ends and the bar under it are dragged in the
+// ruler. Which added keys a gesture needs comes from Model/Bindings. The view
+// only shows and reports: the roll and the selection belong to the editor.
+//
 // The layout is bach's (Notation/Staves, Notation/Spelling), so that a roll
 // looks as it does in bach.roll. The roll area is light with dark notation,
 // as Joost asked on 24 Nov 2026; the frame around it keeps Maket's theme.
@@ -20,7 +27,9 @@
 #include <functional>
 #include <vector>
 
+#include "../Model/Bindings.h"
 #include "../Model/Roll.h"
+#include "../Model/RollEdit.h"
 #include "../Notation/Glides.h"
 #include "../Notation/Staves.h"
 
@@ -43,6 +52,28 @@ public:
     /** The grid notes are drawn on: 8 eighth tones, 4 quarter tones, 2 semitones (bach's tone division). */
     int toneDivision() const            { return division; }
     void setToneDivision (int);
+
+    // --- Selecting (stage 4a) ---
+
+    /** Where the added keys of the mouse gestures are read from. Without it: the defaults. */
+    void setBindings (const maket::Bindings* b)     { bindings = b; }
+
+    /** The roll after a change: the same view (zoom, place, playhead), the notation worked out anew. */
+    void updateRoll (const maket::Roll&);
+
+    /** What is drawn as selected. */
+    void setSelection (const maket::RollSelection&);
+    const maket::RollSelection& getSelection() const   { return selected; }
+    /** The mouse changed the selection (a click at once, a rectangle when the button is let go). */
+    std::function<void (const maket::RollSelection&)> onSelectionChanged;
+
+    /** The real right button: on a note (it is selected first if it was not) or on the paper, at that time. */
+    std::function<void (bool onNote, double ms)> onMenuWanted;
+
+    /** Scrolls, if needed, so that the first selected note shows (after a step with the keys). */
+    void revealSelection();
+    /** Scrolls sideways by a part of what shows: 0.5 is half a page to the right. */
+    void scrollByPages (double pages);
 
     void clear();
     bool hasRoll() const                { return ! voices.empty() || rollLength > 0.0; }
@@ -90,13 +121,18 @@ public:
 
     /** A click or drag in the ruler: the playhead is wanted there. */
     std::function<void (double ms, bool dragging)> onPlayheadSet;
-    /** A drag in the ruler with the option key: the loop is wanted from here to there (both 0: no loop). */
+    /** A drag in the ruler with the loop's added key (⌥), or of the loop's ends or of the bar under it: the loop
+        is wanted from here to there (both 0: no loop). */
     std::function<void (double startMs, double endMs)> onLoopSet;
+    /** Stage 4a: an end of the loop, or the bar under it, was dragged in the ruler: the loop is wanted there,
+        on or off as it was. */
+    std::function<void (double startMs, double endMs)> onLoopMoved;
 
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
     void resized() override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void mouseMagnify (const juce::MouseEvent&, float scaleFactor) override;
@@ -112,6 +148,8 @@ private:
         float headLeft = 0.0f;      // the left edge of the head, staff spaces from the stem (negative: left of it)
         bool auxiliaryStem = false; // the head does not touch the stem: a branch leads to it
         int flags = 0;              // locked, muted, solo: its own, its chord's and its voice's together
+        int index = 0;              // its place in the chord, as the Roll has it
+        bool selected = false;
         std::vector<maket::notation::GlidePoint> glide;     // the duration line of a note that glides; empty otherwise
         juce::juce_wchar accidental = 0;    // the sign left of the chord, 0 for none
         float accidentalLeft = 0.0f;        // the sign's left edge, staff spaces from the stem (negative: left of it)
@@ -123,6 +161,8 @@ private:
         int direction = 1;          // stem: 1 up, -1 down
         int maxVelocity = 100;      // of its loudest note: the stem's
         int flags = 0;              // the chord's and its voice's
+        int index = 0;              // its place in the voice, as the Roll has it
+        bool selected = false;      // every note of it is selected
         double stemFromUnits = 0.0, stemToUnits = 0.0;
         std::vector<NoteItem> notes;
     };
@@ -170,8 +210,33 @@ private:
     bool playheadShowsTime = false;
     double loopStartMs = 0.0, loopEndMs = 0.0;
     bool loopShownOn = false;
-    bool pressInRuler = false, draggingLoop = false, loopDragged = false;
     double loopAnchorMs = 0.0;
+
+    // --- Stage 4a: the selection and the gestures of the mouse ---
+    const maket::Bindings* bindings = nullptr;
+    bool mouseIs (const char* gesture, const juce::ModifierKeys&) const;
+    static int addedKeys (const juce::ModifierKeys&);
+
+    maket::RollSelection selected;
+    void markSelection();                           // brings the `selected` marks of the drawn items in line
+
+    /** Where a note is drawn: the same reckoning as paintNotes. */
+    struct NotePlace { float headLeft, headWidth, y, lineStart, lineEnd, tailY, stemX; };
+    NotePlace placeOf (const VoiceItem&, const ChordItem&, const NoteItem&) const;
+    enum class Part { none, head, line, stem };
+    struct Hit { Part part = Part::none; maket::NoteRef note; };
+    Hit hitAt (juce::Point<float>) const;
+    maket::RollSelection notesIn (juce::Rectangle<float>) const;
+
+    enum class Gesture { none, playhead, loopNew, loopStart, loopEnd, loopMove, rectangle, zoomIn, zoomOut, hand, pressOnNote };
+    Gesture gesture = Gesture::none;
+    juce::Point<float> pressedAt, draggedTo;
+    bool dragged = false, addingToSelection = false, handFine = false;
+    maket::RollSelection selectionAtPress;
+    double scrollMsAtPress = 0.0, scrollYAtPress = 0.0, loopStartAtPress = 0.0, loopEndAtPress = 0.0, pressMs = 0.0;
+    enum class LoopPart { none, start, end, bar };
+    LoopPart loopPartAt (juce::Point<float>) const;
+    static constexpr int loopBarHeight = 7;
 
     void scrollBarMoved (juce::ScrollBar*, double newRangeStart) override;
     void updateScrollBars();

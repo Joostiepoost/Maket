@@ -19,6 +19,7 @@ namespace
         { "Capture",      "step 12" },
         { "Quantize",     "step 13" },
         { "Preferences",  ""        },
+        { "Keys and mouse", ""      },
         { "OSC test",     ""        },
         { "Timing test",  ""        },
         { "conTimbre test", ""      },
@@ -26,18 +27,19 @@ namespace
     };
 
     constexpr int preferencesIndex = 5;
-    constexpr int oscTestIndex = 6;
-    constexpr int timingTestIndex = 7;
-    constexpr int conTimbreTestIndex = 8;
-    constexpr int playerStudyIndex = 9;
+    constexpr int keysIndex = 6;
+    constexpr int oscTestIndex = 7;
+    constexpr int timingTestIndex = 8;
+    constexpr int conTimbreTestIndex = 9;
+    constexpr int playerStudyIndex = 10;
     constexpr int entryHeight = 30;
     constexpr int listTop = 14;
 
     bool exists (int index)     { return juce::String (pageList[index].step).isEmpty(); }
 }
 
-UtilitiesPage::UtilitiesPage (maket::Settings& settings, maket::OscScheduler& scheduler)
-    : currentPage (preferencesIndex), preferences (settings), oscTest (settings, scheduler), timingTest (settings, scheduler),
+UtilitiesPage::UtilitiesPage (maket::Settings& settings, maket::Bindings& bindings, maket::OscScheduler& scheduler)
+    : currentPage (preferencesIndex), preferences (settings), keysPage (bindings), oscTest (settings, scheduler), timingTest (settings, scheduler),
       conTimbreTest (settings, scheduler),
       playerStudy (settings, scheduler)
 {
@@ -48,6 +50,8 @@ UtilitiesPage::UtilitiesPage (maket::Settings& settings, maket::OscScheduler& sc
         if (onSettingSelected) onSettingSelected (info);
     };
 
+    keysPage.onChanged = [this] { if (onKeysChanged) onKeysChanged(); resized(); };
+    keysPage.onRowSelected = [this] (const maket::BindingInfo& info) { if (onKeySelected) onKeySelected (info); };
     viewport.setViewedComponent (&preferences, false);
     viewport.setScrollBarsShown (true, false);
     addAndMakeVisible (viewport);
@@ -60,7 +64,8 @@ void UtilitiesPage::showPage (int index)
     preferences.commitPendingEdits();       // a value still being typed is taken over before the page goes
     currentPage = index;
 
-    if (index == oscTestIndex)          viewport.setViewedComponent (&oscTest, false);
+    if (index == keysIndex)             viewport.setViewedComponent (&keysPage, false);
+    else if (index == oscTestIndex)     viewport.setViewedComponent (&oscTest, false);
     else if (index == timingTestIndex)  viewport.setViewedComponent (&timingTest, false);
     else if (index == conTimbreTestIndex) viewport.setViewedComponent (&conTimbreTest, false);
     else if (index == playerStudyIndex) viewport.setViewedComponent (&playerStudy, false);
@@ -102,7 +107,9 @@ void UtilitiesPage::resized()
     // appears when that is more than the window has.
     const int width = viewport.getMaximumVisibleWidth();
     const int height = viewport.getMaximumVisibleHeight();
-    if (currentPage == oscTestIndex)
+    if (currentPage == keysIndex)
+        keysPage.setSize (width, juce::jmax (height, keysPage.getHeightFor (width)));
+    else if (currentPage == oscTestIndex)
         oscTest.setSize (width, juce::jmax (height, oscTest.getHeightFor (width)));
     else if (currentPage == timingTestIndex)
         timingTest.setSize (width, juce::jmax (height, timingTest.getHeightFor (width)));

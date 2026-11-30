@@ -27,6 +27,7 @@
 #include "Engine/Synth.h"
 #include "Audio/AudioOutput.h"
 #include "UI/KeepAwake.h"
+#include "Model/Bindings.h"
 #include "Model/Settings.h"
 #include "Model/WindowState.h"
 #include "UI/PanelEdge.h"
@@ -54,8 +55,13 @@ public:
         cmdPlayPrescheduled, cmdPlayOn, cmdToggleLoop, cmdToStart,
         cmdToggleAudio = 0x3040,    // stage 3a
         cmdNewProject = 0x3050, cmdOpenProject, cmdCloseProject, cmdImportRolls, cmdProjectPitch, cmdCloseTab,    // stage 3b
-        cmdUndo = 0x3060, cmdRedo, cmdDeleteBlock, cmdDuplicateBlock, cmdAddTrack, cmdProjectVoices, cmdBackToSurface                                 // stage 3d
+        cmdUndo = 0x3060, cmdRedo, cmdDeleteBlock, cmdDuplicateBlock, cmdAddTrack, cmdProjectVoices, cmdBackToSurface,                                // stage 3d
+        cmdExportRoll = 0x3070, cmdSelectAll, cmdSelectRight, cmdSelectLeft, cmdSelectUp, cmdSelectDown,                                               // stage 4a
+        cmdLock, cmdMute, cmdSolo, cmdSoundSelection, cmdPlaySelection, cmdInspect
     };
+
+    /** Stage 4a: the names of the rolls from outside any project whose changes were not exported (asked before Maket quits). */
+    juce::StringArray unexportedRolls() const       { return library != nullptr ? library->unexportedRolls() : juce::StringArray(); }
 
     /** Audio on: Maket's audio output is open. Off: it is closed and Maket makes no sound of its own and spends no
         time on it; conTimbre over OSC is not touched. Returns what went wrong when turning on, or nothing. */
@@ -112,6 +118,11 @@ private:
     void applyPanelWidths();
 
     maket::Settings settings { maket::Settings::defaultFile() };
+    maket::Bindings bindings { maket::Bindings::defaultFile() };       // stage 4a: the keys and mouse gestures, as changed in the preferences
+    /** The keys were changed: the menus, the key presses and the tooltips follow. */
+    void keysChanged();
+    /** Gives a command the key it has in `bindings`. */
+    void addKey (juce::ApplicationCommandInfo&, const char* bindingId) const;
     maket::WindowState windowState { maket::WindowState::defaultFile() };
     maket::OscScheduler oscScheduler;           // sends OSC messages at their time, on a thread of its own
     maket::SoundPlayer soundPlayer;     // plays one sound file at a time (stage 3c); before the pages

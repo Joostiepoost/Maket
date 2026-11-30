@@ -4,16 +4,156 @@
 #include "Tabs.h"
 #include "Theme.h"
 
+namespace
+{
+    constexpr int fieldsTop = 14 + 22 + 18 + 12 + 1 + 12 + 18 + 24 + 10;      // under the heading, the kind and the name (see paint)
+    constexpr int labelHeight = 16, valueHeight = 24, fieldGap = 7;
+}
+
 Inspector::Inspector()
 {
     setOpaque (true);
+    setWantsKeyboardFocus (true);
+
+    editor.setFont (Theme::font (13.0f));
+    editor.setSelectAllWhenFocused (true);
+    editor.setEscapeAndReturnKeysConsumed (true);
+    editor.onReturnKey = [this] { endEditing (true); if (problem.isEmpty() && isShowing()) grabKeyboardFocus(); };
+    editor.onEscapeKey = [this] { endEditing (false); if (isShowing()) grabKeyboardFocus(); };
+    // (The field tells of a lost focus a moment later: by then it may be open again on the next value, after Tab.)
+    editor.onFocusLost = [this] { if (! editor.hasKeyboardFocus (true)) endEditing (true); };
+    editor.addKeyListener (&tabCatcher);
+    addChildComponent (editor);
 }
+
+// --- Fields (stage 4a) ------------------------------------------------------------
+
+void Inspector::showFields (const void* newOwner, const juce::String& kind, const juce::String& name, std::vector<Field> newFields, const juce::String& note)
+{
+    // What is being typed belongs to the fields that go: it is dropped, not taken over into the new element.
+    if (editing >= 0)
+    {
+        const bool hadKeys = editor.hasKeyboardFocus (true);
+        editing = -1;
+        editor.setVisible (false);
+        if (hadKeys && isShowing()) grabKeyboardFocus();
+    }
+    owner = newOwner;
+    hasDetail = false;
+    hasFields = true;
+    detailKind = kind;
+    detailName = name;
+    fields = std::move (newFields);
+    fieldsNote = note;
+    if (problemField >= (int) fields.size()) { problemField = -1; problem.clear(); }
+    layoutFields();
+    repaint();
+}
+
+void Inspector::release (const void* goingOwner)
+{
+    if (owner != goingOwner) return;
+    owner = nullptr;
+    onKey = nullptr;
+    clearDetail();
+}
+
+void Inspector::layoutFields()
+{
+    valueBounds.clear();
+    auto area = getLocalBounds().reduced (16, 0).withTrimmedTop (fieldsTop);
+    for (size_t i = 0; i < fields.size(); ++i)
+    {
+        area.removeFromTop (labelHeight);
+        valueBounds.push_back (area.removeFromTop (valueHeight));
+        area.removeFromTop (fieldGap + ((int) i == problemField ? 30 : 0));
+    }
+    if (editing >= 0 && editing < (int) valueBounds.size()) editor.setBounds (valueBounds[(size_t) editing]);
+}
+
+void Inspector::resized()
+{
+    layoutFields();
+}
+
+void Inspector::takeKeys()
+{
+    if (isShowing()) grabKeyboardFocus();
+    repaint();
+}
+
+void Inspector::beginEditing (int field)
+{
+    if (field < 0 || field >= (int) fields.size() || ! fields[(size_t) field].commit) return;
+    if (editing >= 0) endEditing (true);
+    if (field >= (int) fields.size() || ! fields[(size_t) field].commit) return;       // the fields may have been filled anew
+    editing = field;
+    problemField = -1;
+    problem.clear();
+    layoutFields();
+    editor.setText (fields[(size_t) field].value, juce::dontSendNotification);
+    editor.setVisible (true);
+    editor.grabKeyboardFocus();
+    editor.selectAll();
+    repaint();
+}
+
+void Inspector::endEditing (bool takeOver)
+{
+    if (editing < 0) return;
+    const int field = editing;
+    editing = -1;                       // first: taking the value over fills the fields anew
+    editor.setVisible (false);
+    const auto typed = editor.getText().trim();
+    if (takeOver && field < (int) fields.size() && fields[(size_t) field].commit && typed != fields[(size_t) field].value)
+    {
+        const auto commit = fields[(size_t) field].commit;      // a copy: the call replaces `fields`
+        const auto wrong = commit (typed);
+        problem = wrong;
+        problemField = wrong.isEmpty() ? -1 : field;
+    }
+    layoutFields();
+    repaint();
+}
+
+void Inspector::editNextField()
+{
+    if (! hasFields) return;
+    const int count = (int) fields.size();
+    const int start = editing >= 0 ? editing : -1;
+    for (int k = 1; k <= count; ++k)
+    {
+        const int i = (start + k + count) % count;
+        if (fields[(size_t) i].commit) { beginEditing (i); return; }
+    }
+}
+
+void Inspector::mouseDown (const juce::MouseEvent& e)
+{
+    if (hasFields)
+        for (size_t i = 0; i < valueBounds.size(); ++i)
+            if (valueBounds[i].contains (e.getPosition()) && fields[i].commit)
+            {
+                beginEditing ((int) i);
+                return;
+            }
+    takeKeys();
+}
+
+bool Inspector::keyPressed (const juce::KeyPress& key)
+{
+    return hasFields && editing < 0 && onKey && onKey (key);
+}
+
+// ----------------------------------------------------------------------------------
 
 void Inspector::setTab (int tabIndex)
 {
     if (tabIndex == tab) return;
     tab = tabIndex;
     hasDetail = false;
+    hasFields = false;
+    endEditing (false);
     repaint();
 }
 
@@ -21,6 +161,8 @@ void Inspector::showDetail (const juce::String& kind, const juce::String& name,
                             const juce::StringPairArray& labelledLines)
 {
     hasDetail = true;
+    hasFields = false;
+    endEditing (false);
     detailKind = kind;
     detailName = name;
     detailLines = labelledLines;
@@ -29,8 +171,10 @@ void Inspector::showDetail (const juce::String& kind, const juce::String& name,
 
 void Inspector::clearDetail()
 {
-    if (! hasDetail) return;
+    if (! hasDetail && ! hasFields) return;
     hasDetail = false;
+    hasFields = false;
+    endEditing (false);
     repaint();
 }
 
@@ -43,9 +187,25 @@ void Inspector::paint (juce::Graphics& g)
     const auto& info = Tabs::info (tab);
     auto area = getLocalBounds().reduced (16, 14);
 
+    // With the keys in the inspector (stage 4a) its heading says so, and its edge is marked.
+    const bool keys = hasKeyboardFocus (true);
+    if (keys)
+    {
+        g.setColour (Theme::accent);
+        g.fillRect (0, 0, 2, getHeight());
+    }
     g.setColour (Theme::text);
     g.setFont (Theme::font (14.0f, true));
-    g.drawText ("Inspector", area.removeFromTop (22), juce::Justification::centredLeft, true);
+    {
+        auto heading = area.removeFromTop (22);
+        g.drawText ("Inspector", heading, juce::Justification::centredLeft, true);
+        if (keys && hasFields)
+        {
+            g.setColour (Theme::accent);
+            g.setFont (Theme::font (11.5f));
+            g.drawText ("has the keys", heading, juce::Justification::centredRight, true);
+        }
+    }
 
     g.setColour (Theme::textMuted);
     g.setFont (Theme::font (12.0f));
@@ -59,7 +219,47 @@ void Inspector::paint (juce::Graphics& g)
     juce::AttributedString body;
     body.setLineSpacing (3.0f);
 
-    if (hasDetail)
+    if (hasFields)
+    {
+        g.setColour (Theme::textMuted);
+        g.setFont (Theme::font (12.0f));
+        g.drawText (detailKind, area.removeFromTop (18), juce::Justification::centredLeft, true);
+        g.setColour (Theme::text);
+        g.setFont (Theme::font (15.0f, true));
+        g.drawText (detailName, area.removeFromTop (24), juce::Justification::centredLeft, true);
+
+        int bottom = fieldsTop;
+        for (size_t i = 0; i < fields.size() && i < valueBounds.size(); ++i)
+        {
+            const auto box = valueBounds[i];
+            g.setColour (Theme::textMuted);
+            g.setFont (Theme::font (12.0f));
+            g.drawText (fields[i].label, box.withY (box.getY() - labelHeight).withHeight (labelHeight), juce::Justification::centredLeft, true);
+            if (fields[i].commit)
+            {
+                // A value that can be typed stands in a box.
+                g.setColour (Theme::background);
+                g.fillRoundedRectangle (box.toFloat(), 3.0f);
+                g.setColour (Theme::line);
+                g.drawRoundedRectangle (box.toFloat().reduced (0.5f), 3.0f, 1.0f);
+            }
+            g.setColour (Theme::text);
+            g.setFont (Theme::font (13.0f));
+            if ((int) i != editing)
+                g.drawText (fields[i].value, fields[i].commit ? box.reduced (6, 0) : box, juce::Justification::centredLeft, true);
+            bottom = box.getBottom() + fieldGap;
+            if ((int) i == problemField)
+            {
+                g.setColour (Theme::warning);
+                g.setFont (Theme::font (11.5f));
+                g.drawFittedText (problem, box.withY (box.getBottom() + 2).withHeight (28), juce::Justification::topLeft, 2);
+                bottom += 30;
+            }
+        }
+        area = getLocalBounds().reduced (16, 14).withTop (bottom + 6);
+        if (fieldsNote.isNotEmpty()) body.append (fieldsNote, Theme::font (12.0f), Theme::textMuted);
+    }
+    else if (hasDetail)
     {
         // What is selected: its kind, its name, then label and value pairs.
         g.setColour (Theme::textMuted);

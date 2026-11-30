@@ -28,7 +28,7 @@ class LibraryPage : public juce::Component,
                     public juce::FileDragAndDropTarget
 {
 public:
-    LibraryPage (maket::Settings&, maket::WindowState&, maket::OscScheduler&, maket::Synth&, AudioOutput&, maket::SoundPlayer&);
+    LibraryPage (maket::Settings&, maket::Bindings&, maket::WindowState&, maket::OscScheduler&, maket::Synth&, AudioOutput&, maket::SoundPlayer&);
     ~LibraryPage() override;
 
     // --- The project ---
@@ -80,6 +80,25 @@ public:
     /** Something changed that the menus or the window's title show. */
     std::function<void()> onChanged;
 
+    // --- Stage 4a: editing ---
+    /** Where the editors show what is selected; and the way to show that panel when it is hidden. */
+    void setInspector (Inspector* i)
+    {
+        inspector = i;
+        for (auto& o : open) if (o.page != nullptr) o.page->setInspector (i);
+    }
+    std::function<void()> showInspectorPanel;
+    /** Fills the inspector from the editor in front (after this tab came in front). */
+    void refreshInspector()                 { if (auto* page = front()) page->refreshInspector(); }
+    /** Only what the menus show changed (a selection, undo): lighter than `onChanged`. */
+    std::function<void()> onCommandsChanged;
+    /** The keys were changed in the preferences. */
+    void keysChanged();
+    /** Every change that still waits is written to its snippet. */
+    void flushChanges();
+    /** The names of the rolls from outside any project that hold changes not yet exported. */
+    juce::StringArray unexportedRolls() const;
+
     void paint (juce::Graphics&) override;
     void resized() override;
     bool isInterestedInFileDrag (const juce::StringArray&) override     { return true; }
@@ -111,6 +130,8 @@ private:
     void showMenuFor (const juce::String& id);
     void renameSnippet (const juce::String& id);
     void updateSnippet (const juce::String& id);
+    void keepRoll (const juce::String& id, const maket::Roll&);
+    void reallyCloseTab (int index);
     void removeSnippet (const juce::String& id);
     void setNotice (const juce::String& text, bool isProblem = false);
     void changed();
@@ -119,6 +140,8 @@ private:
     int indexOfSnippet (const juce::String& id) const;
 
     maket::Settings& settings;
+    maket::Bindings& bindings;
+    Inspector* inspector = nullptr;
     maket::WindowState& windowState;
     maket::OscScheduler& scheduler;
     maket::Synth& synth;

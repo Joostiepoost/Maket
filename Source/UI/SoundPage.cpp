@@ -1,6 +1,8 @@
 // SoundPage.cpp — see SoundPage.h.
 
 #include "SoundPage.h"
+#include "Keys.h"
+#include "LoopHandles.h"
 #include "Theme.h"
 #include "PlayheadFlag.h"
 
@@ -19,11 +21,8 @@ namespace
 
 SoundPage::SoundPage (maket::SoundPlayer& p) : player (p)
 {
-    playButton.setTooltip ("Play from the playhead through Maket's audio output  (space)");
-    stopButton.setTooltip ("Stop  (space)");
-    loopButton.setTooltip (juce::String::fromUTF8 ("Go round the loop  (L). Set the loop by dragging in the ruler with \xe2\x8c\xa5 held; \xe2\x8c\xa5-click takes it away."));
+    keysChanged();
     loopButton.setClickingTogglesState (false);
-    stillButton.setTooltip (juce::String::fromUTF8 ("Play without a moving playhead: nothing on screen follows the sound  (\xe2\x87\xa7space)"));
     playButton.onClick = [this] { if (! isPlaying()) playOrStop(); };
     stillButton.onClick = [this] { playPrescheduled(); };
     stopButton.onClick = [this] { stopPlaying(); };
@@ -108,7 +107,7 @@ void SoundPage::stopPlaying()
 void SoundPage::toggleLoop()
 {
     loopOn = ! loopOn;
-    if (loopOn && loopEnd <= loopStart) { notice = juce::String::fromUTF8 ("No loop is set: drag in the ruler with \xe2\x8c\xa5 held."); noticeIsProblem = false; }
+    if (loopOn && loopEnd <= loopStart) { notice = "No loop is set: drag in the ruler with " + keys::mouseSigns (bindings, "mouse.ruler.loop") + " held."; noticeIsProblem = false; }
     else if (isPlaying())               { notice = "The loop takes effect at the next play."; noticeIsProblem = false; }
     updateBar();
     repaint();
@@ -227,7 +226,7 @@ void SoundPage::zoomToFit()
 
 void SoundPage::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
-    if (e.mods.isCommandDown()) { zoomAround (std::pow (1.5, wheel.deltaY * 4.0), msAt (e.x)); return; }
+    if (keys::mouseIs (bindings, "mouse.wheel.zoom", e.mods)) { zoomAround (std::pow (1.5, wheel.deltaY * 4.0), msAt (e.x)); return; }
     const double delta = std::abs (wheel.deltaX) > std::abs (wheel.deltaY) ? wheel.deltaX : wheel.deltaY;
     scrollMs -= delta * 400.0 / pixelsPerMs;
     viewChanged();
@@ -239,7 +238,7 @@ void SoundPage::mouseDown (const juce::MouseEvent& e)
 {
     if (sound == nullptr || e.y < 2 * rowHeight || e.y >= getHeight() - barThickness) return;
     const double ms = juce::jlimit (0.0, sound->lengthMs(), msAt (e.x));
-    draggingLoop = e.mods.isAltDown() && rulerArea().contains (e.getPosition());
+    draggingLoop = keys::mouseHolds (bindings, "mouse.ruler.loop", e.mods) && rulerArea().contains (e.getPosition());
     if (draggingLoop)
     {
         dragAnchor = ms;
@@ -247,15 +246,61 @@ void SoundPage::mouseDown (const juce::MouseEvent& e)
         repaint();
         return;
     }
+    // Stage 4a: an end of the loop or the bar under it. Without a drag it is a click: see mouseUp.
+    loopCaught = keys::addedKeys (e.mods) == 0 ? (int) loophandles::partAt (e.getPosition(), rulerArea(), xOf (loopStart), xOf (loopEnd), loopEnd > loopStart) : 0;
+    if (loopCaught != 0)
+    {
+        loopCaughtMoved = false;
+        loopStartAtPress = loopStart;
+        loopEndAtPress = loopEnd;
+        pressedMs = ms;
+        pressedAt = e.getPosition();
+        return;
+    }
     if (isPlaying()) return;                // the playhead belongs to the sound while it plays
     playhead = ms;
     repaint();
+}
+
+void SoundPage::mouseUp (const juce::MouseEvent&)
+{
+    if (loopCaught != 0 && ! loopCaughtMoved && ! isPlaying())
+    {
+        playhead = pressedMs;               // a click on an end of the loop, or on its bar: the playhead, as anywhere in the ruler
+        repaint();
+    }
+    loopCaught = 0;
+}
+
+void SoundPage::mouseMove (const juce::MouseEvent& e)
+{
+    const auto part = sound != nullptr && keys::addedKeys (e.mods) == 0
+                          ? loophandles::partAt (e.getPosition(), rulerArea(), xOf (loopStart), xOf (loopEnd), loopEnd > loopStart) : loophandles::Part::none;
+    setMouseCursor (loophandles::cursorFor (part));
 }
 
 void SoundPage::mouseDrag (const juce::MouseEvent& e)
 {
     if (sound == nullptr) return;
     const double ms = juce::jlimit (0.0, sound->lengthMs(), msAt (e.x));
+    if (loopCaught != 0)
+    {
+        // An end, or the whole loop by its bar; the loop stays on or off as it was.
+        if (! loopCaughtMoved && e.getPosition().getDistanceFrom (pressedAt) < 3) return;
+        loopCaughtMoved = true;
+        const auto part = (loophandles::Part) loopCaught;
+        if (part == loophandles::Part::start)       loopStart = juce::jmin (ms, loopEndAtPress - loophandles::shortest);
+        else if (part == loophandles::Part::end)    loopEnd = juce::jmax (ms, loopStartAtPress + loophandles::shortest);
+        else
+        {
+            const double length = loopEndAtPress - loopStartAtPress;
+            loopStart = juce::jlimit (0.0, juce::jmax (0.0, sound->lengthMs() - length), loopStartAtPress + msAt (e.x) - msAt (pressedAt.x));
+            loopEnd = loopStart + length;
+        }
+        updateBar();
+        repaint();
+        return;
+    }
     if (draggingLoop)
     {
         loopStart = juce::jmin (dragAnchor, ms);
@@ -409,6 +454,7 @@ void SoundPage::paint (juce::Graphics& g)
         g.setColour (loopColour.withAlpha (loopOn ? 0.9f : 0.45f));
         g.fillRect (a, ruler.getY(), 1, wave.getBottom() - ruler.getY());
         g.fillRect (b, ruler.getY(), 1, wave.getBottom() - ruler.getY());
+        loophandles::drawBar (g, ruler, a, b, loopColour, loopOn);
     }
 
     const int channels = sound->numChannels();
@@ -430,4 +476,15 @@ void SoundPage::paint (juce::Graphics& g)
     g.fillPath (head);
     if (isPlaying() && ! still) playheadflag::draw (g, playheadflag::bounds (x, ruler.getY(), wave.getRight()), playhead, playColour);
     g.restoreState();
+}
+
+void SoundPage::keysChanged()
+{
+    // The tooltips name the keys as they stand in the preferences (stage 4a).
+    const auto key = [this] (const char* id) { const auto s = keys::signs (bindings, id); return s.isEmpty() ? juce::String() : "  (" + s + ")"; };
+    playButton.setTooltip ("Play from the playhead through Maket's audio output" + key ("transport.play"));
+    stopButton.setTooltip ("Stop" + key ("transport.play"));
+    loopButton.setTooltip ("Go round the loop" + key ("transport.loop") + ". Set the loop by dragging in the ruler with " + keys::mouseSigns (bindings, "mouse.ruler.loop")
+                           + " held; a click with it takes the loop away.");
+    stillButton.setTooltip ("Play without a moving playhead: nothing on screen follows the sound" + key ("transport.playPs"));
 }

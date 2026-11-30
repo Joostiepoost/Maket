@@ -74,7 +74,13 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 3d | The build surface with audio: tracks, blocks, edges, gain, fades, crossfades, play and loop, undo. In parts: **3d.1** tracks, blocks, moving, edges, crossings, play, undo; **3d.2** drawing while playing made light, a block dragged below the last track makes a track; **3d.3** play without a moving playhead; **3d.4** a block's own gain and fades, the list of sounds to drag from, snapping | done; all four parts tested by Joost on 28 Nov |
 | 3e | Note blocks on the build surface, linked to their snippets, playing in time with the sound; the project's list of voices for the ePlayer | done; tested by Joost on 29 Nov |
 | 3f | The closing: one project, one orchestra (the library plays by the project's list too); a double click on a block opens its snippet; the timing project and the large surface for the closing tests; **3f.1** a redraw of a large surface made lighter | 3f tested by Joost on 29 Nov; 3f.1 built 29 Nov |
-| 4 | Roll editing: bach's gestures, linear entry, grids, copy and paste, undo, save | |
+| 4a | Roll editing, first stage: selecting with the mouse and the keys as in bach.roll, the menus of the right button, lock, mute and solo, typed values in the inspector, undo, every change kept in the snippet, export as bach text, playing the selection, zoom by region and the dragging hand, the loop's ends and bar; every key and mouse gesture changeable under Utilities > Keys and mouse | built 30 Nov |
+| 4b | The mouse on notes: adding, deleting, dragging pitch and onset, duration by the tail, slicing | |
+| 4c | The keyboard and linear editing: arrows, pitch and time grids, respelling, entry note by note | |
+| 4d | Copy, paste, duplicate, align, distribute, legato, ripple delete | |
+| 4e | Pitch breakpoints and the slots as bach shows them (dynamics, lyrics, llll and function slots) | |
+| 4f | Voices and markers: clefs, names, order, ensembles; markers and their roles | |
+| 4g | The closing test of step 4: a passage written from scratch, reopened and exported to bach | |
 | 5 | Slot list and data: the project's slots, all built types, import mapping | |
 | 6 | Slot editing: slot window, slot layer, function editor, dynamics slot | |
 | 7 | Instruments: voice assignment, slot bindings, conTimbre settings, tuning, mixer | |
@@ -1145,6 +1151,63 @@ All checks passed on Joost's Mac. Rolls play the same in the library as on the s
 
 Step 3 is closed with this. Still open, noted for later: changes to note blocks heard while playing; a track's gain for notes; typing values in the inspector; several blocks selected at once; looping of a fragment of sound; the start window's credits, the statement on bach and the licence (Joost's wording to come).
 
+## Step 4: what was agreed (29 and 30 Nov)
+
+Step 4 makes a roll editable. Joost uses Maket next to bach.roll in Max every day, so the gestures stay bach's wherever nothing speaks against it. He went through all of bach.roll's commands, row by row (35 of the mouse, 60 of the keyboard, 26 of the slot windows, 38 entries of the popup menus) and marked each "keep", "not needed" or how it should differ; that list, with his remarks, is the Claude doc "Maket — step 4: bach.roll's mouse and keyboard commands". The rows are named M1 to M35, K1 to K60, S1 to S26 and P1 to P38; the keys page of Maket and the checklists name them the same way.
+
+Where Maket differs from bach, by his decision:
+
+- **The playhead and the loop live in the ruler only.** bach's ⌥-click and ⌥-drag for the playhead and ⌃-drag for the loop are not taken over. The loop is marked with ⌥-drag in the ruler; its ends, and the bar under it, are dragged there.
+- **⇧Space stays *Play ps*** (in bach: pause). The selection plays on ⌥⇧Space and with the button *Play sel*; V lets it sound at once, as in bach.
+- **L turns the loop on and off**, in the place of bach's ⌘L and ⇧⌘L with nothing selected.
+- **⌘I gives the keys to the inspector**; Import moved to ⇧⌘I.
+- **The menus of the right button open on a real right click only** (two fingers on the trackpad). A ⌃-click stays free for bach's ⌃ gestures.
+- **A double click on empty paper will add a chord** (stage 4b), beside bach's ⌘-click.
+- **Linear editing will start with ⇧N** (stage 4c), beside bach's ⌃-click on a staff.
+- **Number slots are not built**: Joost uses llll slots for numbers. A roll that holds one will show it as text.
+- **Every key and every added key of a mouse gesture can be changed** under Utilities > Keys and mouse. What a gesture is made on (a note, the paper, the ruler) stays fixed.
+
+Each sub-stage ends with a checklist that Joost signs off row by row: the Claude doc "Maket — step 4: sign-off checklists".
+
+## Using stage 4a
+
+Open a note snippet of a project, or a single bach roll with ⌘O.
+
+**Selecting.** A click on a notehead or on its duration line selects the note; it is drawn in bach's selection colour. A click on a stem selects the whole chord. ⇧ with the click adds the note or takes it out. A drag that starts on empty paper draws a rectangle and selects the notes whose heads lie in it; with ⇧ they are added to what was selected. A click on empty paper selects nothing. ⌘A selects everything. As in bach, a chord whose notes are all selected counts as the chord: a chord of one note is always "the chord".
+
+**From element to element.** ⌘→ and ⌘← go to the chord after and before, ⌘↑ and ⌘↓ through the notes of a chord and on to the chord nearest in time of the voice above or below. With nothing selected ⌘→ and ⌘← scroll by half a page.
+
+**Lock, mute, solo.** ⌘L, ⌘U and ⌘J put every selected item into its other state, as in bach: a single note of a chord gets the mark itself, a whole chord gets it as a chord. Locked is drawn red, muted blue, solo yellow-green, as in bach.roll (a selected note shows the selection colour until something else is selected).
+
+**The right button** (two fingers on the trackpad) on a note opens bach's menu with the entries that are built: Open Inspector, Lock and Unlock, Mute and Unmute, Solo and Unsolo, No Solos, No Mutes, Dump Selection. On empty paper: No Solos, No Mutes, Select All Items Till Here, Select All Items From Here. The other entries of bach's menus arrive with their stages.
+
+**The inspector** shows what is selected. For one note: onset, pitch, duration, velocity, its marks, what else it holds (a glide, slots) and its voice. A value in a box can be typed: click it, type, Return. A pitch is typed in cents (6000 is middle C) or as a note name as bach writes them (C5 is middle C; C#5, Eb4). With several notes selected a typed duration or velocity goes to all of them. ⌘I gives the inspector the keys (its heading then says "has the keys"): → and ← go to the next and the previous chord, ↑ and ↓ through the notes, Return into a chord's lowest note, Esc out to the chord and then to the voice, and from the voice the keys go back to the roll. Tab opens the next value for typing.
+
+**Undo.** ⌘Z takes back the last change and ⇧⌘Z does it again; the Edit menu names the change. The selection comes back with the roll. 200 steps are kept, fewer for a roll of more than 2000 notes (each step keeps the whole roll), never fewer than 20.
+
+**Kept and exported.** A snippet's notes are written to its file in the project a moment after every change, as the text bach.roll itself saves: there is no Save command. The library's small picture follows, and a block of that snippet on the build surface plays the new notes from its next play on. File > Export as a bach roll (⇧⌘E) writes the roll in front to a file of your choice. "Update from its file" in the library's menu asks first when the snippet was changed in Maket, since it puts the file's notes over them. A roll opened with ⌘O is not part of a project: its changes are in Maket only until it is exported; its tab says "changed, not exported", and closing the tab or quitting asks first.
+
+**Playing the selection.** *Play sel* and ⌥⇧Space play the selected notes only, in time, from the first of them, with the playhead following. V lets them sound at once, all together. A change made while the roll plays is heard from the next play on.
+
+**Zoom and scroll.** ⌥⌘-drag marks a stretch of time that then fills the width; with ⇧ as well the zoom shrinks by the same ratio. ⌃⌥-drag moves the paper with a dragging hand; with ⇧⌘ as well, at a quarter of the speed.
+
+**The loop.** ⌥-drag in the ruler marks it, ⌥-click takes it away, L turns it on and off. New: drag one of its ends, or the dark bar under it at the foot of the ruler, to move it; the loop stays on or off as it was. A click there without a drag sets the playhead, as anywhere in the ruler. The same in the ruler of a sound and of the build surface.
+
+**Keys and mouse.** Utilities > Keys and mouse lists every key command and every mouse gesture with the key it has. To change a key: click it, press the new key. A second click instead leaves the command without a key. To change a mouse gesture: hold the added keys you want and click its keys. A key that another command has, which could be meant at the same moment, is refused, and the row says who has it; the same key may serve in the roll and on the build surface. *Default* puts one row back, *All back to the defaults* all of them. Changes are kept in `~/Library/Application Support/Maket/keys.json`, which holds only what differs from the defaults. The menus and the tooltips name the keys as they stand.
+
+Not yet, and when: adding, deleting and dragging notes (4b); the arrow keys on notes and linear editing (4c); copy and paste (4d); breakpoints and slots (4e); selecting markers, and changing a voice's name, clef and channel (4f).
+
+### Testing stage 4a
+
+1. `./build.sh tests` should end with "All 255 checks passed"; please push the report. Section 16 of the report is new: the keys table, selecting, marking as bach does, typed values, the steps from element to element, undo, and a change through the file with `mixed_roll_example_01h`.
+2. Then the checklist of stage 4a in the Claude doc "Maket — step 4: sign-off checklists": one row per double-check, with a cell for your verdict.
+
+Three things I could not try on the test machine here, which has no Mac keyboard and no menu bar; they are rows of the checklist:
+
+- On the page Keys and mouse, while a row waits for its new key, a key that a menu command has (⌘W, say) must be taken as the new key (and refused, since it is taken), not carried out by the menu.
+- ⌘Q with a changed roll from outside a project should ask before quitting.
+- ⌃⌥-drag for the dragging hand (here the control key counts as the command key, so I tried it with other added keys).
+
 ## The repository
 
 ```
@@ -1153,9 +1216,9 @@ CMakeLists.txt      what is built, and with which JUCE
 Source/             the application
   Main.cpp            the application object and its window
   MainComponent.*     everything inside the window
-  UI/                 interface code: tab row (with the Audio switch), panel buttons and edges, pages, the library with its tabs and start panel, preferences, inspector, colours, the roll view, the music font
+  UI/                 interface code: tab row (with the Audio switch), panel buttons and edges, pages, the library with its tabs and start panel, preferences, inspector, colours, the roll view, the music font, the keys page
   Platform/           what differs per operating system (on macOS: telling the system that Maket is busy)
-  Model/              no interface code: the settings; what the window remembers; the project on disk and its library; the name, version and build stage; bach's list type; the roll
+  Model/              no interface code: the settings; what the window remembers; the project on disk and its library; the name, version and build stage; bach's list type; the roll; the keys and mouse table (`Bindings`); selecting, changing and undoing in a roll (`RollEdit`)
   Formats/            no interface code: reading and writing files (bach's text, bach.roll)
   Engine/             no interface code: OSC messages, the sender and its thread, the ePlayer's commands, the timing test; what of a roll plays from where to where and on which engine (`Playing`), the transport (`Transport`), the synth (`Synth`) and the clock of the audio stream (`StreamClock`)
   Sound/              no interface code: a sound in memory, importing a sound file as a lossless copy, the change of sample rate, the player of one sound

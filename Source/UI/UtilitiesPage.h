@@ -10,6 +10,7 @@
 #include <functional>
 
 #include "PreferencesPage.h"
+#include "KeysPage.h"
 #include "OscTestPage.h"
 #include "TimingTestPage.h"
 #include "ConTimbreTestPage.h"
@@ -19,7 +20,14 @@
 class UtilitiesPage : public juce::Component
 {
 public:
-    UtilitiesPage (maket::Settings&, maket::OscScheduler&);
+    UtilitiesPage (maket::Settings&, maket::Bindings&, maket::OscScheduler&);
+
+    /** Stage 4a: a key or a mouse gesture was changed on the page "Keys and mouse". */
+    std::function<void()> onKeysChanged;
+    /** A row of that page was clicked. */
+    std::function<void (const maket::BindingInfo&)> onKeySelected;
+    /** A problem met when the keys file was read; shown on that page. */
+    void setKeysNotice (const juce::String& text)        { keysPage.setNotice (text); }
 
     /** Called when a setting's field gets the keyboard. */
     std::function<void (const maket::SettingInfo&)> onSettingSelected;
@@ -48,6 +56,7 @@ private:
     bool listVisible = true;
     int currentPage = 0;            // an index into the list of pages
     PreferencesPage preferences;
+    KeysPage keysPage;
     OscTestPage oscTest;
     TimingTestPage timingTest;
     ConTimbreTestPage conTimbreTest;
