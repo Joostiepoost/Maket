@@ -109,11 +109,11 @@ void testEditing (const juce::File& work, const juce::File& temp)
         ok = fresh.get ("file.import").toText() == "shift+cmd+I" && fresh.get ("roll.inspect").toText() == "cmd+I"
              && fresh.get ("transport.playPs").toText() == "shift+space" && fresh.get ("transport.playSelection").toText() == "alt+shift+space"
              && fresh.get ("transport.loop").toText() == "L" && fresh.get ("roll.lock").toText() == "cmd+L"
-             && fresh.get ("roll.mute").toText() == "cmd+U" && fresh.get ("roll.solo").toText() == "cmd+J" && fresh.get ("roll.sound").toText() == "V"
+             && fresh.get ("roll.mute").toText() == "cmd+U" && fresh.get ("roll.solo").toText() == "cmd+J" && fresh.get ("roll.sound").toText() == "alt+V"
              && fresh.mouseMatches ("mouse.roll.add", maket::modShift) && fresh.mouseMatches ("mouse.roll.zoomIn", maket::modOption | maket::modCommand)
              && fresh.mouseMatches ("mouse.ruler.loop", maket::modOption) && ! fresh.mouseMatches ("mouse.ruler.loop", maket::modOption | maket::modShift);
         checkRow (ok, juce::String::fromUTF8 ("The defaults are what was settled on 30 Nov: Import on \xe2\x87\xa7\xe2\x8c\x98I and the inspector on \xe2\x8c\x98I; \xe2\x87\xa7Space stays Play ps and the selection plays on \xe2\x8c\xa5\xe2\x87\xa7Space; "
-                      "L for the loop; \xe2\x8c\x98L, \xe2\x8c\x98U, \xe2\x8c\x98J and V as in bach; the loop is marked in a ruler with \xe2\x8c\xa5"));
+                      "L for the loop; \xe2\x8c\x98L, \xe2\x8c\x98U, \xe2\x8c\x98J as in bach (the selection sounds on \xe2\x8c\xa5V since 1 Dec); the loop is marked in a ruler with \xe2\x8c\xa5"));
 
         // Changing: what cannot be used, what clashes, what does not.
         Bindings b (work.getChildFile ("keys.json"));
@@ -128,7 +128,7 @@ void testEditing (const juce::File& work, const juce::File& temp)
              && b.set ("roll.lock", KeyChord::fromText ("cmd+D")).wasOk()                       // the build surface's duplicate: another place
              && b.set ("mouse.roll.add", KeyChord::fromText ("ctrl")).failed()                 // the velocity drag's (stage 4b)
              && b.set ("mouse.roll.add", KeyChord::fromText ("ctrl+cmd")).wasOk()
-             && b.set ("mouse.drag.fine", KeyChord::fromText ("cmd")).wasOk()                   // held during a drag: no clash with the click that adds a chord
+             && b.set ("mouse.drag.fine", KeyChord::fromText ("cmd")).wasOk()                   // held during a drag: no clash with the click that deletes a note
              && b.set ("mouse.drag.fine", KeyChord::fromText ("shift")).failed()                // but with the other keys of a drag
              && b.set ("mouse.wheel.zoom", KeyChord::fromText ("shift")).wasOk()                // the wheel is not a drag: no clash with a drag's key
              && b.set ("roll.sound", KeyChord()).wasOk()                                        // a command may be left without a key

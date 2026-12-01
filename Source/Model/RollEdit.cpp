@@ -615,6 +615,32 @@ namespace
     }
 }
 
+namespace
+{
+    /** A pitch name with its octave moved: "Db5" two octaves down is "Db3". Empty when the name has no octave. */
+    juce::String nameInOctave (const juce::String& name, int octaves)
+    {
+        int from = 1;
+        while (from < name.length() && ! juce::CharacterFunctions::isDigit (name[from]) && name[from] != '-') ++from;
+        int to = from;
+        if (to < name.length() && name[to] == '-') ++to;
+        const int firstDigit = to;
+        while (to < name.length() && juce::CharacterFunctions::isDigit (name[to])) ++to;
+        if (to == firstDigit) return {};
+        return name.substring (0, from) + juce::String (name.substring (from, to).getIntValue() + octaves) + name.substring (to);
+    }
+
+    /** After a pitch changed a little: the name is written anew with the letter it had, or goes. */
+    void rename (Note& note, const juce::String& nameBefore, int toneDivision)
+    {
+        note.pitchName.clear();
+        if (nameBefore.isEmpty()) return;
+        const auto drawn = notation::spellAs (nameBefore, note.cents, toneDivision);
+        if (drawn == notation::spell (note.cents, toneDivision)) return;        // the automatic spelling needs no name
+        note.pitchName = notation::pitchNameFor (drawn, note.cents);
+    }
+}
+
 bool isLocked (const Roll& roll, const NoteRef& r)
 {
     const auto* note = noteAt (roll, r);
@@ -744,8 +770,14 @@ bool move (Roll& roll, RollSelection& selection, const Move& how, const notation
                             continue;
                         }
                     }
-                    note.cents = snapCents (moved, how.pitchGrid);
-                    note.pitchName.clear();
+                    const double landed = snapCents (moved, how.pitchGrid);
+                    const double octaves = (landed - note.cents) / 1200.0;
+                    // bach: a jump by whole octaves keeps the spelling, any other move spells the note anew.
+                    if (how.octavesKeepNames && note.pitchName.isNotEmpty() && std::abs (octaves - std::round (octaves)) < 1.0e-9)
+                        note.pitchName = nameInOctave (note.pitchName, (int) std::lround (octaves));
+                    else
+                        note.pitchName.clear();
+                    note.cents = landed;
                 }
         }
 
@@ -997,6 +1029,90 @@ bool slice (Roll& roll, RollSelection& selection, const NoteRef& r, double ms)
     return true;
 }
 
+// --- Stage 4c.1: the keys on notes -----------------------------------------------------
+
+double keyStepMs (double zoomAcross, bool fast)
+{
+    return juce::jmax (1.0, std::round ((fast ? 5.0 : 1.0) * 20.0 / juce::jmax (0.001, zoomAcross)));
+}
+
+bool setPitchClass (Roll& roll, const RollSelection& selection, int degree)
+{
+    static constexpr double centsOfDegree[7] = { 0.0, 200.0, 400.0, 500.0, 700.0, 900.0, 1100.0 };
+    if (degree < 0 || degree > 6) return false;
+    return forEachFree (roll, selection, [degree] (Chord&, Note& note)
+    {
+        // As bach: the letter in the note's own octave, or an octave further when that lies nearer.
+        double wanted = centsOfDegree[degree] + 1200.0 * std::floor (note.cents / 1200.0);
+        if (std::abs (wanted + 1200.0 - note.cents) < std::abs (wanted - note.cents))        wanted += 1200.0;
+        else if (std::abs (wanted - 1200.0 - note.cents) < std::abs (wanted - note.cents))   wanted -= 1200.0;
+        if (juce::exactlyEqual (wanted, note.cents) && note.pitchName.isEmpty()) return false;
+        note.cents = wanted;
+        note.pitchName.clear();
+        return true;
+    });
+}
+
+bool snapPitches (Roll& roll, const RollSelection& selection, double grid)
+{
+    if (grid <= 0.0) return false;
+    const int division = juce::roundToInt (200.0 / grid);
+    return forEachFree (roll, selection, [grid, division] (Chord&, Note& note)
+    {
+        const double wanted = snapCents (note.cents, grid);
+        if (juce::exactlyEqual (wanted, note.cents)) return false;
+        const auto nameBefore = note.pitchName;
+        note.cents = wanted;
+        rename (note, nameBefore, division);
+        return true;
+    });
+}
+
+bool respell (Roll& roll, const NoteRef& r, const notation::Spelling& wanted, int toneDivision)
+{
+    auto* note = noteAt (roll, r);
+    if (note == nullptr || isLocked (roll, r)) return false;
+    const auto possible = notation::spellings (note->cents, toneDivision);
+    if (std::find (possible.begin(), possible.end(), wanted) == possible.end()) return false;
+    const auto name = wanted == possible.front() ? juce::String() : notation::pitchNameFor (wanted, note->cents);
+    if (name.isEmpty() && ! (wanted == possible.front())) return false;         // a pitch off the eighth tones has no other spelling
+    if (name == note->pitchName) return false;
+    note->pitchName = name;
+    return true;
+}
+
+bool respellNext (Roll& roll, const RollSelection& selection, int toneDivision)
+{
+    return forEachFree (roll, selection, [toneDivision] (Chord&, Note& note)
+    {
+        const auto possible = notation::spellings (note.cents, toneDivision);
+        const auto now = notation::spellAs (note.pitchName, note.cents, toneDivision);
+        size_t at = 0;
+        while (at < possible.size() && ! (possible[at] == now)) ++at;
+        // From a spelling that is not in the list (one the file gave with a larger sign): to the automatic one.
+        for (size_t tried = 1; tried <= possible.size(); ++tried)
+        {
+            const auto& next = possible[(at < possible.size() ? at + tried : tried - 1) % possible.size()];
+            const auto name = next == possible.front() ? juce::String() : notation::pitchNameFor (next, note.cents);
+            if (name.isEmpty() && ! (next == possible.front())) continue;
+            if (name == note.pitchName) return false;
+            note.pitchName = name;
+            return true;
+        }
+        return false;
+    });
+}
+
+bool retranscribe (Roll& roll, const RollSelection& selection)
+{
+    return forEachFree (roll, selection, [] (Chord&, Note& note)
+    {
+        if (note.pitchName.isEmpty()) return false;
+        note.pitchName.clear();
+        return true;
+    });
+}
+
 // --- For playing -------------------------------------------------------------------------
 
 Roll onlySelected (const Roll& roll, const RollSelection& selection, bool atOnce)
@@ -1049,6 +1165,14 @@ void RollHistory::record (Step step)
     if ((int) steps.size() > limit)
         steps.erase (steps.begin(), steps.begin() + ((int) steps.size() - limit));
     position = (int) steps.size();
+}
+
+bool RollHistory::extendLast (std::shared_ptr<const Roll> after, const RollSelection& selectedAfter)
+{
+    if (position == 0 || position != (int) steps.size()) return false;
+    steps.back().after = std::move (after);
+    steps.back().selectedAfter = selectedAfter;
+    return true;
 }
 
 const RollHistory::Step* RollHistory::undo()

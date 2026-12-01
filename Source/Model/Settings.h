@@ -29,7 +29,8 @@ enum class SettingKind
     frequency,  // a standard pitch in Hz, 380 to 480, with at most three decimals
     audioDevice,    // the name of an audio output device; empty for the computer's default output
     level,          // a level in dB, -60 to 6, with at most one decimal
-    milliseconds    // a shift in time in ms, -200 to 200, with at most one decimal
+    milliseconds,   // a shift in time in ms, -200 to 200, with at most one decimal
+    duration        // a length in ms, a whole number from 1 to 60000 (stage 4c.1)
 };
 
 struct SettingInfo

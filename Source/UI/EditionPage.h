@@ -98,9 +98,19 @@ public:
     /** Deletes the selected notes (what is locked stays). */
     void deleteSelection();
     /** bach's "snap pitch to grid when editing": dragged and added notes land on the roll's pitch grid. On when
-        Maket starts; one switch for all rolls; kept only while Maket runs until the View settings of stage 4c. */
+        Maket starts; one switch for all rolls; kept only while Maket runs until the View settings of stage 4c.2. */
     static bool snapsPitch()                { return snapPitch; }
     static void setSnapsPitch (bool on)     { snapPitch = on; }
+
+    // --- Stage 4c.1: the keys on notes ---
+    /** bach's arrows on the selection (K2 to K9), its control key with a letter (K14), and the spelling of a
+        pitch (P10, P17, P18). A key held down, or pressed again within a moment, is one step for undo. */
+    enum class NoteKey { later, earlier, laterFast, earlierFast, longer, shorter, longerFast, shorterFast,
+                         trimLonger, trimShorter, trimLongerFast, trimShorterFast,
+                         up, down, octaveUp, octaveDown, octaveUpVoices, octaveDownVoices,
+                         pitchC, pitchD, pitchE, pitchF, pitchG, pitchA, pitchB,
+                         respell, snapToGrid, retranscribe };
+    void noteKey (NoteKey);
 
     /** Where the selection is shown; set by the library's page for every editor. */
     void setInspector (Inspector* i)    { inspector = i; }
@@ -164,7 +174,11 @@ private:
     bool unkept = false;
     bool transportBehind = false;       // the transport still holds the roll of before the last change (or a selection)
     bool selectionPlay = false, loopOnBeforeSelectionPlay = false;
-    bool change (const juce::String& what, const std::function<bool (maket::Roll&, maket::RollSelection&)>& how);
+    bool change (const juce::String& what, const std::function<bool (maket::Roll&, maket::RollSelection&)>& how, bool partOfARun = false);
+    // Stage 4c.1: a run of the same key is one step for undo.
+    juce::String runWhat;
+    std::shared_ptr<const maket::Roll> runEndedWith;
+    juce::uint32 runAt = 0;
     void show (const std::shared_ptr<const maket::Roll>&, const maket::RollSelection&);
     void applied();
     void selectionChanged();
@@ -175,6 +189,7 @@ private:
     static bool snapPitch;
     std::shared_ptr<const maket::Roll> dragBase;
     maket::RollSelection dragSelection;
+    int velocityDragged = 0;        // stage 4c.1: steps of velocity in the drag under way, for the inspector
     void beginDrag();
     void drag (const RollView::NoteDrag&);
     void endDrag (const juce::String& what);

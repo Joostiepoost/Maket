@@ -51,6 +51,8 @@ MainComponent::MainComponent()
                                      : info.place == maket::BindingPlace::roll || info.place == maket::BindingPlace::rollPaper ? "while a roll is in front"
                                      : info.place == maket::BindingPlace::surface || info.place == maket::BindingPlace::surfaceBlocks ? "on the build surface"
                                      : info.place == maket::BindingPlace::inspector ? "while the inspector has the keys"
+                                     : info.place == maket::BindingPlace::rollNote ? "on a note of the roll in front"
+                                     : info.place == maket::BindingPlace::rollEmpty ? "on empty paper of the roll in front"
                                      : info.place == maket::BindingPlace::rollDrag ? "while a note, a tail or the dilation rectangle is dragged in a roll"
                                      : info.place == maket::BindingPlace::rollRelease ? "at the moment a selection rectangle is let go in a roll"
                                      : info.place == maket::BindingPlace::ruler ? "in the ruler of a roll, of a sound and of the build surface"
@@ -313,6 +315,20 @@ void MainComponent::showSetting (const maket::SettingInfo& info)
 
 // --- Commands and the menu bar -----------------------------------------------
 
+namespace
+{
+    // Stage 4c.1: the keys on notes, in the order of EditionPage::NoteKey; names and descriptions are those of Model/Bindings.
+    constexpr const char* noteKeyBindings[] =
+    {
+        "roll.later", "roll.earlier", "roll.laterFast", "roll.earlierFast", "roll.longer", "roll.shorter", "roll.longerFast", "roll.shorterFast",
+        "roll.trimLonger", "roll.trimShorter", "roll.trimLongerFast", "roll.trimShorterFast",
+        "roll.up", "roll.down", "roll.octaveUp", "roll.octaveDown", "roll.octaveUpVoices", "roll.octaveDownVoices",
+        "roll.pitchC", "roll.pitchD", "roll.pitchE", "roll.pitchF", "roll.pitchG", "roll.pitchA", "roll.pitchB",
+        "roll.respell", "roll.snapToGrid", "roll.retranscribe"
+    };
+    constexpr int numNoteKeys = (int) (sizeof (noteKeyBindings) / sizeof (noteKeyBindings[0]));
+}
+
 void MainComponent::addKey (juce::ApplicationCommandInfo& info, const char* bindingId) const
 {
     // Stage 4a: a command's key is what Model/Bindings holds for it (the default, or what the preferences changed it to).
@@ -351,6 +367,8 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                      cmdExportRoll, cmdSelectAll, cmdSelectRight, cmdSelectLeft, cmdSelectUp, cmdSelectDown,
                      cmdLock, cmdMute, cmdSolo, cmdSoundSelection, cmdPlaySelection, cmdInspect, cmdDeleteSelection, cmdSnapPitch })
         c.add (id);
+    for (int i = 0; i < numNoteKeys; ++i)
+        c.add (cmdNoteKey + i);
 }
 
 bool MainComponent::openRollFile (const juce::File& file)
@@ -397,6 +415,16 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
     }
 
     const bool rollInFront = editor() != nullptr && editor()->hasRoll() && tabBar.getCurrent() == Tabs::library;
+    if (id >= cmdNoteKey && id < cmdNoteKey + numNoteKeys)
+    {
+        // Stage 4c.1: the keys on notes.
+        const char* binding = noteKeyBindings[id - cmdNoteKey];
+        if (const auto* about = maket::Bindings::find (binding))
+            info.setInfo (juce::String::fromUTF8 (about->label), juce::String::fromUTF8 (about->help), "Notes", 0);
+        addKey (info, binding);
+        info.setActive (rollInFront && editor()->hasSelection());
+        return;
+    }
     const bool project = library != nullptr && library->hasProject();
     const bool soundInFront = library != nullptr && library->frontSound() != nullptr && tabBar.getCurrent() == Tabs::library;
     const bool onSurface = surfaceInFront();
@@ -692,6 +720,18 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdDeleteSelection:    edition->deleteSelection();     return true;
             default: break;
         }
+    if (info.commandID >= cmdNoteKey && info.commandID < cmdNoteKey + numNoteKeys)
+    {
+        // A key that a text field let pass while something is typed there (the control key with a letter) is not meant for the notes.
+        if (info.invocationMethod == InvocationInfo::fromKeyPress
+            && dynamic_cast<juce::TextEditor*> (juce::Component::getCurrentlyFocusedComponent()) != nullptr)
+            return true;
+        if (auto* edition = editor())
+            if (tabBar.getCurrent() == Tabs::library)
+                edition->noteKey ((EditionPage::NoteKey) (info.commandID - cmdNoteKey));
+        commandManager.commandStatusChanged();
+        return true;
+    }
 
     const int tab = (int) info.commandID - cmdShowTab;
     if (tab < 0 || tab >= Tabs::count) return false;
@@ -701,7 +741,7 @@ bool MainComponent::perform (const InvocationInfo& info)
 
 juce::StringArray MainComponent::getMenuBarNames()
 {
-    return { "File", "Edit", "View", "Transport" };
+    return { "File", "Edit", "Notes", "View", "Transport" };
 }
 
 juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::String&)
@@ -736,7 +776,6 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addCommandItem (&commandManager, cmdInspect);
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdDeleteSelection);
-        m.addCommandItem (&commandManager, cmdSnapPitch);
         m.addSeparator();
         // The build surface.
         m.addCommandItem (&commandManager, cmdDuplicateBlock);
@@ -745,6 +784,28 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addCommandItem (&commandManager, cmdAddTrack);
     }
     else if (menuIndex == 2)
+    {
+        // Stage 4c.1: the keys on the selected notes, as bach has them.
+        using K = EditionPage::NoteKey;
+        const auto add = [this] (juce::PopupMenu& menu, std::initializer_list<K> keys)
+        {
+            for (auto key : keys) menu.addCommandItem (&commandManager, cmdNoteKey + (int) key);
+        };
+        add (m, { K::later, K::earlier, K::longer, K::shorter, K::trimLonger, K::trimShorter });
+        juce::PopupMenu fast;
+        add (fast, { K::laterFast, K::earlierFast, K::longerFast, K::shorterFast, K::trimLongerFast, K::trimShorterFast });
+        m.addSubMenu ("Five times as far", fast);
+        m.addSeparator();
+        add (m, { K::up, K::down, K::octaveUp, K::octaveDown, K::octaveUpVoices, K::octaveDownVoices });
+        juce::PopupMenu letters;
+        add (letters, { K::pitchC, K::pitchD, K::pitchE, K::pitchF, K::pitchG, K::pitchA, K::pitchB });
+        m.addSubMenu ("To the nearest", letters);
+        m.addSeparator();
+        add (m, { K::respell, K::snapToGrid, K::retranscribe });
+        m.addSeparator();
+        m.addCommandItem (&commandManager, cmdSnapPitch);
+    }
+    else if (menuIndex == 3)
     {
         for (auto id : { cmdZoomAcrossIn, cmdZoomAcrossOut, cmdZoomDownIn, cmdZoomDownOut, cmdZoomToFit })
             m.addCommandItem (&commandManager, id);
@@ -757,7 +818,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addCommandItem (&commandManager, cmdToggleList);
         m.addCommandItem (&commandManager, cmdToggleInspector);
     }
-    else if (menuIndex == 3)
+    else if (menuIndex == 4)
     {
         for (auto id : { cmdPlayStop, cmdPlayPrescheduled, cmdPlayOn, cmdPlaySelection })
             m.addCommandItem (&commandManager, id);

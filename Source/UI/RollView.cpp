@@ -19,6 +19,7 @@ namespace
     constexpr int rulerHeight = 28;
     constexpr int barThickness = 12;
     constexpr double tailMs = 2000.0;           // empty paper after the last note
+    constexpr double edgeInside = 8.0;          // stage 4c.1: a drag pulls the paper along from this many pixels inside its right and bottom edge
 
     // The paper and what is drawn on it.
     const juce::Colour paper       { 0xfffdfdfb };
@@ -195,6 +196,23 @@ void RollView::revealSelection()
                 return;
             }
     }
+}
+
+bool RollView::firstSelectedShows() const
+{
+    const auto area = rollArea();
+    for (const auto& v : voices)
+    {
+        if (v.place.hidden) continue;
+        for (const auto& c : v.chords)
+            for (const auto& n : c.notes)
+                if (n.selected)
+                {
+                    const double x = xOf (c.onset), y = yOf (n.units);
+                    return x >= area.getX() && x <= area.getRight() && y >= area.getY() && y <= area.getBottom();
+                }
+    }
+    return false;
 }
 
 void RollView::scrollByPages (double pages)
@@ -679,7 +697,7 @@ void RollView::paintOverlay (juce::Graphics& g)
     // Stage 4a: the rectangle of a selection being dragged, and the band of "zoom into the region".
     if (dragged && gesture == Gesture::rectangle)
     {
-        const auto box = juce::Rectangle<float> (pressedAt, draggedTo).getIntersection (area.toFloat());
+        const auto box = rectangleBox().getIntersection (area.toFloat().expanded (2.0f, 2.0f));
         g.setColour (ink.withAlpha (0.06f));
         g.fillRect (box);
         g.setColour (ink.withAlpha (0.55f));
@@ -859,17 +877,53 @@ RollView::LoopPart RollView::loopPartAt (juce::Point<float> point) const
     return point.x > x1 && point.x < x2 && point.y >= (float) (rulerHeight - loopBarHeight - 1) ? LoopPart::bar : LoopPart::none;
 }
 
+namespace
+{
+    /** bach's pointer for a trim: a square bracket, [ at the start of a note and ] at its end (stage 4c.1, Joost's
+        wish at the test of 4b). Drawn at twice its size, for sharp screens; the pointer's point is the bracket's bar. */
+    juce::MouseCursor bracketPointer (bool opening)
+    {
+        juce::Image image (juce::Image::ARGB, 44, 44, true);
+        juce::Graphics g (image);
+        const float bar = opening ? 18.0f : 26.0f, arm = opening ? 9.0f : -9.0f;
+        juce::Path bracket;
+        bracket.startNewSubPath (bar + arm, 8.0f);
+        bracket.lineTo (bar, 8.0f);
+        bracket.lineTo (bar, 36.0f);
+        bracket.lineTo (bar + arm, 36.0f);
+        g.setColour (juce::Colours::white);
+        g.strokePath (bracket, juce::PathStrokeType (7.0f, juce::PathStrokeType::mitered, juce::PathStrokeType::square));
+        g.setColour (juce::Colours::black);
+        g.strokePath (bracket, juce::PathStrokeType (3.2f, juce::PathStrokeType::mitered, juce::PathStrokeType::square));
+        return juce::MouseCursor (image, (int) bar, 22, 2.0f);
+    }
+
+    const juce::MouseCursor& trimStartPointer()     { static const juce::MouseCursor pointer = bracketPointer (true);  return pointer; }
+    const juce::MouseCursor& trimEndPointer()       { static const juce::MouseCursor pointer = bracketPointer (false); return pointer; }
+}
+
 void RollView::mouseMove (const juce::MouseEvent& e)
 {
+    updatePointer (e.position, e.mods);
+}
+
+void RollView::modifierKeysChanged (const juce::ModifierKeys& mods)
+{
+    // The trim keys pressed or let go while the mouse rests on a note: the pointer says so at once.
+    if (gesture == Gesture::none && isMouseOver (true)) updatePointer (getMouseXYRelative().toFloat(), mods);
+}
+
+void RollView::updatePointer (juce::Point<float> at, const juce::ModifierKeys& mods)
+{
     // In the ruler the ends of the loop and the bar under it show that they can be dragged.
-    const auto part = hasRoll() && addedKeys (e.mods) == 0 ? loopPartAt (e.position) : LoopPart::none;
+    const auto part = hasRoll() && addedKeys (mods) == 0 ? loopPartAt (at) : LoopPart::none;
     auto shape = part == LoopPart::start || part == LoopPart::end ? juce::MouseCursor::LeftRightResizeCursor
                  : part == LoopPart::bar ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor;
 
     // Stage 4b: the handles of the dilation rectangle, and a note's tail.
-    if (hasRoll() && part == LoopPart::none && e.y >= rulerHeight)
+    if (hasRoll() && part == LoopPart::none && at.y >= rulerHeight)
     {
-        switch (dilationShown ? dilationPartAt (e.position) : DilationPart::none)
+        switch (dilationShown ? dilationPartAt (at) : DilationPart::none)
         {
             case DilationPart::body:        shape = juce::MouseCursor::DraggingHandCursor; break;
             case DilationPart::left:
@@ -881,8 +935,17 @@ void RollView::mouseMove (const juce::MouseEvent& e)
             case DilationPart::bottomLeft:  shape = juce::MouseCursor::BottomLeftCornerResizeCursor; break;
             case DilationPart::bottomRight: shape = juce::MouseCursor::BottomRightCornerResizeCursor; break;
             case DilationPart::none:
-                if (hitAt (e.position).part == Part::tail) shape = juce::MouseCursor::LeftRightResizeCursor;
+            {
+                const auto on = hitAt (at).part;
+                if (on == Part::tail) shape = juce::MouseCursor::LeftRightResizeCursor;
+                // With the trim keys held: a bracket, as in bach.
+                if (addedKeys (mods) == keys::mouseKeys (bindings, "mouse.drag.trim"))
+                {
+                    if (on == Part::tail)                                   { setMouseCursor (trimEndPointer()); return; }
+                    if (on == Part::head || on == Part::line || on == Part::stem)   { setMouseCursor (trimStartPointer()); return; }
+                }
                 break;
+            }
         }
     }
     setMouseCursor (shape);
@@ -892,7 +955,11 @@ void RollView::mouseDown (const juce::MouseEvent& e)
 {
     gesture = Gesture::none;
     dragged = false;
-    pressedAt = draggedTo = e.position;
+    stopTimer();
+    pressedAt = draggedTo = lastMouse = e.position;
+    scrollMsAtPress = scrollMs;
+    scrollYAtPress = scrollY;
+    pressedUnits = unitsAt (e.position.y);
 
     // A click on a voice's tag.
     if (hasRoll() && e.x < rollArea().getX() && e.y > rulerHeight && onVoiceTagClicked)
@@ -1011,17 +1078,16 @@ void RollView::mouseDown (const juce::MouseEvent& e)
         if (onSelectionChanged) onSelectionChanged (selected);
     };
 
-    // --- Stage 4b: add or delete, copy, velocity ---
-    if (mouseIs ("mouse.roll.addDelete", e.mods))
+    // --- Stage 4b: delete, copy, velocity. Stage 4c.1: the click on empty paper that bach adds a chord with lets
+    //     the selection sound instead (Joost, 1 Dec 2026); a chord is added with a double click. ---
+    if (hit.part == Part::head && mouseIs ("mouse.roll.delete", e.mods))
     {
-        if (hit.part == Part::head) { if (onDeleteNote) onDeleteNote (hit.note); }
-        else if (hit.part == Part::none)
-        {
-            const double units = unitsAt (e.position.y);
-            const int voice = maket::notation::voiceAtUnits (rollLayout, units);
-            if (voice >= 0 && timeAt (e.x) >= 0.0 && onAddChord)
-                onAddChord (voice, timeAt (e.x), maket::notation::centsAtUnits (rollLayout.voices[(size_t) voice], units));
-        }
+        if (onDeleteNote) onDeleteNote (hit.note);
+        return;
+    }
+    if (hit.part == Part::none && mouseIs ("mouse.roll.sound", e.mods))
+    {
+        if (onSoundWanted) onSoundWanted();
         return;
     }
     const bool onNote = hit.part == Part::head || hit.part == Part::line || hit.part == Part::stem;
@@ -1092,7 +1158,8 @@ void RollView::mouseDown (const juce::MouseEvent& e)
 
 void RollView::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    // Joost's addition to bach (M2): a double click on empty paper adds a chord, as the add key and a click do.
+    // Joost's addition to bach (M2): a double click on empty paper adds a chord. Since stage 4c.1 it is the only way
+    // with the mouse: bach's click with the command key lets the selection sound in Maket.
     if (! hasRoll() || e.mods.isRightButtonDown() || addedKeys (e.mods) != 0 || ! rollArea().contains (e.getPosition()) || e.y < rulerHeight) return;
     if (hitAt (e.position).part != Part::none || (dilationShown && dilationPartAt (e.position) != DilationPart::none)) return;
     const double units = unitsAt (e.position.y);
@@ -1174,31 +1241,101 @@ void RollView::paintDilation (juce::Graphics& g)
     g.restoreState();
 }
 
-void RollView::dragMeasured (const juce::MouseEvent& e)
+juce::Point<float> RollView::scrolledSincePress() const
 {
+    return { (float) ((scrollMs - scrollMsAtPress) * pixelsPerMs()), (float) (scrollY - scrollYAtPress) };
+}
+
+juce::Rectangle<float> RollView::rectangleBox() const
+{
+    // From where the press now is on the paper (it may have scrolled out of sight) to the mouse, kept on the paper.
+    const auto area = rollArea().toFloat();
+    const juce::Point<float> mouse (juce::jlimit (area.getX(), area.getRight(), draggedTo.x), juce::jlimit (area.getY(), area.getBottom(), draggedTo.y));
+    return juce::Rectangle<float> (pressedAt - scrolledSincePress(), mouse);
+}
+
+bool RollView::scrollsAlong() const
+{
+    switch (gesture)
+    {
+        case Gesture::notes: case Gesture::tail: case Gesture::dilation: case Gesture::rectangle:
+        case Gesture::playhead: case Gesture::loopNew: case Gesture::loopStart: case Gesture::loopEnd: case Gesture::loopMove:
+            return dragged;
+        case Gesture::none: case Gesture::zoomIn: case Gesture::zoomOut: case Gesture::hand: case Gesture::pressOnNote: case Gesture::velocity:
+            break;
+    }
+    return false;
+}
+
+juce::Point<double> RollView::edgePull (juce::Point<float> mouse) const
+{
+    // The further the mouse is past an edge, the faster the paper goes: from 60 pixels a second to 1800. On the
+    // right and at the bottom the pull begins a few pixels inside, since there the window may end right after.
+    const auto area = rollArea();
+    constexpr double inside = edgeInside;       // on the right and at the bottom the pull begins inside the paper
+    const auto speed = [] (double beyond) { return juce::jlimit (60.0, 1800.0, beyond * 14.0); };
+    const bool inRuler = gesture == Gesture::playhead || gesture == Gesture::loopNew || gesture == Gesture::loopStart
+                         || gesture == Gesture::loopEnd || gesture == Gesture::loopMove;
+    juce::Point<double> pull;
+    const double x = mouse.x, y = mouse.y;
+    const double left = area.getX(), right = area.getRight() - inside, top = area.getY(), bottom = area.getBottom() - inside;
+    if (x > right)          pull.x = speed (x - right);
+    else if (x < left)      pull.x = -speed (left - x);
+    if (! inRuler)
+    {
+        if (y > bottom)     pull.y = speed (y - bottom);
+        else if (y < top)   pull.y = -speed (top - y);
+    }
+    return pull;
+}
+
+void RollView::timerCallback()
+{
+    if (gesture == Gesture::none || ! scrollsAlong()) { stopTimer(); return; }
+    const auto pull = edgePull (lastMouse);
+    if (pull.isOrigin()) { stopTimer(); return; }
+
+    const double msBefore = scrollMs, yBefore = scrollY;
+    scrollMs += pull.x / 30.0 / pixelsPerMs();
+    scrollY += pull.y / 30.0;
+    viewChanged();                                  // keeps the place within the roll
+    if (juce::exactlyEqual (scrollMs, msBefore) && juce::exactlyEqual (scrollY, yBefore)) return;      // at the end of the paper
+    dragTo (lastMouse, juce::ModifierKeys::currentModifiers);      // the mouse stands still, the paper moved under it
+}
+
+void RollView::dragMeasured (juce::Point<float> mouse, const juce::ModifierKeys& mods)
+{
+    // Everything is measured on the paper as it lay when the mouse was pressed: where the paper has scrolled
+    // since (stage 4c.1), the mouse has gone that much further.
+    const auto at = mouse + scrolledSincePress();
+
     // bach's rules for the added keys (`roll_mousedrag`): with "fine" each move of the mouse counts for a
     // twenty-fifth; with "constrain" (and with "fine") only the direction the drag began in follows the mouse.
-    const int held = addedKeys (e.mods);
+    const int held = addedKeys (mods);
     const bool fine = held == keys::mouseKeys (bindings, "mouse.drag.fine");
     const bool trim = held == keys::mouseKeys (bindings, "mouse.drag.trim") && gesture != Gesture::dilation;
     const bool constrain = fine || trim || held == keys::mouseKeys (bindings, "mouse.drag.constrain");
-    const bool copyInto = copyWanted && mouseIs ("mouse.roll.copyInto", e.mods);
+    const bool copyInto = copyWanted && mouseIs ("mouse.roll.copyInto", mods);
+
+    // The pointer of a trim, as long as its keys are held.
+    if (gesture == Gesture::notes)      setMouseCursor (trim ? trimStartPointer() : juce::MouseCursor (juce::MouseCursor::NormalCursor));
+    else if (gesture == Gesture::tail)  setMouseCursor (trim ? trimEndPointer() : juce::MouseCursor (juce::MouseCursor::LeftRightResizeCursor));
 
     if (mainDirection == 0)
-        mainDirection = trim ? -1 : std::abs (e.position.x - pressedAt.x) > std::abs (e.position.y - pressedAt.y) ? -1 : 1;
-    if (fine)                   effective += (e.position - lastDragPoint) * 0.04f;
+        mainDirection = trim ? -1 : std::abs (at.x - pressedAt.x) > std::abs (at.y - pressedAt.y) ? -1 : 1;
+    if (fine)                   effective += (at - lastDragPoint) * 0.04f;
     else if (constrain || copyInto)
     {
-        if (mainDirection < 0 && ! copyInto)    effective.x = e.position.x;
-        else                                    effective.y = e.position.y;
+        if (mainDirection < 0 && ! copyInto)    effective.x = at.x;
+        else                                    effective.y = at.y;
     }
-    else                        effective = e.position;
-    lastDragPoint = e.position;
+    else                        effective = at;
+    lastDragPoint = at;
 
     // A direction opens once the mouse has gone 4 pixels along it, so that a drag sideways does not change the
     // pitch by the tremble of a hand (Maket's own; in bach both follow from the first pixel).
-    if (std::abs (e.position.x - pressedAt.x) >= 4.0f) sidewaysOpen = true;
-    if (std::abs (e.position.y - pressedAt.y) >= 4.0f) upDownOpen = true;
+    if (std::abs (at.x - pressedAt.x) >= 4.0f) sidewaysOpen = true;
+    if (std::abs (at.y - pressedAt.y) >= 4.0f) upDownOpen = true;
     const double dx = sidewaysOpen ? (double) (effective.x - pressedAt.x) : 0.0;
     const double dy = upDownOpen ? (double) (effective.y - pressedAt.y) : 0.0;
 
@@ -1210,7 +1347,7 @@ void RollView::dragMeasured (const juce::MouseEvent& e)
 
     NoteDrag drag;
     const auto& staves = rollLayout.voices[(size_t) juce::jlimit (0, juce::jmax (0, (int) rollLayout.voices.size() - 1), pressedStaves)];
-    const double centsMoved = maket::notation::centsAtUnits (staves, unitsAt (pressedAt.y + dy)) - maket::notation::centsAtUnits (staves, unitsAt (pressedAt.y));
+    const double centsMoved = maket::notation::centsAtUnits (staves, pressedUnits + dy / pixelsPerUnit()) - maket::notation::centsAtUnits (staves, pressedUnits);
     drag.ms = dx / pixelsPerMs();
     drag.cents = juce::exactlyEqual (dy, 0.0) ? 0.0 : centsMoved;
     drag.trim = trim;
@@ -1286,10 +1423,19 @@ void RollView::dragMeasured (const juce::MouseEvent& e)
 void RollView::mouseDrag (const juce::MouseEvent& e)
 {
     if (gesture == Gesture::none) return;
-    draggedTo = e.position;
+    draggedTo = lastMouse = e.position;
     if (! dragged && e.getDistanceFromDragStart() < 3) return;
     dragged = true;
-    const double ms = juce::jlimit (0.0, rollLength, timeAt (e.x));
+    dragTo (e.position, e.mods);
+
+    // Stage 4c.1: held at or past an edge, the paper scrolls along, also while the mouse stands still.
+    if (scrollsAlong() && ! edgePull (e.position).isOrigin())  { if (! isTimerRunning()) startTimerHz (30); }
+    else                                                        stopTimer();
+}
+
+void RollView::dragTo (juce::Point<float> mouse, const juce::ModifierKeys& mods)
+{
+    const double ms = juce::jlimit (0.0, rollLength, timeAt (mouse.x));
     constexpr double shortest = 50.0;       // the shortest loop the transport takes
 
     switch (gesture)
@@ -1309,13 +1455,13 @@ void RollView::mouseDrag (const juce::MouseEvent& e)
         case Gesture::loopMove:
         {
             const double length = loopEndAtPress - loopStartAtPress;
-            const double start = juce::jlimit (0.0, juce::jmax (0.0, rollLength - length), loopStartAtPress + timeAt (e.x) - timeAt (pressedAt.x));
+            const double start = juce::jlimit (0.0, juce::jmax (0.0, rollLength - length), loopStartAtPress + timeAt (mouse.x) - timeAt (pressedAt.x - scrolledSincePress().x));
             if (onLoopMoved) onLoopMoved (start, start + length);
             break;
         }
         case Gesture::rectangle:
         {
-            auto inBox = notesIn (juce::Rectangle<float> (pressedAt, draggedTo).getIntersection (rollArea().toFloat()));
+            auto inBox = notesIn (rectangleBox());
             if (addingToSelection)
                 for (const auto& r : selectionAtPress.notes) inBox.notes.insert (r);
             setSelection (inBox);
@@ -1329,16 +1475,23 @@ void RollView::mouseDrag (const juce::MouseEvent& e)
         case Gesture::hand:
         {
             const double part = handFine ? 0.25 : 1.0;
-            scrollMs = scrollMsAtPress - part * (e.position.x - pressedAt.x) / pixelsPerMs();
-            scrollY = scrollYAtPress - part * (e.position.y - pressedAt.y);
+            scrollMs = scrollMsAtPress - part * (mouse.x - pressedAt.x) / pixelsPerMs();
+            scrollY = scrollYAtPress - part * (mouse.y - pressedAt.y);
             viewChanged();
             break;
         }
         case Gesture::notes:
         case Gesture::tail:
-        case Gesture::velocity:
         case Gesture::dilation:
-            dragMeasured (e);
+        {
+            // What is dragged stays on the paper: past an edge it waits there, in sight, while the paper scrolls under it.
+            const auto area = rollArea().toFloat();
+            dragMeasured ({ juce::jlimit (area.getX(), area.getRight() - (float) edgeInside, mouse.x),
+                            juce::jlimit (area.getY(), area.getBottom() - (float) edgeInside, mouse.y) }, mods);
+            break;
+        }
+        case Gesture::velocity:
+            dragMeasured (mouse, mods);
             break;
         case Gesture::pressOnNote:
         case Gesture::none:
@@ -1350,8 +1503,10 @@ void RollView::mouseUp (const juce::MouseEvent& e)
 {
     const auto was = gesture;
     const bool wasDragged = dragged;
+    const auto box = rectangleBox();        // of a selection rectangle, before the gesture is over
     gesture = Gesture::none;
     dragged = false;
+    stopTimer();
     const auto area = rollArea();
 
     switch (was)
@@ -1371,7 +1526,6 @@ void RollView::mouseUp (const juce::MouseEvent& e)
             if (wasDragged && ! selected.isEmpty()
                 && (keys::mouseHolds (bindings, "mouse.roll.dilation", e.mods) || keys::mouseHolds (bindings, "mouse.roll.dilation", juce::ModifierKeys::getCurrentModifiersRealtime())))
             {
-                const auto box = juce::Rectangle<float> (pressedAt, draggedTo).getIntersection (area.toFloat());
                 if (box.getWidth() >= 4.0f && box.getHeight() >= 4.0f)
                 {
                     dilation.leftMs = juce::jmax (0.0, timeAt (box.getX()));

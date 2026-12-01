@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "Roll.h"
+#include "../Notation/Spelling.h"
 #include "../Notation/Staves.h"
 
 namespace maket
@@ -148,6 +149,7 @@ namespace edit
         double cents = 0.0;             // to the pitches
         double pitchGrid = 0.0;         // cents; above 0 the moved pitches are rounded to it (bach's "snap pitch to grid when editing")
         bool mayChangeVoice = true;     // a note that comes to lie in the room of another voice goes over to it
+        bool octavesKeepNames = false;  // stage 4c.1: a move by whole octaves keeps the spelling a note has (bach's shift + arrow)
     };
     /** Moves the selection in time and pitch (bach's `change_selection_onset` and `change_cents_delta_for_selection`).
         Nothing goes before time 0: the whole selection stops there. With a layout and `mayChangeVoice`, a note
@@ -184,6 +186,29 @@ namespace edit
         function slot in two comes with the slots, stage 4e). */
     bool slice (Roll&, RollSelection&, const NoteRef&, double ms);
 
+    // --- Stage 4c.1: the keys on notes -----------------------------------------------------
+
+    /** How far one press of an arrow moves an onset or an end, in ms: bach's 20 ms at a zoom across of 100 %,
+        more when zoomed out (`CONST_ONSET_SHIFT_FROM_KEYBOARD / zoom_x`), five times that with "fast", rounded
+        to whole ms and at least 1. */
+    double keyStepMs (double zoomAcross, bool fast);
+
+    /** bach's ⌃A to ⌃G (`change_pitch_to_note_from_diatonic_step_fn`): every selected note becomes the natural
+        note of that letter (0 is C, 6 is B) nearest to where it is. The glide of a note keeps its shape. */
+    bool setPitchClass (Roll&, const RollSelection&, int degree);
+
+    /** bach's "Snap Pitch To Grid": the selected notes go onto the grid of `grid` cents. A note that has a
+        name keeps its letter where the new pitch can still be written with it. */
+    bool snapPitches (Roll&, const RollSelection&, double grid);
+
+    /** Every selected note goes to its next spelling (`notation::spellings`, on the grid of `toneDivision`
+        steps to the tone), and from the last back to the automatic one. The pitch itself does not change. */
+    bool respellNext (Roll&, const RollSelection&, int toneDivision);
+    /** One note to one spelling out of `notation::spellings` (the first of them: the automatic one). */
+    bool respell (Roll&, const NoteRef&, const notation::Spelling&, int toneDivision);
+    /** bach's "Retranscribe Pitches": the selected notes are spelled the automatic way again. */
+    bool retranscribe (Roll&, const RollSelection&);
+
     // --- For playing ---------------------------------------------------------------------
 
     /** The roll with nothing but the selected notes (voices, header and markers stay, so every voice keeps
@@ -205,6 +230,9 @@ public:
     void clear();
     /** A change was made. Forgets what was undone. */
     void record (Step);
+    /** Stage 4c.1: the last change went on (a key held down, or pressed again at once): its step now leads to
+        this roll instead, so that one undo takes the whole run back. False when there is no step to go on from. */
+    bool extendLast (std::shared_ptr<const Roll> after, const RollSelection& selectedAfter);
     bool canUndo() const                { return position > 0; }
     bool canRedo() const                { return position < (int) steps.size(); }
     juce::String undoName() const       { return canUndo() ? steps[(size_t) position - 1].what : juce::String(); }

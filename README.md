@@ -75,8 +75,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 3e | Note blocks on the build surface, linked to their snippets, playing in time with the sound; the project's list of voices for the ePlayer | done; tested by Joost on 29 Nov |
 | 3f | The closing: one project, one orchestra (the library plays by the project's list too); a double click on a block opens its snippet; the timing project and the large surface for the closing tests; **3f.1** a redraw of a large surface made lighter | 3f tested by Joost on 29 Nov; 3f.1 built 29 Nov |
 | 4a | Roll editing, first stage: selecting with the mouse and the keys as in bach.roll, the menus of the right button, lock, mute and solo, typed values in the inspector, undo, every change kept in the snippet, export as bach text, playing the selection, zoom by region and the dragging hand, the loop's ends and bar; every key and mouse gesture changeable under Utilities > Keys and mouse | tested by Joost on 1 Dec |
-| 4b | The mouse on notes: adding and deleting, dragging pitch and onset (with a change of voice), duration and glide by the tail, velocity, copying, trimming, bach's dilation rectangle, slicing; the pitch names in the inspector as "F5 -1/8" | built 1 Dec |
-| 4c | The keyboard and linear editing: arrows, pitch and time grids, respelling, entry note by note | |
+| 4b | The mouse on notes: adding and deleting, dragging pitch and onset (with a change of voice), duration and glide by the tail, velocity, copying, trimming, bach's dilation rectangle, slicing; the pitch names in the inspector as "F5 -1/8" | done; tested by Joost on 1 Dec |
+| 4c | The keyboard and linear editing. In parts: **4c.1** the paper scrolls along with a drag; the arrows on notes (onset, duration, pitch, octave), ⌃A to ⌃G, the next spelling of a pitch, Snap Pitch To Grid, Retranscribe Pitches; the selection sounds on ⌥V and with ⌘-click on empty paper; **4c.2** the time grid, entry note by note (linear editing), the digit row of an azerty keyboard, the View settings | 4c.1 built 1 Dec |
 | 4d | Copy, paste, duplicate, align, distribute, legato, ripple delete | |
 | 4e | Pitch breakpoints and the slots as bach shows them (dynamics, lyrics, llll and function slots) | |
 | 4f | Voices and markers: clefs, names, order, ensembles; markers and their roles | |
@@ -1162,7 +1162,9 @@ Where Maket differs from bach, by his decision:
 - **L turns the loop on and off**, in the place of bach's ⌘L and ⇧⌘L with nothing selected.
 - **⌘I gives the keys to the inspector**; Import moved to ⇧⌘I.
 - **The menus of the right button open on a real right click only** (two fingers on the trackpad). A ⌃-click stays free for bach's ⌃ gestures.
-- **A double click on empty paper will add a chord** (stage 4b), beside bach's ⌘-click.
+- **A double click on empty paper adds a chord** (stage 4b). bach's ⌘-click on empty paper does not add one any more: since 1 Dec it lets the selection sound at once (stage 4c.1). ⌘-click on a notehead deletes the note, as in bach.
+- **The selection sounds at once on ⌥V** (1 Dec; in bach: V). The letters without an added key stay free for the hot keys of the slots.
+- **⌥E goes through the spellings of a pitch** (stage 4c.1): C sharp, D flat, and back. bach has only the menu "Enharmonicity".
 - **Linear editing will start with ⇧N** (stage 4c), beside bach's ⌃-click on a staff.
 - **Number slots are not built**: Joost uses llll slots for numbers. A roll that holds one will show it as text.
 - **Every key and every added key of a mouse gesture can be changed** under Utilities > Keys and mouse. What a gesture is made on (a note, the paper, the ruler) stays fixed.
@@ -1216,7 +1218,7 @@ Joost went through the checklist: every row OK, no bugs. Two remarks. The pitch 
 
 Everything here is bach.roll's, row by row from the list of commands (M1 to M6, M13, K1, P2, P23), with the added keys as in bach. All of them can be changed under Utilities > Keys and mouse.
 
-**Adding and deleting.** ⌘-click on empty paper adds a chord of one note at the clicked time and pitch, in the voice whose room was clicked; a double click on empty paper does the same. The note is a tenth of what the paper shows long, as in bach, at velocity 100. ⌘-click on a notehead deletes that note. ⌫ deletes what is selected; so does "Delete Selection" in the menu of the right button.
+**Adding and deleting.** (Changed at stage 4c.1: ⌘-click on empty paper no longer adds a chord, it lets the selection sound; the double click adds.) ⌘-click on empty paper adds a chord of one note at the clicked time and pitch, in the voice whose room was clicked; a double click on empty paper does the same. The note is a tenth of what the paper shows long, as in bach, at velocity 100. ⌘-click on a notehead deletes that note. ⌫ deletes what is selected; so does "Delete Selection" in the menu of the right button.
 
 **Dragging notes.** Drag a notehead or a duration line: left and right move the chord's onset, up and down the pitch. Everything selected moves along, by the same time and the same interval. A chord moves as a whole in time, also when one of its notes is dragged. Nothing goes before time 0. A note dragged out of the room of its voice into that of another goes over to that voice at the same height, as in bach.
 
@@ -1246,6 +1248,75 @@ Not yet: a drag does not scroll the paper when the mouse leaves it; "Slice Note"
 2. Then the checklist of stage 4b in the Claude doc "Maket — step 4: sign-off checklists".
 
 On the test machine here the control key is the command key, so I tried ⌃-drag (velocity) and ⇧⌃ (trim) with other added keys set in the keys file; they are rows of the checklist.
+
+### After the test of 4b (1 Dec)
+
+All checks passed and every new command worked. What Joost found and asked for, all taken into stage 4c.1:
+
+- A note dragged to the edge of the paper went out of sight, since the paper did not scroll along (his screen capture). Now it does.
+- The whole of `Large roll by Maket` (74,000 notes) follows a drag slowly; with half its voices it is smooth. Not a problem for his work, but noted: every move of a drag still works out the notation of the whole roll anew.
+- V is to stay free as a hot key for a slot: the selection sounds on ⌥V.
+- He adds chords with the double click only. ⌘-click on empty paper is free for something else: it lets the selection sound.
+
+And from his verdicts in the checklist of 4b:
+
+- A new note of a tenth of what the paper shows is long; a twentieth reads better, or a length of his own (he would often take 500 ms). Both are in 4c.1: a twentieth, and a preference.
+- During a trim (⇧⌃) bach's mouse pointer becomes a bracket, [ on a note and ] on its tail. Maket's does so now.
+- While velocities are dragged, the inspector should show the separate values. It lists them now, with the change of the drag.
+- The 4 pixels a direction needs before it follows the mouse: "Maket's way, nice little feature". Kept.
+- The dilation rectangle compared with bach.roll: "seems 1:1 similar so far".
+
+## Using stage 4c.1
+
+Stage 4c is cut in two. This first part holds the keys on the notes that are selected; the second (4c.2) will hold the time grid, entry note by note and the View settings.
+
+**The paper scrolls along with a drag.** Hold a dragged note, a tail, the dilation rectangle or a selection rectangle at an edge of the paper, or past it: the paper scrolls that way, faster the further out the mouse is, and what you drag waits at the edge, in sight. The same in the ruler, for the playhead and the loop. bach does this by putting the mouse pointer back at the edge; Maket leaves the pointer alone.
+
+**The arrows on the selection**, as bach has them (menu Notes):
+
+- → and ←: the selected chords start later or earlier, by 20 ms at a zoom across of 100 % and more when zoomed out (at 22 %: 91 ms). With ⇧: five times as far. Nothing goes before time 0.
+- ⌥→ and ⌥←: the selected notes get longer or shorter; a glide stretches with its note. With ⇧: five times as far.
+- ⌃⌥→ and ⌃⌥←: the same, but the points of a glide keep their places in time (trim). With ⇧: five times as far.
+- ↑ and ↓: up or down by a step of the pitch grid chosen above the roll (a semitone, a quarter tone, an eighth tone). The notes stay in their voice.
+- ⇧↑ and ⇧↓: by an octave. A note keeps the spelling it has: a D flat stays a D flat.
+- ⌃⇧↑ and ⌃⇧↓: by an octave, and a note that lands in the room of another voice goes over to it. (bach's list of commands says that these keys keep the notes in their voice; its source does the opposite, and Maket follows the source. Please say which you know from bach.)
+- ⌃A to ⌃G: every selected note becomes the natural note of that letter nearest to where it is.
+
+When the grid of time comes (4c.2), → and ← will step by it where it is shown, as in bach.
+
+A key held down, or pressed again within two thirds of a second, is one step for undo: ⌘Z takes the whole run back. In bach every press is a step of its own.
+
+A note that was in sight and is moved out of it by the keys is followed by the paper.
+
+**The spelling of a pitch.**
+
+- ⌥E: every selected note goes to its next spelling, and from the last back to the first: C sharp, D flat, C sharp. The pitch does not change. This is Maket's own key (Joost's wish of 30 Nov).
+- The right button on a note: "Enharmonicity" lists the spellings of that note, with a tick at the one it has.
+- "Retranscribe Pitches" (the same menu, and the menu Notes): the automatic spelling again.
+- "Snap Pitch To Grid": the selected notes go onto the pitch grid.
+
+Maket offers the spellings it can draw with one sign: the neighbouring natural notes within a semitone. So C sharp or D flat, E flat or D sharp, E an eighth tone high or F three eighths low, C or B sharp; a D, G or A has one spelling only. bach's menu also offers spellings with a double sharp, a double flat or a larger microtonal sign; Maket does not draw those signs. A spelling other than the automatic one is written to the file as a pitch name of bach's (`Db4`, `Fdv5`), which bach.roll reads as that spelling.
+
+**The selection sounds at once** on ⌥V, and with ⌘-click on empty paper (the selection stays as it is). ⌘-click on a notehead still deletes that note.
+
+**The length of a new note.** A note added with a double click is a twentieth of what the paper shows long (before: a tenth, as in bach). Utilities > Preferences > Editing a roll > "Length of a new note (ms)" sets a length of your own, such as 500; emptied again ("not set"), it is the twentieth.
+
+**The pointer of a trim.** With ⇧⌃ held over a note the mouse pointer is a bracket: [ on the head or the duration line (the start is trimmed), ] on the tail (the end is trimmed), as in bach; also while you drag.
+
+**Velocities in the inspector.** With several notes selected the inspector lists each note's velocity under the velocity field, in the order of the roll, and while you drag velocities (⌃-drag) it says by how much: "65, 72, 40   (this drag: +5)".
+
+**The switch "Snap pitch to the grid when editing"** moved from the menu Edit to the menu Notes.
+
+All of these keys are on the page Utilities > Keys and mouse, under "Roll: notes with the keys".
+
+Not yet: the time grid and its snapping, entry note by note (⇧N), the digit row, the View settings (4c.2); the arrows on selected tails and on a glide's points (4e).
+
+### Testing stage 4c.1
+
+1. `./build.sh tests` should end with "All 271 checks passed"; please push the report. Section 18 is new: how far an arrow moves, the steps of the pitch grid and the octaves, ⌃A to ⌃G, the spellings of a pitch and their names, and a run of one key as one step for undo.
+2. Then the checklist of stage 4c.1 in the Claude doc "Maket — step 4: sign-off checklists".
+
+On the test machine here the control key is the command key: the keys with ⌃ (trim with the arrows, the octave into another voice, ⌃A to ⌃G) were tried with other keys set in the keys file, or as plain letters.
 
 ## The repository
 

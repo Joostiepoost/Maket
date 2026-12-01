@@ -60,6 +60,10 @@ const std::vector<SettingInfo>& Settings::all()
           "Moves the synth in time against the ePlayer: a positive number makes the synth later, a negative one earlier. "
           "At 0 a synth note sounds at the very moment its command would leave for the ePlayer, which then still needs a moment of its own." },
 
+        { "newNoteLength", "Editing a roll", "Length of a new note (ms)", SettingKind::duration, "", true,
+          "How long a note is that you add with a double click on empty paper. Not set: a twentieth of the time the paper shows "
+          "at that moment, so that it reads well at any zoom (bach takes a tenth). Set, such as 500: always that long." },
+
         { "logPatchPort", "Tests", "Logging patch port", SettingKind::port, "46002", false,
           "The port of Maket's logging patch in Max (Max/Maket OSC log.maxpat), which notes when each message "
           "arrives. Used by the OSC test page. It must differ from the ePlayer's port." },
@@ -160,6 +164,15 @@ juce::Result Settings::validate (const SettingInfo& info, const juce::String& va
             tidied = juce::String (hz, 3);
             while (tidied.endsWithChar ('0')) tidied = tidied.dropLastCharacters (1);
             if (tidied.endsWithChar ('.')) tidied = tidied.dropLastCharacters (1);
+            return juce::Result::ok();
+        }
+
+        case SettingKind::duration:
+        {
+            if (! text.containsOnly ("0123456789") || text.length() > 5
+                || text.getIntValue() < 1 || text.getIntValue() > 60000)
+                return juce::Result::fail ("A length is a whole number of milliseconds from 1 to 60000, such as 500.");
+            tidied = juce::String (text.getIntValue());
             return juce::Result::ok();
         }
 

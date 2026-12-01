@@ -125,10 +125,40 @@ const std::vector<BindingInfo>& Bindings::all()
         { "roll.lock",          "Roll: selecting and marking", "Lock or unlock the selection",          K::key, P::roll, "", "cmd+L",     "K12", "As bach: each selected chord or note changes to the other state." },
         { "roll.mute",          "Roll: selecting and marking", "Mute or unmute the selection",          K::key, P::roll, "", "cmd+U",     "K27", "As bach: each selected chord or note changes to the other state." },
         { "roll.solo",          "Roll: selecting and marking", "Solo or unsolo the selection",          K::key, P::roll, "", "cmd+J",     "K26", "As bach: each selected chord or note changes to the other state." },
-        { "roll.sound",         "Roll: selecting and marking", "Let the selection sound at once",       K::key, P::roll, "", "V",         "K21", "bach's off-line play: every selected note sounds now, all together, to hear the pitches." },
+        { "roll.sound",         "Roll: selecting and marking", "Let the selection sound at once",       K::key, P::roll, "", "alt+V",     "K21", "bach's off-line play: every selected note sounds now, all together, to hear the pitches. In bach the key is V; Maket keeps the letters without an added key free for the slots (Joost, 1 Dec 2026)." },
         { "roll.delete",        "Roll: selecting and marking", "Delete the selection",                  K::key, P::roll, "", "backspace", "K1",  "Deletes the selected notes; what is locked stays. The other delete key does the same." },
         { "roll.snapPitch",     "Roll: selecting and marking", "Snap pitch to the grid when editing, on or off", K::key, P::roll, "", "",  "",    "bach's \"snappitch\": dragged and added notes land on the roll's pitch grid. It has no key until you give it one; it is in the Edit menu." },
         { "roll.inspect",       "Roll: selecting and marking", "Keys into the inspector",               K::key, P::roll, "", "cmd+I",     "K31", "Shows the inspector if it is hidden and gives it the keyboard: the arrows then go from element to element." },
+
+        // --- The roll: moving notes with the keys (stage 4c.1) ---
+        { "roll.later",             "Roll: notes with the keys", "Later",                                   K::key, P::roll, "", "right",                "K2", "The selected chords start later: by 20 ms at 100 % of zoom across, more when zoomed out, as bach." },
+        { "roll.earlier",           "Roll: notes with the keys", "Earlier",                                 K::key, P::roll, "", "left",                 "K3", "The selected chords start earlier; the earliest stops at 0 and the others with it." },
+        { "roll.laterFast",         "Roll: notes with the keys", "Later, five times as far",                K::key, P::roll, "", "shift+right",          "K2", "As Later, by five steps at once." },
+        { "roll.earlierFast",       "Roll: notes with the keys", "Earlier, five times as far",              K::key, P::roll, "", "shift+left",           "K3", "As Earlier, by five steps at once." },
+        { "roll.longer",            "Roll: notes with the keys", "Longer",                                  K::key, P::roll, "", "alt+right",            "K4", "The selected notes get longer; a glide stretches with its note." },
+        { "roll.shorter",           "Roll: notes with the keys", "Shorter",                                 K::key, P::roll, "", "alt+left",             "K5", "The selected notes get shorter; a glide shrinks with its note." },
+        { "roll.longerFast",        "Roll: notes with the keys", "Longer, five times as far",               K::key, P::roll, "", "alt+shift+right",      "K4", "As Longer, by five steps at once." },
+        { "roll.shorterFast",       "Roll: notes with the keys", "Shorter, five times as far",              K::key, P::roll, "", "alt+shift+left",       "K5", "As Shorter, by five steps at once." },
+        { "roll.trimLonger",        "Roll: notes with the keys", "Longer, a glide's points keep their times",   K::key, P::roll, "", "ctrl+alt+right",       "K6", "The end of the selected notes moves later; the points of a glide stay where they are in time." },
+        { "roll.trimShorter",       "Roll: notes with the keys", "Shorter, a glide's points keep their times",  K::key, P::roll, "", "ctrl+alt+left",        "K7", "The end of the selected notes moves earlier; the points of a glide stay where they are in time, and those the note no longer reaches go." },
+        { "roll.trimLongerFast",    "Roll: notes with the keys", "Longer, points kept, five times as far",  K::key, P::roll, "", "ctrl+alt+shift+right", "K6", "As the one above, by five steps at once." },
+        { "roll.trimShorterFast",   "Roll: notes with the keys", "Shorter, points kept, five times as far", K::key, P::roll, "", "ctrl+alt+shift+left",  "K7", "As the one above, by five steps at once." },
+        { "roll.up",                "Roll: notes with the keys", "Up by a step of the pitch grid",          K::key, P::roll, "", "up",                   "K8", "A semitone, a quarter tone or an eighth tone, as the grid chosen above the roll. The notes stay in their voice." },
+        { "roll.down",              "Roll: notes with the keys", "Down by a step of the pitch grid",        K::key, P::roll, "", "down",                 "K9", "A semitone, a quarter tone or an eighth tone, as the grid chosen above the roll. The notes stay in their voice." },
+        { "roll.octaveUp",          "Roll: notes with the keys", "Up by an octave",                         K::key, P::roll, "", "shift+up",             "K8", "A note keeps the spelling it has." },
+        { "roll.octaveDown",        "Roll: notes with the keys", "Down by an octave",                       K::key, P::roll, "", "shift+down",           "K9", "A note keeps the spelling it has." },
+        { "roll.octaveUpVoices",    "Roll: notes with the keys", "Up by an octave, into the voice above where it lands there",   K::key, P::roll, "", "ctrl+shift+up",   "K8", "As bach's source has it: with these keys a note that lands in the room of another voice goes over to that voice." },
+        { "roll.octaveDownVoices",  "Roll: notes with the keys", "Down by an octave, into the voice below where it lands there", K::key, P::roll, "", "ctrl+shift+down", "K9", "As bach's source has it: with these keys a note that lands in the room of another voice goes over to that voice." },
+        { "roll.pitchC",            "Roll: notes with the keys", "To the nearest C",                        K::key, P::roll, "", "ctrl+C",               "K14", "The selected notes become the C nearest to where they are." },
+        { "roll.pitchD",            "Roll: notes with the keys", "To the nearest D",                        K::key, P::roll, "", "ctrl+D",               "K14", "The selected notes become the D nearest to where they are." },
+        { "roll.pitchE",            "Roll: notes with the keys", "To the nearest E",                        K::key, P::roll, "", "ctrl+E",               "K14", "The selected notes become the E nearest to where they are." },
+        { "roll.pitchF",            "Roll: notes with the keys", "To the nearest F",                        K::key, P::roll, "", "ctrl+F",               "K14", "The selected notes become the F nearest to where they are." },
+        { "roll.pitchG",            "Roll: notes with the keys", "To the nearest G",                        K::key, P::roll, "", "ctrl+G",               "K14", "The selected notes become the G nearest to where they are." },
+        { "roll.pitchA",            "Roll: notes with the keys", "To the nearest A",                        K::key, P::roll, "", "ctrl+A",               "K14", "The selected notes become the A nearest to where they are." },
+        { "roll.pitchB",            "Roll: notes with the keys", "To the nearest B",                        K::key, P::roll, "", "ctrl+B",               "K14", "The selected notes become the B nearest to where they are." },
+        { "roll.respell",           "Roll: notes with the keys", "The next spelling of the same pitch",     K::key, P::roll, "", "alt+E",                "P10", "Goes through the ways a pitch can be written: C sharp, D flat, and back. Joost's wish of 30 Nov 2026; bach has only the menu." },
+        { "roll.snapToGrid",        "Roll: notes with the keys", "Snap Pitch To Grid",                      K::key, P::roll, "", "",                     "P17", "Moves the selected notes onto the roll's pitch grid. No key until you give it one; it is in the menus." },
+        { "roll.retranscribe",      "Roll: notes with the keys", "Retranscribe Pitches",                    K::key, P::roll, "", "",                     "P18", "The selected notes are spelled anew, the automatic way. No key until you give it one; it is in the menus." },
 
         // --- The inspector (stage 4a) ---
         { "inspector.next",     "Inspector (while it has the keys)", "Next element",                K::key, P::inspector, "", "right",  "K32", "The chord after this one." },
@@ -153,10 +183,11 @@ const std::vector<BindingInfo>& Bindings::all()
         { "mouse.roll.handFine",    "Mouse: the roll", "Scroll with a dragging hand, more finely",  K::mouse, P::rollPaper, "drag anywhere on the paper",            "ctrl+alt+shift+cmd", "M18", "The paper follows the mouse at a quarter of its speed." },
 
         // --- Mouse: notes (stage 4b) ---
-        { "mouse.roll.addDelete",   "Mouse: the roll", "Add a chord, or delete a note",             K::mouse, P::rollPaper, "click on empty paper adds, click on a notehead deletes", "cmd",   "M1, M2", "The new chord has one note at the clicked time and pitch, in the voice whose room was clicked. A double click on empty paper adds too." },
-        { "mouse.roll.copy",        "Mouse: the roll", "Copy the dragged notes",                    K::mouse, P::rollPaper, "drag a notehead",                       "alt",                "M3",  "The selected notes are copied into new chords, and the copies are what you drag." },
-        { "mouse.roll.copyInto",    "Mouse: the roll", "Copy into the same chord",                  K::mouse, P::rollPaper, "drag a notehead up or down",            "alt+shift",          "M3",  "The copies stay in the chords of their originals and are dragged in pitch only." },
-        { "mouse.roll.velocity",    "Mouse: the roll", "Change the velocity",                       K::mouse, P::rollPaper, "drag a notehead up or down",            "ctrl",               "M6",  "Up is louder: one step of velocity per pixel at 100 % of vertical zoom." },
+        { "mouse.roll.delete",      "Mouse: the roll", "Delete a note",                             K::mouse, P::rollNote,  "click on a notehead",                   "cmd",                "M1",  "The clicked note goes; a chord left without notes goes with it. What is locked stays." },
+        { "mouse.roll.sound",       "Mouse: the roll", "Let the selection sound at once",           K::mouse, P::rollEmpty, "click on empty paper",                  "cmd",                "M2",  "The selected notes sound now, all together, and stay selected. In bach this click adds a chord; in Maket a double click on empty paper does that (Joost, 1 Dec 2026)." },
+        { "mouse.roll.copy",        "Mouse: the roll", "Copy the dragged notes",                    K::mouse, P::rollNote , "drag a notehead",                       "alt",                "M3",  "The selected notes are copied into new chords, and the copies are what you drag." },
+        { "mouse.roll.copyInto",    "Mouse: the roll", "Copy into the same chord",                  K::mouse, P::rollNote , "drag a notehead up or down",            "alt+shift",          "M3",  "The copies stay in the chords of their originals and are dragged in pitch only." },
+        { "mouse.roll.velocity",    "Mouse: the roll", "Change the velocity",                       K::mouse, P::rollNote , "drag a notehead up or down",            "ctrl",               "M6",  "Up is louder: one step of velocity per pixel at 100 % of vertical zoom." },
         { "mouse.drag.constrain",   "Mouse: the roll", "Only the pitch, or only the time",          K::mouse, P::rollDrag,  "held while a note, a tail or the dilation rectangle is dragged", "shift",      "M4, M5", "The drag keeps to the direction it began in." },
         { "mouse.drag.fine",        "Mouse: the roll", "Fine steps, and notes stay in their voice", K::mouse, P::rollDrag,  "held while a note, a tail or the dilation rectangle is dragged", "shift+cmd",  "M4, M5", "The mouse counts for a twenty-fifth (bach's 0.04), along the direction the drag began in; a note dragged up or down does not change voice." },
         { "mouse.drag.trim",        "Mouse: the roll", "Trim: a glide's points keep their times",   K::mouse, P::rollDrag,  "held while a note or a tail is dragged left or right",          "ctrl+shift", "M4, M5", "On a note: its start moves and its end stays. On a tail: its end moves. Either way the points of a glide stay where they are in time." },
@@ -210,6 +241,9 @@ bool Bindings::overlap (BindingPlace a, BindingPlace b)
 {
     if (a == b) return true;
     const auto isKeyOfATab = [] (BindingPlace p) { return p == BindingPlace::roll || p == BindingPlace::surface; };
+    // A gesture made anywhere on the paper can be meant on a note and on empty paper; those two never at once.
+    const auto isPartOfThePaper = [] (BindingPlace p) { return p == BindingPlace::rollNote || p == BindingPlace::rollEmpty; };
+    if ((a == BindingPlace::rollPaper && isPartOfThePaper (b)) || (b == BindingPlace::rollPaper && isPartOfThePaper (a))) return true;
     return (a == BindingPlace::everywhere && isKeyOfATab (b)) || (b == BindingPlace::everywhere && isKeyOfATab (a));
 }
 
@@ -300,7 +334,8 @@ juce::Result Bindings::load()
     if (const auto* entries = root->getProperty ("changed").getDynamicObject())
         for (const auto& entry : entries->getProperties())
         {
-            const auto id = entry.name.toString();
+            auto id = entry.name.toString();
+            if (id == "mouse.roll.addDelete") id = "mouse.roll.delete";     // its name until stage 4c.1, when adding by a click was given up
             const auto* info = find (id);
             if (info == nullptr) { problems.add (id + ": there is no such command."); continue; }
             const auto chord = KeyChord::fromText (entry.value.toString());

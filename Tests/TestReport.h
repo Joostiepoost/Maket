@@ -77,3 +77,6 @@ void testSurface (const juce::File& workFolder, const juce::File& temp);
 void testEditing (const juce::File& workFolder, const juce::File& temp);
 /** Stage 4b: what the mouse does to notes (Tests/MouseEditTests.cpp). */
 void testMouseEditing (const juce::File& workFolder);
+
+/** Stage 4c.1: what the keys do to notes (Tests/KeyEditTests.cpp). */
+void testKeyEditing (const juce::File& workFolder);

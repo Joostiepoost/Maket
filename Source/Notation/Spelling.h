@@ -21,6 +21,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <vector>
 
 namespace maket::notation
 {
@@ -62,5 +63,21 @@ juce::String spellingName (const Spelling&);
     "D3 +1/4", "B2 -3/8"; a plain sharp or flat is written as one: "C#5", "Eb4"; a natural note just "C5".
     (Joost's wish at the test of stage 4a: shorter than "B2 three eighths flat".) */
 juce::String shortName (const Spelling&);
+
+// --- Stage 4c.1: other spellings of the same pitch ---
+
+/** The ways a pitch can be drawn with one sign, on the grid it is shown on: first the automatic spelling
+    (`spell`), then the natural notes that lie within a semitone of it, from the lowest. C sharp gives
+    C sharp and D flat; E flat gives E flat and D sharp; C gives C and B sharp; E an eighth tone high
+    gives that and F three eighths low; D gives D alone. bach's menu "Enharmonicity" also offers the neighbours that need a double
+    sharp, a double flat or a larger microtonal sign; Maket does not draw those signs. */
+std::vector<Spelling> spellings (double cents, int toneDivision = 8);
+
+/** The name to keep with a note so that it is drawn as `drawn` (its letter and octave) and still stands for
+    exactly `cents`, in bach's way of writing pitches: the letter, the signs, the octave. # and b are a sharp
+    and a flat, q and d a quarter tone up and down, ^ and v an eighth tone up and down, and they add up:
+    "Db5", "Cq5", "Fdv5" (F three eighths low), "Dbd5" (D three quarter tones low). Empty when `cents` does
+    not lie on a step of eighth tones: such a pitch has no name, and no other spelling than the automatic one. */
+juce::String pitchNameFor (const Spelling& drawn, double cents);
 
 } // namespace maket::notation

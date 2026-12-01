@@ -38,8 +38,10 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
     view.onDragEnd = [this] (const juce::String& what) { endDrag (what); };
     view.onAddChord = [this] (int voice, double ms, double cents)
     {
-        // As bach: a tenth of what the paper shows for its duration, velocity 100, on the pitch grid when that is on.
-        const double duration = juce::jmax (1.0, std::round (view.visibleMs() / 10.0));
+        // Its length: what the preferences say, or else a twentieth of what the paper shows (bach: a tenth; Joost found
+        // that long, 1 Dec 2026). As bach: velocity 100, on the pitch grid when that is on.
+        const double set = settings.getDouble ("newNoteLength");
+        const double duration = set >= 1.0 ? set : juce::jmax (1.0, std::round (view.visibleMs() / 20.0));
         const double grid = pitchGrid();
         change ("Add a chord", [=] (maket::Roll& roll, maket::RollSelection& chosen)
         {
@@ -50,6 +52,7 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
             return true;
         });
     };
+    view.onSoundWanted = [this] { soundSelection(); };
     view.onDeleteNote = [this] (const maket::NoteRef& note)
     {
         if (! change ("Delete a note", [note] (maket::Roll& roll, maket::RollSelection& chosen) { return maket::edit::removeNote (roll, chosen, note); }))
@@ -587,7 +590,7 @@ void EditionPage::paint (juce::Graphics& g)
 
 // --- Stage 4a: the roll as a document -----------------------------------------------
 
-bool EditionPage::change (const juce::String& what, const std::function<bool (maket::Roll&, maket::RollSelection&)>& how)
+bool EditionPage::change (const juce::String& what, const std::function<bool (maket::Roll&, maket::RollSelection&)>& how, bool partOfARun)
 {
     if (! view.hasRoll()) return false;
     maket::Roll next = *document;
@@ -596,7 +599,15 @@ bool EditionPage::change (const juce::String& what, const std::function<bool (ma
 
     maket::edit::fit (next, nextSelection);
     auto after = std::make_shared<const maket::Roll> (std::move (next));
-    history.record ({ document, after, selection, nextSelection, what });
+    // Stage 4c.1: the same key again within a moment, with nothing else done in between, goes on with the step
+    // of the first press: one undo takes the whole run back.
+    const auto now = juce::Time::getMillisecondCounter();
+    const bool goesOn = partOfARun && what == runWhat && runEndedWith == document && now - runAt < 700;
+    if (! (goesOn && history.extendLast (after, nextSelection)))
+        history.record ({ document, after, selection, nextSelection, what });
+    runWhat = partOfARun ? what : juce::String();
+    runEndedWith = after;
+    runAt = now;
     document = after;
     selection = nextSelection;
     applied();
@@ -636,6 +647,7 @@ void EditionPage::beginDrag()
 {
     dragBase = document;
     dragSelection = selection;
+    velocityDragged = 0;
 }
 
 void EditionPage::drag (const RollView::NoteDrag& how)
@@ -668,6 +680,7 @@ void EditionPage::drag (const RollView::NoteDrag& how)
             break;
         case Kind::velocity:
             any |= maket::edit::changeVelocity (next, chosen, how.velocity);
+            velocityDragged = juce::roundToInt (how.velocity);
             break;
         case Kind::dilation:
             any |= maket::edit::dilateTime (next, chosen, how.timeFactor, how.fixedMs, how.rightMs);
@@ -694,10 +707,11 @@ void EditionPage::drag (const RollView::NoteDrag& how)
 
 void EditionPage::endDrag (const juce::String& what)
 {
+    velocityDragged = 0;
     if (dragBase == nullptr) return;
     const auto base = dragBase;
     dragBase = nullptr;
-    if (document == base) return;           // nothing moved in the end
+    if (document == base) { refreshInspector(); return; }       // nothing moved in the end
     history.record ({ base, document, dragSelection, selection, what });
     changed();
 }
@@ -707,6 +721,100 @@ void EditionPage::deleteSelection()
     if (selection.isEmpty()) { setNotice ("Nothing is selected."); return; }
     if (! change ("Delete", [] (maket::Roll& roll, maket::RollSelection& chosen) { return maket::edit::removeNotes (roll, chosen); }))
         setNotice ("What is locked stays.");
+}
+
+// --- Stage 4c.1: the keys on notes ---------------------------------------------------
+
+void EditionPage::noteKey (NoteKey key)
+{
+    if (! view.hasRoll()) return;
+    if (selection.isEmpty()) { setNotice ("Nothing is selected."); return; }
+    using K = NoteKey;
+    namespace edit = maket::edit;
+    const bool showed = view.firstSelectedShows();
+    const int division = juce::jmax (1, view.toneDivision());
+    const double gridStep = 200.0 / division;
+    const double grid = pitchGrid();
+    const auto* layout = &view.layout();
+
+    const auto inTime = [this] (double sign, bool fast)
+    {
+        const double ms = sign * edit::keyStepMs (view.horizontalZoom(), fast);
+        return change ("Move in time", [ms] (maket::Roll& roll, maket::RollSelection& chosen)
+        {
+            edit::Move how;
+            how.ms = ms;
+            return edit::move (roll, chosen, how);
+        }, true);
+    };
+    const auto inLength = [this] (double sign, bool fast, bool trim)
+    {
+        const double ms = sign * edit::keyStepMs (view.horizontalZoom(), fast);
+        return change (trim ? "Trim" : "Duration", [ms, trim] (maket::Roll& roll, maket::RollSelection& chosen)
+        {
+            return trim ? edit::trimEnd (roll, chosen, ms) : edit::changeDuration (roll, chosen, ms);
+        }, true);
+    };
+    const auto inPitch = [this, grid, layout] (double cents, bool voices)
+    {
+        return change (std::abs (cents) >= 1200.0 ? "Octave" : "Pitch", [cents, grid, voices, layout] (maket::Roll& roll, maket::RollSelection& chosen)
+        {
+            edit::Move how;
+            how.cents = cents;
+            how.pitchGrid = grid;
+            how.mayChangeVoice = voices;
+            how.octavesKeepNames = true;
+            return edit::move (roll, chosen, how, layout);
+        }, true);
+    };
+    const auto toLetter = [this] (int degree)
+    {
+        return change ("Pitch name", [degree] (maket::Roll& roll, maket::RollSelection& chosen) { return edit::setPitchClass (roll, chosen, degree); });
+    };
+
+    bool done = false;
+    switch (key)
+    {
+        case K::later:              done = inTime (1.0, false); break;
+        case K::earlier:            done = inTime (-1.0, false); break;
+        case K::laterFast:          done = inTime (1.0, true); break;
+        case K::earlierFast:        done = inTime (-1.0, true); break;
+        case K::longer:             done = inLength (1.0, false, false); break;
+        case K::shorter:            done = inLength (-1.0, false, false); break;
+        case K::longerFast:         done = inLength (1.0, true, false); break;
+        case K::shorterFast:        done = inLength (-1.0, true, false); break;
+        case K::trimLonger:         done = inLength (1.0, false, true); break;
+        case K::trimShorter:        done = inLength (-1.0, false, true); break;
+        case K::trimLongerFast:     done = inLength (1.0, true, true); break;
+        case K::trimShorterFast:    done = inLength (-1.0, true, true); break;
+        case K::up:                 done = inPitch (gridStep, false); break;
+        case K::down:               done = inPitch (-gridStep, false); break;
+        case K::octaveUp:           done = inPitch (1200.0, false); break;
+        case K::octaveDown:         done = inPitch (-1200.0, false); break;
+        case K::octaveUpVoices:     done = inPitch (1200.0, true); break;
+        case K::octaveDownVoices:   done = inPitch (-1200.0, true); break;
+        case K::pitchC:             done = toLetter (0); break;
+        case K::pitchD:             done = toLetter (1); break;
+        case K::pitchE:             done = toLetter (2); break;
+        case K::pitchF:             done = toLetter (3); break;
+        case K::pitchG:             done = toLetter (4); break;
+        case K::pitchA:             done = toLetter (5); break;
+        case K::pitchB:             done = toLetter (6); break;
+        case K::respell:
+            done = change ("Spelling", [division] (maket::Roll& roll, maket::RollSelection& chosen) { return edit::respellNext (roll, chosen, division); });
+            if (! done) setNotice ("No other spelling: these pitches can be written in one way only, or the notes are locked.");
+            break;
+        case K::snapToGrid:
+            done = change ("Snap Pitch To Grid", [gridStep] (maket::Roll& roll, maket::RollSelection& chosen) { return edit::snapPitches (roll, chosen, gridStep); });
+            if (! done) setNotice ("The selected notes are on the pitch grid already.");
+            break;
+        case K::retranscribe:
+            done = change ("Retranscribe Pitches", [] (maket::Roll& roll, maket::RollSelection& chosen) { return edit::retranscribe (roll, chosen); });
+            if (! done) setNotice ("The selected notes are spelled the automatic way already.");
+            break;
+    }
+    // A note that showed is followed when the keys take it out of sight.
+    if (done && showed && ! view.firstSelectedShows()) view.revealSelection();
 }
 
 void EditionPage::flushChanges()
@@ -821,9 +929,11 @@ void EditionPage::exportRoll()
 
 void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
 {
-    enum { inspect = 1, lock, unlock, mute, unmute, solo, unsolo, noSolos, noMutes, sound, tillHere, fromHere, deleteThem, sliceNote };
+    enum { inspect = 1, lock, unlock, mute, unmute, solo, unsolo, noSolos, noMutes, sound, tillHere, fromHere, deleteThem, sliceNote,
+           snapToGrid, retranscribe, spellingFirst = 100 };
     const bool onNote = where != 0;
     juce::PopupMenu menu;
+    std::vector<maket::notation::Spelling> spellings;
     if (onNote)
     {
         if (where == 2)
@@ -837,6 +947,24 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
         const int soloed = maket::edit::flagState (*document, selection, maket::flagSolo);
         menu.addItem (inspect, "Open Inspector", true, false);
         menu.addItem (deleteThem, "Delete Selection");
+        menu.addSeparator();
+        // Stage 4c.1, as bach: the spellings of the clicked note, then two entries for the whole selection.
+        if (const auto* note = maket::edit::noteAt (*document, clicked))
+        {
+            const int division = view.toneDivision();
+            spellings = maket::notation::spellings (note->cents, division);
+            const auto now = maket::notation::spellAs (note->pitchName, note->cents, division);
+            const bool free = ! maket::edit::isLocked (*document, clicked);
+            juce::PopupMenu sub;
+            for (size_t i = 0; i < spellings.size(); ++i)
+            {
+                const bool writable = i == 0 || maket::notation::pitchNameFor (spellings[i], note->cents).isNotEmpty();
+                sub.addItem (spellingFirst + (int) i, maket::notation::shortName (spellings[i]), free && writable, spellings[i] == now);
+            }
+            menu.addSubMenu ("Enharmonicity", sub);
+        }
+        menu.addItem (snapToGrid, "Snap Pitch To Grid");
+        menu.addItem (retranscribe, "Retranscribe Pitches");
         menu.addSeparator();
         menu.addItem (lock, "Lock", locked != 1);
         menu.addItem (unlock, "Unlock", locked != 0);
@@ -860,10 +988,17 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
     }
 
     juce::Component::SafePointer<EditionPage> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options(), [safe, ms, clicked] (int chosen)
+    menu.showMenuAsync (juce::PopupMenu::Options(), [safe, ms, clicked, spellings] (int chosen)
     {
         if (safe == nullptr || chosen == 0) return;
         auto& page = *safe;
+        if (chosen >= spellingFirst && chosen < spellingFirst + (int) spellings.size())
+        {
+            const auto wanted = spellings[(size_t) (chosen - spellingFirst)];
+            const int division = page.view.toneDivision();
+            page.change ("Spelling", [clicked, wanted, division] (maket::Roll& roll, maket::RollSelection&) { return maket::edit::respell (roll, clicked, wanted, division); });
+            return;
+        }
         const auto mark = [&page] (const char* what, int flag, bool on)
         {
             page.change (what, [flag, on] (maket::Roll& roll, maket::RollSelection& s) { return maket::edit::setFlag (roll, s, flag, on); });
@@ -881,6 +1016,8 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
             case noMutes:   page.change ("No Mutes", [] (maket::Roll& roll, maket::RollSelection&) { return maket::edit::clearFlag (roll, maket::flagMuted); }); break;
             case sound:     page.soundSelection(); break;
             case deleteThem: page.deleteSelection(); break;
+            case snapToGrid:    page.noteKey (NoteKey::snapToGrid); break;
+            case retranscribe:  page.noteKey (NoteKey::retranscribe); break;
             case sliceNote:
                 if (! page.change ("Slice a note", [clicked, ms] (maket::Roll& roll, maket::RollSelection& chosenNotes) { return maket::edit::slice (roll, chosenNotes, clicked, ms); }))
                     page.setNotice ("The note is not cut: the click was too near one of its ends.");
@@ -1047,6 +1184,25 @@ void EditionPage::refreshInspector()
         return value;
     };
 
+    // Stage 4c.1 (Joost, at the test of 4b): with several notes selected, each one's velocity, and while they are
+    // dragged by how much. In the order of the roll; a long list is cut.
+    const auto eachVelocity = [&roll, this]
+    {
+        juce::StringArray values;
+        int more = 0;
+        for (const auto& r : selection.notes)
+            if (const auto* n = maket::edit::noteAt (roll, r))
+            {
+                if (values.size() < 24) values.add (juce::String (n->velocity));
+                else                    ++more;
+            }
+        auto text = values.joinIntoString (", ");
+        if (more > 0) text << juce::String::fromUTF8 (" \xe2\x80\xa6 and ") << more << " more";
+        if (velocityDragged != 0)
+            text << "   (this drag: " << (velocityDragged > 0 ? "+" : "") << velocityDragged << ")";
+        return text;
+    };
+
     const auto sum = maket::edit::summary (roll, selection);
     if (selection.isEmpty())
     {
@@ -1102,6 +1258,7 @@ void EditionPage::refreshInspector()
             else            fields.push_back ({ "Onset of the chord (ms)", numberText (chord.onset), nullptr });
             fields.push_back (durationField (shared ([] (const maket::Note& each) { return numberText (each.duration); })));
             fields.push_back (velocityField (shared ([] (const maket::Note& each) { return juce::String (each.velocity); })));
+            fields.push_back ({ "Each velocity", eachVelocity(), nullptr });
             if (wholeChord) fields.push_back ({ "Marks of the chord", marks (chord.flags), nullptr });
         }
         fields.push_back ({ "Voice", voiceLabel (first.voice), nullptr });
@@ -1115,6 +1272,7 @@ void EditionPage::refreshInspector()
         fields.push_back ({ "Voices", juce::String (sum.voices), nullptr });
         fields.push_back (durationField (shared ([] (const maket::Note& each) { return numberText (each.duration); })));
         fields.push_back (velocityField (shared ([] (const maket::Note& each) { return juce::String (each.velocity); })));
+        fields.push_back ({ "Each velocity", eachVelocity(), nullptr });
         note = "A typed duration or velocity goes to every selected note. " + markKeys;
     }
 

@@ -64,6 +64,8 @@ enum class BindingPlace
     surface,        // a key that counts on the build surface
     inspector,      // a key that counts while the keys are in the inspector (⌘I)
     rollPaper,      // a mouse gesture on the paper of a roll (notes and empty paper)
+    rollNote,       // a mouse gesture made on a note (stage 4c.1; clashes with rollPaper, not with rollEmpty)
+    rollEmpty,      // a mouse gesture made on empty paper (stage 4c.1; clashes with rollPaper, not with rollNote)
     rollDrag,       // an added key held while a note or a tail is being dragged (stage 4b)
     rollRelease,    // an added key held when a selection rectangle is let go (stage 4b)
     ruler,          // a mouse gesture in a ruler (of a roll, a sound, the build surface)

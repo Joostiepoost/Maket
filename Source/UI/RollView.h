@@ -34,7 +34,8 @@
 #include "../Notation/Staves.h"
 
 class RollView : public juce::Component,
-                 private juce::ScrollBar::Listener
+                 private juce::ScrollBar::Listener,
+                 private juce::Timer
 {
 public:
     RollView();
@@ -93,10 +94,12 @@ public:
     std::function<void()> onDragBegin;
     std::function<void (const NoteDrag&)> onDrag;
     std::function<void (const juce::String& what)> onDragEnd;
-    /** The add key and a click on empty paper, or a double click there: in that voice, at that time and pitch. */
+    /** A double click on empty paper: a chord in that voice, at that time and pitch. */
     std::function<void (int voice, double ms, double cents)> onAddChord;
     /** The delete key and a click on a notehead. */
     std::function<void (const maket::NoteRef&)> onDeleteNote;
+    /** Stage 4c.1: the sound key and a click on empty paper: the selection is to sound at once. */
+    std::function<void()> onSoundWanted;
 
     /** How the voices are stacked (for changes that need the heights). */
     const maket::notation::RollLayout& layout() const      { return rollLayout; }
@@ -108,6 +111,8 @@ public:
 
     /** Scrolls, if needed, so that the first selected note shows (after a step with the keys). */
     void revealSelection();
+    /** Whether the first selected note shows now (stage 4c.1: only a note that showed is followed when the keys move it). */
+    bool firstSelectedShows() const;
     /** Scrolls sideways by a part of what shows: 0.5 is half a page to the right. */
     void scrollByPages (double pages);
 
@@ -270,7 +275,19 @@ private:
     // --- Stage 4b: dragging notes, and the dilation rectangle ---
     maket::notation::RollLayout rollLayout;
     double unitsAt (double y) const;
-    void dragMeasured (const juce::MouseEvent&);        // a move of a drag of notes, a tail, velocity or the rectangle
+    void dragMeasured (juce::Point<float> mouse, const juce::ModifierKeys&);    // a move of a drag of notes, a tail, velocity or the rectangle
+
+    // Stage 4c.1: the paper scrolls along while a drag is held at or past its edge.
+    void dragTo (juce::Point<float> mouse, const juce::ModifierKeys&);
+    bool scrollsAlong() const;
+    juce::Point<double> edgePull (juce::Point<float> mouse) const;      // pixels a second, by how far the mouse is out
+    juce::Point<float> scrolledSincePress() const;                      // how far the paper went since the press, in pixels
+    juce::Rectangle<float> rectangleBox() const;                        // the selection rectangle being dragged, where it is now
+    void timerCallback() override;
+    juce::Point<float> lastMouse;
+    void updatePointer (juce::Point<float> at, const juce::ModifierKeys&);     // the shape of the mouse pointer for where it is
+    void modifierKeysChanged (const juce::ModifierKeys&) override;
+    double pressedUnits = 0.0;                          // the height of the press on the paper
     juce::Point<float> effective, lastDragPoint;        // bach's point with the finer steps and the constraint worked in
     int mainDirection = 0;                              // -1 sideways, 1 up and down, 0 not yet known
     bool dragBegun = false, sidewaysOpen = false, upDownOpen = false;

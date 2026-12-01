@@ -123,4 +123,37 @@ juce::String shortName (const Spelling& s)
     return letter + octave + (a > 0 ? " +" : " -") + parts[a > 0 ? a : -a];
 }
 
+std::vector<Spelling> spellings (double cents, int toneDivision)
+{
+    const auto automatic = spell (cents, toneDivision);
+    std::vector<Spelling> found { automatic };
+    const double shown = centsOf (automatic);
+    for (int steps = automatic.steps - 1; steps <= automatic.steps + 1; ++steps)
+    {
+        if (steps == automatic.steps) continue;
+        const double off = (shown - centsOf ({ steps, 0 })) / 25.0;
+        const int alteration = (int) std::lround (off);
+        if (std::abs (off - alteration) < 1.0e-6 && std::abs (alteration) <= 4) found.push_back ({ steps, alteration });
+    }
+    return found;
+}
+
+juce::String pitchNameFor (const Spelling& drawn, double cents)
+{
+    const double off = (cents - centsOf ({ drawn.steps, 0 })) / 25.0;
+    int eighths = (int) std::lround (off);
+    if (std::abs (off - eighths) > 1.0e-6 || std::abs (eighths) > 12) return {};
+
+    static const char* letters[7] = { "C", "D", "E", "F", "G", "A", "B" };
+    const int octaves = (int) std::floor (drawn.steps / 7.0);
+    const int degree = drawn.steps - octaves * 7;
+    juce::String name (letters[degree]);
+    const bool up = eighths > 0;
+    eighths = std::abs (eighths);
+    while (eighths >= 4) { name << (up ? "#" : "b"); eighths -= 4; }
+    if (eighths >= 2)    { name << (up ? "q" : "d"); eighths -= 2; }
+    if (eighths >= 1)      name << (up ? "^" : "v");
+    return name + juce::String (octaves + 5);
+}
+
 } // namespace maket::notation
