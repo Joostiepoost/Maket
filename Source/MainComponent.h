@@ -57,7 +57,8 @@ public:
         cmdNewProject = 0x3050, cmdOpenProject, cmdCloseProject, cmdImportRolls, cmdProjectPitch, cmdCloseTab,    // stage 3b
         cmdUndo = 0x3060, cmdRedo, cmdDeleteBlock, cmdDuplicateBlock, cmdAddTrack, cmdProjectVoices, cmdBackToSurface,                                // stage 3d
         cmdExportRoll = 0x3070, cmdSelectAll, cmdSelectRight, cmdSelectLeft, cmdSelectUp, cmdSelectDown,                                               // stage 4a
-        cmdLock, cmdMute, cmdSolo, cmdSoundSelection, cmdPlaySelection, cmdInspect
+        cmdLock, cmdMute, cmdSolo, cmdSoundSelection, cmdPlaySelection, cmdInspect,
+        cmdDeleteSelection = 0x3080, cmdSnapPitch                                                                                                      // stage 4b
     };
 
     /** Stage 4a: the names of the rolls from outside any project whose changes were not exported (asked before Maket quits). */

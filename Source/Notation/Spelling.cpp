@@ -109,4 +109,18 @@ juce::String spellingName (const Spelling& s)
     return juce::String (letters[degree]) + juce::String (octaves + 5) + words[a + 4];
 }
 
+juce::String shortName (const Spelling& s)
+{
+    static const char* letters[7] = { "C", "D", "E", "F", "G", "A", "B" };
+    static const char* parts[4] = { "", "1/8", "1/4", "3/8" };
+    const int octaves = (int) std::floor (s.steps / 7.0);
+    const int degree = s.steps - octaves * 7;
+    const int a = s.alteration < -4 ? -4 : s.alteration > 4 ? 4 : s.alteration;
+    const juce::String letter (letters[degree]), octave (octaves + 5);
+    if (a == 0)  return letter + octave;
+    if (a == 4)  return letter + "#" + octave;
+    if (a == -4) return letter + "b" + octave;
+    return letter + octave + (a > 0 ? " +" : " -") + parts[a > 0 ? a : -a];
+}
+
 } // namespace maket::notation

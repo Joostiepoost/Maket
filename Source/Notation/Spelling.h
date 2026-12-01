@@ -58,4 +58,9 @@ Accidental accidentalOf (int alteration);
 /** The note in words, for a list: "C5", "C5 sharp", "D5 three eighths flat" ... (middle C is C5, as in bach). */
 juce::String spellingName (const Spelling&);
 
+/** A short name: the letter and the octave, then what is left as a part of a tone with its sign: "F5 -1/8",
+    "D3 +1/4", "B2 -3/8"; a plain sharp or flat is written as one: "C#5", "Eb4"; a natural note just "C5".
+    (Joost's wish at the test of stage 4a: shorter than "B2 three eighths flat".) */
+juce::String shortName (const Spelling&);
+
 } // namespace maket::notation

@@ -126,20 +126,23 @@ void testEditing (const juce::File& work, const juce::File& temp)
              && b.set ("no.such", KeyChord::fromText ("cmd+Y")).failed()
              && b.numChanged() == 0
              && b.set ("roll.lock", KeyChord::fromText ("cmd+D")).wasOk()                       // the build surface's duplicate: another place
-             && b.set ("mouse.roll.add", KeyChord::fromText ("ctrl")).wasOk()
+             && b.set ("mouse.roll.add", KeyChord::fromText ("ctrl")).failed()                 // the velocity drag's (stage 4b)
+             && b.set ("mouse.roll.add", KeyChord::fromText ("ctrl+cmd")).wasOk()
+             && b.set ("mouse.drag.fine", KeyChord::fromText ("cmd")).wasOk()                   // held during a drag: no clash with the click that adds a chord
+             && b.set ("mouse.drag.fine", KeyChord::fromText ("shift")).failed()                // but with the other keys of a drag
              && b.set ("mouse.wheel.zoom", KeyChord::fromText ("shift")).wasOk()                // the wheel is not a drag: no clash with a drag's key
              && b.set ("roll.sound", KeyChord()).wasOk()                                        // a command may be left without a key
              && b.set ("view.fit", KeyChord::fromText ("cmd+L")).wasOk()                        // free now that lock moved
              && b.set ("edit.undo", KeyChord::fromText ("cmd+D")).failed()                      // everywhere against the roll and the surface
              && b.set ("inspector.next", KeyChord::fromText ("return")).failed()                // within the inspector
              && b.set ("inspector.next", KeyChord::fromText ("space")).wasOk()                  // the window's Space does not count there
-             && b.numChanged() == 6 && b.allClashes().isEmpty() && ! b.isDefault ("roll.lock") && b.isDefault ("roll.mute");
+             && b.numChanged() == 7 && b.allClashes().isEmpty() && ! b.isDefault ("roll.lock") && b.isDefault ("roll.mute");
         checkRow (ok, "A key is refused when macOS keeps it, when it is no key, or when another command that can be meant at the same moment has it; "
                       "the same key may serve in the roll and on the build surface, or in the inspector and in the window; a mouse gesture takes added keys only and at least one");
 
         // The file holds what was changed and nothing else; it reads back the same; a bad entry is left out and named.
         Bindings again (b.getFile());
-        ok = b.save().wasOk() && again.load().wasOk() && again.numChanged() == 6;
+        ok = b.save().wasOk() && again.load().wasOk() && again.numChanged() == 7;
         for (const auto& info : Bindings::all()) ok = ok && again.get (info.id) == b.get (info.id);
         const auto written = b.getFile().loadFileAsString();
         ok = ok && written.contains ("\"roll.lock\": \"cmd+D\"") && written.contains ("\"roll.sound\": \"\"") && ! written.contains ("roll.mute");

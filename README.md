@@ -74,8 +74,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 3d | The build surface with audio: tracks, blocks, edges, gain, fades, crossfades, play and loop, undo. In parts: **3d.1** tracks, blocks, moving, edges, crossings, play, undo; **3d.2** drawing while playing made light, a block dragged below the last track makes a track; **3d.3** play without a moving playhead; **3d.4** a block's own gain and fades, the list of sounds to drag from, snapping | done; all four parts tested by Joost on 28 Nov |
 | 3e | Note blocks on the build surface, linked to their snippets, playing in time with the sound; the project's list of voices for the ePlayer | done; tested by Joost on 29 Nov |
 | 3f | The closing: one project, one orchestra (the library plays by the project's list too); a double click on a block opens its snippet; the timing project and the large surface for the closing tests; **3f.1** a redraw of a large surface made lighter | 3f tested by Joost on 29 Nov; 3f.1 built 29 Nov |
-| 4a | Roll editing, first stage: selecting with the mouse and the keys as in bach.roll, the menus of the right button, lock, mute and solo, typed values in the inspector, undo, every change kept in the snippet, export as bach text, playing the selection, zoom by region and the dragging hand, the loop's ends and bar; every key and mouse gesture changeable under Utilities > Keys and mouse | built 30 Nov |
-| 4b | The mouse on notes: adding, deleting, dragging pitch and onset, duration by the tail, slicing | |
+| 4a | Roll editing, first stage: selecting with the mouse and the keys as in bach.roll, the menus of the right button, lock, mute and solo, typed values in the inspector, undo, every change kept in the snippet, export as bach text, playing the selection, zoom by region and the dragging hand, the loop's ends and bar; every key and mouse gesture changeable under Utilities > Keys and mouse | tested by Joost on 1 Dec |
+| 4b | The mouse on notes: adding and deleting, dragging pitch and onset (with a change of voice), duration and glide by the tail, velocity, copying, trimming, bach's dilation rectangle, slicing; the pitch names in the inspector as "F5 -1/8" | built 1 Dec |
 | 4c | The keyboard and linear editing: arrows, pitch and time grids, respelling, entry note by note | |
 | 4d | Copy, paste, duplicate, align, distribute, legato, ripple delete | |
 | 4e | Pitch breakpoints and the slots as bach shows them (dynamics, lyrics, llll and function slots) | |
@@ -1195,7 +1195,7 @@ Open a note snippet of a project, or a single bach roll with ⌘O.
 
 **Keys and mouse.** Utilities > Keys and mouse lists every key command and every mouse gesture with the key it has. To change a key: click it, press the new key. A second click instead leaves the command without a key. To change a mouse gesture: hold the added keys you want and click its keys. A key that another command has, which could be meant at the same moment, is refused, and the row says who has it; the same key may serve in the roll and on the build surface. *Default* puts one row back, *All back to the defaults* all of them. Changes are kept in `~/Library/Application Support/Maket/keys.json`, which holds only what differs from the defaults. The menus and the tooltips name the keys as they stand.
 
-Not yet, and when: adding, deleting and dragging notes (4b); the arrow keys on notes and linear editing (4c); copy and paste (4d); breakpoints and slots (4e); selecting markers, and changing a voice's name, clef and channel (4f).
+Not yet at 4a, and when: adding, deleting and dragging notes (4b); the arrow keys on notes and linear editing (4c); copy and paste (4d); breakpoints and slots (4e); selecting markers, and changing a voice's name, clef and channel (4f).
 
 ### Testing stage 4a
 
@@ -1207,6 +1207,45 @@ Three things I could not try on the test machine here, which has no Mac keyboard
 - On the page Keys and mouse, while a row waits for its new key, a key that a menu command has (⌘W, say) must be taken as the new key (and refused, since it is taken), not carried out by the menu.
 - ⌘Q with a changed roll from outside a project should ask before quitting.
 - ⌃⌥-drag for the dragging hand (here the control key counts as the command key, so I tried it with other added keys).
+
+### After the test of 4a (1 Dec)
+
+Joost went through the checklist: every row OK, no bugs. Two remarks. The pitch in the inspector should read shorter, "F5 -1/8" and "D3 +1/4" in the place of "F5 eighth flat": done at 4b. And his reservation about the loop keys is lifted: nothing is needed in the roll for the loop, the ruler is enough.
+
+## Using stage 4b
+
+Everything here is bach.roll's, row by row from the list of commands (M1 to M6, M13, K1, P2, P23), with the added keys as in bach. All of them can be changed under Utilities > Keys and mouse.
+
+**Adding and deleting.** ⌘-click on empty paper adds a chord of one note at the clicked time and pitch, in the voice whose room was clicked; a double click on empty paper does the same. The note is a tenth of what the paper shows long, as in bach, at velocity 100. ⌘-click on a notehead deletes that note. ⌫ deletes what is selected; so does "Delete Selection" in the menu of the right button.
+
+**Dragging notes.** Drag a notehead or a duration line: left and right move the chord's onset, up and down the pitch. Everything selected moves along, by the same time and the same interval. A chord moves as a whole in time, also when one of its notes is dragged. Nothing goes before time 0. A note dragged out of the room of its voice into that of another goes over to that voice at the same height, as in bach.
+
+- ⇧ while dragging: only the direction the drag began in.
+- ⇧⌘ while dragging: fine steps (the mouse counts for a twenty-fifth), and notes stay in their voice.
+- ⇧⌃ while dragging left or right: trim. The start moves, the end stays, and the points of a glide keep their times.
+- ⌥-drag: the selected notes are copied into new chords, and the copies are dragged. ⌥⇧-drag up or down: the copies go into the same chords.
+- ⌃-drag up or down on a notehead: velocity, one step per pixel at 100 % of vertical zoom.
+
+One thing is Maket's own: a direction only starts to follow the mouse once it has gone 4 pixels that way, so that a drag sideways does not change the pitch by the tremble of a hand. In bach both follow from the first pixel.
+
+**Snap pitch to the grid when editing** (Edit menu, on when Maket starts, as bach's `snappitch`): dragged and added notes land on the pitch grid chosen above the roll (semitones, quarter tones, eighth tones). Off, a pitch follows the mouse freely. Until the View settings of stage 4c this switch is kept only while Maket runs.
+
+**The tail.** Drag the end of a duration line: left and right change the duration, up and down the pitch the note glides to. A glide's shape stretches with the note. With ⇧⌃ the end is trimmed: a glide's points keep their times, and those the note no longer reaches go. Everything selected changes along.
+
+**The dilation rectangle.** Drag a selection rectangle and press ⌘ before letting go: the rectangle stays, with eight handles. The handles on its left and right edges spread the selected notes out in time or draw them together, from the opposite edge; durations follow. Those on its top and bottom edges do the same to the pitches; the corners do both. A drag inside it moves the selection. A click outside it takes it away.
+
+**Slice Note.** The right button on a duration line: "Slice Note" cuts the note in two at the clicked time. A glide is cut where it stands at that moment.
+
+What is locked is left alone by all of these. Each drag is one step for undo.
+
+Not yet: a drag does not scroll the paper when the mouse leaves it; "Slice Note" gives the slots of the note to both halves as they are (cutting a function slot in two comes with the slots, stage 4e); a note's tail cannot be selected by itself (4e).
+
+### Testing stage 4b
+
+1. `./build.sh tests` should end with "All 263 checks passed"; please push the report. Section 17 is new: the way from a height on the paper to a pitch and a voice, and what adding, deleting, moving, trimming, copying, dilating and slicing do to a roll.
+2. Then the checklist of stage 4b in the Claude doc "Maket — step 4: sign-off checklists".
+
+On the test machine here the control key is the command key, so I tried ⌃-drag (velocity) and ⇧⌃ (trim) with other added keys set in the keys file; they are rows of the checklist.
 
 ## The repository
 

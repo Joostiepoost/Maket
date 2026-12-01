@@ -67,8 +67,44 @@ public:
     /** The mouse changed the selection (a click at once, a rectangle when the button is let go). */
     std::function<void (const maket::RollSelection&)> onSelectionChanged;
 
-    /** The real right button: on a note (it is selected first if it was not) or on the paper, at that time. */
-    std::function<void (bool onNote, double ms)> onMenuWanted;
+    /** The real right button, at that time: on the paper (0), on a note (1; it is selected first if it was not),
+        or on a note's duration line (2). */
+    std::function<void (int where, const maket::NoteRef&, double ms)> onMenuWanted;
+
+    // --- The mouse on notes (stage 4b) ---
+    //
+    // The view only measures: how far the mouse went, in milliseconds, cents and steps of velocity, with bach's
+    // rules for the added keys worked in. The editor makes the change, each time anew from the roll as it was
+    // when the drag began, so that a drag can go back and forth, change voices and come back.
+
+    struct NoteDrag
+    {
+        enum class Kind { notes, tail, velocity, dilation };
+        Kind kind = Kind::notes;
+        double ms = 0.0, cents = 0.0;       // since the press
+        double velocity = 0.0;              // steps of velocity since the press
+        bool trim = false;                  // bach's trim: the points of a glide keep their times
+        bool mayChangeVoice = true;
+        bool copy = false, copyIntoSameChords = false;      // the drag moves copies
+        // The dilation rectangle: the factors by which it grew, and what stayed where it was.
+        double timeFactor = 1.0, fixedMs = 0.0, rightMs = 0.0;
+        double pitchFactor = 1.0, fixedUnits = 0.0;
+    };
+    std::function<void()> onDragBegin;
+    std::function<void (const NoteDrag&)> onDrag;
+    std::function<void (const juce::String& what)> onDragEnd;
+    /** The add key and a click on empty paper, or a double click there: in that voice, at that time and pitch. */
+    std::function<void (int voice, double ms, double cents)> onAddChord;
+    /** The delete key and a click on a notehead. */
+    std::function<void (const maket::NoteRef&)> onDeleteNote;
+
+    /** How the voices are stacked (for changes that need the heights). */
+    const maket::notation::RollLayout& layout() const      { return rollLayout; }
+    /** How much time the paper shows at this zoom. */
+    double visibleMs() const;
+    /** Takes the dilation rectangle away (the selection changed, or the roll was changed by something else). */
+    void hideDilation();
+    void mouseDoubleClick (const juce::MouseEvent&) override;
 
     /** Scrolls, if needed, so that the first selected note shows (after a step with the keys). */
     void revealSelection();
@@ -223,12 +259,32 @@ private:
     /** Where a note is drawn: the same reckoning as paintNotes. */
     struct NotePlace { float headLeft, headWidth, y, lineStart, lineEnd, tailY, stemX; };
     NotePlace placeOf (const VoiceItem&, const ChordItem&, const NoteItem&) const;
-    enum class Part { none, head, line, stem };
+    enum class Part { none, head, line, stem, tail };
     struct Hit { Part part = Part::none; maket::NoteRef note; };
     Hit hitAt (juce::Point<float>) const;
     maket::RollSelection notesIn (juce::Rectangle<float>) const;
 
-    enum class Gesture { none, playhead, loopNew, loopStart, loopEnd, loopMove, rectangle, zoomIn, zoomOut, hand, pressOnNote };
+    enum class Gesture { none, playhead, loopNew, loopStart, loopEnd, loopMove, rectangle, zoomIn, zoomOut, hand, pressOnNote,
+                         notes, tail, velocity, dilation };
+
+    // --- Stage 4b: dragging notes, and the dilation rectangle ---
+    maket::notation::RollLayout rollLayout;
+    double unitsAt (double y) const;
+    void dragMeasured (const juce::MouseEvent&);        // a move of a drag of notes, a tail, velocity or the rectangle
+    juce::Point<float> effective, lastDragPoint;        // bach's point with the finer steps and the constraint worked in
+    int mainDirection = 0;                              // -1 sideways, 1 up and down, 0 not yet known
+    bool dragBegun = false, sidewaysOpen = false, upDownOpen = false;
+    bool copyWanted = false, removeOnUp = false;
+    maket::NoteRef pressedNote;
+    int pressedStaves = 0;                              // the voice whose staves the pressed note is drawn on
+    struct Dilation { double leftMs = 0.0, rightMs = 0.0, topUnits = 0.0, bottomUnits = 0.0; };
+    Dilation dilation, dilationAtPress;
+    bool dilationShown = false;
+    enum class DilationPart { none, body, left, right, top, bottom, topLeft, topRight, bottomLeft, bottomRight };
+    DilationPart dilationPart = DilationPart::none;
+    DilationPart dilationPartAt (juce::Point<float>) const;
+    juce::Rectangle<float> dilationBounds() const;
+    void paintDilation (juce::Graphics&);
     Gesture gesture = Gesture::none;
     juce::Point<float> pressedAt, draggedTo;
     bool dragged = false, addingToSelection = false, handFine = false;

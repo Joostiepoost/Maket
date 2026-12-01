@@ -75,3 +75,5 @@ void testSound (const juce::File& workFolder);
 void testSurface (const juce::File& workFolder, const juce::File& temp);
 /** Stage 4a: the keys and mouse table, and the first editing of a roll (Tests/EditTests.cpp). */
 void testEditing (const juce::File& workFolder, const juce::File& temp);
+/** Stage 4b: what the mouse does to notes (Tests/MouseEditTests.cpp). */
+void testMouseEditing (const juce::File& workFolder);

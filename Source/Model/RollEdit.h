@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "Roll.h"
+#include "../Notation/Staves.h"
 
 namespace maket
 {
@@ -121,6 +122,67 @@ namespace edit
         from a chord its voice. With several things selected, left and up start from the first of them,
         right and down from the last. */
     bool step (const Roll&, RollSelection&, Step);
+
+    // --- The mouse on notes (stage 4b) ---------------------------------------------------
+    //
+    // As bach.roll does it. A locked note (locked itself, or through its chord or its voice) is left alone by
+    // all of these. After each of them the chords of a voice are in the order of their onsets again, a chord
+    // without notes is gone, and the selection has followed its notes.
+
+    /** True when the note, its chord or its voice is locked. */
+    bool isLocked (const Roll&, const NoteRef&);
+
+    /** A pitch rounded to a grid of that many cents (0: left as it is). */
+    double snapCents (double cents, double grid);
+
+    /** A new chord of one note; where it came to stand. */
+    NoteRef insertChord (Roll&, int voice, double onset, double cents, double duration, int velocity);
+    /** Deletes the selected notes. */
+    bool removeNotes (Roll&, RollSelection&);
+    /** Deletes one note; the selection keeps what is left of it. */
+    bool removeNote (Roll&, RollSelection&, const NoteRef&);
+
+    struct Move
+    {
+        double ms = 0.0;                // to the onsets: a chord moves as a whole, also when only one of its notes is selected
+        double cents = 0.0;             // to the pitches
+        double pitchGrid = 0.0;         // cents; above 0 the moved pitches are rounded to it (bach's "snap pitch to grid when editing")
+        bool mayChangeVoice = true;     // a note that comes to lie in the room of another voice goes over to it
+    };
+    /** Moves the selection in time and pitch (bach's `change_selection_onset` and `change_cents_delta_for_selection`).
+        Nothing goes before time 0: the whole selection stops there. With a layout and `mayChangeVoice`, a note
+        whose new height lies in another voice's room, and that moved towards it, goes over to that voice at the
+        same height, into a chord with exactly its onset when there is one. A moved pitch loses the name the file
+        gave it. */
+    bool move (Roll&, RollSelection&, const Move&, const notation::RollLayout* layout = nullptr);
+
+    /** Longer or shorter by `ms`, at least 1 ms; a glide and the slots keep their shape (their points are placed by ratio). */
+    bool changeDuration (Roll&, const RollSelection&, double ms);
+    /** bach's "trim": the end moves by `ms` and the points of a glide keep their places in time; those the note no longer reaches go. */
+    bool trimEnd (Roll&, const RollSelection&, double ms);
+    /** The same at the start: the chord's onset moves by `ms`, the selected notes keep their ends. */
+    bool trimStart (Roll&, RollSelection&, double ms);
+    /** The pitch of the tail: the note becomes a glide to it (or stops being one when the tail is back at the head's pitch). */
+    bool moveTail (Roll&, const RollSelection&, double cents, double pitchGrid);
+    /** Louder or softer by `amount`, each note within 1 to 127. */
+    bool changeVelocity (Roll&, const RollSelection&, double amount);
+
+    /** Copies the selected notes, each chord's into a new chord at the same onset, or (`intoSameChords`) into the
+        chord they are in. The originals stay; the copies are what is selected afterwards. */
+    bool copyNotes (Roll&, RollSelection&, bool intoSameChords);
+
+    /** bach's dilation rectangle, in time: every onset goes to `fixedMs + (onset - fixedMs) * factor`. A note that
+        ends before `rightMs` (the rectangle's right edge before the drag) gets `factor` times its duration; of a
+        note that reaches beyond it only the part inside is stretched. */
+    bool dilateTime (Roll&, RollSelection&, double factor, double fixedMs, double rightMs);
+    /** In pitch: every pitch goes to `fixed + (pitch - fixed) * factor`, where `fixed` is the pitch at the height
+        `fixedUnits` on the note's own staves. No note changes voice. */
+    bool dilatePitch (Roll&, const RollSelection&, double factor, double fixedUnits, const notation::RollLayout&);
+
+    /** bach's "Slice Note": cuts the note in two at the time `ms`; the second half becomes a chord of its own.
+        A glide is cut where it stands at that moment. The slots go to both halves as they are (cutting a
+        function slot in two comes with the slots, stage 4e). */
+    bool slice (Roll&, RollSelection&, const NoteRef&, double ms);
 
     // --- For playing ---------------------------------------------------------------------
 

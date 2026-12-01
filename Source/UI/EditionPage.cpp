@@ -30,7 +30,31 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
     // Stage 4a: selecting, the menus of the right button, the loop's ends.
     view.setBindings (&bindings);
     view.onSelectionChanged = [this] (const maket::RollSelection& chosen) { selection = chosen; selectionChanged(); };
-    view.onMenuWanted = [this] (bool onNote, double ms) { showMenu (onNote, ms); };
+    view.onMenuWanted = [this] (int where, const maket::NoteRef& note, double ms) { showMenu (where, note, ms); };
+
+    // Stage 4b: the mouse on notes.
+    view.onDragBegin = [this] { beginDrag(); };
+    view.onDrag = [this] (const RollView::NoteDrag& how) { drag (how); };
+    view.onDragEnd = [this] (const juce::String& what) { endDrag (what); };
+    view.onAddChord = [this] (int voice, double ms, double cents)
+    {
+        // As bach: a tenth of what the paper shows for its duration, velocity 100, on the pitch grid when that is on.
+        const double duration = juce::jmax (1.0, std::round (view.visibleMs() / 10.0));
+        const double grid = pitchGrid();
+        change ("Add a chord", [=] (maket::Roll& roll, maket::RollSelection& chosen)
+        {
+            const auto made = maket::edit::insertChord (roll, voice, ms, maket::edit::snapCents (cents, grid), duration, 100);
+            if (made.voice < 0) return false;
+            chosen.clear();
+            chosen.notes.insert (made);
+            return true;
+        });
+    };
+    view.onDeleteNote = [this] (const maket::NoteRef& note)
+    {
+        if (! change ("Delete a note", [note] (maket::Roll& roll, maket::RollSelection& chosen) { return maket::edit::removeNote (roll, chosen, note); }))
+            setNotice ("A locked note stays.");
+    };
     view.onLoopMoved = [this] (double start, double end)
     {
         transport.setLoop (start, end);         // on or off as it was
@@ -582,8 +606,14 @@ bool EditionPage::change (const juce::String& what, const std::function<bool (ma
 void EditionPage::applied()
 {
     maket::edit::fit (*document, selection);
+    view.hideDilation();                    // the rectangle belonged to the roll as it was
     view.updateRoll (*document);
     view.setSelection (selection);
+    changed();
+}
+
+void EditionPage::changed()
+{
     detail = facts (*document);
     transportBehind = true;                 // heard from the next play on
     unkept = true;
@@ -591,6 +621,92 @@ void EditionPage::applied()
     if (transport.isPlaying()) setNotice ("The change is heard from the next play.");
     repaint (barArea);
     selectionChanged();
+}
+
+// --- Stage 4b: the mouse on notes ---------------------------------------------------
+
+bool EditionPage::snapPitch = true;
+
+double EditionPage::pitchGrid() const
+{
+    return snapPitch ? 200.0 / juce::jmax (1, view.toneDivision()) : 0.0;
+}
+
+void EditionPage::beginDrag()
+{
+    dragBase = document;
+    dragSelection = selection;
+}
+
+void EditionPage::drag (const RollView::NoteDrag& how)
+{
+    if (dragBase == nullptr) return;
+    using Kind = RollView::NoteDrag::Kind;
+    maket::Roll next = *dragBase;
+    auto chosen = dragSelection;
+    const double grid = pitchGrid();
+    bool any = false;
+
+    switch (how.kind)
+    {
+        case Kind::notes:
+            if (how.copy) any |= maket::edit::copyNotes (next, chosen, how.copyIntoSameChords);
+            if (how.trim) any |= maket::edit::trimStart (next, chosen, how.ms);
+            else
+            {
+                maket::edit::Move by;
+                by.ms = how.ms;
+                by.cents = how.cents;
+                by.pitchGrid = grid;
+                by.mayChangeVoice = how.mayChangeVoice;
+                any |= maket::edit::move (next, chosen, by, &view.layout());
+            }
+            break;
+        case Kind::tail:
+            any |= how.trim ? maket::edit::trimEnd (next, chosen, how.ms) : maket::edit::changeDuration (next, chosen, how.ms);
+            any |= maket::edit::moveTail (next, chosen, how.cents, grid);
+            break;
+        case Kind::velocity:
+            any |= maket::edit::changeVelocity (next, chosen, how.velocity);
+            break;
+        case Kind::dilation:
+            any |= maket::edit::dilateTime (next, chosen, how.timeFactor, how.fixedMs, how.rightMs);
+            any |= maket::edit::dilatePitch (next, chosen, how.pitchFactor, how.fixedUnits, view.layout());
+            if (! juce::exactlyEqual (how.ms, 0.0) || ! juce::exactlyEqual (how.cents, 0.0))
+            {
+                maket::edit::Move by;
+                by.ms = how.ms;
+                by.cents = how.cents;
+                by.pitchGrid = grid;
+                by.mayChangeVoice = how.mayChangeVoice;
+                any |= maket::edit::move (next, chosen, by, &view.layout());
+            }
+            break;
+    }
+
+    // Back where the drag began: the roll as it was.
+    document = any ? std::make_shared<const maket::Roll> (std::move (next)) : dragBase;
+    selection = any ? chosen : dragSelection;
+    view.updateRoll (*document);
+    view.setSelection (selection);
+    refreshInspector();
+}
+
+void EditionPage::endDrag (const juce::String& what)
+{
+    if (dragBase == nullptr) return;
+    const auto base = dragBase;
+    dragBase = nullptr;
+    if (document == base) return;           // nothing moved in the end
+    history.record ({ base, document, dragSelection, selection, what });
+    changed();
+}
+
+void EditionPage::deleteSelection()
+{
+    if (selection.isEmpty()) { setNotice ("Nothing is selected."); return; }
+    if (! change ("Delete", [] (maket::Roll& roll, maket::RollSelection& chosen) { return maket::edit::removeNotes (roll, chosen); }))
+        setNotice ("What is locked stays.");
 }
 
 void EditionPage::flushChanges()
@@ -703,16 +819,24 @@ void EditionPage::exportRoll()
 
 // --- The menus of the right button (bach's popup menus; the entries of later stages come with those stages) ---
 
-void EditionPage::showMenu (bool onNote, double ms)
+void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
 {
-    enum { inspect = 1, lock, unlock, mute, unmute, solo, unsolo, noSolos, noMutes, sound, tillHere, fromHere };
+    enum { inspect = 1, lock, unlock, mute, unmute, solo, unsolo, noSolos, noMutes, sound, tillHere, fromHere, deleteThem, sliceNote };
+    const bool onNote = where != 0;
     juce::PopupMenu menu;
     if (onNote)
     {
+        if (where == 2)
+        {
+            // On a duration line bach offers "Slice Note" alone; here it leads the note's menu.
+            menu.addItem (sliceNote, "Slice Note", ! maket::edit::isLocked (*document, clicked));
+            menu.addSeparator();
+        }
         const int locked = maket::edit::flagState (*document, selection, maket::flagLocked);
         const int muted = maket::edit::flagState (*document, selection, maket::flagMuted);
         const int soloed = maket::edit::flagState (*document, selection, maket::flagSolo);
         menu.addItem (inspect, "Open Inspector", true, false);
+        menu.addItem (deleteThem, "Delete Selection");
         menu.addSeparator();
         menu.addItem (lock, "Lock", locked != 1);
         menu.addItem (unlock, "Unlock", locked != 0);
@@ -736,7 +860,7 @@ void EditionPage::showMenu (bool onNote, double ms)
     }
 
     juce::Component::SafePointer<EditionPage> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options(), [safe, ms] (int chosen)
+    menu.showMenuAsync (juce::PopupMenu::Options(), [safe, ms, clicked] (int chosen)
     {
         if (safe == nullptr || chosen == 0) return;
         auto& page = *safe;
@@ -756,6 +880,11 @@ void EditionPage::showMenu (bool onNote, double ms)
             case noSolos:   page.change ("No Solos", [] (maket::Roll& roll, maket::RollSelection&) { return maket::edit::clearFlag (roll, maket::flagSolo); }); break;
             case noMutes:   page.change ("No Mutes", [] (maket::Roll& roll, maket::RollSelection&) { return maket::edit::clearFlag (roll, maket::flagMuted); }); break;
             case sound:     page.soundSelection(); break;
+            case deleteThem: page.deleteSelection(); break;
+            case sliceNote:
+                if (! page.change ("Slice a note", [clicked, ms] (maket::Roll& roll, maket::RollSelection& chosenNotes) { return maket::edit::slice (roll, chosenNotes, clicked, ms); }))
+                    page.setNotice ("The note is not cut: the click was too near one of its ends.");
+                break;
             case tillHere:
             case fromHere:
                 page.selection = chosen == tillHere ? maket::edit::until (*page.document, ms) : maket::edit::from (*page.document, ms);
@@ -951,7 +1080,7 @@ void EditionPage::refreshInspector()
         {
             // One note: a chord of one note (then it is the chord, and its onset can be typed), or one note of a larger chord.
             kind = wholeChord ? "Chord of one note" : "Note of a chord of " + juce::String ((int) chord.notes.size());
-            name = maket::notation::spellingName (maket::notation::spellAs (n.pitchName, n.cents, view.toneDivision()));
+            name = maket::notation::shortName (maket::notation::spellAs (n.pitchName, n.cents, view.toneDivision()));
             if (wholeChord) fields.push_back (onsetField (first.voice, first.chord, chord.onset));
             else            fields.push_back ({ "Onset of its chord (ms)", numberText (chord.onset), nullptr });
             fields.push_back (pitchField (first, n));
@@ -967,7 +1096,7 @@ void EditionPage::refreshInspector()
             std::vector<const maket::Note*> byPitch;
             for (const auto& r : selection.notes) byPitch.push_back (&chord.notes[(size_t) r.note]);
             std::stable_sort (byPitch.begin(), byPitch.end(), [] (const maket::Note* a, const maket::Note* b) { return a->cents < b->cents; });
-            for (const auto* each : byPitch) names.add (maket::notation::spellingName (maket::notation::spellAs (each->pitchName, each->cents, view.toneDivision())));
+            for (const auto* each : byPitch) names.add (maket::notation::shortName (maket::notation::spellAs (each->pitchName, each->cents, view.toneDivision())));
             name = names.joinIntoString (", ");
             if (wholeChord) fields.push_back (onsetField (first.voice, first.chord, chord.onset));
             else            fields.push_back ({ "Onset of the chord (ms)", numberText (chord.onset), nullptr });

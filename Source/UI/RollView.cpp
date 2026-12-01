@@ -128,6 +128,7 @@ void RollView::setRoll (const maket::Roll& newRoll)
 {
     roll = newRoll;
     selected.clear();
+    dilationShown = false;
     rebuild();
     scrollMs = scrollY = 0.0;
     updateScrollBars();
@@ -251,6 +252,7 @@ void RollView::rebuild()
     voices.clear();
     startReach = 0.0;
     const auto layout = layoutVoices (roll);
+    rollLayout = layout;
     heightUnits = layout.height;
     rollLength = roll.length();
 
@@ -694,6 +696,8 @@ void RollView::paintOverlay (juce::Graphics& g)
         g.fillRect (juce::Rectangle<float> (x2 - 0.5f, (float) area.getY(), 1.0f, (float) area.getHeight()));
     }
 
+    if (dilationShown) paintDilation (g);
+
     const float x = (float) xOf (playheadMs);
     if (x < (float) area.getX() - 1.0f || x > (float) area.getRight() + 1.0f) return;
 
@@ -769,7 +773,7 @@ RollView::NotePlace RollView::placeOf (const VoiceItem& v, const ChordItem& c, c
 
 RollView::Hit RollView::hitAt (juce::Point<float> point) const
 {
-    Hit head, line, stem;
+    Hit head, line, stem, tail;
     if (! rollArea().toFloat().contains (point)) return head;
     const float space = spacePixels();
     const double fromMs = timeAt (point.x - 4.0 * space), toMs = timeAt (point.x + 4.0 * space);
@@ -787,6 +791,9 @@ RollView::Hit RollView::hitAt (juce::Point<float> point) const
                 const maket::NoteRef ref { v.place.voice, c.index, n.index };
                 if (juce::Rectangle<float> (p.headLeft, p.y - 0.5f * space, p.headWidth, space).expanded (1.5f).contains (point))
                     head = { Part::head, ref };
+                // The tail: the last few pixels of the duration line (stage 4b).
+                if (std::abs (point.x - p.lineEnd) <= 4.0f && std::abs (point.y - p.tailY) <= reach + 1.0f && p.lineEnd > p.lineStart + 2.0f)
+                    tail = { Part::tail, ref };
 
                 if (n.glide.empty())
                 {
@@ -815,7 +822,7 @@ RollView::Hit RollView::hitAt (juce::Point<float> point) const
                 stem = { Part::stem, { v.place.voice, c.index, c.notes.front().index } };
         }
     }
-    return head.part != Part::none ? head : stem.part != Part::none ? stem : line;
+    return head.part != Part::none ? head : tail.part != Part::none ? tail : stem.part != Part::none ? stem : line;
 }
 
 maket::RollSelection RollView::notesIn (juce::Rectangle<float> box) const
@@ -856,8 +863,29 @@ void RollView::mouseMove (const juce::MouseEvent& e)
 {
     // In the ruler the ends of the loop and the bar under it show that they can be dragged.
     const auto part = hasRoll() && addedKeys (e.mods) == 0 ? loopPartAt (e.position) : LoopPart::none;
-    setMouseCursor (part == LoopPart::start || part == LoopPart::end ? juce::MouseCursor::LeftRightResizeCursor
-                    : part == LoopPart::bar ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor);
+    auto shape = part == LoopPart::start || part == LoopPart::end ? juce::MouseCursor::LeftRightResizeCursor
+                 : part == LoopPart::bar ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor;
+
+    // Stage 4b: the handles of the dilation rectangle, and a note's tail.
+    if (hasRoll() && part == LoopPart::none && e.y >= rulerHeight)
+    {
+        switch (dilationShown ? dilationPartAt (e.position) : DilationPart::none)
+        {
+            case DilationPart::body:        shape = juce::MouseCursor::DraggingHandCursor; break;
+            case DilationPart::left:
+            case DilationPart::right:       shape = juce::MouseCursor::LeftRightResizeCursor; break;
+            case DilationPart::top:
+            case DilationPart::bottom:      shape = juce::MouseCursor::UpDownResizeCursor; break;
+            case DilationPart::topLeft:     shape = juce::MouseCursor::TopLeftCornerResizeCursor; break;
+            case DilationPart::topRight:    shape = juce::MouseCursor::TopRightCornerResizeCursor; break;
+            case DilationPart::bottomLeft:  shape = juce::MouseCursor::BottomLeftCornerResizeCursor; break;
+            case DilationPart::bottomRight: shape = juce::MouseCursor::BottomRightCornerResizeCursor; break;
+            case DilationPart::none:
+                if (hitAt (e.position).part == Part::tail) shape = juce::MouseCursor::LeftRightResizeCursor;
+                break;
+        }
+    }
+    setMouseCursor (shape);
 }
 
 void RollView::mouseDown (const juce::MouseEvent& e)
@@ -925,8 +953,27 @@ void RollView::mouseDown (const juce::MouseEvent& e)
                 if (onSelectionChanged) onSelectionChanged (selected);
             }
         }
-        if (onMenuWanted) onMenuWanted (hit.part != Part::none, juce::jmax (0.0, timeAt (e.x)));
+        if (onMenuWanted) onMenuWanted (hit.part == Part::none ? 0 : hit.part == Part::line || hit.part == Part::tail ? 2 : 1, hit.note, juce::jmax (0.0, timeAt (e.x)));
         return;
+    }
+
+    // --- Stage 4b: the dilation rectangle, when it shows ---
+    effective = lastDragPoint = e.position;
+    mainDirection = 0;
+    dragBegun = sidewaysOpen = upDownOpen = copyWanted = removeOnUp = false;
+    if (dilationShown)
+    {
+        const int held = addedKeys (e.mods);
+        const bool dragKeys = held == 0 || held == keys::mouseKeys (bindings, "mouse.drag.constrain") || held == keys::mouseKeys (bindings, "mouse.drag.fine");
+        dilationPart = dragKeys ? dilationPartAt (e.position) : DilationPart::none;
+        if (dilationPart != DilationPart::none)
+        {
+            gesture = Gesture::dilation;
+            dilationAtPress = dilation;
+            pressedStaves = juce::jmax (0, maket::notation::voiceAtUnits (rollLayout, unitsAt (e.position.y)));
+            return;
+        }
+        hideDilation();         // a click anywhere else takes it away
     }
 
     if (mouseIs ("mouse.roll.zoomIn", e.mods))      { gesture = Gesture::zoomIn; return; }
@@ -941,45 +988,299 @@ void RollView::mouseDown (const juce::MouseEvent& e)
         return;
     }
 
-    addingToSelection = mouseIs ("mouse.roll.add", e.mods);
-    if (! addingToSelection && addedKeys (e.mods) != 0) return;         // a gesture of a later stage of step 4
-
-    selectionAtPress = selected;
     const auto hit = hitAt (e.position);
+    const int held = addedKeys (e.mods);
+    selectionAtPress = selected;
+
+    // The voice whose staves a note is drawn on: heights are measured there.
+    const auto stavesOf = [this] (int voice)
+    {
+        int owner = juce::jlimit (0, juce::jmax (0, (int) rollLayout.voices.size() - 1), voice);
+        while (owner > 0 && ! rollLayout.voices[(size_t) owner].ownsStaves) --owner;
+        return owner;
+    };
+    // The pressed note becomes the selection unless it is part of it already.
+    const auto selectPressed = [this, &hit]
+    {
+        const bool isIn = hit.part == Part::stem ? maket::edit::wholeChord (roll, selected, hit.note.voice, hit.note.chord) : selected.has (hit.note);
+        if (isIn) return;
+        maket::RollSelection only;
+        if (hit.part == Part::stem) maket::edit::addChord (roll, only, hit.note.voice, hit.note.chord);
+        else                        only.notes.insert (hit.note);
+        setSelection (only);
+        if (onSelectionChanged) onSelectionChanged (selected);
+    };
+
+    // --- Stage 4b: add or delete, copy, velocity ---
+    if (mouseIs ("mouse.roll.addDelete", e.mods))
+    {
+        if (hit.part == Part::head) { if (onDeleteNote) onDeleteNote (hit.note); }
+        else if (hit.part == Part::none)
+        {
+            const double units = unitsAt (e.position.y);
+            const int voice = maket::notation::voiceAtUnits (rollLayout, units);
+            if (voice >= 0 && timeAt (e.x) >= 0.0 && onAddChord)
+                onAddChord (voice, timeAt (e.x), maket::notation::centsAtUnits (rollLayout.voices[(size_t) voice], units));
+        }
+        return;
+    }
+    const bool onNote = hit.part == Part::head || hit.part == Part::line || hit.part == Part::stem;
+    if (onNote && (mouseIs ("mouse.roll.copy", e.mods) || mouseIs ("mouse.roll.copyInto", e.mods)))
+    {
+        selectPressed();
+        gesture = Gesture::notes;
+        copyWanted = true;
+        pressedNote = hit.note;
+        pressedStaves = stavesOf (hit.note.voice);
+        return;
+    }
+    if (hit.part == Part::head && mouseIs ("mouse.roll.velocity", e.mods))
+    {
+        selectPressed();
+        gesture = Gesture::velocity;
+        pressedNote = hit.note;
+        return;
+    }
+
+    // --- Selecting, and dragging what is selected ---
+    addingToSelection = mouseIs ("mouse.roll.add", e.mods);
+    const bool dragKeys = held == 0 || held == keys::mouseKeys (bindings, "mouse.drag.constrain") || held == keys::mouseKeys (bindings, "mouse.drag.fine")
+                          || held == keys::mouseKeys (bindings, "mouse.drag.trim");
+    if (! addingToSelection && ! dragKeys) return;
+
     if (hit.part == Part::none)
     {
+        if (held != 0 && ! addingToSelection) return;
         gesture = Gesture::rectangle;
         return;
     }
 
-    auto next = selected;
-    if (hit.part == Part::stem)
+    pressedNote = hit.note;
+    pressedStaves = stavesOf (hit.note.voice);
+    if (hit.part == Part::tail)
     {
-        // The stem stands for the whole chord.
-        const bool whole = maket::edit::wholeChord (roll, selected, hit.note.voice, hit.note.chord);
-        if (addingToSelection && whole)
-        {
-            for (auto it = next.notes.begin(); it != next.notes.end();)
-                it = it->voice == hit.note.voice && it->chord == hit.note.chord ? next.notes.erase (it) : std::next (it);
-        }
-        else if (! whole)
-        {
-            if (! addingToSelection) next.clear();
-            maket::edit::addChord (roll, next, hit.note.voice, hit.note.chord);
-        }
+        // The tail: the duration of what is selected, and the pitch the note glides to.
+        selectPressed();
+        gesture = Gesture::tail;
+        return;
     }
-    else if (addingToSelection) maket::edit::toggle (next, hit.note);
-    else if (! selected.has (hit.note))
+
+    auto next = selected;
+    const bool whole = maket::edit::wholeChord (roll, selected, hit.note.voice, hit.note.chord);
+    const bool isIn = hit.part == Part::stem ? whole : selected.has (hit.note);
+    if (addingToSelection)
+    {
+        // As bach: the add key puts the note in at once; a note that was in goes out when the mouse is let go
+        // without a drag, so that the same key can also begin a drag of the selection.
+        if (isIn) removeOnUp = true;
+        else if (hit.part == Part::stem) maket::edit::addChord (roll, next, hit.note.voice, hit.note.chord);
+        else { next.voice = -1; next.notes.insert (hit.note); }
+    }
+    else if (! isIn)
     {
         next.clear();
-        next.notes.insert (hit.note);
+        if (hit.part == Part::stem) maket::edit::addChord (roll, next, hit.note.voice, hit.note.chord);     // the stem stands for the whole chord
+        else                        next.notes.insert (hit.note);
     }
-    gesture = Gesture::pressOnNote;
+    gesture = Gesture::notes;
     if (next != selected)
     {
         setSelection (next);
         if (onSelectionChanged) onSelectionChanged (selected);
     }
+}
+
+void RollView::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    // Joost's addition to bach (M2): a double click on empty paper adds a chord, as the add key and a click do.
+    if (! hasRoll() || e.mods.isRightButtonDown() || addedKeys (e.mods) != 0 || ! rollArea().contains (e.getPosition()) || e.y < rulerHeight) return;
+    if (hitAt (e.position).part != Part::none || (dilationShown && dilationPartAt (e.position) != DilationPart::none)) return;
+    const double units = unitsAt (e.position.y);
+    const int voice = maket::notation::voiceAtUnits (rollLayout, units);
+    if (voice >= 0 && timeAt (e.x) >= 0.0 && onAddChord)
+        onAddChord (voice, timeAt (e.x), maket::notation::centsAtUnits (rollLayout.voices[(size_t) voice], units));
+}
+
+// --- Stage 4b: measuring a drag of notes ------------------------------------------------
+
+double RollView::unitsAt (double y) const
+{
+    return (y - rulerHeight + scrollY) / pixelsPerUnit();
+}
+
+double RollView::visibleMs() const
+{
+    return rollArea().getWidth() / pixelsPerMs();
+}
+
+void RollView::hideDilation()
+{
+    if (! dilationShown) return;
+    dilationShown = false;
+    overlayLayer.repaint();
+}
+
+juce::Rectangle<float> RollView::dilationBounds() const
+{
+    return juce::Rectangle<float>::leftTopRightBottom ((float) xOf (dilation.leftMs), (float) yOf (dilation.topUnits),
+                                                       (float) xOf (dilation.rightMs), (float) yOf (dilation.bottomUnits));
+}
+
+RollView::DilationPart RollView::dilationPartAt (juce::Point<float> point) const
+{
+    const auto box = dilationBounds();
+    constexpr float reach = 6.0f;
+    if (! box.expanded (reach).contains (point)) return DilationPart::none;
+    const bool left = std::abs (point.x - box.getX()) <= reach, right = std::abs (point.x - box.getRight()) <= reach;
+    const bool top = std::abs (point.y - box.getY()) <= reach, bottom = std::abs (point.y - box.getBottom()) <= reach;
+    const bool midX = std::abs (point.x - box.getCentreX()) <= reach, midY = std::abs (point.y - box.getCentreY()) <= reach;
+    if (top && left)        return DilationPart::topLeft;
+    if (top && right)       return DilationPart::topRight;
+    if (bottom && left)     return DilationPart::bottomLeft;
+    if (bottom && right)    return DilationPart::bottomRight;
+    if (left && midY)       return DilationPart::left;
+    if (right && midY)      return DilationPart::right;
+    if (top && midX)        return DilationPart::top;
+    if (bottom && midX)     return DilationPart::bottom;
+    return box.contains (point) ? DilationPart::body : DilationPart::none;
+}
+
+void RollView::paintDilation (juce::Graphics& g)
+{
+    const auto area = rollArea().toFloat();
+    const auto box = dilationBounds();
+    g.saveState();
+    g.reduceClipRegion (area.toNearestInt());
+    g.setColour (selectionColour.withAlpha (0.05f));
+    g.fillRect (box);
+    g.setColour (selectionColour.withAlpha (0.9f));
+    const float dashes[2] = { 5.0f, 4.0f };
+    juce::Path outline;
+    outline.addRectangle (box);
+    juce::Path dashed;
+    juce::PathStrokeType (1.0f).createDashedStroke (dashed, outline, dashes, 2);
+    g.fillPath (dashed);
+    // Eight handles: the corners and the middles of the edges.
+    for (const auto& at : { box.getTopLeft(), box.getTopRight(), box.getBottomLeft(), box.getBottomRight(),
+                            juce::Point<float> (box.getX(), box.getCentreY()), juce::Point<float> (box.getRight(), box.getCentreY()),
+                            juce::Point<float> (box.getCentreX(), box.getY()), juce::Point<float> (box.getCentreX(), box.getBottom()) })
+    {
+        const auto square = juce::Rectangle<float> (7.0f, 7.0f).withCentre (at);
+        g.setColour (paper);
+        g.fillRect (square);
+        g.setColour (selectionColour);
+        g.drawRect (square, 1.0f);
+    }
+    g.restoreState();
+}
+
+void RollView::dragMeasured (const juce::MouseEvent& e)
+{
+    // bach's rules for the added keys (`roll_mousedrag`): with "fine" each move of the mouse counts for a
+    // twenty-fifth; with "constrain" (and with "fine") only the direction the drag began in follows the mouse.
+    const int held = addedKeys (e.mods);
+    const bool fine = held == keys::mouseKeys (bindings, "mouse.drag.fine");
+    const bool trim = held == keys::mouseKeys (bindings, "mouse.drag.trim") && gesture != Gesture::dilation;
+    const bool constrain = fine || trim || held == keys::mouseKeys (bindings, "mouse.drag.constrain");
+    const bool copyInto = copyWanted && mouseIs ("mouse.roll.copyInto", e.mods);
+
+    if (mainDirection == 0)
+        mainDirection = trim ? -1 : std::abs (e.position.x - pressedAt.x) > std::abs (e.position.y - pressedAt.y) ? -1 : 1;
+    if (fine)                   effective += (e.position - lastDragPoint) * 0.04f;
+    else if (constrain || copyInto)
+    {
+        if (mainDirection < 0 && ! copyInto)    effective.x = e.position.x;
+        else                                    effective.y = e.position.y;
+    }
+    else                        effective = e.position;
+    lastDragPoint = e.position;
+
+    // A direction opens once the mouse has gone 4 pixels along it, so that a drag sideways does not change the
+    // pitch by the tremble of a hand (Maket's own; in bach both follow from the first pixel).
+    if (std::abs (e.position.x - pressedAt.x) >= 4.0f) sidewaysOpen = true;
+    if (std::abs (e.position.y - pressedAt.y) >= 4.0f) upDownOpen = true;
+    const double dx = sidewaysOpen ? (double) (effective.x - pressedAt.x) : 0.0;
+    const double dy = upDownOpen ? (double) (effective.y - pressedAt.y) : 0.0;
+
+    if (! dragBegun)
+    {
+        dragBegun = true;
+        if (onDragBegin) onDragBegin();
+    }
+
+    NoteDrag drag;
+    const auto& staves = rollLayout.voices[(size_t) juce::jlimit (0, juce::jmax (0, (int) rollLayout.voices.size() - 1), pressedStaves)];
+    const double centsMoved = maket::notation::centsAtUnits (staves, unitsAt (pressedAt.y + dy)) - maket::notation::centsAtUnits (staves, unitsAt (pressedAt.y));
+    drag.ms = dx / pixelsPerMs();
+    drag.cents = juce::exactlyEqual (dy, 0.0) ? 0.0 : centsMoved;
+    drag.trim = trim;
+    drag.mayChangeVoice = ! fine;
+
+    if (gesture == Gesture::notes)
+    {
+        drag.kind = NoteDrag::Kind::notes;
+        drag.copy = copyWanted;
+        drag.copyIntoSameChords = copyInto;
+        if (copyInto || trim) { if (copyInto) drag.ms = 0.0; else drag.cents = 0.0; }
+    }
+    else if (gesture == Gesture::tail)
+    {
+        drag.kind = NoteDrag::Kind::tail;
+    }
+    else if (gesture == Gesture::velocity)
+    {
+        drag.kind = NoteDrag::Kind::velocity;
+        drag.velocity = -(double) (effective.y - pressedAt.y) / juce::jmax (0.05, zoomY);
+    }
+    else
+    {
+        drag.kind = NoteDrag::Kind::dilation;
+        const auto& was = dilationAtPress;
+        const auto part = dilationPart;
+        const bool movesLeft = part == DilationPart::left || part == DilationPart::topLeft || part == DilationPart::bottomLeft;
+        const bool movesRight = part == DilationPart::right || part == DilationPart::topRight || part == DilationPart::bottomRight;
+        const bool movesTop = part == DilationPart::top || part == DilationPart::topLeft || part == DilationPart::topRight;
+        const bool movesBottom = part == DilationPart::bottom || part == DilationPart::bottomLeft || part == DilationPart::bottomRight;
+        dilation = was;
+        drag.ms = drag.cents = 0.0;
+        drag.rightMs = was.rightMs;
+        if (movesLeft)
+        {
+            dilation.leftMs = juce::jlimit (0.0, was.rightMs - 1.0, was.leftMs + dx / pixelsPerMs());
+            drag.timeFactor = (was.rightMs - dilation.leftMs) / (was.rightMs - was.leftMs);
+            drag.fixedMs = was.rightMs;
+        }
+        if (movesRight)
+        {
+            dilation.rightMs = juce::jmax (was.leftMs + 1.0, was.rightMs + dx / pixelsPerMs());
+            drag.timeFactor = (dilation.rightMs - was.leftMs) / (was.rightMs - was.leftMs);
+            drag.fixedMs = was.leftMs;
+        }
+        if (movesTop)
+        {
+            dilation.topUnits = juce::jmin (was.bottomUnits - 0.5, was.topUnits + dy / pixelsPerUnit());
+            drag.pitchFactor = (was.bottomUnits - dilation.topUnits) / (was.bottomUnits - was.topUnits);
+            drag.fixedUnits = was.bottomUnits;
+        }
+        if (movesBottom)
+        {
+            dilation.bottomUnits = juce::jmax (was.topUnits + 0.5, was.bottomUnits + dy / pixelsPerUnit());
+            drag.pitchFactor = (dilation.bottomUnits - was.topUnits) / (was.bottomUnits - was.topUnits);
+            drag.fixedUnits = was.topUnits;
+        }
+        if (part == DilationPart::body)
+        {
+            // A drag inside it moves the selection, and the rectangle with it.
+            drag.ms = juce::jmax (-was.leftMs, dx / pixelsPerMs());
+            drag.cents = juce::exactlyEqual (dy, 0.0) ? 0.0 : centsMoved;
+            dilation.leftMs = was.leftMs + drag.ms;
+            dilation.rightMs = was.rightMs + drag.ms;
+            dilation.topUnits = was.topUnits + dy / pixelsPerUnit();
+            dilation.bottomUnits = was.bottomUnits + dy / pixelsPerUnit();
+        }
+    }
+    if (onDrag) onDrag (drag);
+    overlayLayer.repaint();
 }
 
 void RollView::mouseDrag (const juce::MouseEvent& e)
@@ -1033,7 +1334,13 @@ void RollView::mouseDrag (const juce::MouseEvent& e)
             viewChanged();
             break;
         }
-        case Gesture::pressOnNote:      // dragging notes: stage 4b
+        case Gesture::notes:
+        case Gesture::tail:
+        case Gesture::velocity:
+        case Gesture::dilation:
+            dragMeasured (e);
+            break;
+        case Gesture::pressOnNote:
         case Gesture::none:
             break;
     }
@@ -1060,6 +1367,41 @@ void RollView::mouseUp (const juce::MouseEvent& e)
         case Gesture::rectangle:
             if (! wasDragged && ! addingToSelection) setSelection ({});     // a click on empty paper: nothing is selected
             if (selected != selectionAtPress && onSelectionChanged) onSelectionChanged (selected);
+            // Stage 4b, bach's dilation rectangle: with its key held when the rectangle is let go, it stays, with handles.
+            if (wasDragged && ! selected.isEmpty()
+                && (keys::mouseHolds (bindings, "mouse.roll.dilation", e.mods) || keys::mouseHolds (bindings, "mouse.roll.dilation", juce::ModifierKeys::getCurrentModifiersRealtime())))
+            {
+                const auto box = juce::Rectangle<float> (pressedAt, draggedTo).getIntersection (area.toFloat());
+                if (box.getWidth() >= 4.0f && box.getHeight() >= 4.0f)
+                {
+                    dilation.leftMs = juce::jmax (0.0, timeAt (box.getX()));
+                    dilation.rightMs = juce::jmax (dilation.leftMs + 1.0, timeAt (box.getRight()));
+                    dilation.topUnits = unitsAt (box.getY());
+                    dilation.bottomUnits = unitsAt (box.getBottom());
+                    dilationShown = true;
+                }
+            }
+            break;
+        case Gesture::notes:
+            if (! dragBegun && removeOnUp)
+            {
+                // The add key on a note that was selected, and no drag: it goes out of the selection.
+                auto next = selected;
+                for (auto it = next.notes.begin(); it != next.notes.end();)
+                    it = *it == pressedNote || (maket::edit::wholeChord (roll, selectionAtPress, pressedNote.voice, pressedNote.chord)
+                                                && hitAt (pressedAt).part == Part::stem && it->voice == pressedNote.voice && it->chord == pressedNote.chord)
+                             ? next.notes.erase (it) : std::next (it);
+                setSelection (next);
+                if (onSelectionChanged) onSelectionChanged (selected);
+            }
+            [[fallthrough]];
+        case Gesture::tail:
+        case Gesture::velocity:
+        case Gesture::dilation:
+            if (dragBegun && onDragEnd)
+                onDragEnd (was == Gesture::tail ? "Duration" : was == Gesture::velocity ? "Velocity" : was == Gesture::dilation ? "Dilation"
+                           : copyWanted ? "Copy" : "Move");
+            dragBegun = false;
             break;
         case Gesture::zoomIn:
         case Gesture::zoomOut:

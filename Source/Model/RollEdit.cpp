@@ -495,6 +495,508 @@ bool step (const Roll& roll, RollSelection& selection, Step direction)
     return false;
 }
 
+// --- The mouse on notes (stage 4b) -----------------------------------------------------------
+
+namespace
+{
+    // Marks that live only inside one of the functions below: they follow a note while chords are sorted,
+    // removed and made, and are taken off before the function returns.
+    constexpr int flagTagged = 1 << 20;     // the note is selected
+    constexpr int flagLeaving = 1 << 21;    // the note goes to another voice, or is deleted
+
+    void tag (Roll& roll, const RollSelection& selection)
+    {
+        if (selection.voice >= 0 && selection.voice < (int) roll.voices.size())
+        {
+            for (auto& chord : roll.voices[(size_t) selection.voice].chords)
+                for (auto& note : chord.notes) note.flags |= flagTagged;
+            return;
+        }
+        for (const auto& r : selection.notes)
+            if (auto* note = noteAt (roll, r)) note->flags |= flagTagged;
+    }
+
+    /** The chords of every voice in the order of their onsets, those without notes gone, the notes marked
+        "leaving" gone. */
+    void tidy (Roll& roll)
+    {
+        for (auto& voice : roll.voices)
+        {
+            for (auto& chord : voice.chords)
+                chord.notes.erase (std::remove_if (chord.notes.begin(), chord.notes.end(), [] (const Note& n) { return (n.flags & flagLeaving) != 0; }),
+                                   chord.notes.end());
+            voice.chords.erase (std::remove_if (voice.chords.begin(), voice.chords.end(), [] (const Chord& c) { return c.notes.empty(); }),
+                                voice.chords.end());
+            std::stable_sort (voice.chords.begin(), voice.chords.end(), [] (const Chord& a, const Chord& b) { return a.onset < b.onset; });
+        }
+    }
+
+    /** Takes the marks off again; the selection is where the marked notes are now. */
+    void untag (Roll& roll, RollSelection& selection)
+    {
+        const int voiceWas = selection.voice;
+        selection.clear();
+        for (int v = 0; v < (int) roll.voices.size(); ++v)
+        {
+            auto& chords = roll.voices[(size_t) v].chords;
+            for (int c = 0; c < (int) chords.size(); ++c)
+                for (int n = 0; n < (int) chords[(size_t) c].notes.size(); ++n)
+                {
+                    auto& note = chords[(size_t) c].notes[(size_t) n];
+                    if (note.flags & flagTagged) selection.notes.insert ({ v, c, n });
+                    note.flags &= ~(flagTagged | flagLeaving);
+                }
+        }
+        if (voiceWas >= 0 && voiceWas < (int) roll.voices.size())
+        {
+            selection.clear();
+            selection.voice = voiceWas;
+        }
+    }
+
+    bool locked (const Voice& voice, const Chord& chord, const Note& note)
+    {
+        return ((voice.flags | chord.flags | note.flags) & flagLocked) != 0;
+    }
+
+    /** Calls back for every selected note that is not locked. */
+    template <typename Change>
+    bool forEachFree (Roll& roll, const RollSelection& selection, Change&& change)
+    {
+        bool changed = false;
+        for (int v = 0; v < (int) roll.voices.size(); ++v)
+        {
+            auto& voice = roll.voices[(size_t) v];
+            if (selection.voice >= 0 && selection.voice != v) continue;
+            for (int c = 0; c < (int) voice.chords.size(); ++c)
+            {
+                auto& chord = voice.chords[(size_t) c];
+                for (int n = 0; n < (int) chord.notes.size(); ++n)
+                {
+                    auto& note = chord.notes[(size_t) n];
+                    if ((selection.voice == v || selection.has ({ v, c, n })) && ! locked (voice, chord, note))
+                        changed |= change (chord, note);
+                }
+            }
+        }
+        return changed;
+    }
+
+    /** Where a glide stands at a place between its head (0) and its tail (1). */
+    double glideAt (const Note& note, double position)
+    {
+        const auto& points = note.breakpoints;
+        if (points.size() < 2) return 0.0;
+        for (size_t i = 1; i < points.size(); ++i)
+            if (position <= points[i].position)
+            {
+                const double span = points[i].position - points[i - 1].position;
+                const double part = span > 0.0 ? (position - points[i - 1].position) / span : 1.0;
+                return points[i - 1].cents + part * (points[i].cents - points[i - 1].cents);
+            }
+        return points.back().cents;
+    }
+
+    /** The inner points of a glide keep their places in time while the note's start moves by `startMs` and its
+        duration becomes `newDuration`; those that fall outside go. */
+    void keepGlideTimes (Note& note, double startMs, double newDuration)
+    {
+        if (note.breakpoints.size() < 3) return;
+        std::vector<Breakpoint> kept;
+        kept.push_back (note.breakpoints.front());
+        for (size_t i = 1; i + 1 < note.breakpoints.size(); ++i)
+        {
+            auto point = note.breakpoints[i];
+            point.position = (point.position * note.duration - startMs) / newDuration;
+            if (point.position > 0.0 && point.position < 1.0) kept.push_back (point);
+        }
+        kept.push_back (note.breakpoints.back());
+        note.breakpoints = std::move (kept);
+    }
+}
+
+bool isLocked (const Roll& roll, const NoteRef& r)
+{
+    const auto* note = noteAt (roll, r);
+    return note != nullptr && locked (roll.voices[(size_t) r.voice], roll.voices[(size_t) r.voice].chords[(size_t) r.chord], *note);
+}
+
+double snapCents (double cents, double grid)
+{
+    return grid > 0.0 ? std::round (cents / grid) * grid : cents;
+}
+
+NoteRef insertChord (Roll& roll, int voice, double onset, double cents, double duration, int velocity)
+{
+    if (voice < 0 || voice >= (int) roll.voices.size()) return {};
+    Chord chord;
+    chord.onset = juce::jmax (0.0, onset);
+    Note note;
+    note.cents = juce::jlimit (0.0, 14400.0, cents);
+    note.duration = juce::jmax (1.0, duration);
+    note.velocity = juce::jlimit (1, 127, velocity);
+    chord.notes.push_back (note);
+
+    auto& chords = roll.voices[(size_t) voice].chords;
+    const auto at = std::upper_bound (chords.begin(), chords.end(), chord.onset, [] (double ms, const Chord& c) { return ms < c.onset; });
+    const int index = (int) (at - chords.begin());
+    chords.insert (at, std::move (chord));
+    return { voice, index, 0 };
+}
+
+bool removeNotes (Roll& roll, RollSelection& selection)
+{
+    tag (roll, selection);
+    bool changed = false;
+    for (auto& voice : roll.voices)
+        for (auto& chord : voice.chords)
+            for (auto& note : chord.notes)
+                if ((note.flags & flagTagged) && ! locked (voice, chord, note))
+                {
+                    note.flags |= flagLeaving;
+                    changed = true;
+                }
+    tidy (roll);
+    selection.voice = -1;       // a voice whose notes were deleted is still there, but nothing of it is selected
+    untag (roll, selection);
+    return changed;
+}
+
+bool removeNote (Roll& roll, RollSelection& selection, const NoteRef& r)
+{
+    if (noteAt (roll, r) == nullptr || isLocked (roll, r)) return false;
+    tag (roll, selection);
+    noteAt (roll, r)->flags |= flagLeaving;
+    tidy (roll);
+    untag (roll, selection);
+    return true;
+}
+
+bool move (Roll& roll, RollSelection& selection, const Move& how, const notation::RollLayout* layout)
+{
+    tag (roll, selection);
+    bool changed = false;
+
+    // --- Time: the chords that hold a selected, free note. Nothing goes before 0. ---
+    if (! juce::exactlyEqual (how.ms, 0.0))
+    {
+        double earliest = -1.0;
+        auto moves = [] (const Voice& voice, const Chord& chord)
+        {
+            if ((voice.flags | chord.flags) & flagLocked) return false;
+            for (const auto& note : chord.notes)
+                if ((note.flags & flagTagged) && ! (note.flags & flagLocked)) return true;
+            return false;
+        };
+        for (const auto& voice : roll.voices)
+            for (const auto& chord : voice.chords)
+                if (moves (voice, chord)) earliest = earliest < 0.0 ? chord.onset : juce::jmin (earliest, chord.onset);
+        const double ms = earliest < 0.0 ? 0.0 : juce::jmax (how.ms, -earliest);
+        if (! juce::exactlyEqual (ms, 0.0))
+            for (auto& voice : roll.voices)
+                for (auto& chord : voice.chords)
+                    if (moves (voice, chord))
+                    {
+                        chord.onset = juce::jmax (0.0, chord.onset + ms);
+                        changed = true;
+                    }
+    }
+
+    // --- Pitch, and with it the voice ---
+    if (! juce::exactlyEqual (how.cents, 0.0))
+    {
+        // The voice whose staves a voice is drawn on (itself, or the first of its ensemble).
+        auto stavesOf = [layout] (int v)
+        {
+            int owner = v;
+            while (owner > 0 && ! layout->voices[(size_t) owner].ownsStaves) --owner;
+            return owner;
+        };
+        struct Leaver { Note note; int voice; double onset; };
+        std::vector<Leaver> leavers;
+
+        for (int v = 0; v < (int) roll.voices.size(); ++v)
+        {
+            auto& voice = roll.voices[(size_t) v];
+            const bool placed = layout != nullptr && v < (int) layout->voices.size() && ! layout->voices[(size_t) v].hidden;
+            for (auto& chord : voice.chords)
+                for (auto& note : chord.notes)
+                {
+                    if (! (note.flags & flagTagged) || locked (voice, chord, note)) continue;
+                    const double moved = juce::jlimit (0.0, 14400.0, note.cents + how.cents);
+                    changed = true;
+
+                    if (placed && how.mayChangeVoice)
+                    {
+                        // Where the note would be drawn on its own staves, and whose room that is.
+                        const auto& here = layout->voices[(size_t) stavesOf (v)];
+                        const double units = notation::unitsOfCents (here, moved);
+                        const int there = notation::voiceAtUnits (*layout, units);
+                        // It goes over when that is another voice and the note moved towards it (up into a voice above).
+                        if (there >= 0 && there != stavesOf (v) && there < (int) roll.voices.size() && (moved - note.cents) * (there - v) < 0.0
+                            && ! (roll.voices[(size_t) there].flags & flagLocked))
+                        {
+                            Note copy = note;
+                            copy.cents = snapCents (juce::jlimit (0.0, 14400.0, notation::centsAtUnits (layout->voices[(size_t) there], units)), how.pitchGrid);
+                            copy.pitchName.clear();
+                            leavers.push_back ({ std::move (copy), there, chord.onset });
+                            note.flags |= flagLeaving;
+                            continue;
+                        }
+                    }
+                    note.cents = snapCents (moved, how.pitchGrid);
+                    note.pitchName.clear();
+                }
+        }
+
+        // The notes that changed voice: into a chord with exactly their onset, or into a chord of their own.
+        for (auto& leaver : leavers)
+        {
+            auto& chords = roll.voices[(size_t) leaver.voice].chords;
+            Chord* into = nullptr;
+            for (auto& chord : chords)
+                if (juce::exactlyEqual (chord.onset, leaver.onset) && ! (chord.flags & flagLocked)) { into = &chord; break; }
+            if (into == nullptr)
+            {
+                Chord made;
+                made.onset = leaver.onset;
+                chords.push_back (std::move (made));
+                into = &chords.back();
+            }
+            into->notes.push_back (std::move (leaver.note));
+        }
+    }
+
+    tidy (roll);
+    untag (roll, selection);
+    return changed;
+}
+
+bool changeDuration (Roll& roll, const RollSelection& selection, double ms)
+{
+    return forEachFree (roll, selection, [ms] (Chord&, Note& note)
+    {
+        const double wanted = juce::jmax (1.0, note.duration + ms);
+        if (juce::exactlyEqual (wanted, note.duration)) return false;
+        note.duration = wanted;
+        return true;
+    });
+}
+
+bool trimEnd (Roll& roll, const RollSelection& selection, double ms)
+{
+    return forEachFree (roll, selection, [ms] (Chord&, Note& note)
+    {
+        const double wanted = juce::jmax (1.0, note.duration + ms);
+        if (juce::exactlyEqual (wanted, note.duration)) return false;
+        keepGlideTimes (note, 0.0, wanted);
+        note.duration = wanted;
+        return true;
+    });
+}
+
+bool trimStart (Roll& roll, RollSelection& selection, double ms)
+{
+    tag (roll, selection);
+    bool changed = false;
+    for (auto& voice : roll.voices)
+        for (auto& chord : voice.chords)
+        {
+            if ((voice.flags | chord.flags) & flagLocked) continue;
+            // How far this chord's start may move: not before 0, and every selected note keeps at least 1 ms.
+            double by = juce::jmax (ms, -chord.onset);
+            bool any = false;
+            for (const auto& note : chord.notes)
+                if ((note.flags & flagTagged) && ! (note.flags & flagLocked))
+                {
+                    by = juce::jmin (by, note.duration - 1.0);
+                    any = true;
+                }
+            if (! any || juce::exactlyEqual (by, 0.0)) continue;
+            for (auto& note : chord.notes)
+                if ((note.flags & flagTagged) && ! (note.flags & flagLocked))
+                {
+                    keepGlideTimes (note, by, note.duration - by);
+                    note.duration -= by;
+                }
+            chord.onset += by;
+            changed = true;
+        }
+    tidy (roll);
+    untag (roll, selection);
+    return changed;
+}
+
+bool moveTail (Roll& roll, const RollSelection& selection, double cents, double pitchGrid)
+{
+    if (juce::exactlyEqual (cents, 0.0)) return false;
+    return forEachFree (roll, selection, [cents, pitchGrid] (Chord&, Note& note)
+    {
+        if (note.breakpoints.size() < 2)
+        {
+            note.breakpoints.clear();
+            note.breakpoints.push_back ({ 0.0, 0.0, 0.0, false, 0 });
+            note.breakpoints.push_back ({ 1.0, 0.0, 0.0, false, 0 });
+        }
+        auto& tail = note.breakpoints.back();
+        tail.cents = snapCents (juce::jlimit (0.0, 14400.0, note.cents + tail.cents + cents), pitchGrid) - note.cents;
+        // A tail back at the head's pitch, with nothing in between: no glide any more.
+        if (note.breakpoints.size() == 2 && std::abs (tail.cents) < 1.0e-9) note.breakpoints.clear();
+        return true;
+    });
+}
+
+bool changeVelocity (Roll& roll, const RollSelection& selection, double amount)
+{
+    return forEachFree (roll, selection, [amount] (Chord&, Note& note)
+    {
+        const int wanted = juce::jlimit (1, 127, juce::roundToInt (note.velocity + amount));
+        if (wanted == note.velocity) return false;
+        note.velocity = wanted;
+        return true;
+    });
+}
+
+bool copyNotes (Roll& roll, RollSelection& selection, bool intoSameChords)
+{
+    bool changed = false;
+    RollSelection copies;       // filled through the marks, once everything stands where it will stand
+    for (int v = 0; v < (int) roll.voices.size(); ++v)
+    {
+        auto& chords = roll.voices[(size_t) v].chords;
+        for (int c = (int) chords.size() - 1; c >= 0; --c)          // from the back: a new chord does not shift what is still to come
+        {
+            std::vector<Note> made;
+            for (int n = 0; n < (int) chords[(size_t) c].notes.size(); ++n)
+                if (selection.voice == v || selection.has ({ v, c, n }))
+                {
+                    Note copy = chords[(size_t) c].notes[(size_t) n];
+                    copy.flags |= flagTagged;
+                    made.push_back (std::move (copy));
+                }
+            if (made.empty()) continue;
+            changed = true;
+            if (intoSameChords)
+                for (auto& note : made) chords[(size_t) c].notes.push_back (std::move (note));
+            else
+            {
+                auto chord = chords[(size_t) c].withoutNotes();
+                chord.notes = std::move (made);
+                chords.insert (chords.begin() + c + 1, std::move (chord));
+            }
+        }
+    }
+    selection.voice = -1;
+    untag (roll, copies);
+    if (changed) selection = copies;
+    return changed;
+}
+
+bool dilateTime (Roll& roll, RollSelection& selection, double factor, double fixedMs, double rightMs)
+{
+    if (juce::exactlyEqual (factor, 1.0) || factor <= 0.0) return false;
+    tag (roll, selection);
+    bool changed = false;
+    for (auto& voice : roll.voices)
+        for (auto& chord : voice.chords)
+        {
+            if ((voice.flags | chord.flags) & flagLocked) continue;
+            const double before = chord.onset;
+            bool any = false;
+            for (auto& note : chord.notes)
+            {
+                if (! (note.flags & flagTagged) || (note.flags & flagLocked)) continue;
+                any = true;
+                if (before + note.duration <= rightMs + 1.0e-9) note.duration *= factor;
+                else if (before <= rightMs)                     note.duration = (before + note.duration - rightMs) + (rightMs - before) * factor;
+                note.duration = juce::jmax (1.0, note.duration);
+            }
+            if (! any) continue;
+            chord.onset = juce::jmax (0.0, fixedMs + (before - fixedMs) * factor);
+            changed = true;
+        }
+    tidy (roll);
+    untag (roll, selection);
+    return changed;
+}
+
+bool dilatePitch (Roll& roll, const RollSelection& selection, double factor, double fixedUnits, const notation::RollLayout& layout)
+{
+    if (juce::exactlyEqual (factor, 1.0) || factor <= 0.0) return false;
+    bool changed = false;
+    for (int v = 0; v < (int) roll.voices.size() && v < (int) layout.voices.size(); ++v)
+    {
+        if (selection.voice >= 0 && selection.voice != v) continue;
+        auto& voice = roll.voices[(size_t) v];
+        int owner = v;
+        while (owner > 0 && ! layout.voices[(size_t) owner].ownsStaves) --owner;
+        const double fixed = notation::centsAtUnits (layout.voices[(size_t) owner], fixedUnits);
+        for (int c = 0; c < (int) voice.chords.size(); ++c)
+        {
+            auto& chord = voice.chords[(size_t) c];
+            for (int n = 0; n < (int) chord.notes.size(); ++n)
+            {
+                auto& note = chord.notes[(size_t) n];
+                if (! (selection.voice == v || selection.has ({ v, c, n })) || locked (voice, chord, note)) continue;
+                note.cents = juce::jlimit (0.0, 14400.0, fixed + (note.cents - fixed) * factor);
+                note.pitchName.clear();
+                changed = true;
+            }
+        }
+    }
+    return changed;
+}
+
+bool slice (Roll& roll, RollSelection& selection, const NoteRef& r, double ms)
+{
+    auto* note = noteAt (roll, r);
+    if (note == nullptr || isLocked (roll, r)) return false;
+    auto& chord = roll.voices[(size_t) r.voice].chords[(size_t) r.chord];
+    const double first = ms - chord.onset;
+    if (first < 1.0 || first > note->duration - 1.0) return false;
+
+    tag (roll, selection);
+    const double cut = first / note->duration;
+    Note second = *note;
+    second.flags &= ~flagTagged;
+    second.duration = note->duration - first;
+
+    if (note->breakpoints.size() >= 2)
+    {
+        // The glide is cut where it stands at that moment: the first half ends there, the second begins there.
+        const double at = glideAt (*note, cut);
+        std::vector<Breakpoint> before, after;
+        before.push_back (note->breakpoints.front());
+        after.push_back ({ 0.0, 0.0, 0.0, false, 0 });
+        for (size_t i = 1; i + 1 < note->breakpoints.size(); ++i)
+        {
+            auto point = note->breakpoints[i];
+            if (point.position < cut)       { point.position /= cut; before.push_back (point); }
+            else if (point.position > cut)  { point.position = (point.position - cut) / (1.0 - cut); point.cents -= at; after.push_back (point); }
+        }
+        auto tail = note->breakpoints.back();
+        auto firstTail = tail;
+        firstTail.cents = at;
+        before.push_back (firstTail);
+        tail.cents -= at;
+        after.push_back (tail);
+        const auto plain = [] (const std::vector<Breakpoint>& points) { return points.size() == 2 && std::abs (points.back().cents) < 1.0e-9; };
+        note->breakpoints = plain (before) ? std::vector<Breakpoint>() : before;
+        second.breakpoints = plain (after) ? std::vector<Breakpoint>() : after;
+        second.cents = juce::jlimit (0.0, 14400.0, note->cents + at);
+        if (std::abs (at) > 1.0e-9) second.pitchName.clear();
+    }
+    note->duration = first;
+
+    auto made = chord.withoutNotes();
+    made.onset = ms;
+    made.notes.push_back (std::move (second));
+    roll.voices[(size_t) r.voice].chords.push_back (std::move (made));
+    tidy (roll);
+    untag (roll, selection);
+    return true;
+}
+
 // --- For playing -------------------------------------------------------------------------
 
 Roll onlySelected (const Roll& roll, const RollSelection& selection, bool atOnce)

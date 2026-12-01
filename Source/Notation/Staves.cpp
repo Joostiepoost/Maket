@@ -2,6 +2,8 @@
 
 #include "Staves.h"
 
+#include <cmath>
+
 namespace maket::notation
 {
 
@@ -162,19 +164,74 @@ RollLayout layoutVoices (const Roll& roll)
         place.partIndex = partIndex[(size_t) v];
         place.numParts = numParts[(size_t) v];
         place.offset = offset;
+        place.spacingAfter = (size_t) (v + 1) < spacing.size() ? spacing[(size_t) (v + 1)] : defaultSpacingUnits;
         layout.voices.push_back (place);
 
         // As bach: the offset moves on after the last part of an ensemble, and not for a hidden voice.
         const bool lastOfEnsemble = v == numVoices - 1 || firstOfEnsemble[(size_t) (v + 1)];
         if (! place.hidden && lastOfEnsemble)
-        {
-            const double after = (size_t) (v + 1) < spacing.size() ? spacing[(size_t) (v + 1)] : defaultSpacingUnits;
-            offset += place.clef.numStaves() * staffAdvanceUnits + after;
-        }
+            offset += place.clef.numStaves() * staffAdvanceUnits + place.spacingAfter;
     }
 
     layout.height = offset + topLineUnits;
     return layout;
+}
+
+// --- Heights and pitches, for the mouse (stage 4b) --------------------------------------
+
+namespace
+{
+    constexpr double whiteKeys[8] = { 0.0, 200.0, 400.0, 500.0, 700.0, 900.0, 1100.0, 1200.0 };
+    constexpr double voiceThresholdUnits = 14.0;        // bach's CONST_VOICE_THRESHOLD
+}
+
+double centsAtStep (double step)
+{
+    const double whole = std::floor (step);
+    const int octave = (int) std::floor (whole / 7.0);
+    const int degree = (int) whole - octave * 7;
+    const double part = step - whole;
+    return 6000.0 + octave * 1200.0 + (1.0 - part) * whiteKeys[degree] + part * whiteKeys[degree + 1];
+}
+
+double stepAtCents (double cents)
+{
+    const double above = cents - 6000.0;
+    const int octave = (int) std::floor (above / 1200.0);
+    const double within = above - octave * 1200.0;
+    int degree = 6;
+    while (degree > 0 && whiteKeys[degree] > within) --degree;
+    return octave * 7.0 + degree + (within - whiteKeys[degree]) / (whiteKeys[degree + 1] - whiteKeys[degree]);
+}
+
+double unitsOfCents (const VoicePlace& place, double cents)
+{
+    return place.offset + place.clef.unitsOf (stepAtCents (cents));
+}
+
+double centsAtUnits (const VoicePlace& place, double units)
+{
+    // The way back through ClefLayout::unitsOf.
+    const double top = place.clef.staves.empty() ? 10.0 : (double) place.clef.staves.front().topLineStep;
+    return centsAtStep (top - (units - place.offset - topLineUnits) / stepUnits);
+}
+
+int voiceAtUnits (const RollLayout& layout, double units)
+{
+    int last = -1;
+    for (size_t i = 0; i < layout.voices.size(); ++i)
+    {
+        const auto& place = layout.voices[i];
+        if (place.hidden || ! place.ownsStaves) continue;
+        // The next voice with staves of its own.
+        const VoicePlace* next = nullptr;
+        for (size_t k = i + 1; k < layout.voices.size() && next == nullptr; ++k)
+            if (! layout.voices[k].hidden && layout.voices[k].ownsStaves) next = &layout.voices[k];
+        if (next == nullptr) return place.voice;
+        if (units < next->offset + (defaultSpacingUnits - place.spacingAfter) / 2.0 + voiceThresholdUnits) return place.voice;
+        last = place.voice;
+    }
+    return last;
 }
 
 } // namespace maket::notation

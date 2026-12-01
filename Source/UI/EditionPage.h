@@ -94,6 +94,14 @@ public:
     /** Asks for a file and writes the roll there as bach.roll text. */
     void exportRoll();
 
+    // --- Stage 4b: the mouse on notes ---
+    /** Deletes the selected notes (what is locked stays). */
+    void deleteSelection();
+    /** bach's "snap pitch to grid when editing": dragged and added notes land on the roll's pitch grid. On when
+        Maket starts; one switch for all rolls; kept only while Maket runs until the View settings of stage 4c. */
+    static bool snapsPitch()                { return snapPitch; }
+    static void setSnapsPitch (bool on)     { snapPitch = on; }
+
     /** Where the selection is shown; set by the library's page for every editor. */
     void setInspector (Inspector* i)    { inspector = i; }
     /** Fills the inspector with what is selected here (when this page shows). */
@@ -161,7 +169,17 @@ private:
     void applied();
     void selectionChanged();
     void endSelectionPlay();
-    void showMenu (bool onNote, double ms);
+    void showMenu (int where, const maket::NoteRef&, double ms);
+
+    // Stage 4b: a drag is made anew from the roll as it was when it began.
+    static bool snapPitch;
+    std::shared_ptr<const maket::Roll> dragBase;
+    maket::RollSelection dragSelection;
+    void beginDrag();
+    void drag (const RollView::NoteDrag&);
+    void endDrag (const juce::String& what);
+    double pitchGrid() const;
+    void changed();                 // what follows every change: kept, heard at the next play, told
     bool inspectorKey (const juce::KeyPress&);
     juce::String typedNumber (const juce::String& typed, double& value) const;
     struct Later : public juce::Timer

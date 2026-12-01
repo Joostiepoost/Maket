@@ -51,6 +51,8 @@ MainComponent::MainComponent()
                                      : info.place == maket::BindingPlace::roll || info.place == maket::BindingPlace::rollPaper ? "while a roll is in front"
                                      : info.place == maket::BindingPlace::surface || info.place == maket::BindingPlace::surfaceBlocks ? "on the build surface"
                                      : info.place == maket::BindingPlace::inspector ? "while the inspector has the keys"
+                                     : info.place == maket::BindingPlace::rollDrag ? "while a note, a tail or the dilation rectangle is dragged in a roll"
+                                     : info.place == maket::BindingPlace::rollRelease ? "at the moment a selection rectangle is let go in a roll"
                                      : info.place == maket::BindingPlace::ruler ? "in the ruler of a roll, of a sound and of the build surface"
                                      : "in a roll, a sound and on the build surface");
                 if (juce::String (info.row).isNotEmpty()) lines.set ("Row in the list of bach's commands", info.row);
@@ -347,7 +349,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                      cmdNewProject, cmdOpenProject, cmdCloseProject, cmdImportRolls, cmdProjectPitch, cmdCloseTab,
                      cmdUndo, cmdRedo, cmdDeleteBlock, cmdDuplicateBlock, cmdAddTrack, cmdProjectVoices, cmdBackToSurface,
                      cmdExportRoll, cmdSelectAll, cmdSelectRight, cmdSelectLeft, cmdSelectUp, cmdSelectDown,
-                     cmdLock, cmdMute, cmdSolo, cmdSoundSelection, cmdPlaySelection, cmdInspect })
+                     cmdLock, cmdMute, cmdSolo, cmdSoundSelection, cmdPlaySelection, cmdInspect, cmdDeleteSelection, cmdSnapPitch })
         c.add (id);
 }
 
@@ -492,6 +494,18 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             addKey (info, "transport.playSelection");
             info.setActive (rollInFront && editor()->hasSelection());
             return;
+        case cmdDeleteSelection:
+            info.setInfo ("Delete the selection", "Delete the selected notes; what is locked stays", "Edit", 0);
+            addKey (info, "roll.delete");
+            if (bindings.get ("roll.delete").toText() == "backspace") info.defaultKeypresses.add (juce::KeyPress (juce::KeyPress::deleteKey));     // the other delete key
+            info.setActive (rollInFront && editor()->hasSelection());
+            return;
+        case cmdSnapPitch:
+            info.setInfo ("Snap pitch to the grid when editing", "Dragged and added notes land on the roll's pitch grid (bach's snappitch)", "Edit", 0);
+            addKey (info, "roll.snapPitch");
+            info.setTicked (EditionPage::snapsPitch());
+            info.setActive (true);
+            return;
         case cmdInspect:
             info.setInfo ("Keys into the inspector", "Show the inspector and give it the keyboard: the arrows then go from element to element", "Edit", 0);
             addKey (info, "roll.inspect");
@@ -589,6 +603,12 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
 
 bool MainComponent::perform (const InvocationInfo& info)
 {
+    if (info.commandID == cmdSnapPitch)
+    {
+        EditionPage::setSnapsPitch (! EditionPage::snapsPitch());
+        commandManager.commandStatusChanged();
+        return true;
+    }
     if (info.commandID == cmdToggleList)      { setListShown (! listShown); return true; }
     if (info.commandID == cmdToggleInspector) { setInspectorShown (! inspectorShown); return true; }
     if (info.commandID == cmdToggleAudio)     { setAudioOn (! isAudioOn()); return true; }
@@ -669,6 +689,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdSoundSelection:     edition->soundSelection();      commandManager.commandStatusChanged(); return true;
             case cmdPlaySelection:      edition->playSelection();       commandManager.commandStatusChanged(); return true;
             case cmdInspect:            edition->inspectWithKeys();     return true;
+            case cmdDeleteSelection:    edition->deleteSelection();     return true;
             default: break;
         }
 
@@ -713,6 +734,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
             m.addCommandItem (&commandManager, id);
         m.addCommandItem (&commandManager, cmdSoundSelection);
         m.addCommandItem (&commandManager, cmdInspect);
+        m.addSeparator();
+        m.addCommandItem (&commandManager, cmdDeleteSelection);
+        m.addCommandItem (&commandManager, cmdSnapPitch);
         m.addSeparator();
         // The build surface.
         m.addCommandItem (&commandManager, cmdDuplicateBlock);
