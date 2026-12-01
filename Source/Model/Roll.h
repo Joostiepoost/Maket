@@ -61,9 +61,15 @@ struct Chord
     std::vector<Note> notes;
     std::vector<Llll> others;   // name; kept
 
+    // Stage 4d.2: bach's groups. The file's header lists every group as the places of its chords; here each
+    // chord knows its group, so that the list can be written anew after the chords have moved.
+    int group = 0;              // 0: in no group; else the number of its group (the order of the groups in the file)
+    int groupPlace = 0;         // its place among the chords of the group, as the file listed them
+
     bool isMuted() const        { return (flags & flagMuted) != 0; }
 
-    /** This chord without its notes. A field added to Chord must be added here too. */
+    /** This chord without its notes. A field added to Chord must be added here too; the group is left out
+        on purpose: a chord made from another one (a copy, a slice, a part moved away) is in no group, as in bach. */
     Chord withoutNotes() const  { Chord c; c.onset = onset; c.flags = flags; c.others = others; return c; }
 };
 

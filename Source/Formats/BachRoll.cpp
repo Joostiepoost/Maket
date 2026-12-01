@@ -1,6 +1,8 @@
 // BachRoll.cpp
 
 #include "BachRoll.h"
+
+#include <map>
 #include "LlllText.h"
 
 #include <cmath>
@@ -186,6 +188,39 @@ namespace
         }
     }
 
+    /** Stage 4d.2: the header's groups, each a list of [ voice chord ] counted from 1, as bach reads them
+        (`set_groups_from_llll`): a place that does not exist is passed over, and what leaves fewer than
+        two chords is no group. */
+    void applyGroups (Roll& roll)
+    {
+        const auto* entry = roll.headerEntry ("groups");
+        if (entry == nullptr) return;
+        int number = 0;
+        for (size_t g = 1; g < entry->content.items.size(); ++g)
+        {
+            const auto& group = entry->content.items[g];
+            if (! group.isList() || group.items.size() < 2) continue;
+            ++number;
+            int place = 0, members = 0;
+            Chord* only = nullptr;
+            for (const auto& member : group.items)
+            {
+                if (! member.isList() || member.items.size() != 2
+                    || member.items[0].kind != Llll::Kind::integer || member.items[1].kind != Llll::Kind::integer) continue;
+                const auto v = member.items[0].num, c = member.items[1].num;
+                if (v < 1 || v > (juce::int64) roll.voices.size()) continue;
+                auto& chords = roll.voices[(size_t) (v - 1)].chords;
+                if (c < 1 || c > (juce::int64) chords.size()) continue;
+                auto& chord = chords[(size_t) (c - 1)];
+                chord.group = number;
+                chord.groupPlace = place++;
+                only = &chord;
+                ++members;
+            }
+            if (members == 1) { only->group = 0; only->groupPlace = 0; }
+        }
+    }
+
     /** What the header says per voice: names, clefs, MIDI channels. */
     void applyHeaderToVoices (Roll& roll)
     {
@@ -259,6 +294,7 @@ juce::Result readBachRoll (const Llll& fileContent, Roll& roll, juce::StringArra
     }
 
     applyHeaderToVoices (roll);
+    applyGroups (roll);
     return juce::Result::ok();
 }
 
@@ -378,6 +414,38 @@ namespace
         return entry;
     }
 
+    /** Stage 4d.2: the groups as bach writes them (`get_groups_for_dump_as_llll`): the groups in their order,
+        each with the places of its chords, voice and chord counted from 1; a group of one chord is left out. */
+    Llll groupsAsList (const Roll& roll)
+    {
+        struct Member { int place, voice, chord; };
+        std::map<int, std::vector<Member>> groups;
+        for (int v = 0; v < (int) roll.voices.size(); ++v)
+            for (int c = 0; c < (int) roll.voices[(size_t) v].chords.size(); ++c)
+            {
+                const auto& chord = roll.voices[(size_t) v].chords[(size_t) c];
+                if (chord.group > 0) groups[chord.group].push_back ({ chord.groupPlace, v + 1, c + 1 });
+            }
+        Llll entry;
+        entry.items.push_back (symbolItem ("groups"));
+        for (auto& [number, members] : groups)
+        {
+            juce::ignoreUnused (number);
+            if (members.size() < 2) continue;
+            std::stable_sort (members.begin(), members.end(), [] (const Member& a, const Member& b) { return a.place < b.place; });
+            Llll group;
+            for (const auto& member : members)
+            {
+                Llll place;
+                place.items.push_back (Llll::makeInteger (member.voice));
+                place.items.push_back (Llll::makeInteger (member.chord));
+                group.items.push_back (std::move (place));
+            }
+            entry.items.push_back (std::move (group));
+        }
+        return entry;
+    }
+
     Llll slotInfoAsList (const Roll& roll)
     {
         Llll entry;
@@ -394,10 +462,16 @@ Llll bachRollAsList (const Roll& roll)
 
     // The header, in the order it came in. Markers and slot definitions are
     // written from the roll's own lists; the other entries as they were kept.
-    bool markersWritten = false, slotInfoWritten = false;
+    bool markersWritten = false, slotInfoWritten = false, groupsWritten = false;
+    const auto groups = groupsAsList (roll);
     for (const auto& entry : roll.header)
     {
-        if (entry.name == "markers")
+        if (entry.name == "groups")
+        {
+            if (! groupsWritten) file.items.push_back (groups);
+            groupsWritten = true;
+        }
+        else if (entry.name == "markers")
         {
             if (! markersWritten) file.items.push_back (markersAsList (roll));
             markersWritten = true;
@@ -412,6 +486,7 @@ Llll bachRollAsList (const Roll& roll)
             file.items.push_back (entry.content);
         }
     }
+    if (! groupsWritten && groups.items.size() > 1)   file.items.push_back (groups);
     if (! slotInfoWritten && ! roll.slotInfo.empty()) file.items.push_back (slotInfoAsList (roll));
     if (! markersWritten && ! roll.markers.empty())   file.items.push_back (markersAsList (roll));
 

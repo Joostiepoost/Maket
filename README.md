@@ -77,7 +77,7 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 4a | Roll editing, first stage: selecting with the mouse and the keys as in bach.roll, the menus of the right button, lock, mute and solo, typed values in the inspector, undo, every change kept in the snippet, export as bach text, playing the selection, zoom by region and the dragging hand, the loop's ends and bar; every key and mouse gesture changeable under Utilities > Keys and mouse | tested by Joost on 1 Dec |
 | 4b | The mouse on notes: adding and deleting, dragging pitch and onset (with a change of voice), duration and glide by the tail, velocity, copying, trimming, bach's dilation rectangle, slicing; the pitch names in the inspector as "F5 -1/8" | done; tested by Joost on 1 Dec |
 | 4c | The keyboard and linear editing. In parts: **4c.1** the paper scrolls along with a drag; the arrows on notes (onset, duration, pitch, octave), ⌃A to ⌃G, the next spelling of a pitch, Snap Pitch To Grid, Retranscribe Pitches; the selection sounds on ⌥V and with ⌘-click on empty paper; **4c.2** what the test of 4c.1 found (keys on the Mac, the pointer of a trim, the larger signs), the time grid and its snapping, the View settings, entry note by note (linear editing) with the digit row of an azerty keyboard | 4c.1 tested by Joost on 1 Dec; 4c.2 tested by Joost on 1 Dec |
-| 4d | Copy and paste, align, groups. In parts: **4d.1** what the test of 4c.2 left (settings kept after quitting; letters do nothing inside entry note by note); cut, copy, paste where the mouse is, at the original times and in place of the selection, also from one snippet to another; align and distribute in time; legato (with a key); ripple delete. **4d.2** bach's groups (⌘G) | 4d.1 built 1 Dec |
+| 4d | Copy and paste, align, groups. In parts: **4d.1** what the test of 4c.2 left (settings kept after quitting; letters do nothing inside entry note by note); cut, copy, paste where the mouse is, at the original times and in place of the selection, also from one snippet to another; align and distribute in time; legato (with a key); ripple delete. **4d.2** bach's groups (⌘G), read from and written to bach's files, selected together and shown as beams; align in time and merge into one chord (⌥⌘Y) | 4d.1 tested by Joost on 1 Dec; 4d.2 built 2 Dec |
 | 4e | Pitch breakpoints and the slots as bach shows them (dynamics, lyrics, llll and function slots) | |
 | 4f | Voices and markers: clefs, names, order, ensembles; markers and their roles | |
 | 4g | The closing test of step 4: a passage written from scratch, reopened and exported to bach | |
@@ -1414,6 +1414,32 @@ Not yet: groups (⌘G), which come as stage 4d.2; copying a duration line or a s
 For stage 4d.2 I would like one thing from you: a small roll saved from bach.roll as text **with two groups in it** (three or four chords grouped with ⌘G, and two others grouped), pushed to `Temp`. None of the rolls in the repository has a group, and Maket must write groups exactly as bach does.
 
 The test machine here has no menu bar: the items of the menus Edit and Notes, and ⌘C, ⌘X and ⌘V in a text field while these menu items exist, could not be tried here.
+
+### After the test of 4d.1 (1 Dec)
+
+Joost signed off all 29 rows (⇧⌘V with the voice from the mouse, ripple delete of one chord and ⌥L for Legato included), pushed a roll with 21 groups (`Temp/Roll editing 4d/roll with groups.txt`) and asked for a variation on Align in time that also merges the chords into one. Both are stage 4d.2.
+
+## Using stage 4d.2
+
+**Groups** (bach's ⌘G, row K13). The key can be changed on Utilities > Keys and mouse, under "Roll: copy, paste, align".
+
+- Select two chords or more and press ⌘G: they are a group. With chords selected that are all in one and the same group, ⌘G dissolves that group (it is enough to have one of its chords selected). Chords that were in other groups leave those for the new one. The same is under the right button on a note ("Group" or "Ungroup", Maket's own entry) and in the menu Notes.
+- A click on a note of a grouped chord selects the whole group, across voices; so does a selection rectangle that touches one of its chords, and ⇧-click adds or takes away the whole group. So a drag, the arrows, copy, delete and the rest work on the group as one.
+- To change one chord of a group by itself: click it a second time. When nothing but that group (or part of it) is selected, a click on one of its notes selects that note alone. A click on another chord of the group selects the whole group again.
+- **Shown as beams**, bach's default ("Show Groups: Beams"): the stems of a group's chords all point one way and end on one level beam. Within one voice the direction is that of a chord of all the group's notes; a group across voices has its beam above. Grouped chords keep their stems when "Stems" is switched off. View settings > Show > "Groups as beams" hides the beams (the groups still work).
+- Groups are read from bach's files and written back as bach writes them, so a roll goes to bach.roll and back with its groups. Your roll with 21 groups is written back byte for byte (a check in the test report).
+- A copy, a pasted chord and a chord made by slicing are in no group, as in bach. A group that is left with one chord is no group any more.
+
+**Align in time and merge into one chord** (⌥⌘Y, as you proposed; the menu Notes; under the right button on a note). Maket's own. The chords that have something selected start when the first of them starts, as with ⌘Y, and those of the same voice then become one chord, with all their notes from low to high. Every note keeps its own length, velocity, glide and slots. Chords of different voices cannot be one chord: they are aligned and stay apart. Two chords that already start together are merged too. What is locked stays out. One step for ⌘Z.
+
+Not yet: bach's other ways of showing groups (lines, colours); say if you use them.
+
+### Testing stage 4d.2
+
+1. `./build.sh tests` should end with "All 289 checks passed"; please push the report. Section 21 is new (groups; align and merge); one of its rows reads your roll with groups and writes it back.
+2. Then the checklist of stage 4d.2 in the Claude doc "Maket — step 4: sign-off checklists".
+
+How bach.roll draws the beams could not be compared here: there is no picture of your roll in bach in the repository. The checklist asks you to put the two side by side.
 
 ## The repository
 

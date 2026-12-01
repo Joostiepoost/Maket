@@ -110,6 +110,12 @@ public:
     void distributeSelection();
     void legatoSelection();
     void rippleDeleteSelection();
+
+    // --- Stage 4d.2 ---
+    /** bach's ⌘G: the selected chords become a group, or, when they are all in one group, that group is dissolved. */
+    void toggleGroup();
+    /** Maket's own: Align in time, and the chords of one voice become one chord. */
+    void alignMergeSelection();
     /** bach's "snap pitch to grid when editing": dragged and added notes land on the roll's pitch grid. On when
         Maket starts; one switch for all rolls; kept only while Maket runs until the View settings of stage 4c.2. */
     bool snapsPitch() const                 { return settings.isOn ("snapPitch"); }

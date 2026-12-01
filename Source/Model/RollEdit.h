@@ -293,6 +293,30 @@ namespace edit
         and the last selected onset. */
     bool rippleDelete (Roll&, RollSelection&);
 
+    // --- Stage 4d.2: bach's groups; align and merge ------------------------------------------
+    //
+    // A group is a set of chords that are selected together: a click on one of them selects them all
+    // (bach's `move_preselecteditems_to_selection` with `use_groups`).
+
+    /** The selection with every group that has something selected taken in whole. */
+    RollSelection withGroups (const Roll&, const RollSelection&);
+    /** The group that every selected chord is in, when they are all in one and the same; else 0. */
+    int groupOfAll (const Roll&, const RollSelection&);
+    /** The group of the chord of this note, or 0. */
+    int groupAt (const Roll&, NoteRef);
+    /** bach's ⌘G (`build_and_append_group_from_selection`, `delete_group`): when every selected chord is in
+        one and the same group, that group is dissolved; otherwise the chords that have something selected
+        become a new group (leaving the groups they were in). Fewer than two chords make no group.
+        `made` tells which of the two happened. False when nothing changed. */
+    bool toggleGroup (Roll&, const RollSelection&, bool& made);
+    /** A group that is left with one chord is no group any more. Called after every change. */
+    void dropLoneGroups (Roll&);
+
+    /** Maket's own, beside "Align In Time": the chords that have something selected start when the first of
+        them starts, and those of one voice become one chord, with the notes of all of them from low to
+        high. What is locked stays as it is. Chords of different voices stay apart. */
+    bool alignAndMerge (Roll&, RollSelection&);
+
     // --- For playing ---------------------------------------------------------------------
 
     /** The roll with nothing but the selected notes (voices, header and markers stay, so every voice keeps

@@ -373,7 +373,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     for (int i = 0; i < numNoteKeys; ++i)
         c.add (cmdNoteKey + i);
     c.add (cmdLinearEdit);
-    for (auto id : { cmdCut, cmdCopy, cmdPaste, cmdPasteInPlace, cmdPasteReplace, cmdAlign, cmdDistribute, cmdLegato, cmdRippleDelete })
+    for (auto id : { cmdCut, cmdCopy, cmdPaste, cmdPasteInPlace, cmdPasteReplace, cmdAlign, cmdDistribute, cmdLegato, cmdRippleDelete, cmdAlignMerge, cmdGroup })
         c.add (id);
 }
 
@@ -587,6 +587,16 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case cmdAlign:
             info.setInfo ("Align in time", "Every selected chord starts when the first of them starts", "Notes", 0);
             addKey (info, "roll.align");
+            info.setActive (rollInFront && editor()->hasSelection());
+            return;
+        case cmdAlignMerge:
+            info.setInfo ("Align in time and merge into one chord", "The selected chords start when the first of them starts; those of one voice become one chord", "Notes", 0);
+            addKey (info, "roll.alignMerge");
+            info.setActive (rollInFront && editor()->hasSelection());
+            return;
+        case cmdGroup:
+            info.setInfo ("Group or ungroup", "As bach: the selected chords become a group; when they are all in one group, it is dissolved", "Notes", 0);
+            addKey (info, "roll.group");
             info.setActive (rollInFront && editor()->hasSelection());
             return;
         case cmdDistribute:
@@ -823,6 +833,8 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdPasteInPlace:       edition->pasteClip (EditionPage::Paste::inPlace);   commandManager.commandStatusChanged(); return true;
             case cmdPasteReplace:       edition->pasteClip (EditionPage::Paste::replace);   commandManager.commandStatusChanged(); return true;
             case cmdAlign:              edition->alignSelection();          return true;
+            case cmdAlignMerge:         edition->alignMergeSelection();     return true;
+            case cmdGroup:              edition->toggleGroup();             return true;
             case cmdDistribute:         edition->distributeSelection();     return true;
             case cmdLegato:             edition->legatoSelection();         return true;
             case cmdRippleDelete:       edition->rippleDeleteSelection();   return true;
@@ -961,8 +973,10 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addSeparator();
         add (m, { K::respell, K::snapToGrid, K::retranscribe });
         m.addSeparator();
-        for (auto id : { cmdAlign, cmdDistribute, cmdLegato })
+        for (auto id : { cmdAlign, cmdAlignMerge, cmdDistribute, cmdLegato })
             m.addCommandItem (&commandManager, id);
+        m.addSeparator();
+        m.addCommandItem (&commandManager, cmdGroup);
         m.addSeparator();
         addToMenu (m, cmdLinearEdit);
         m.addSeparator();

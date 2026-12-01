@@ -86,3 +86,6 @@ void testLinearEditing (const juce::File& workFolder);
 
 /** Stage 4d.1: copy and paste, align, distribute, legato, ripple delete (Tests/ClipTests.cpp). */
 void testClip (const juce::File& workFolder);
+
+/** Stage 4d.2: bach's groups; align and merge (Tests/ClipTests.cpp). */
+void testGroups (const juce::File& workFolder, const juce::File& temp);

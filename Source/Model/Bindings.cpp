@@ -173,6 +173,9 @@ const std::vector<BindingInfo>& Bindings::all()
         { "roll.distribute",    "Roll: copy, paste, align", "Distribute evenly in time",                K::key, P::roll, "", "cmd+F",       "K16", "The selected chords start at equal distances between the first and the last of them." },
         { "roll.legato",        "Roll: copy, paste, align", "Legato",                                   K::key, P::roll, "", "alt+L",       "P21", "Every selected note lasts until the next chord of its voice begins. bach has it in the menu only; the key is Maket's." },
         { "roll.rippleDelete",  "Roll: copy, paste, align", "Ripple delete",                            K::key, P::roll, "", "",            "P3",  "bach's \"Ripple Delete Selection\": deletes the selection, and what began at or after its last onset moves earlier by the distance between its first and last onset. No key until you give it one; it is in the Edit menu." },
+        // --- Stage 4d.2 ---
+        { "roll.alignMerge",    "Roll: copy, paste, align", "Align in time and merge into one chord",   K::key, P::roll, "", "alt+cmd+Y",   "",    "Maket's own, beside Align in time: the selected chords start when the first of them starts, and those of one voice become one chord." },
+        { "roll.group",         "Roll: copy, paste, align", "Group or ungroup",                         K::key, P::roll, "", "cmd+G",       "K13", "As bach: the selected chords become a group, which is then selected as a whole by a click on one of them; when they are all in one group, that group is dissolved." },
 
         // --- The inspector (stage 4a) ---
         { "inspector.next",     "Inspector (while it has the keys)", "Next element",                K::key, P::inspector, "", "right",  "K32", "The chord after this one." },

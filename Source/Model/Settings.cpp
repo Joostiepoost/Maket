@@ -89,6 +89,8 @@ const std::vector<SettingInfo>& Settings::all()
           "Off: chords are drawn without their stems." },
         { "showDurationLines", "Editing a roll", "Show duration lines", SettingKind::onOff, "on", false,
           "Off: notes are drawn as heads only, without the line of their duration. Glides stay." },
+        { "showGroups", "Editing a roll", "Show groups as beams", SettingKind::onOff, "on", false,
+          "bach's groups (made with their key, command G by default): the stems of a group's chords end on one beam, as bach.roll shows them by default. Off: nothing shows which chords are grouped; they are still selected together." },
 
         { "logPatchPort", "Tests", "Logging patch port", SettingKind::port, "46002", false,
           "The port of Maket's logging patch in Max (Max/Maket OSC log.maxpat), which notes when each message "

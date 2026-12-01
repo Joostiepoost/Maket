@@ -7,6 +7,10 @@
 #include "TestReport.h"
 #include "../Source/Model/RollEdit.h"
 #include "../Source/Formats/BachRoll.h"
+#include "../Source/Model/Bindings.h"
+#include "../Source/Model/Settings.h"
+
+#include <map>
 
 using namespace testreport;
 using maket::NoteRef;
@@ -254,6 +258,159 @@ void testClip (const juce::File&)
         ok = ok && ! edit::rippleDelete (r, s) && ! edit::rippleDelete (r, none) && same (onsets (r, 0), { 0.0, 1000.0, 1500.0, 4000.0 });
         checkRow (ok, "Ripple delete: the selection goes, and every chord and marker that began at or after its last onset moves earlier by the distance "
                       "between its first and its last onset; a single chord leaves everything else where it was");
+    }
+
+    line();
+}
+
+// --- Stage 4d.2: bach's groups; align and merge -------------------------------------------------
+
+void testGroups (const juce::File& work, const juce::File& temp)
+{
+    line ("## 21. Groups; align and merge (stage 4d.2)");
+    line();
+    line ("bach keeps its groups in the file's header, each as the places of its chords. Maket keeps the group with each chord and writes the list anew.");
+    line();
+    line ("| Check | Passed |");
+    line ("| --- | --- |");
+
+    // The test roll with two groups: the flute's chords at 1000 and 1500, and the flute's chord at 4000 with the oboe's at 2500.
+    auto grouped = [] ()
+    {
+        Roll roll = testRoll();
+        roll.voices[0].chords[1].group = 1;  roll.voices[0].chords[1].groupPlace = 0;
+        roll.voices[0].chords[2].group = 1;  roll.voices[0].chords[2].groupPlace = 1;
+        roll.voices[1].chords[1].group = 2;  roll.voices[1].chords[1].groupPlace = 0;
+        roll.voices[0].chords[3].group = 2;  roll.voices[0].chords[3].groupPlace = 1;
+        return roll;
+    };
+    auto groupsOf = [] (const Roll& roll, int voice)
+    {
+        juce::String all;
+        for (const auto& c : roll.voices[(size_t) voice].chords) all << c.group;
+        return all;
+    };
+
+    // --- Written and read ---
+    {
+        const Roll roll = grouped();
+        const auto file = work.getChildFile ("groups 4d2.txt");
+        Roll back;
+        juce::StringArray remarks;
+        bool ok = maket::writeBachRollFile (file, roll).wasOk() && maket::readBachRollFile (file, back, remarks).wasOk();
+        const auto text = file.loadFileAsString().removeCharacters ("\r\n\t ");
+        // The groups in their order; in the second one the oboe's chord first, as it was put in.
+        ok = ok && text.contains ("[groups[[12][13]][[22][14]]]")
+                && groupsOf (back, 0) == "0112" && groupsOf (back, 1) == "02"
+                && back.voices[1].chords[1].groupPlace == 0 && back.voices[0].chords[3].groupPlace == 1
+                && maket::writeBachRollText (back) == maket::writeBachRollText (roll);
+        // After a chord has moved, the list names its new place.
+        Roll r = roll;
+        RollSelection s = chosen ({ { 0, 1, 0 } });
+        edit::Move later;
+        later.ms = 2000.0;
+        ok = ok && edit::move (r, s, later) && same (onsets (r, 0), { 0.0, 1500.0, 3000.0, 4000.0 })
+                && maket::writeBachRollText (r).removeCharacters ("\r\n\t ").contains ("[groups[[13][12]][[22][14]]]");
+        // A roll without groups and without the entry gets none; a group of one chord is not written.
+        Roll plain = testRoll();
+        ok = ok && ! maket::writeBachRollText (plain).contains ("groups");
+        plain.voices[0].chords[0].group = 5;
+        ok = ok && ! maket::writeBachRollText (plain).contains ("groups");
+        checkRow (ok, "Groups are written as bach writes them, `[ groups [ [ voice chord ] ... ] ... ]` counted from 1, in the order of the groups and of their chords, "
+                      "and read back the same; after a chord has moved the list names its new place");
+    }
+
+    // --- Joost's roll with groups ---
+    {
+        const auto file = temp.getChildFile ("Roll editing 4d").getChildFile ("roll with groups.txt");
+        if (file.existsAsFile())
+        {
+            Roll roll;
+            juce::StringArray remarks;
+            bool ok = maket::readBachRollFile (file, roll, remarks).wasOk();
+            std::map<int, int> sizes;
+            for (const auto& voice : roll.voices)
+                for (const auto& chord : voice.chords)
+                    if (chord.group > 0) ++sizes[chord.group];
+            ok = ok && sizes.size() == 21 && sizes[1] == 10 && sizes[10] == 2 && sizes[21] == 4
+                    && roll.voices[1].chords[32].group == 11 && roll.voices[1].chords[33].group == 10;
+            const auto written = maket::writeBachRollText (roll);
+            ok = ok && written == file.loadFileAsString().replace ("\r\n", "\n");
+            checkRow (ok, "`Temp/Roll editing 4d/roll with groups.txt`: its 21 groups are read, and the roll is written back byte for byte");
+        }
+        else
+            line ("| `Temp/Roll editing 4d/roll with groups.txt` is not there: not checked | - |");
+    }
+
+    // --- Selecting, grouping, ungrouping ---
+    {
+        const Roll roll = grouped();
+        // One note of a grouped chord: the whole group, across voices.
+        auto all = edit::withGroups (roll, chosen ({ { 0, 3, 0 } }));
+        bool ok = all.notes.size() == 2 && all.has ({ 0, 3, 0 }) && all.has ({ 1, 1, 0 })
+                  && edit::withGroups (roll, chosen ({ { 0, 0, 0 } })).notes.size() == 1
+                  && edit::groupAt (roll, { 0, 1, 0 }) == 1 && edit::groupAt (roll, { 0, 0, 0 }) == 0
+                  && edit::groupOfAll (roll, chosen ({ { 0, 1, 0 } })) == 1 && edit::groupOfAll (roll, chosen ({ { 0, 1, 0 }, { 0, 2, 0 } })) == 1
+                  && edit::groupOfAll (roll, chosen ({ { 0, 1, 0 }, { 0, 3, 0 } })) == 0 && edit::groupOfAll (roll, chosen ({ { 0, 0, 0 }, { 0, 1, 0 } })) == 0;
+        // Every selected chord in one group: it is dissolved, also when only one of its chords is selected.
+        Roll r = roll;
+        bool made = true;
+        ok = ok && edit::toggleGroup (r, chosen ({ { 0, 2, 0 } }), made) && ! made && groupsOf (r, 0) == "0002" && groupsOf (r, 1) == "02";
+        // Chords of no group, or of different groups: a new group, which they leave their old ones for. The first group keeps one chord and is no group any more.
+        r = roll;
+        ok = ok && edit::toggleGroup (r, chosen ({ { 0, 0, 0 }, { 0, 1, 0 }, { 1, 0, 0 } }), made) && made
+                && groupsOf (r, 0) == "3302" && groupsOf (r, 1) == "32";
+        // One chord alone makes no group.
+        r = roll;
+        ok = ok && ! edit::toggleGroup (r, chosen ({ { 0, 0, 0 }, { 0, 0, 1 } }), made) && groupsOf (r, 0) == "0112";
+        // Deleting a chord of a group of two leaves no group; a copy is in no group.
+        r = roll;
+        RollSelection s = chosen ({ { 1, 1, 0 } });
+        ok = ok && edit::removeNotes (r, s);
+        edit::dropLoneGroups (r);
+        ok = ok && groupsOf (r, 0) == "0110";
+        const auto clip = edit::copy (roll, chosen ({ { 0, 1, 0 }, { 0, 2, 0 } }));
+        r = roll;
+        ok = ok && edit::paste (r, s, clip, false, 6000.0, 0) && groupsOf (r, 0) == "011200";
+        checkRow (ok, "A group is selected as a whole; the group key dissolves the group that all selected chords are in, and otherwise makes a new group of them "
+                      "(two chords or more), which they leave their old groups for; a group left with one chord is none; a copy is in no group");
+    }
+
+    // --- Align and merge ---
+    {
+        Roll r = testRoll();
+        RollSelection s = chosen ({ { 0, 1, 0 }, { 0, 2, 0 }, { 0, 3, 0 }, { 1, 1, 0 } });       // flute 1000, 1500, 4000; oboe 2500
+        bool ok = edit::alignAndMerge (r, s) && same (onsets (r, 0), { 0.0, 1000.0 }) && same (onsets (r, 1), { 500.0, 1000.0 })
+                  && r.voices[0].chords[1].notes.size() == 3
+                  && near (r.voices[0].chords[1].notes[0].cents, 6200.0) && near (r.voices[0].chords[1].notes[1].cents, 6500.0) && near (r.voices[0].chords[1].notes[2].cents, 6700.0)
+                  && near (r.voices[0].chords[1].notes[2].duration, 800.0)        // every note keeps its own length
+                  && s.notes.size() == 4 && s.has ({ 0, 1, 2 }) && s.has ({ 1, 1, 0 }) && r.numNotes() == 7
+                  && ! edit::alignAndMerge (r, s);
+        // Two chords that already start together are merged too.
+        r = testRoll();
+        r.voices[0].chords[2].onset = 1000.0;
+        s = chosen ({ { 0, 1, 0 }, { 0, 2, 0 } });
+        ok = ok && edit::alignAndMerge (r, s) && same (onsets (r, 0), { 0.0, 1000.0, 4000.0 }) && r.voices[0].chords[1].notes.size() == 2;
+        // A locked chord stays out.
+        r = testRoll();
+        r.voices[0].chords[2].flags = maket::flagLocked;
+        s = chosen ({ { 0, 1, 0 }, { 0, 2, 0 }, { 0, 3, 0 } });
+        ok = ok && edit::alignAndMerge (r, s) && same (onsets (r, 0), { 0.0, 1000.0, 1500.0 }) && r.voices[0].chords[1].notes.size() == 2;
+        // One chord alone: nothing to do.
+        r = testRoll();
+        s = chosen ({ { 0, 1, 0 } });
+        ok = ok && ! edit::alignAndMerge (r, s);
+        checkRow (ok, "Align and merge: the selected chords start when the first of them starts, and those of one voice become one chord with all their notes, "
+                      "from low to high, each with its own length; chords of other voices stay apart; what is locked stays out");
+    }
+
+    // --- The keys and the setting ---
+    {
+        maket::Bindings bindings (work.getChildFile ("keys 4d2.json"));
+        maket::Settings settings (work.getChildFile ("settings 4d2.json"));
+        const bool ok = bindings.get ("roll.group").toText() == "cmd+G" && bindings.get ("roll.alignMerge").toText() == "alt+cmd+Y"
+                        && settings.isOn ("showGroups") && settings.set ("showGroups", "off").wasOk() && ! settings.isOn ("showGroups");
+        checkRow (ok, "The keys: group or ungroup on command G (bach's), align and merge on option command Y; the setting that shows groups as beams is on to begin with");
     }
 
     line();

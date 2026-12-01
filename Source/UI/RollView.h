@@ -117,7 +117,7 @@ public:
     double gridMainMs() const;
     bool gridIsFixed() const        { return gridFixed; }
     /** Chords without their stems, notes without the line of their duration (glides stay). */
-    void setShown (bool stems, bool durationLines);
+    void setShown (bool stems, bool durationLines, bool groups = true);
 
     /** The cursor of bach's linear editing: a line through the staves of a voice at a time, with a tick on a
         natural note (`step` counts lines and spaces from middle C). */
@@ -234,6 +234,8 @@ private:
         int index = 0;              // its place in the voice, as the Roll has it
         bool selected = false;      // every note of it is selected
         double stemFromUnits = 0.0, stemToUnits = 0.0;
+        double topUnits = 0.0, bottomUnits = 0.0;       // its highest and its lowest note
+        int group = 0;              // stage 4d.2: bach's group it is drawn in (a beam over its chords), or 0
         std::vector<NoteItem> notes;
     };
     struct VoiceItem
@@ -319,7 +321,7 @@ private:
     bool gridFixed = false;
     double gridPeriodMs = 1000.0;
     int gridParts = 10;
-    bool stemsShown = true, durationLinesShown = true;
+    bool stemsShown = true, durationLinesShown = true, groupsShown = true;
     LinearCursor linearCursor;
     void gridSteps (double& majorSeconds, double& minorSeconds) const;
     void paintLinearCursor (juce::Graphics&);

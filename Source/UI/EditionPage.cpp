@@ -617,6 +617,7 @@ bool EditionPage::change (const juce::String& what, const std::function<bool (ma
     auto nextSelection = selection;
     if (! how (next, nextSelection)) return false;
 
+    maket::edit::dropLoneGroups (next);     // stage 4d.2: a group left with one chord is no group
     maket::edit::fit (next, nextSelection);
     auto after = std::make_shared<const maket::Roll> (std::move (next));
     // Stage 4c.1: the same key again within a moment, with nothing else done in between, goes on with the step
@@ -866,6 +867,27 @@ void EditionPage::rippleDeleteSelection()
         setNotice ("What is locked stays.");
 }
 
+// --- Stage 4d.2: groups; align and merge ---------------------------------------------
+
+void EditionPage::toggleGroup()
+{
+    if (! view.hasRoll()) return;
+    if (selection.isEmpty()) { setNotice ("Nothing is selected."); return; }
+    auto made = std::make_shared<bool> (false);
+    if (change ("Group", [made] (maket::Roll& roll, maket::RollSelection& chosen) { return maket::edit::toggleGroup (roll, chosen, *made); }))
+        setNotice (*made ? "Grouped." : "Ungrouped.");
+    else
+        setNotice ("A group needs two chords or more.");
+}
+
+void EditionPage::alignMergeSelection()
+{
+    if (! view.hasRoll()) return;
+    if (selection.isEmpty()) { setNotice ("Nothing is selected."); return; }
+    if (! change ("Align and merge", [] (maket::Roll& roll, maket::RollSelection& chosen) { return maket::edit::alignAndMerge (roll, chosen); }))
+        setNotice ("Nothing to align or merge: select chords that start at different times, or several chords of one voice (what is locked stays).");
+}
+
 // --- Stage 4c.1: the keys on notes ---------------------------------------------------
 
 void EditionPage::noteKey (NoteKey key)
@@ -971,7 +993,7 @@ void EditionPage::noteKey (NoteKey key)
 void EditionPage::applyViewSettings()
 {
     view.setGrid (settings.isOn ("gridFixed"), settings.getDouble ("gridPeriod"), settings.getInt ("gridParts"));
-    view.setShown (settings.isOn ("showStems"), settings.isOn ("showDurationLines"));
+    view.setShown (settings.isOn ("showStems"), settings.isOn ("showDurationLines"), settings.isOn ("showGroups"));
 }
 
 void EditionPage::settingsChanged()
@@ -990,7 +1012,7 @@ void EditionPage::setSetting (const char* key, const juce::String& value)
 
 void EditionPage::showViewSettings()
 {
-    enum { pitch = 1, onsets, tails, fixedGrid, linearSnap, linearJump, linearSound, stems, lines, periodFirst = 100, partsFirst = 200, stepFirst = 300 };
+    enum { pitch = 1, onsets, tails, fixedGrid, linearSnap, linearJump, linearSound, stems, lines, groups, periodFirst = 100, partsFirst = 200, stepFirst = 300 };
     static const int periods[] = { 250, 500, 1000, 2000, 5000, 10000 };
     static const int parts[] = { 1, 2, 3, 4, 5, 8, 10, 16 };
     static const int steps[] = { 10, 25, 50, 100, 125, 200, 250, 500, 1000 };
@@ -1029,6 +1051,7 @@ void EditionPage::showViewSettings()
     menu.addSectionHeader ("Show");
     toggle (menu, stems, "showStems", "Stems");
     toggle (menu, lines, "showDurationLines", "Duration lines");
+    toggle (menu, groups, "showGroups", "Groups as beams");
 
     juce::Component::SafePointer<EditionPage> safe (this);
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (viewSettingsButton), [safe] (int chosen)
@@ -1054,6 +1077,7 @@ void EditionPage::showViewSettings()
             case linearSound:       flip ("linearSound"); return;
             case stems:             flip ("showStems"); return;
             case lines:             flip ("showDurationLines"); return;
+            case groups:            flip ("showGroups"); return;
             default: break;
         }
         if (pick (periods, std::size (periods), periodFirst, "gridPeriod") || pick (parts, std::size (parts), partsFirst, "gridParts")) { page.setSetting ("gridFixed", "on"); return; }
@@ -1454,6 +1478,7 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
 {
     enum { inspect = 1, lock, unlock, mute, unmute, solo, unsolo, noSolos, noMutes, sound, tillHere, fromHere, deleteThem, sliceNote,
            snapToGrid, retranscribe, rippleDeleteThem, copyThem, pasteReplace, alignThem, distributeThem, legatoThem, pasteHere, pasteOriginal,
+           alignMergeThem, groupThem,
            spellingFirst = 100 };
     const auto clickedPlace = view.mousePlace();        // the menu opens under the mouse: the voice a "Paste" on empty paper goes to
     const bool onNote = where != 0;
@@ -1500,7 +1525,10 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
         menu.addItem (snapToGrid, "Snap Pitch To Grid");
         menu.addItem (retranscribe, "Retranscribe Pitches");
         menu.addSeparator();
+        menu.addItem (groupThem, maket::edit::groupOfAll (*document, selection) > 0 ? "Ungroup" : "Group");      // Maket's own entry; bach has the key only
+        menu.addSeparator();
         menu.addItem (alignThem, "Align In Time");
+        menu.addItem (alignMergeThem, "Align In Time And Merge Into One Chord");
         menu.addItem (distributeThem, "Evenly Distribute In Time");
         menu.addItem (legatoThem, "Legato");
         menu.addSeparator();
@@ -1561,6 +1589,8 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
             case copyThem:          page.copySelection (false); break;
             case pasteReplace:      page.pasteClip (Paste::replace); break;
             case alignThem:         page.alignSelection(); break;
+            case alignMergeThem:    page.alignMergeSelection(); break;
+            case groupThem:         page.toggleGroup(); break;
             case distributeThem:    page.distributeSelection(); break;
             case legatoThem:        page.legatoSelection(); break;
             case pasteHere:         page.pasteAt (false, ms, clickedPlace.voice, false); break;      // bach: at the clicked time, in the clicked voice

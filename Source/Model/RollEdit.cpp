@@ -1,6 +1,9 @@
 // RollEdit.cpp
 
 #include "RollEdit.h"
+
+#include <map>
+#include <set>
 #include "../Formats/LlllText.h"
 
 #include <algorithm>
@@ -1534,6 +1537,125 @@ bool rippleDelete (Roll& roll, RollSelection& selection)
     }
     selection.clear();
     return true;
+}
+
+// --- Stage 4d.2: bach's groups; align and merge ---------------------------------------------
+
+RollSelection withGroups (const Roll& roll, const RollSelection& selection)
+{
+    if (selection.voice >= 0) return selection;
+    std::set<int> groups;
+    for (const auto& ref : selection.notes)
+        if (const int group = groupAt (roll, ref)) groups.insert (group);
+    if (groups.empty()) return selection;
+    auto all = selection;
+    for (int v = 0; v < (int) roll.voices.size(); ++v)
+        for (int c = 0; c < (int) roll.voices[(size_t) v].chords.size(); ++c)
+            if (groups.count (roll.voices[(size_t) v].chords[(size_t) c].group) > 0)
+                addChord (roll, all, v, c);
+    return all;
+}
+
+int groupAt (const Roll& roll, NoteRef ref)
+{
+    if (ref.voice < 0 || ref.voice >= (int) roll.voices.size()) return 0;
+    const auto& chords = roll.voices[(size_t) ref.voice].chords;
+    return ref.chord >= 0 && ref.chord < (int) chords.size() ? chords[(size_t) ref.chord].group : 0;
+}
+
+int groupOfAll (const Roll& roll, const RollSelection& selection)
+{
+    int group = 0;
+    bool any = false;
+    for (int v = 0; v < (int) roll.voices.size(); ++v)
+        for (int c = 0; c < (int) roll.voices[(size_t) v].chords.size(); ++c)
+        {
+            const auto& chord = roll.voices[(size_t) v].chords[(size_t) c];
+            if (! touched (selection, v, c, chord)) continue;
+            if (chord.group == 0 || (any && chord.group != group)) return 0;
+            group = chord.group;
+            any = true;
+        }
+    return group;
+}
+
+void dropLoneGroups (Roll& roll)
+{
+    std::map<int, int> count;
+    for (const auto& voice : roll.voices)
+        for (const auto& chord : voice.chords)
+            if (chord.group > 0) ++count[chord.group];
+    for (auto& voice : roll.voices)
+        for (auto& chord : voice.chords)
+            if (chord.group > 0 && count[chord.group] < 2) { chord.group = 0; chord.groupPlace = 0; }
+}
+
+bool toggleGroup (Roll& roll, const RollSelection& selection, bool& made)
+{
+    made = false;
+    if (const int group = groupOfAll (roll, selection))
+    {
+        for (auto& voice : roll.voices)
+            for (auto& chord : voice.chords)
+                if (chord.group == group) { chord.group = 0; chord.groupPlace = 0; }
+        return true;
+    }
+    int highest = 0, members = 0;
+    for (int v = 0; v < (int) roll.voices.size(); ++v)
+        for (int c = 0; c < (int) roll.voices[(size_t) v].chords.size(); ++c)
+        {
+            const auto& chord = roll.voices[(size_t) v].chords[(size_t) c];
+            highest = juce::jmax (highest, chord.group);
+            if (touched (selection, v, c, chord)) ++members;
+        }
+    if (members < 2) return false;
+    int place = 0;
+    for (int v = 0; v < (int) roll.voices.size(); ++v)
+        for (int c = 0; c < (int) roll.voices[(size_t) v].chords.size(); ++c)
+        {
+            auto& chord = roll.voices[(size_t) v].chords[(size_t) c];
+            if (! touched (selection, v, c, chord)) continue;
+            chord.group = highest + 1;
+            chord.groupPlace = place++;
+        }
+    dropLoneGroups (roll);      // a group that lost all but one of its chords to the new one
+    made = true;
+    return true;
+}
+
+bool alignAndMerge (Roll& roll, RollSelection& selection)
+{
+    double first = 0.0, last = 0.0;
+    if (! onsetSpan (roll, selection, first, last)) return false;
+    tag (roll, selection);
+    bool changed = false;
+    for (auto& voice : roll.voices)
+    {
+        // The chords of this voice that take part, in their order; the first of them takes the notes of the others.
+        Chord* into = nullptr;
+        for (auto& chord : voice.chords)
+        {
+            if (! hasTagged (chord) || ! mayMove (voice, chord)) continue;
+            if (chord.onset > first) { chord.onset = first; changed = true; }
+            if (into == nullptr) { into = &chord; continue; }
+            for (auto& note : chord.notes)
+            {
+                note.flags |= flagTagged;       // the whole chord went: all of it stays selected
+                into->notes.push_back (std::move (note));
+            }
+            chord.notes.clear();                // tidy takes the emptied chord away
+            changed = true;
+        }
+        if (into != nullptr)
+        {
+            for (auto& note : into->notes) note.flags |= flagTagged;
+            std::stable_sort (into->notes.begin(), into->notes.end(), [] (const Note& a, const Note& b) { return a.cents < b.cents; });
+        }
+    }
+    tidy (roll);
+    untag (roll, selection);
+    if (changed) dropLoneGroups (roll);
+    return changed;
 }
 
 // --- For playing -------------------------------------------------------------------------

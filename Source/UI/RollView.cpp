@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 using namespace maket::notation;
 
@@ -244,9 +245,14 @@ void RollView::setGrid (bool fixed, double periodMs, int parts)
     paperLayer.repaint();
 }
 
-void RollView::setShown (bool stems, bool durationLines)
+void RollView::setShown (bool stems, bool durationLines, bool groups)
 {
-    if (stems == stemsShown && durationLines == durationLinesShown) return;
+    if (stems == stemsShown && durationLines == durationLinesShown && groups == groupsShown) return;
+    if (groups != groupsShown)
+    {
+        groupsShown = groups;       // the beams change the stems' directions: the roll is laid out anew
+        if (hasRoll()) { rebuild(); setSelection (selected); }
+    }
     stemsShown = stems;
     durationLinesShown = durationLines;
     paperLayer.repaint();
@@ -384,6 +390,43 @@ void RollView::rebuild()
     const auto nameFont = Theme::font (13.0f);
     nameWidth = 0.0f;
 
+    // Stage 4d.2: bach's groups, shown its default way, as beams (`roll_preprocess_group_beamings`): the stems of
+    // a group's chords all go one way and end on one level line, seven steps beyond the group's outermost note.
+    // A group within one voice takes the direction a chord of all its notes would have; across voices, upwards.
+    struct Beam { const maket::notation::VoicePlace* place = nullptr; bool oneVoice = true; double steps = 0.0; int notes = 0, chords = 0;
+                  double high = 1.0e18, low = -1.0e18; int direction = 1; double units = 0.0; };
+    std::map<int, Beam> beams;
+    if (groupsShown)
+    {
+        for (const auto& place : layout.voices)
+        {
+            if (place.hidden) continue;
+            for (const auto& chord : roll.voices[(size_t) place.voice].chords)
+            {
+                if (chord.group <= 0 || chord.notes.empty()) continue;
+                auto& beam = beams[chord.group];
+                if (beam.place == nullptr) beam.place = &place;
+                else if (beam.place != &place) beam.oneVoice = false;
+                ++beam.chords;
+                for (const auto& note : chord.notes)
+                {
+                    const int step = spellAs (note.pitchName, note.cents, division).steps;
+                    const double units = place.offset + place.clef.unitsOf (step);
+                    beam.steps += step;
+                    ++beam.notes;
+                    beam.high = juce::jmin (beam.high, units);
+                    beam.low = juce::jmax (beam.low, units);
+                }
+            }
+        }
+        for (auto& [number, beam] : beams)
+        {
+            juce::ignoreUnused (number);
+            beam.direction = beam.oneVoice && beam.notes > 0 ? stemDirection (*beam.place, beam.steps / (double) beam.notes) : 1;
+            beam.units = beam.direction == 1 ? beam.high - 7.0 * stepUnits : beam.low + 7.0 * stepUnits;
+        }
+    }
+
     for (const auto& place : layout.voices)
     {
         VoiceItem item;
@@ -436,8 +479,17 @@ void RollView::rebuild()
             // The stem: bach's rule for its direction (Notation/Staves); an octave long beyond the outer note.
             c.direction = stemDirection (place, sum / (double) c.notes.size());
             const double lowUnits = place.offset + place.clef.unitsOf (lowest), highUnits = place.offset + place.clef.unitsOf (highest);
+            c.topUnits = highUnits;
+            c.bottomUnits = lowUnits;
+            const auto beam = chord.group > 0 ? beams.find (chord.group) : beams.end();
+            if (beam != beams.end() && beam->second.chords >= 2)
+            {
+                c.group = chord.group;
+                c.direction = beam->second.direction;
+            }
             if (c.direction == 1)   { c.stemFromUnits = lowUnits;  c.stemToUnits = highUnits - 7.0 * stepUnits; }
             else                    { c.stemFromUnits = highUnits; c.stemToUnits = lowUnits + 7.0 * stepUnits; }
+            if (c.group > 0) c.stemToUnits = beam->second.units;
 
             // The heads against the stem, and the accidentals left of the chord: bach's methods (Notation/Chords),
             // with the sizes of this font's signs.
@@ -1282,6 +1334,18 @@ void RollView::mouseDown (const juce::MouseEvent& e)
         if (hit.part == Part::stem) maket::edit::addChord (roll, next, hit.note.voice, hit.note.chord);     // the stem stands for the whole chord
         else                        next.notes.insert (hit.note);
     }
+    // Stage 4d.2, bach's groups. A click on a chord of a group selects the whole group. A click on a chord of the
+    // group when nothing but (part of) that group is selected takes that note alone, so that one member can be
+    // changed by itself ("the second click on a group item", roll.c).
+    const int group = maket::edit::groupAt (roll, hit.note);
+    if (group > 0 && isIn && ! addingToSelection && maket::edit::groupOfAll (roll, selected) == group)
+    {
+        next.clear();
+        if (hit.part == Part::stem) maket::edit::addChord (roll, next, hit.note.voice, hit.note.chord);
+        else                        next.notes.insert (hit.note);
+    }
+    else if (group > 0 && ! isIn)
+        next = maket::edit::withGroups (roll, next);
     gesture = Gesture::notes;
     if (next != selected)
     {
@@ -1604,7 +1668,7 @@ void RollView::dragTo (juce::Point<float> mouse, const juce::ModifierKeys& mods)
         }
         case Gesture::rectangle:
         {
-            auto inBox = notesIn (rectangleBox());
+            auto inBox = maket::edit::withGroups (roll, notesIn (rectangleBox()));      // stage 4d.2: a group goes in whole
             if (addingToSelection)
                 for (const auto& r : selectionAtPress.notes) inBox.notes.insert (r);
             setSelection (inBox);
@@ -1688,6 +1752,10 @@ void RollView::mouseUp (const juce::MouseEvent& e)
                     it = *it == pressedNote || (maket::edit::wholeChord (roll, selectionAtPress, pressedNote.voice, pressedNote.chord)
                                                 && hitAt (pressedAt).part == Part::stem && it->voice == pressedNote.voice && it->chord == pressedNote.chord)
                              ? next.notes.erase (it) : std::next (it);
+                // Stage 4d.2, as bach: a chord of a group that goes out takes its whole group out with it.
+                if (const int leaving = maket::edit::groupAt (roll, pressedNote))
+                    for (auto it = next.notes.begin(); it != next.notes.end();)
+                        it = maket::edit::groupAt (roll, *it) == leaving ? next.notes.erase (it) : std::next (it);
                 setSelection (next);
                 if (onSelectionChanged) onSelectionChanged (selected);
             }
@@ -1769,8 +1837,8 @@ void RollView::paintNotes (juce::Graphics& g, juce::Rectangle<int> area)
 
             // As in bach.roll, the onset is the middle of the head that sits at the stem; the stem half a head beside it.
             const float stemX = (float) xOf (c.onset) + (float) c.direction * 0.5f * headWidth;
-            const float topY = (float) yOf (c.direction == 1 ? c.stemToUnits + 7.0 * stepUnits : c.stemFromUnits);         // the highest note
-            const float bottomY = (float) yOf (c.direction == 1 ? c.stemFromUnits : c.stemToUnits - 7.0 * stepUnits);      // the lowest note
+            const float topY = (float) yOf (c.topUnits);            // the highest note
+            const float bottomY = (float) yOf (c.bottomUnits);      // the lowest note
             const float stemLength = 3.5f * space;
             const auto stemColour = c.selected ? selectionColour : colourOf (c.maxVelocity, c.flags);
 
@@ -1868,13 +1936,46 @@ void RollView::paintNotes (juce::Graphics& g, juce::Rectangle<int> area)
 
             // The stem.
             const float y1 = (float) yOf (c.stemFromUnits), y2 = (float) yOf (c.stemToUnits);
-            if (stemsShown && juce::jmax (y1, y2) >= top && juce::jmin (y1, y2) <= bottom)
+            if ((stemsShown || c.group > 0) && juce::jmax (y1, y2) >= top && juce::jmin (y1, y2) <= bottom)       // as bach: a beamed chord keeps its stem
             {
                 g.setColour (stemColour);
                 const float x = c.direction == 1 ? stemX - thin : stemX;
                 g.fillRect (juce::Rectangle<float> (x, juce::jmin (y1, y2), thin, std::abs (y2 - y1)));
             }
         }
+    }
+
+    // Stage 4d.2: the beam of every group (bach's `roll_paint_groups_as_beams`): from the stem of its first chord
+    // to the stem of its last, in the colour of the first one's stem, half a staff space thick.
+    struct Span { double first = 0.0, last = 0.0; float y = 0.0f; int direction = 1; juce::Colour colour; bool any = false; };
+    std::map<int, Span> spans;
+    for (const auto& v : voices)
+    {
+        if (v.place.hidden) continue;
+        for (const auto& c : v.chords)
+        {
+            if (c.group <= 0) continue;
+            auto& span = spans[c.group];
+            if (! span.any || c.onset < span.first)
+            {
+                span.first = c.onset;
+                span.colour = c.selected ? selectionColour : colourOf (c.maxVelocity, c.flags);
+            }
+            if (! span.any || c.onset > span.last) span.last = c.onset;
+            span.y = (float) yOf (c.stemToUnits);
+            span.direction = c.direction;
+            span.any = true;
+        }
+    }
+    for (const auto& [number, span] : spans)
+    {
+        juce::ignoreUnused (number);
+        if (span.last < fromMs || span.first > toMs || span.y < top || span.y > bottom) continue;
+        const float side = (float) span.direction * 0.5f * headWidth;
+        const float x1 = (float) xOf (span.first) + side - (span.direction == 1 ? thin : 0.0f), x2 = (float) xOf (span.last) + side + (span.direction == 1 ? 0.0f : thin);
+        const float thick = 0.5f * space;
+        g.setColour (span.colour);
+        g.fillRect (juce::Rectangle<float> (x1, span.direction == 1 ? span.y : span.y - thick, juce::jmax (thin, x2 - x1), thick));
     }
 }
 
