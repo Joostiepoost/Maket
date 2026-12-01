@@ -64,6 +64,32 @@ const std::vector<SettingInfo>& Settings::all()
           "How long a note is that you add with a double click on empty paper. Not set: a twentieth of the time the paper shows "
           "at that moment, so that it reads well at any zoom (bach takes a tenth). Set, such as 500: always that long." },
 
+        // --- Stage 4c.2: what the roll's "View settings" hold (the button in a roll's bar changes them too) ---
+        { "snapPitch", "Editing a roll", "Snap pitch to the grid when editing", SettingKind::onOff, "on", false,
+          "A note that is dragged, added or moved with the arrows lands on the pitch grid chosen above the roll." },
+        { "snapOnsets", "Editing a roll", "Snap onsets to the time grid", SettingKind::onOff, "off", false,
+          "A chord that is dragged or added starts on a line of the time grid, and the arrows move it from line to line. Hold the control key while dragging to go between the lines." },
+        { "snapTails", "Editing a roll", "Snap ends to the time grid", SettingKind::onOff, "off", false,
+          "The end of a note that is dragged or added lands on a line of the time grid, and the arrows move it from line to line." },
+        { "gridFixed", "Editing a roll", "Time grid of a fixed size", SettingKind::onOff, "off", false,
+          "Off: the lines of the paper follow the zoom, as the ruler does. On: a line at every period below, divided in parts, whatever the zoom (parts that would lie closer than five pixels are left out)." },
+        { "gridPeriod", "Editing a roll", "Time grid: period (ms)", SettingKind::duration, "1000", false,
+          "The distance between two main lines of the fixed time grid (bach: gridperiodms)." },
+        { "gridParts", "Editing a roll", "Time grid: parts of a period", SettingKind::count, "10", false,
+          "In how many parts a period of the fixed time grid is divided (bach: numgridsubdivisions)." },
+        { "linearSnap", "Editing a roll", "Entry note by note follows the time grid", SettingKind::onOff, "on", false,
+          "On: in linear editing the cursor goes from line to line of the time grid and a digit gives that many grid steps, when the grid has a fixed size. Off, or with the grid that follows the zoom: by the time step below (bach: snaplinearedit)." },
+        { "linearStep", "Editing a roll", "Entry note by note: time step (ms)", SettingKind::duration, "100", false,
+          "How far the cursor of linear editing goes with an arrow, and what the digits count in: 1 gives a note of one step, 4 of four (bach: linearedittimestep)." },
+        { "linearJump", "Editing a roll", "Entry note by note: go on to the end of the note", SettingKind::onOff, "on", false,
+          "After a note is entered the cursor goes to its end, ready for the next (bach: autojump)." },
+        { "linearSound", "Editing a roll", "Entry note by note: let the chord sound", SettingKind::onOff, "on", false,
+          "A chord that is entered or changed in linear editing sounds at once (bach: playwhenlinearediting)." },
+        { "showStems", "Editing a roll", "Show stems", SettingKind::onOff, "on", false,
+          "Off: chords are drawn without their stems." },
+        { "showDurationLines", "Editing a roll", "Show duration lines", SettingKind::onOff, "on", false,
+          "Off: notes are drawn as heads only, without the line of their duration. Glides stay." },
+
         { "logPatchPort", "Tests", "Logging patch port", SettingKind::port, "46002", false,
           "The port of Maket's logging patch in Max (Max/Maket OSC log.maxpat), which notes when each message "
           "arrives. Used by the OSC test page. It must differ from the ePlayer's port." },
@@ -172,6 +198,23 @@ juce::Result Settings::validate (const SettingInfo& info, const juce::String& va
             if (! text.containsOnly ("0123456789") || text.length() > 5
                 || text.getIntValue() < 1 || text.getIntValue() > 60000)
                 return juce::Result::fail ("A length is a whole number of milliseconds from 1 to 60000, such as 500.");
+            tidied = juce::String (text.getIntValue());
+            return juce::Result::ok();
+        }
+
+        case SettingKind::onOff:
+        {
+            const auto word = text.toLowerCase();
+            if (word == "on" || word == "yes" || word == "1")        tidied = "on";
+            else if (word == "off" || word == "no" || word == "0")   tidied = "off";
+            else return juce::Result::fail ("This one is either on or off.");
+            return juce::Result::ok();
+        }
+
+        case SettingKind::count:
+        {
+            if (! text.containsOnly ("0123456789") || text.length() > 3 || text.getIntValue() < 1 || text.getIntValue() > 100)
+                return juce::Result::fail ("A whole number from 1 to 100.");
             tidied = juce::String (text.getIntValue());
             return juce::Result::ok();
         }

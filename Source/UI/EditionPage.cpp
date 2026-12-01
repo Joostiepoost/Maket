@@ -43,16 +43,30 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
         const double set = settings.getDouble ("newNoteLength");
         const double duration = set >= 1.0 ? set : juce::jmax (1.0, std::round (view.visibleMs() / 20.0));
         const double grid = pitchGrid();
+        // Stage 4c.2, as bach: onto the time grid where the snap switches say so.
+        const double timeStep = view.gridStepMs();
+        const double onset = settings.isOn ("snapOnsets") ? maket::edit::snapMs (ms, timeStep) : ms;
+        const bool tails = settings.isOn ("snapTails");
         change ("Add a chord", [=] (maket::Roll& roll, maket::RollSelection& chosen)
         {
-            const auto made = maket::edit::insertChord (roll, voice, ms, maket::edit::snapCents (cents, grid), duration, 100);
+            const auto made = maket::edit::insertChord (roll, voice, onset, maket::edit::snapCents (cents, grid), duration, 100);
             if (made.voice < 0) return false;
             chosen.clear();
             chosen.notes.insert (made);
+            if (tails) maket::edit::snapTails (roll, chosen, timeStep);
             return true;
         });
     };
     view.onSoundWanted = [this] { soundSelection(); };
+    view.onLinearWanted = [this] (int voice, double ms, int step) { enterLinear (voice, ms, step); };
+    view.onLinearLeft = [this] { leaveLinear(); };
+
+    viewSettingsButton.setButtonText ("View settings");
+    viewSettingsButton.setTooltip ("Snapping to the pitch grid and the time grid, the time grid itself, the time step of entry note by note, stems and duration lines.");
+    viewSettingsButton.setWantsKeyboardFocus (false);
+    viewSettingsButton.onClick = [this] { showViewSettings(); };
+    addAndMakeVisible (viewSettingsButton);
+    applyViewSettings();
     view.onDeleteNote = [this] (const maket::NoteRef& note)
     {
         if (! change ("Delete a note", [note] (maket::Roll& roll, maket::RollSelection& chosen) { return maket::edit::removeNote (roll, chosen, note); }))
@@ -246,6 +260,8 @@ void EditionPage::take (const maket::Roll& roll)
     document = std::make_shared<const maket::Roll> (roll);
     selection.clear();
     history.clear();
+    linear.on = false;                  // stage 4c.2: another roll, no cursor of entry note by note
+    view.setLinearCursor (linear);
     unkept = transportBehind = selectionPlay = false;
     transport.stop();               // a roll that plays is stopped before another takes its place
     transport.setRoll (roll);       // every voice gets its default engine
@@ -537,6 +553,8 @@ void EditionPage::resized()
     acrossOut.setBounds (bar.removeFromRight (28));
     bar.removeFromRight (10);
     zoomTextArea = bar.removeFromRight (170);
+    bar.removeFromRight (8);
+    viewSettingsButton.setBounds (bar.removeFromRight (104));       // stage 4c.2
     bar.removeFromRight (12);
     titleArea = bar;
 }
@@ -636,11 +654,10 @@ void EditionPage::changed()
 
 // --- Stage 4b: the mouse on notes ---------------------------------------------------
 
-bool EditionPage::snapPitch = true;
 
 double EditionPage::pitchGrid() const
 {
-    return snapPitch ? 200.0 / juce::jmax (1, view.toneDivision()) : 0.0;
+    return snapsPitch() ? 200.0 / juce::jmax (1, view.toneDivision()) : 0.0;
 }
 
 void EditionPage::beginDrag()
@@ -697,6 +714,20 @@ void EditionPage::drag (const RollView::NoteDrag& how)
             break;
     }
 
+    // Stage 4c.2: onto the time grid. bach snaps when the mouse is let go; here the notes show at once where they
+    // will lie. As in bach, the control key held leaves them between the lines (so a trim never snaps).
+    if (any && ! juce::ModifierKeys::currentModifiers.isCtrlDown() && ! juce::exactlyEqual (how.ms, 0.0))
+    {
+        const double step = view.gridStepMs();
+        if (how.kind == Kind::notes && ! how.trim)
+        {
+            if (settings.isOn ("snapOnsets")) maket::edit::snapOnsets (next, chosen, step);
+            if (settings.isOn ("snapTails"))  maket::edit::snapTails (next, chosen, step);
+        }
+        else if (how.kind == Kind::tail && ! how.trim && settings.isOn ("snapTails"))
+            maket::edit::snapTails (next, chosen, step);
+    }
+
     // Back where the drag began: the roll as it was.
     document = any ? std::make_shared<const maket::Roll> (std::move (next)) : dragBase;
     selection = any ? chosen : dragSelection;
@@ -737,9 +768,15 @@ void EditionPage::noteKey (NoteKey key)
     const double grid = pitchGrid();
     const auto* layout = &view.layout();
 
-    const auto inTime = [this] (double sign, bool fast)
+    // As bach: with the snap on, an arrow goes from line to line of the time grid, and five times as far is a main line.
+    const auto gridStepFor = [this] (bool fast)
     {
-        const double ms = sign * edit::keyStepMs (view.horizontalZoom(), fast);
+        const double step = view.gridStepMs();
+        return fast ? juce::jmax (step, view.gridMainMs()) : step;
+    };
+    const auto inTime = [this, gridStepFor] (double sign, bool fast)
+    {
+        const double ms = sign * (settings.isOn ("snapOnsets") ? gridStepFor (fast) : edit::keyStepMs (view.horizontalZoom(), fast));
         return change ("Move in time", [ms] (maket::Roll& roll, maket::RollSelection& chosen)
         {
             edit::Move how;
@@ -747,9 +784,9 @@ void EditionPage::noteKey (NoteKey key)
             return edit::move (roll, chosen, how);
         }, true);
     };
-    const auto inLength = [this] (double sign, bool fast, bool trim)
+    const auto inLength = [this, gridStepFor] (double sign, bool fast, bool trim)
     {
-        const double ms = sign * edit::keyStepMs (view.horizontalZoom(), fast);
+        const double ms = sign * (settings.isOn ("snapTails") ? gridStepFor (fast) : edit::keyStepMs (view.horizontalZoom(), fast));
         return change (trim ? "Trim" : "Duration", [ms, trim] (maket::Roll& roll, maket::RollSelection& chosen)
         {
             return trim ? edit::trimEnd (roll, chosen, ms) : edit::changeDuration (roll, chosen, ms);
@@ -815,6 +852,374 @@ void EditionPage::noteKey (NoteKey key)
     }
     // A note that showed is followed when the keys take it out of sight.
     if (done && showed && ! view.firstSelectedShows()) view.revealSelection();
+}
+
+// --- Stage 4c.2: the View settings -----------------------------------------------------
+
+void EditionPage::applyViewSettings()
+{
+    view.setGrid (settings.isOn ("gridFixed"), settings.getDouble ("gridPeriod"), settings.getInt ("gridParts"));
+    view.setShown (settings.isOn ("showStems"), settings.isOn ("showDurationLines"));
+}
+
+void EditionPage::visibilityChanged()
+{
+    if (isVisible()) applyViewSettings();       // another roll's bar, or the preferences, may have changed them
+}
+
+void EditionPage::setSetting (const char* key, const juce::String& value)
+{
+    const auto result = settings.set (key, value);
+    if (result.failed()) { setNotice (result.getErrorMessage()); return; }
+    settings.save();
+    applyViewSettings();
+    if (onEditStateChanged) onEditStateChanged();
+}
+
+void EditionPage::showViewSettings()
+{
+    enum { pitch = 1, onsets, tails, fixedGrid, linearSnap, linearJump, linearSound, stems, lines, periodFirst = 100, partsFirst = 200, stepFirst = 300 };
+    static const int periods[] = { 250, 500, 1000, 2000, 5000, 10000 };
+    static const int parts[] = { 1, 2, 3, 4, 5, 8, 10, 16 };
+    static const int steps[] = { 10, 25, 50, 100, 125, 200, 250, 500, 1000 };
+    const auto toggle = [this] (juce::PopupMenu& menu, int id, const char* key, const juce::String& name) { menu.addItem (id, name, true, settings.isOn (key)); };
+    const auto numbers = [this] (const int* values, size_t count, int first, const char* key, const juce::String& unit)
+    {
+        juce::PopupMenu sub;
+        const int now = settings.getInt (key);
+        bool listed = false;
+        for (size_t i = 0; i < count; ++i)
+        {
+            sub.addItem (first + (int) i, juce::String (values[i]) + unit, true, values[i] == now);
+            listed = listed || values[i] == now;
+        }
+        if (! listed) sub.addItem (first + 99, juce::String (now) + unit + "  (typed in the preferences)", true, true);
+        sub.addSeparator();
+        sub.addItem (first + 98, "Any other value: Utilities > Preferences > Editing a roll", false, false);
+        return sub;
+    };
+
+    juce::PopupMenu menu;
+    menu.addSectionHeader ("Snap when editing");
+    toggle (menu, pitch, "snapPitch", "Pitch to the pitch grid");
+    toggle (menu, onsets, "snapOnsets", "Onsets to the time grid");
+    toggle (menu, tails, "snapTails", "Ends to the time grid");
+    menu.addSectionHeader ("Time grid");
+    menu.addItem (fixedGrid, "Follows the zoom, as the ruler", true, ! settings.isOn ("gridFixed"));
+    menu.addItem (fixedGrid + 1000, "A fixed size: " + juce::String (settings.getInt ("gridPeriod")) + " ms in " + juce::String (settings.getInt ("gridParts")) + " parts", true, settings.isOn ("gridFixed"));
+    menu.addSubMenu ("Period", numbers (periods, std::size (periods), periodFirst, "gridPeriod", " ms"));
+    menu.addSubMenu ("Parts of a period", numbers (parts, std::size (parts), partsFirst, "gridParts", ""));
+    menu.addSectionHeader ("Entry note by note");
+    menu.addSubMenu ("Time step", numbers (steps, std::size (steps), stepFirst, "linearStep", " ms"));
+    toggle (menu, linearSnap, "linearSnap", "By the time grid, when that has a fixed size");
+    toggle (menu, linearJump, "linearJump", "Go on to the end of the note");
+    toggle (menu, linearSound, "linearSound", "Let the chord sound");
+    menu.addSectionHeader ("Show");
+    toggle (menu, stems, "showStems", "Stems");
+    toggle (menu, lines, "showDurationLines", "Duration lines");
+
+    juce::Component::SafePointer<EditionPage> safe (this);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (viewSettingsButton), [safe] (int chosen)
+    {
+        if (safe == nullptr || chosen == 0) return;
+        auto& page = *safe;
+        const auto flip = [&page] (const char* key) { page.setSetting (key, page.settings.isOn (key) ? "off" : "on"); };
+        const auto pick = [&page, chosen] (const int* values, size_t count, int first, const char* key)
+        {
+            const int index = chosen - first;
+            if (index >= 0 && index < (int) count) { page.setSetting (key, juce::String (values[index])); return true; }
+            return false;
+        };
+        switch (chosen)
+        {
+            case pitch:             flip ("snapPitch"); return;
+            case onsets:            flip ("snapOnsets"); return;
+            case tails:             flip ("snapTails"); return;
+            case fixedGrid:         page.setSetting ("gridFixed", "off"); return;
+            case fixedGrid + 1000:  page.setSetting ("gridFixed", "on"); return;
+            case linearSnap:        flip ("linearSnap"); return;
+            case linearJump:        flip ("linearJump"); return;
+            case linearSound:       flip ("linearSound"); return;
+            case stems:             flip ("showStems"); return;
+            case lines:             flip ("showDurationLines"); return;
+            default: break;
+        }
+        if (pick (periods, std::size (periods), periodFirst, "gridPeriod") || pick (parts, std::size (parts), partsFirst, "gridParts")) { page.setSetting ("gridFixed", "on"); return; }
+        pick (steps, std::size (steps), stepFirst, "linearStep");
+    });
+}
+
+// --- Stage 4c.2: entry note by note (bach's linear editing) ------------------------------
+
+void EditionPage::toggleLinearEdit()
+{
+    if (! view.hasRoll()) return;
+    if (linear.on) { leaveLinear(); return; }
+    const auto& layout = view.layout();
+    // At the first selected note: its voice, its onset, the line or space it is drawn on.
+    if (! selection.isEmpty())
+    {
+        const auto first = *selection.notes.begin();
+        const auto* chord = maket::edit::chordAt (*document, first.voice, first.chord);
+        const auto* note = maket::edit::noteAt (*document, first);
+        if (chord != nullptr && note != nullptr)
+        {
+            enterLinear (first.voice, chord->onset, maket::notation::spellAs (note->pitchName, note->cents, juce::jmax (1, view.toneDivision())).steps);
+            return;
+        }
+    }
+    // Else at the playhead, in the first voice that shows, on the middle of its staves.
+    for (const auto& place : layout.voices)
+        if (! place.hidden)
+        {
+            enterLinear (place.voice, view.playhead(), place.clef.middleStep);
+            return;
+        }
+}
+
+void EditionPage::enterLinear (int voice, double ms, int step)
+{
+    if (! view.hasRoll() || voice < 0 || voice >= (int) document->voices.size()) return;
+    const bool began = ! linear.on;
+    linear.on = true;
+    linear.voice = voice;
+    linear.ms = juce::jmax (0.0, ms);
+    linear.step = step;
+    if (view.gridIsFixed() && settings.isOn ("linearSnap")) linear.ms = maket::edit::snapMs (linear.ms, view.gridStepMs());
+    else linear.ms = std::round (linear.ms);
+    // A click near a chord means that chord.
+    const int near = maket::edit::chordAtOnset (*document, voice, linear.ms, 3.0 / juce::jmax (0.001, view.horizontalZoom() * 0.1));
+    if (near >= 0) linear.ms = document->voices[(size_t) voice].chords[(size_t) near].onset;
+    view.grabKeyboardFocus();
+    cursorMoved();
+    if (began)
+        setNotice ("Entry note by note: A to G and the digits put notes at the cursor, N adds a note, + and - alter, the arrows move, Esc ends it.");
+    if (onEditStateChanged) onEditStateChanged();
+}
+
+void EditionPage::leaveLinear()
+{
+    if (! linear.on) return;
+    linear.on = false;
+    view.setLinearCursor (linear);
+    setNotice ({});
+    if (onEditStateChanged) onEditStateChanged();
+}
+
+void EditionPage::cursorMoved()
+{
+    linear.ms = juce::jmax (0.0, linear.ms);
+    view.setLinearCursor (linear);
+    view.revealTime (linear.ms);
+}
+
+double EditionPage::linearStepMs (bool faster) const
+{
+    // As bach: by the time grid when that is fixed and the switch says so (a main line with shift), else by the time step (four of them with shift).
+    if (view.gridIsFixed() && settings.isOn ("linearSnap")) return faster ? view.gridMainMs() : view.gridStepMs();
+    return settings.getDouble ("linearStep") * (faster ? 4.0 : 1.0);
+}
+
+double EditionPage::linearDurationFor (int digit) const
+{
+    const int count = digit == 0 ? 10 : digit;
+    return count * (view.gridIsFixed() && settings.isOn ("linearSnap") ? view.gridStepMs() : settings.getDouble ("linearStep"));
+}
+
+void EditionPage::soundChordAt (int voice, double ms)
+{
+    if (! settings.isOn ("linearSound")) return;
+    const int at = maket::edit::chordAtOnset (*document, voice, ms, 0.5);
+    if (at < 0) return;
+    maket::RollSelection chord;
+    maket::edit::addChord (*document, chord, voice, at);
+    if (chord.isEmpty()) return;
+    if (transport.isPlaying()) stopPlaying();
+    const auto notes = maket::edit::onlySelected (*document, chord, true);
+    startPlaying (0.0, false, &notes);
+}
+
+bool EditionPage::keyPressed (const juce::KeyPress& key)
+{
+    return linear.on && view.hasRoll() && linearKey (key);
+}
+
+bool EditionPage::linearKey (const juce::KeyPress& key)
+{
+    namespace edit = maket::edit;
+    const auto mods = key.getModifiers();
+    const bool shift = mods.isShiftDown(), alt = mods.isAltDown(), command = mods.isCommandDown();
+   #if JUCE_MAC
+    const bool control = mods.isCtrlDown();
+   #else
+    const bool control = false;             // away from the Mac the control key is the command key
+   #endif
+    const int code = key.getKeyCode();
+    const auto typed = key.getTextCharacter();
+    const int division = juce::jmax (1, view.toneDivision());
+    const double cursorCents = maket::notation::centsAtStep ((double) linear.step);
+    const int voice = linear.voice;
+    const auto chordHere = [this, voice] { return edit::chordAtOnset (*document, voice, linear.ms, 0.5); };
+    const auto& chords = document->voices[(size_t) voice].chords;
+
+    if (code == juce::KeyPress::escapeKey) { leaveLinear(); return true; }
+
+    // --- The arrows ---
+    if (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey)
+    {
+        const double sign = code == juce::KeyPress::rightKey ? 1.0 : -1.0;
+        if (command)
+        {
+            // To the chord before or after; from a chord whose notes end before the next one begins, first to that end (as bach).
+            const int here = chordHere();
+            if (sign > 0.0)
+            {
+                int next = -1;
+                for (size_t c = 0; c < chords.size() && next < 0; ++c)
+                    if (chords[c].onset > linear.ms + 0.5) next = (int) c;
+                const double end = here >= 0 ? edit::endOf (chords[(size_t) here]) : 0.0;
+                if (next >= 0 && (here < 0 || end > chords[(size_t) next].onset - 1.0)) linear.ms = chords[(size_t) next].onset;
+                else if (here >= 0) linear.ms = end;
+            }
+            else
+            {
+                int before = -1;
+                for (size_t c = 0; c < chords.size(); ++c)
+                    if (chords[c].onset < linear.ms - 0.5) before = (int) c;
+                if (before >= 0)
+                {
+                    const double end = edit::endOf (chords[(size_t) before]);
+                    linear.ms = end > linear.ms - 1.0 ? chords[(size_t) before].onset : end;
+                }
+            }
+        }
+        else if (alt)   linear.ms = std::round (linear.ms + sign * (shift ? 10.0 : 1.0));
+        else            linear.ms += sign * linearStepMs (shift);
+        cursorMoved();
+        return true;
+    }
+    if (code == juce::KeyPress::upKey || code == juce::KeyPress::downKey)
+    {
+        const int sign = code == juce::KeyPress::upKey ? 1 : -1;
+        if (command)
+        {
+            // The voice above or below that shows.
+            const auto& places = view.layout().voices;
+            for (int v = voice - sign; v >= 0 && v < (int) places.size(); v -= sign)
+                if (! places[(size_t) v].hidden) { linear.voice = v; break; }
+        }
+        else linear.step = juce::jlimit (-35, 42, linear.step + sign * (shift ? 7 : 1));
+        cursorMoved();
+        return true;
+    }
+    if (command) return false;              // undo, save and the like go their own way
+
+    // --- Which digit, on the row of an azerty keyboard too (Joost's: & e-acute " ' ( section-sign e-grave ! c-cedilla a-grave) ---
+    int digit = -1;
+    if (typed >= '0' && typed <= '9') digit = (int) (typed - '0');
+    else if (code >= juce::KeyPress::numberPad0 && code <= juce::KeyPress::numberPad9) digit = code - juce::KeyPress::numberPad0;
+    else if (! shift && ! alt && ! control)
+    {
+        static const juce::juce_wchar row[10] = { 0x00E0, '&', 0x00E9, '"', '\'', '(', 0x00A7, 0x00E8, '!', 0x00E7 };      // 0, 1 ... 9
+        for (int i = 0; i < 10; ++i)
+            if (typed == row[i] || code == (int) row[i]) digit = i;
+    }
+    const bool plus = typed == '+' || code == '+' || code == juce::KeyPress::numberPadAdd;
+    const bool minus = typed == '-' || code == '-' || code == juce::KeyPress::numberPadSubtract;
+    const int letter = (! control && ! alt && code >= 'a' && code <= 'g') ? code : (! control && ! alt && code >= 'A' && code <= 'G') ? code - 'A' + 'a' : 0;
+
+    const auto jump = [this, voice]
+    {
+        // On to the end of the chord just entered, ready for the next (bach's autojump).
+        if (! settings.isOn ("linearJump")) return;
+        const int at = edit::chordAtOnset (*document, voice, linear.ms, 0.5);
+        if (at >= 0) linear.ms = edit::endOf (document->voices[(size_t) voice].chords[(size_t) at]);
+    };
+    const auto newChord = [this, voice, cursorCents] (int digitFor, int degree)
+    {
+        const double ms = linear.ms, duration = linearDurationFor (digitFor);
+        const double cents = degree >= 0 ? edit::nearestOfLetter (cursorCents, degree) : cursorCents;
+        return change ("Enter a note", [=] (maket::Roll& roll, maket::RollSelection&) { return edit::insertChord (roll, voice, ms, cents, duration, 100).voice >= 0; });
+    };
+
+    if (plus || minus)
+    {
+        const int at = chordHere();
+        const int sign = plus ? 1 : -1;
+        if (control)
+        {
+            // The duration of the chord at the cursor, or else the time step itself: by 1 ms, by 10 with shift, doubled or halved with alt.
+            const double ms = alt ? 0.0 : sign * (shift ? 10.0 : 1.0), factor = alt ? (plus ? 2.0 : 0.5) : 1.0;
+            if (at >= 0)
+                change ("Duration", [=] (maket::Roll& roll, maket::RollSelection&) { return edit::linearStretch (roll, voice, at, ms, factor); }, true);
+            else
+            {
+                const double step = juce::jlimit (1.0, 60000.0, alt ? settings.getDouble ("linearStep") * factor : std::round (settings.getDouble ("linearStep") + sign));
+                setSetting ("linearStep", juce::String (juce::roundToInt (step)));
+                setNotice ("The time step of entry note by note: " + juce::String (juce::roundToInt (step)) + " ms.");
+            }
+        }
+        else if (at >= 0 && change (plus ? "Raise" : "Lower", [=] (maket::Roll& roll, maket::RollSelection&) { return edit::linearAlter (roll, voice, at, cursorCents, sign, division); }))
+            soundChordAt (voice, linear.ms);
+        cursorMoved();
+        return true;
+    }
+
+    if (letter != 0)
+    {
+        const int degree = ((letter - 'a') + 5) % 7;       // a is the sixth note from c
+        const int at = chordHere();
+        if (at >= 0)
+        {
+            if (change ("Pitch name", [=] (maket::Roll& roll, maket::RollSelection&) { return edit::linearPitch (roll, voice, at, cursorCents, degree, division); }))
+                soundChordAt (voice, linear.ms);
+        }
+        else if (newChord (linearLastDigit, degree))
+        {
+            soundChordAt (voice, linear.ms);
+            jump();
+        }
+        cursorMoved();
+        return true;
+    }
+
+    if (digit >= 0 && ! control && ! alt)
+    {
+        linearLastDigit = digit;
+        const int at = chordHere();
+        const double duration = linearDurationFor (digit);
+        const bool done = at >= 0 ? change ("Duration", [=] (maket::Roll& roll, maket::RollSelection&) { return edit::linearDuration (roll, voice, at, duration); })
+                                  : newChord (digit, -1);
+        if (done) soundChordAt (voice, linear.ms);
+        if (done || at >= 0) jump();
+        cursorMoved();
+        return true;
+    }
+
+    if ((code == 'n' || code == 'N') && ! control && ! alt && ! shift)
+    {
+        const int at = chordHere();
+        if (at >= 0 && change ("Add a note", [=] (maket::Roll& roll, maket::RollSelection&) { return edit::linearAddNote (roll, voice, at, cursorCents, 100); }))
+        {
+            soundChordAt (voice, linear.ms);
+            jump();
+        }
+        cursorMoved();
+        return true;
+    }
+
+    if (code == juce::KeyPress::backspaceKey || code == juce::KeyPress::deleteKey)
+    {
+        const int at = chordHere();
+        if (at >= 0)
+        {
+            if (shift)  change ("Delete a note", [=] (maket::Roll& roll, maket::RollSelection& chosen) { chosen.clear(); return edit::linearDeleteNote (roll, voice, at, cursorCents, division); });
+            else        change ("Delete a chord", [=] (maket::Roll& roll, maket::RollSelection& chosen) { chosen.clear(); return edit::linearDeleteChord (roll, voice, at); });
+        }
+        cursorMoved();
+        return true;
+    }
+    return false;
 }
 
 void EditionPage::flushChanges()

@@ -59,6 +59,7 @@ public:
         cmdExportRoll = 0x3070, cmdSelectAll, cmdSelectRight, cmdSelectLeft, cmdSelectUp, cmdSelectDown,                                               // stage 4a
         cmdLock, cmdMute, cmdSolo, cmdSoundSelection, cmdPlaySelection, cmdInspect,
         cmdDeleteSelection = 0x3080, cmdSnapPitch,                                                                                                     // stage 4b
+        cmdLinearEdit = 0x3084,             // stage 4c.2: entry note by note
         cmdNoteKey = 0x3090                 // stage 4c.1: one command for every EditionPage::NoteKey, in their order (28 of them)
     };
 

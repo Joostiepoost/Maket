@@ -157,7 +157,7 @@ option(MAKET_BUILD_TESTS "Build the MaketTests console program" OFF)
 if(MAKET_BUILD_TESTS)
     juce_add_console_app(MaketTests PRODUCT_NAME "MaketTests")
     juce_generate_juce_header(MaketTests)
-    target_sources(MaketTests PRIVATE Tests/MaketTests.cpp Tests/BachTests.cpp Tests/BachWriteTests.cpp Tests/OscTests.cpp Tests/TimingTests.cpp Tests/MappingTests.cpp Tests/StudyTests.cpp Tests/NotationTests.cpp Tests/PlayingTests.cpp Tests/SynthTests.cpp Tests/SpeedTests.cpp Tests/StateTests.cpp Tests/ProjectTests.cpp Tests/SoundTests.cpp Tests/SurfaceTests.cpp Tests/EditTests.cpp Tests/MouseEditTests.cpp Tests/KeyEditTests.cpp ${MAKET_CORE_SOURCES})
+    target_sources(MaketTests PRIVATE Tests/MaketTests.cpp Tests/BachTests.cpp Tests/BachWriteTests.cpp Tests/OscTests.cpp Tests/TimingTests.cpp Tests/MappingTests.cpp Tests/StudyTests.cpp Tests/NotationTests.cpp Tests/PlayingTests.cpp Tests/SynthTests.cpp Tests/SpeedTests.cpp Tests/StateTests.cpp Tests/ProjectTests.cpp Tests/SoundTests.cpp Tests/SurfaceTests.cpp Tests/EditTests.cpp Tests/MouseEditTests.cpp Tests/KeyEditTests.cpp Tests/LinearEditTests.cpp ${MAKET_CORE_SOURCES})
     target_compile_definitions(MaketTests PRIVATE
         ${MAKET_DEFINITIONS} JUCE_STANDALONE_APPLICATION=1
         MAKET_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")

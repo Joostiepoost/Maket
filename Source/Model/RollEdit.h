@@ -209,6 +209,46 @@ namespace edit
     /** bach's "Retranscribe Pitches": the selected notes are spelled the automatic way again. */
     bool retranscribe (Roll&, const RollSelection&);
 
+    // --- Stage 4c.2: the time grid ----------------------------------------------------------
+
+    /** A time on the nearest line of a grid of `step` ms that has a line at 0; never before 0. */
+    double snapMs (double ms, double step);
+    /** bach's snaponset: the selected chords start on the nearest line of the grid. */
+    bool snapOnsets (Roll&, RollSelection&, double step);
+    /** bach's snaptail: the selected notes end on the nearest line of the grid (never shorter than 1 ms). A glide keeps its shape. */
+    bool snapTails (Roll&, const RollSelection&, double step);
+
+    // --- Stage 4c.2: entry note by note (bach's linear editing) ------------------------------
+    //
+    // A cursor stands in one voice, at a time and on a natural note; letters, digits and a few other keys
+    // put notes there or change the chord that starts there. What follows is what those keys do to the
+    // roll; where the cursor is and how it moves is the window's affair (UI/EditionPage).
+
+    /** The chord of a voice that starts at `ms`, give or take `tolerance` ms: its index, or -1. */
+    int chordAtOnset (const Roll&, int voice, double ms, double tolerance);
+    /** When the longest note of a chord ends. */
+    double endOf (const Chord&);
+    /** The natural note of a letter (0 is C, 6 is B) nearest to a pitch; of two as near, the one in the pitch's own octave (as bach). */
+    double nearestOfLetter (double aroundCents, int degree);
+    /** The note of a chord that is drawn on the cursor's line or space (`cursorCents`, a natural note), on a grid
+        of `toneDivision` steps to the tone: its index, or -1. A C sharp is drawn on C; a D flat on D. */
+    int noteOnCursor (const Chord&, double cursorCents, int toneDivision);
+
+    /** A letter (K55): the note on the cursor, or else every note of the chord, becomes that natural note, the one nearest to the cursor. */
+    bool linearPitch (Roll&, int voice, int chord, double cursorCents, int degree, int toneDivision);
+    /** + and - (K57): the note on the cursor, or else every note of the chord, goes a step of the pitch grid up
+        (`direction` 1) or down (-1) and keeps its letter: C, C an eighth sharp ... C sharp, where a sign reaches. */
+    bool linearAlter (Roll&, int voice, int chord, double cursorCents, int direction, int toneDivision);
+    /** A digit (K54): every note of the chord gets this duration. */
+    bool linearDuration (Roll&, int voice, int chord, double duration);
+    /** The control key with + and - (K57): every note's duration changes by `ms`, or is multiplied by `factor` when that is not 1. */
+    bool linearStretch (Roll&, int voice, int chord, double ms, double factor);
+    /** N (K56): one more note in the chord, on the cursor, as long as the chord's first note. False when the chord has that very pitch already. */
+    bool linearAddNote (Roll&, int voice, int chord, double cursorCents, int velocity);
+    /** Backspace (K58) and shift with it (K59): the chord goes, or only its note on the cursor (the chord with it when that was its last). */
+    bool linearDeleteChord (Roll&, int voice, int chord);
+    bool linearDeleteNote (Roll&, int voice, int chord, double cursorCents, int toneDivision);
+
     // --- For playing ---------------------------------------------------------------------
 
     /** The roll with nothing but the selected notes (voices, header and markers stay, so every voice keeps

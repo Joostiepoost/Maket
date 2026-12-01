@@ -141,7 +141,8 @@ void testSettings (const juce::File& work)
                                 : s.kind == SettingKind::audioDevice ? "audio device"
                                 : s.kind == SettingKind::level ? "level"
                                 : s.kind == SettingKind::milliseconds ? "milliseconds"
-                                : s.kind == SettingKind::duration ? "length" : "port";
+                                : s.kind == SettingKind::duration ? "length"
+                                : s.kind == SettingKind::onOff ? "on or off" : s.kind == SettingKind::count ? "count" : "port";
         const juce::String def (s.defaultValue);
         line ("| " + juce::String (s.group) + ": " + s.label + " | " + kind + " | "
               + (def.isEmpty() ? "not set" : "`" + def + "`") + " | `" + s.key + "` |");
@@ -318,7 +319,7 @@ juce::String plainName (const juce::String& name)
 
 void testMaterial (const juce::File& temp)
 {
-    line ("## 19. Test material");
+    line ("## 20. Test material");
     line();
     line ("The files Joost puts in the repository's `Temp` folder are what the coming steps are tested on. "
           "This section lists what the program finds there; nothing is read yet. A missing file is not a "
@@ -440,6 +441,7 @@ int main (int argc, char** argv)
     std::cout << "Editing..." << std::endl;              testEditing (work, sourceDir.getChildFile ("Temp"));
     std::cout << "The mouse on notes..." << std::endl;   testMouseEditing (work);
     std::cout << "The keys on notes..." << std::endl;    testKeyEditing (work);
+    std::cout << "The time grid, entry note by note..." << std::endl;    testLinearEditing (work);
     std::cout << "Test material..." << std::endl;        testMaterial (sourceDir.getChildFile ("Temp"));
 
     work.deleteRecursively();

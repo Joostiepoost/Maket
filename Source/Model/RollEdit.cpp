@@ -1113,6 +1113,205 @@ bool retranscribe (Roll& roll, const RollSelection& selection)
     });
 }
 
+// --- Stage 4c.2: the time grid ----------------------------------------------------------
+
+double snapMs (double ms, double step)
+{
+    if (step <= 0.0) return juce::jmax (0.0, ms);
+    return juce::jmax (0.0, std::round (ms / step) * step);
+}
+
+bool snapOnsets (Roll& roll, RollSelection& selection, double step)
+{
+    if (step <= 0.0) return false;
+    tag (roll, selection);
+    bool any = false;
+    for (auto& voice : roll.voices)
+    {
+        if ((voice.flags & flagLocked) != 0) continue;
+        for (auto& chord : voice.chords)
+        {
+            if ((chord.flags & flagLocked) != 0) continue;
+            bool chosen = false, free = false;
+            for (const auto& note : chord.notes)
+                if ((note.flags & flagTagged) != 0) { chosen = true; free = free || (note.flags & flagLocked) == 0; }
+            if (! chosen || ! free) continue;
+            const double wanted = snapMs (chord.onset, step);
+            if (juce::exactlyEqual (wanted, chord.onset)) continue;
+            chord.onset = wanted;
+            any = true;
+        }
+    }
+    tidy (roll);
+    untag (roll, selection);
+    return any;
+}
+
+bool snapTails (Roll& roll, const RollSelection& selection, double step)
+{
+    if (step <= 0.0) return false;
+    return forEachFree (roll, selection, [step] (Chord& chord, Note& note)
+    {
+        double end = snapMs (chord.onset + note.duration, step);
+        if (end <= chord.onset) end += step;                    // the line the note starts on is no end for it
+        const double wanted = juce::jmax (1.0, end - chord.onset);
+        if (std::abs (wanted - note.duration) < 1.0e-9) return false;
+        note.duration = wanted;
+        return true;
+    });
+}
+
+// --- Stage 4c.2: entry note by note ------------------------------------------------------
+
+int chordAtOnset (const Roll& roll, int voice, double ms, double tolerance)
+{
+    if (voice < 0 || voice >= (int) roll.voices.size()) return -1;
+    const auto& chords = roll.voices[(size_t) voice].chords;
+    for (size_t c = 0; c < chords.size(); ++c)
+        if (chords[c].onset >= ms - tolerance && chords[c].onset <= ms + tolerance) return (int) c;
+    return -1;
+}
+
+double endOf (const Chord& chord)
+{
+    double longest = 0.0;
+    for (const auto& note : chord.notes) longest = juce::jmax (longest, note.duration);
+    return chord.onset + longest;
+}
+
+double nearestOfLetter (double around, int degree)
+{
+    static constexpr double centsOfDegree[7] = { 0.0, 200.0, 400.0, 500.0, 700.0, 900.0, 1100.0 };
+    double wanted = centsOfDegree[juce::jlimit (0, 6, degree)] + 1200.0 * std::floor (around / 1200.0);
+    if (std::abs (wanted + 1200.0 - around) < std::abs (wanted - around))        wanted += 1200.0;
+    else if (std::abs (wanted - 1200.0 - around) < std::abs (wanted - around))   wanted -= 1200.0;
+    return wanted;
+}
+
+int noteOnCursor (const Chord& chord, double cursorCents, int toneDivision)
+{
+    for (size_t n = 0; n < chord.notes.size(); ++n)
+    {
+        const auto drawn = notation::spellAs (chord.notes[n].pitchName, chord.notes[n].cents, toneDivision);
+        if (std::abs (notation::centsOf ({ drawn.steps, 0 }) - cursorCents) < 0.5) return (int) n;
+    }
+    return -1;
+}
+
+namespace
+{
+    Chord* freeChord (Roll& roll, int voice, int chord)
+    {
+        if (voice < 0 || voice >= (int) roll.voices.size()) return nullptr;
+        auto& v = roll.voices[(size_t) voice];
+        if ((v.flags & flagLocked) != 0 || chord < 0 || chord >= (int) v.chords.size()) return nullptr;
+        return (v.chords[(size_t) chord].flags & flagLocked) != 0 ? nullptr : &v.chords[(size_t) chord];
+    }
+
+    /** The note on the cursor alone, or all of them when none is drawn there (as bach). */
+    template <typename Do>
+    bool onCursorOrAll (Chord& chord, double cursorCents, int toneDivision, Do&& change)
+    {
+        const int at = noteOnCursor (chord, cursorCents, toneDivision);
+        bool any = false;
+        for (size_t n = 0; n < chord.notes.size(); ++n)
+            if ((at < 0 || at == (int) n) && (chord.notes[n].flags & flagLocked) == 0)
+                any = change (chord.notes[n]) || any;
+        return any;
+    }
+}
+
+bool linearPitch (Roll& roll, int voice, int chord, double cursorCents, int degree, int toneDivision)
+{
+    auto* c = freeChord (roll, voice, chord);
+    if (c == nullptr || degree < 0 || degree > 6) return false;
+    const double wanted = nearestOfLetter (cursorCents, degree);
+    return onCursorOrAll (*c, cursorCents, toneDivision, [wanted] (Note& note)
+    {
+        if (juce::exactlyEqual (note.cents, wanted) && note.pitchName.isEmpty()) return false;
+        note.cents = wanted;
+        note.pitchName.clear();
+        return true;
+    });
+}
+
+bool linearAlter (Roll& roll, int voice, int chord, double cursorCents, int direction, int toneDivision)
+{
+    auto* c = freeChord (roll, voice, chord);
+    if (c == nullptr || direction == 0 || toneDivision < 1) return false;
+    const double step = 200.0 / toneDivision * (direction > 0 ? 1.0 : -1.0);
+    return onCursorOrAll (*c, cursorCents, toneDivision, [step, toneDivision] (Note& note)
+    {
+        // The letter it is drawn with stays, as far as a sign reaches (bach: the same degree, the alteration a step on).
+        const auto drawn = notation::spellAs (note.pitchName, note.cents, toneDivision);
+        note.cents = juce::jlimit (0.0, 12700.0, note.cents + step);
+        const double off = (note.cents - notation::centsOf ({ drawn.steps, 0 })) / 25.0;
+        const bool reaches = std::abs (off - std::round (off)) < 1.0e-6 && std::abs (off) <= 8.0;
+        const notation::Spelling kept { drawn.steps, (int) std::lround (off) };
+        note.pitchName = reaches && ! (kept == notation::spell (note.cents, toneDivision)) ? notation::pitchNameFor (kept, note.cents) : juce::String();
+        return true;
+    });
+}
+
+bool linearDuration (Roll& roll, int voice, int chord, double duration)
+{
+    auto* c = freeChord (roll, voice, chord);
+    if (c == nullptr || duration < 1.0) return false;
+    bool any = false;
+    for (auto& note : c->notes)
+        if ((note.flags & flagLocked) == 0 && std::abs (note.duration - duration) > 1.0e-9) { note.duration = duration; any = true; }
+    return any;
+}
+
+bool linearStretch (Roll& roll, int voice, int chord, double ms, double factor)
+{
+    auto* c = freeChord (roll, voice, chord);
+    if (c == nullptr) return false;
+    bool any = false;
+    for (auto& note : c->notes)
+    {
+        if ((note.flags & flagLocked) != 0) continue;
+        const double wanted = juce::jmax (1.0, juce::exactlyEqual (factor, 1.0) ? std::round (note.duration + ms) : note.duration * factor);
+        if (std::abs (wanted - note.duration) > 1.0e-9) { note.duration = wanted; any = true; }
+    }
+    return any;
+}
+
+bool linearAddNote (Roll& roll, int voice, int chord, double cursorCents, int velocity)
+{
+    auto* c = freeChord (roll, voice, chord);
+    if (c == nullptr || c->notes.empty()) return false;
+    for (const auto& note : c->notes)
+        if (std::abs (note.cents - cursorCents) < 0.5) return false;
+    Note added;
+    added.cents = cursorCents;
+    added.duration = c->notes.front().duration;
+    added.velocity = juce::jlimit (1, 127, velocity);
+    c->notes.push_back (added);
+    return true;
+}
+
+bool linearDeleteChord (Roll& roll, int voice, int chord)
+{
+    if (freeChord (roll, voice, chord) == nullptr) return false;
+    auto& chords = roll.voices[(size_t) voice].chords;
+    for (const auto& note : chords[(size_t) chord].notes)
+        if ((note.flags & flagLocked) != 0) return false;
+    chords.erase (chords.begin() + chord);
+    return true;
+}
+
+bool linearDeleteNote (Roll& roll, int voice, int chord, double cursorCents, int toneDivision)
+{
+    auto* c = freeChord (roll, voice, chord);
+    if (c == nullptr) return false;
+    const int at = noteOnCursor (*c, cursorCents, toneDivision);
+    if (at < 0 || (c->notes[(size_t) at].flags & flagLocked) != 0) return false;
+    if (c->notes.size() == 1) return linearDeleteChord (roll, voice, chord);
+    c->notes.erase (c->notes.begin() + at);
+    return true;
+}
+
 // --- For playing -------------------------------------------------------------------------
 
 Roll onlySelected (const Roll& roll, const RollSelection& selection, bool atOnce)

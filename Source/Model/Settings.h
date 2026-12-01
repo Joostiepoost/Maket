@@ -30,7 +30,9 @@ enum class SettingKind
     audioDevice,    // the name of an audio output device; empty for the computer's default output
     level,          // a level in dB, -60 to 6, with at most one decimal
     milliseconds,   // a shift in time in ms, -200 to 200, with at most one decimal
-    duration        // a length in ms, a whole number from 1 to 60000 (stage 4c.1)
+    duration,       // a length in ms, a whole number from 1 to 60000 (stage 4c.1)
+    onOff,          // "on" or "off" (stage 4c.2)
+    count           // a whole number from 1 to 100 (stage 4c.2)
 };
 
 struct SettingInfo
@@ -78,6 +80,8 @@ public:
 
     /** A frequency (or any number) as a number. */
     double getDouble (const juce::String& key) const;
+    /** An on/off setting. */
+    bool isOn (const juce::String& key) const       { return get (key) == "on"; }
 
     /** A folder setting as a folder, with ~ expanded. An empty setting gives
         an invalid File. */

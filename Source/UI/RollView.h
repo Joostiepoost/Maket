@@ -101,6 +101,30 @@ public:
     /** Stage 4c.1: the sound key and a click on empty paper: the selection is to sound at once. */
     std::function<void()> onSoundWanted;
 
+    // --- Stage 4c.2: the time grid, what is shown, the cursor of entry note by note ---
+
+    /** The lines of the paper: following the zoom as the ruler does (`fixed` false), or one every `periodMs`
+        divided in `parts`. Parts that would lie closer than five pixels are left out, as in bach. */
+    void setGrid (bool fixed, double periodMs, int parts);
+    /** The distance between two lines of the paper as they are drawn now, and between two main lines, in ms.
+        This is what snapping goes by (bach's current_grid_subdivision_ms). */
+    double gridStepMs() const;
+    double gridMainMs() const;
+    bool gridIsFixed() const        { return gridFixed; }
+    /** Chords without their stems, notes without the line of their duration (glides stay). */
+    void setShown (bool stems, bool durationLines);
+
+    /** The cursor of bach's linear editing: a line through the staves of a voice at a time, with a tick on a
+        natural note (`step` counts lines and spaces from middle C). */
+    struct LinearCursor { bool on = false; int voice = 0; double ms = 0.0; int step = 0; };
+    void setLinearCursor (const LinearCursor& where);
+    /** Scrolls so that the cursor shows (bach: to a fifth from the left edge). */
+    void revealTime (double ms);
+    /** The key of linear editing and a click on a staff, not on a note: the cursor is wanted there. */
+    std::function<void (int voice, double ms, int step)> onLinearWanted;
+    /** Any other press of the mouse while the cursor stands: linear editing is over (as in bach). */
+    std::function<void()> onLinearLeft;
+
     /** How the voices are stacked (for changes that need the heights). */
     const maket::notation::RollLayout& layout() const      { return rollLayout; }
     /** How much time the paper shows at this zoom. */
@@ -285,6 +309,15 @@ private:
     juce::Rectangle<float> rectangleBox() const;                        // the selection rectangle being dragged, where it is now
     void timerCallback() override;
     juce::Point<float> lastMouse;
+
+    // Stage 4c.2
+    bool gridFixed = false;
+    double gridPeriodMs = 1000.0;
+    int gridParts = 10;
+    bool stemsShown = true, durationLinesShown = true;
+    LinearCursor linearCursor;
+    void gridSteps (double& majorSeconds, double& minorSeconds) const;
+    void paintLinearCursor (juce::Graphics&);
     void updatePointer (juce::Point<float> at, const juce::ModifierKeys&);     // the shape of the mouse pointer for where it is
     void modifierKeysChanged (const juce::ModifierKeys&) override;
     double pressedUnits = 0.0;                          // the height of the press on the paper

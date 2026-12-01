@@ -372,6 +372,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
         c.add (id);
     for (int i = 0; i < numNoteKeys; ++i)
         c.add (cmdNoteKey + i);
+    c.add (cmdLinearEdit);
 }
 
 bool MainComponent::openRollFile (const juce::File& file)
@@ -533,10 +534,16 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             if (bindings.get ("roll.delete").toText() == "backspace") info.defaultKeypresses.add (juce::KeyPress (juce::KeyPress::deleteKey));     // the other delete key
             info.setActive (rollInFront && editor()->hasSelection());
             return;
+        case cmdLinearEdit:
+            info.setInfo ("Entry note by note", "bach's linear editing: a cursor on a staff; A to G and the digits put notes there. Again, or Esc, ends it", "Notes", 0);
+            addKey (info, "roll.linearEdit");
+            info.setTicked (rollInFront && editor()->inLinearEdit());
+            info.setActive (rollInFront);
+            return;
         case cmdSnapPitch:
             info.setInfo ("Snap pitch to the grid when editing", "Dragged and added notes land on the roll's pitch grid (bach's snappitch)", "Edit", 0);
             addKey (info, "roll.snapPitch");
-            info.setTicked (EditionPage::snapsPitch());
+            info.setTicked (settings.isOn ("snapPitch"));
             info.setActive (true);
             return;
         case cmdInspect:
@@ -640,9 +647,22 @@ bool MainComponent::perform (const InvocationInfo& info)
                  + (info.invocationMethod == InvocationInfo::fromKeyPress ? "by its key, taken by Maket"
                     : info.invocationMethod == InvocationInfo::fromMenu ? "from the menu bar"
                     : info.invocationMethod == InvocationInfo::fromButton ? "from a button" : "directly"));
+    if (info.commandID == cmdLinearEdit)
+    {
+        // Not while a value is typed (the key is a capital N).
+        if (info.invocationMethod == InvocationInfo::fromKeyPress
+            && dynamic_cast<juce::TextEditor*> (juce::Component::getCurrentlyFocusedComponent()) != nullptr)
+            return true;
+        if (auto* edition = editor())
+            if (tabBar.getCurrent() == Tabs::library)
+                edition->toggleLinearEdit();
+        commandManager.commandStatusChanged();
+        return true;
+    }
     if (info.commandID == cmdSnapPitch)
     {
-        EditionPage::setSnapsPitch (! EditionPage::snapsPitch());
+        settings.set ("snapPitch", settings.isOn ("snapPitch") ? "off" : "on");
+        settings.save();
         commandManager.commandStatusChanged();
         return true;
     }
@@ -767,7 +787,7 @@ void MainComponent::addToMenu (juce::PopupMenu& menu, juce::CommandID id)
 {
     juce::ApplicationCommandInfo info (id);
     getCommandInfo (id, info);
-    const bool noteKey = id >= cmdNoteKey && id < cmdNoteKey + numNoteKeys;
+    const bool noteKey = (id >= cmdNoteKey && id < cmdNoteKey + numNoteKeys) || id == cmdLinearEdit;
     if (! noteKey)
     {
         menu.addCommandItem (&commandManager, id);
@@ -783,6 +803,7 @@ void MainComponent::addToMenu (juce::PopupMenu& menu, juce::CommandID id)
     juce::PopupMenu::Item item (name);
     item.itemID = (int) id;
     item.isEnabled = (info.flags & juce::ApplicationCommandInfo::isDisabled) == 0;
+    item.isTicked = (info.flags & juce::ApplicationCommandInfo::isTicked) != 0;
     item.action = [this, id] { commandManager.invokeDirectly (id, true); };
     menu.addItem (item);
 }
@@ -845,6 +866,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addSubMenu ("To the nearest", letters);
         m.addSeparator();
         add (m, { K::respell, K::snapToGrid, K::retranscribe });
+        m.addSeparator();
+        addToMenu (m, cmdLinearEdit);
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdSnapPitch);
     }

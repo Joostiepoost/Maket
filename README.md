@@ -76,7 +76,7 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 3f | The closing: one project, one orchestra (the library plays by the project's list too); a double click on a block opens its snippet; the timing project and the large surface for the closing tests; **3f.1** a redraw of a large surface made lighter | 3f tested by Joost on 29 Nov; 3f.1 built 29 Nov |
 | 4a | Roll editing, first stage: selecting with the mouse and the keys as in bach.roll, the menus of the right button, lock, mute and solo, typed values in the inspector, undo, every change kept in the snippet, export as bach text, playing the selection, zoom by region and the dragging hand, the loop's ends and bar; every key and mouse gesture changeable under Utilities > Keys and mouse | tested by Joost on 1 Dec |
 | 4b | The mouse on notes: adding and deleting, dragging pitch and onset (with a change of voice), duration and glide by the tail, velocity, copying, trimming, bach's dilation rectangle, slicing; the pitch names in the inspector as "F5 -1/8" | done; tested by Joost on 1 Dec |
-| 4c | The keyboard and linear editing. In parts: **4c.1** the paper scrolls along with a drag; the arrows on notes (onset, duration, pitch, octave), ⌃A to ⌃G, the next spelling of a pitch, Snap Pitch To Grid, Retranscribe Pitches; the selection sounds on ⌥V and with ⌘-click on empty paper; **4c.2** the time grid, entry note by note (linear editing), the digit row of an azerty keyboard, the View settings | 4c.1 built 1 Dec |
+| 4c | The keyboard and linear editing. In parts: **4c.1** the paper scrolls along with a drag; the arrows on notes (onset, duration, pitch, octave), ⌃A to ⌃G, the next spelling of a pitch, Snap Pitch To Grid, Retranscribe Pitches; the selection sounds on ⌥V and with ⌘-click on empty paper; **4c.2** what the test of 4c.1 found (keys on the Mac, the pointer of a trim, the larger signs), the time grid and its snapping, the View settings, entry note by note (linear editing) with the digit row of an azerty keyboard | 4c.1 tested by Joost on 1 Dec; 4c.2 built 1 Dec |
 | 4d | Copy, paste, duplicate, align, distribute, legato, ripple delete | |
 | 4e | Pitch breakpoints and the slots as bach shows them (dynamics, lyrics, llll and function slots) | |
 | 4f | Voices and markers: clefs, names, order, ensembles; markers and their roles | |
@@ -1317,6 +1317,57 @@ Not yet: the time grid and its snapping, entry note by note (⇧N), the digit ro
 2. Then the checklist of stage 4c.1 in the Claude doc "Maket — step 4: sign-off checklists".
 
 On the test machine here the control key is the command key: the keys with ⌃ (trim with the arrows, the octave into another voice, ⌃A to ⌃G) were tried with other keys set in the keys file, or as plain letters.
+
+### After the test of 4c.1 (1 Dec)
+
+All checks passed. What Joost found, and what was done about it in 4c.2:
+
+- **⌃⌥→ and ⌃⌥← did the same as ⌥→ and ⌥←; an arrow held down gave the alert sound.** Neither happens on the test machine here, which has no menu bar. On the Mac the items of the menu Notes carried their keys as the menu bar's own, and the menu bar is known to match a key with the control key loosely (it took the item of ⌥→) and it stood between a held key and Maket. These items no longer hand their key to the menu bar: Maket takes the key presses itself, matches them exactly and takes every repeat, and the item's name ends in its key. This is the likely cause, not a proven one; hence the key log below.
+- **The bracket pointer of a trim never showed.** Its point was given in the pixels it is drawn in, twice the size it is shown at, and so lay on the image's edge; the Mac then showed nothing. Found by reading the pointer's image on the test machine. Fixed.
+- **Spellings with a double sharp, a double flat or a larger microtonal sign**, for scores that players read: offered now, as in bach's menu.
+- With nothing selected the keys on notes gave the alert sound; they now say "Nothing is selected." in the roll's bar.
+
+## Using stage 4c.2
+
+**The keys on the Mac.** The items of the menu Notes show their key behind their name ("Later      →") instead of at the right edge. Nothing else changes in their use.
+
+**The key log.** Utilities > Keys and mouse > "Copy the key log" puts on the clipboard the last 200 key presses Maket got and the commands that ran, each with the way it came: "by its key, taken by Maket" or "from the menu bar". When a key does something else than its row on that page says: press it, copy the log, paste it where you report it.
+
+**The spellings of a pitch** are bach's three now: the automatic one, then the natural note below and the one above with the sign that leads to the pitch, the smaller sign first. ⌥E on a C sharp: D flat, B double sharp, C sharp again. A D: C double sharp, E double flat. The new signs: the sharp and the flat with an arrow (five eighths), the sharp with three strokes and the two flats back to back (three quarters), those with an arrow (seven eighths), the double sharp and the double flat. A neighbour that would need more than a whole tone is left out.
+
+**View settings** is a button in a roll's bar. Its menu holds, for all rolls and kept between runs (they are also in Utilities > Preferences > Editing a roll, where any value can be typed):
+
+- *Snap when editing*: pitch to the pitch grid (as before; the switch of the menu Notes is the same one); onsets to the time grid; ends to the time grid.
+- *Time grid*: the lines of the paper follow the zoom, as the ruler does (as before), or have a fixed size: a period in ms divided in parts (bach's gridperiodms and numgridsubdivisions; 1000 ms in 10 parts). Parts that would lie closer than five pixels are left out.
+- *Entry note by note*: its time step (100 ms); whether it goes by the time grid when that has a fixed size; whether the cursor goes on to the end of a note just entered; whether a chord sounds when it is entered.
+- *Show*: stems, duration lines.
+
+**Snapping to the time grid** goes by the lines you see. With "onsets" on, a chord you drag or add starts on a line, and → and ← move it from line to line (with ⇧: from main line to main line). With "ends" on, the same for the end of a note, with the tail and with ⌥→ and ⌥←. While you drag, the notes show at once where they will lie (bach snaps when you let go). Hold ⌃ while dragging to go between the lines, as in bach; a trim (⇧⌃) never snaps.
+
+**Entry note by note** is bach's linear editing.
+
+- Begin: ⇧N (the menu Notes: "Entry note by note"). The cursor comes at the first selected note, or else at the playhead in the first voice. Or ⌃-click on a staff, not on a note: the cursor comes there; inside the mode the same click moves it.
+- The cursor is an ochre line through the staves of one voice, with a tick on a line or space: a time, and a natural note.
+- → ←: by the time step; with ⇧ four steps. ⌥→ ⌥←: by 1 ms, with ⇧ by 10. ⌘→ ⌘←: to the next or previous chord, or first to the end of a chord whose notes end before the next begins. With a time grid of a fixed size (and the switch on): from line to line, with ⇧ from main line to main line.
+- ↑ ↓: the tick a line or space up or down; with ⇧ an octave. ⌘↑ ⌘↓: to the voice above or below.
+- A to G: where no chord starts at the cursor, a new note of that letter, the one nearest to the tick, as long as the last digit you pressed (at first 4 steps); where a chord starts there, the note drawn on the tick becomes that letter, or all its notes when none is drawn there.
+- 1 to 9 and 0 (ten): where no chord starts at the cursor, a new note on the tick, that many time steps long; where one does, that becomes the duration of its notes. On an azerty keyboard the row & é " ' ( § è ! ç à counts as 1 to 0 without ⇧; the digits themselves and the number pad work too. (bach's code takes only 1 to 8; its list says 1 to 0, and so does Maket.)
+- N: one more note in the chord at the cursor, on the tick.
+- + and -: the note on the tick (or all) a step of the pitch grid up or down, keeping its letter. ⌃+ and ⌃-: the duration of the chord at the cursor by 1 ms, with ⇧ by 10, with ⌥ doubled or halved; where no chord starts at the cursor, the same for the time step itself.
+- ⌫: the chord at the cursor goes. ⇧⌫: only its note on the tick.
+- After a note is entered the cursor goes on to its end, and the chord sounds (both can be turned off in the View settings).
+- End: Esc, ⇧N again, or any press of the mouse that is not the ⌃-click.
+
+Every step can be undone. Inside the mode the keys are bach's and fixed for now; ⇧N and the ⌃-click are on the page Keys and mouse.
+
+Not yet: the arrows on selected tails and on a glide's points (4e); the font size of slots shown in the background (4e, with the slots).
+
+### Testing stage 4c.2
+
+1. `./build.sh tests` should end with "All 276 checks passed"; please push the report. Section 19 is new: the time grid's snapping, the chord and the note at the cursor, what each key of entry note by note does, the new settings.
+2. Then the checklist of stage 4c.2 in the Claude doc "Maket — step 4: sign-off checklists".
+
+The test machine here has no menu bar, so the first point above (the keys through the Mac's menu bar) could not be tried here at all; and its control key is the command key, so ⌃-click was tried with another key.
 
 ## The repository
 

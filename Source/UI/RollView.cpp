@@ -206,6 +206,105 @@ void RollView::revealSelection()
     }
 }
 
+// --- Stage 4c.2: the time grid, what is shown, the cursor of entry note by note ---
+
+void RollView::gridSteps (double& major, double& minor) const
+{
+    const double pixelsPerSecond = pixelsPerMs() * 1000.0;
+    tickSteps (pixelsPerSecond, major, minor);
+    if (! gridFixed) return;
+    // A grid of a fixed size, as long as its main lines can be told apart at this zoom; else the lines follow the zoom.
+    const double period = gridPeriodMs / 1000.0;
+    if (period * pixelsPerSecond < 5.0) return;
+    major = period;
+    minor = period / juce::jmax (1, gridParts);
+    if (minor * pixelsPerSecond < 5.0) minor = major;      // bach: only the divisions
+}
+
+double RollView::gridStepMs() const
+{
+    double major = 1.0, minor = 0.5;
+    gridSteps (major, minor);
+    return minor * 1000.0;
+}
+
+double RollView::gridMainMs() const
+{
+    double major = 1.0, minor = 0.5;
+    gridSteps (major, minor);
+    return major * 1000.0;
+}
+
+void RollView::setGrid (bool fixed, double periodMs, int parts)
+{
+    if (fixed == gridFixed && juce::exactlyEqual (periodMs, gridPeriodMs) && parts == gridParts) return;
+    gridFixed = fixed;
+    gridPeriodMs = juce::jmax (1.0, periodMs);
+    gridParts = juce::jmax (1, parts);
+    paperLayer.repaint();
+}
+
+void RollView::setShown (bool stems, bool durationLines)
+{
+    if (stems == stemsShown && durationLines == durationLinesShown) return;
+    stemsShown = stems;
+    durationLinesShown = durationLines;
+    paperLayer.repaint();
+}
+
+void RollView::setLinearCursor (const LinearCursor& where)
+{
+    linearCursor = where;
+    overlayLayer.repaint();
+}
+
+void RollView::revealTime (double ms)
+{
+    const auto area = rollArea();
+    const double x = xOf (ms);
+    if (x >= area.getX() + 2 && x <= area.getRight() - 8) return;
+    scrollMs = juce::jmax (0.0, ms - 0.2 * area.getWidth() / pixelsPerMs());
+    viewChanged();
+}
+
+void RollView::paintLinearCursor (juce::Graphics& g)
+{
+    if (! linearCursor.on || linearCursor.voice < 0 || linearCursor.voice >= (int) rollLayout.voices.size()) return;
+    const auto& place = rollLayout.voices[(size_t) linearCursor.voice];
+    if (place.hidden) return;
+    const auto area = rollArea().toFloat();
+    const float x = (float) xOf (linearCursor.ms);
+    if (x < area.getX() - 2.0f || x > area.getRight() + 2.0f) return;
+
+    // bach's lineareditcolor, and its shape: a line through the staves, on to the cursor's note when that lies
+    // outside them with its ledger lines, and a tick on the note.
+    const juce::Colour colour = juce::Colour::fromFloatRGBA (0.78f, 0.63f, 0.04f, 1.0f);
+    const float space = spacePixels();
+    const float top = (float) yOf (place.offset + place.clef.topUnits()), bottom = (float) yOf (place.offset + place.clef.bottomUnits());
+    const float y = (float) yOf (place.offset + place.clef.unitsOf ((double) linearCursor.step));
+    juce::Graphics::ScopedSaveState state (g);
+    g.reduceClipRegion (area.toNearestInt());
+    g.setColour (colour);
+    g.fillRect (juce::Rectangle<float> (x - 1.0f, top, 2.0f, bottom - top));
+    const float pitch = space;                                  // from one line to the next
+    if (y < top)
+    {
+        g.fillRect (juce::Rectangle<float> (x - 0.5f, y, 1.0f, top - y));
+        g.setColour (staffLine);
+        for (float ly = top - pitch; ly > y - 0.25f * pitch; ly -= pitch)
+            g.fillRect (juce::Rectangle<float> (x - 1.1f * space, ly - 0.5f, 2.2f * space, 1.0f));
+    }
+    else if (y > bottom)
+    {
+        g.fillRect (juce::Rectangle<float> (x - 0.5f, bottom, 1.0f, y - bottom));
+        g.setColour (staffLine);
+        for (float ly = bottom + pitch; ly < y + 0.25f * pitch; ly += pitch)
+            g.fillRect (juce::Rectangle<float> (x - 1.1f * space, ly - 0.5f, 2.2f * space, 1.0f));
+    }
+    g.setColour (colour);
+    g.fillRect (juce::Rectangle<float> (x - 0.7f * space, y - 1.25f, 1.4f * space, 2.5f));
+}
+
 bool RollView::firstSelectedShows() const
 {
     const auto area = rollArea();
@@ -609,7 +708,7 @@ void RollView::paintPaper (juce::Graphics& g)
 
             // The time grid behind everything.
             double major = 1.0, minor = 0.5;
-            tickSteps (pixelsPerMs() * 1000.0, major, minor);
+            gridSteps (major, minor);
             const double first = std::floor (timeAt (area.getX()) / 1000.0 / minor) * minor;
             for (double t = juce::jmax (0.0, first); xOf (t * 1000.0) < area.getRight(); t += minor)
             {
@@ -723,6 +822,7 @@ void RollView::paintOverlay (juce::Graphics& g)
     }
 
     if (dilationShown) paintDilation (g);
+    paintLinearCursor (g);
 
     const float x = (float) xOf (playheadMs);
     if (x < (float) area.getX() - 1.0f || x > (float) area.getRight() + 1.0f) return;
@@ -1087,6 +1187,30 @@ void RollView::mouseDown (const juce::MouseEvent& e)
         setSelection (only);
         if (onSelectionChanged) onSelectionChanged (selected);
     };
+
+    // --- Stage 4c.2: entry note by note. Its key and a click on a staff, not on a note, puts the cursor there;
+    //     any other press of the mouse while the cursor stands ends it, and does nothing else (as in bach). ---
+    if (hit.part == Part::none && mouseIs ("mouse.roll.linearEdit", e.mods))
+    {
+        const double units = unitsAt (e.position.y);
+        const int voice = maket::notation::voiceAtUnits (rollLayout, units);
+        if (voice >= 0 && timeAt (e.x) >= 0.0)
+        {
+            const auto& place = rollLayout.voices[(size_t) voice];
+            const double within = units - place.offset;
+            if (within >= place.clef.topUnits() - stepUnits && within <= place.clef.bottomUnits() + stepUnits)
+            {
+                const double cents = maket::notation::centsAtUnits (place, units);
+                if (onLinearWanted) onLinearWanted (voice, timeAt (e.x), juce::roundToInt (maket::notation::stepAtCents (cents)));
+                return;
+            }
+        }
+    }
+    if (linearCursor.on)
+    {
+        if (onLinearLeft) onLinearLeft();
+        return;
+    }
 
     // --- Stage 4b: delete, copy, velocity. Stage 4c.1: the click on empty paper that bach adds a chord with lets
     //     the selection sound instead (Joost, 1 Dec 2026); a chord is added with a double click. ---
@@ -1664,7 +1788,7 @@ void RollView::paintNotes (juce::Graphics& g, juce::Rectangle<int> area)
                 g.setColour (colour);
                 if (n.glide.empty())
                 {
-                    if (endX > startX)
+                    if (endX > startX && durationLinesShown)
                     {
                         g.fillRect (juce::Rectangle<float> (startX, y - lineThickness * 0.5f, endX - startX, lineThickness));
                         g.fillRect (juce::Rectangle<float> (endX - tailWidth * 0.5f, y - tailHalf, tailWidth, 2.0f * tailHalf));
@@ -1710,7 +1834,7 @@ void RollView::paintNotes (juce::Graphics& g, juce::Rectangle<int> area)
                 }
 
                 // A head away from the stem: bach's branch, from the stem to above (or under) the head.
-                if (n.auxiliaryStem)
+                if (n.auxiliaryStem && stemsShown)
                 {
                     g.setColour (stemColour);
                     const float fromY = c.direction == 1 ? topY - 0.4f * stemLength : bottomY + 0.4f * stemLength;
@@ -1735,7 +1859,7 @@ void RollView::paintNotes (juce::Graphics& g, juce::Rectangle<int> area)
 
             // The stem.
             const float y1 = (float) yOf (c.stemFromUnits), y2 = (float) yOf (c.stemToUnits);
-            if (juce::jmax (y1, y2) >= top && juce::jmin (y1, y2) <= bottom)
+            if (stemsShown && juce::jmax (y1, y2) >= top && juce::jmin (y1, y2) <= bottom)
             {
                 g.setColour (stemColour);
                 const float x = c.direction == 1 ? stemX - thin : stemX;

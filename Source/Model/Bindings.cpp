@@ -160,6 +160,9 @@ const std::vector<BindingInfo>& Bindings::all()
         { "roll.snapToGrid",        "Roll: notes with the keys", "Snap Pitch To Grid",                      K::key, P::roll, "", "",                     "P17", "Moves the selected notes onto the roll's pitch grid. No key until you give it one; it is in the menus." },
         { "roll.retranscribe",      "Roll: notes with the keys", "Retranscribe Pitches",                    K::key, P::roll, "", "",                     "P18", "The selected notes are spelled anew, the automatic way. No key until you give it one; it is in the menus." },
 
+        // --- Entry note by note (stage 4c.2) ---
+        { "roll.linearEdit",        "Roll: notes with the keys", "Entry note by note (linear editing): begin or end", K::key, P::roll, "", "shift+N", "M34", "bach begins it with the control key and a click on a staff, which works here too. The cursor comes at the first selected note, or else at the playhead. Inside it the keys are bach's: A to G, the digits, N, + and -, backspace, the arrows, Esc." },
+
         // --- The inspector (stage 4a) ---
         { "inspector.next",     "Inspector (while it has the keys)", "Next element",                K::key, P::inspector, "", "right",  "K32", "The chord after this one." },
         { "inspector.previous", "Inspector (while it has the keys)", "Previous element",            K::key, P::inspector, "", "left",   "K32", "The chord before this one." },
@@ -184,6 +187,7 @@ const std::vector<BindingInfo>& Bindings::all()
 
         // --- Mouse: notes (stage 4b) ---
         { "mouse.roll.delete",      "Mouse: the roll", "Delete a note",                             K::mouse, P::rollNote,  "click on a notehead",                   "cmd",                "M1",  "The clicked note goes; a chord left without notes goes with it. What is locked stays." },
+        { "mouse.roll.linearEdit",  "Mouse: the roll", "Entry note by note: put the cursor here",  K::mouse, P::rollEmpty, "click on a staff, not on a note",       "ctrl",               "M34", "Begins bach's linear editing with its cursor at the clicked time, on the clicked line or space; inside it, moves the cursor there." },
         { "mouse.roll.sound",       "Mouse: the roll", "Let the selection sound at once",           K::mouse, P::rollEmpty, "click on empty paper",                  "cmd",                "M2",  "The selected notes sound now, all together, and stay selected. In bach this click adds a chord; in Maket a double click on empty paper does that (Joost, 1 Dec 2026)." },
         { "mouse.roll.copy",        "Mouse: the roll", "Copy the dragged notes",                    K::mouse, P::rollNote , "drag a notehead",                       "alt",                "M3",  "The selected notes are copied into new chords, and the copies are what you drag." },
         { "mouse.roll.copyInto",    "Mouse: the roll", "Copy into the same chord",                  K::mouse, P::rollNote , "drag a notehead up or down",            "alt+shift",          "M3",  "The copies stay in the chords of their originals and are dragged in pitch only." },

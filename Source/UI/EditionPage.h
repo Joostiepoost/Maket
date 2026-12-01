@@ -99,8 +99,18 @@ public:
     void deleteSelection();
     /** bach's "snap pitch to grid when editing": dragged and added notes land on the roll's pitch grid. On when
         Maket starts; one switch for all rolls; kept only while Maket runs until the View settings of stage 4c.2. */
-    static bool snapsPitch()                { return snapPitch; }
-    static void setSnapsPitch (bool on)     { snapPitch = on; }
+    bool snapsPitch() const                 { return settings.isOn ("snapPitch"); }
+
+    // --- Stage 4c.2: the View settings, and entry note by note ---
+    /** Hands what the settings say (the time grid, stems, duration lines) to the view; after any of them changed. */
+    void applyViewSettings();
+    /** The menu of the button "View settings" in the bar: the snap switches, the time grid, the time step, what is shown. */
+    void showViewSettings();
+    /** bach's linear editing, begun or ended. Begun: the cursor comes at the first selected note, or at the playhead. */
+    void toggleLinearEdit();
+    bool inLinearEdit() const               { return linear.on; }
+    bool keyPressed (const juce::KeyPress&) override;
+    void visibilityChanged() override;
 
     // --- Stage 4c.1: the keys on notes ---
     /** bach's arrows on the selection (K2 to K9), its control key with a letter (K14), and the spelling of a
@@ -186,7 +196,18 @@ private:
     void showMenu (int where, const maket::NoteRef&, double ms);
 
     // Stage 4b: a drag is made anew from the roll as it was when it began.
-    static bool snapPitch;
+    // Stage 4c.2: entry note by note.
+    RollView::LinearCursor linear;
+    int linearLastDigit = 4;                    // bach: a letter makes a note as long as the last digit pressed
+    void enterLinear (int voice, double ms, int step);
+    void leaveLinear();
+    void cursorMoved();
+    bool linearKey (const juce::KeyPress&);
+    double linearStepMs (bool faster) const;    // how far an arrow takes the cursor
+    double linearDurationFor (int digit) const;
+    void soundChordAt (int voice, double ms);
+    void setSetting (const char* key, const juce::String& value);
+    juce::TextButton viewSettingsButton;
     std::shared_ptr<const maket::Roll> dragBase;
     maket::RollSelection dragSelection;
     int velocityDragged = 0;        // stage 4c.1: steps of velocity in the drag under way, for the inspector
