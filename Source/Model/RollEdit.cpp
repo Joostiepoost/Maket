@@ -1312,6 +1312,230 @@ bool linearDeleteNote (Roll& roll, int voice, int chord, double cursorCents, int
     return true;
 }
 
+// --- Stage 4d.1: copy and paste, align, distribute, legato, ripple delete ---------------------
+
+bool Clip::isEmpty() const
+{
+    return firstVoice() < 0;
+}
+
+int Clip::numNotes() const
+{
+    int count = 0;
+    for (const auto& chords : voices)
+        for (const auto& chord : chords) count += (int) chord.notes.size();
+    return count;
+}
+
+int Clip::firstVoice() const
+{
+    for (int v = 0; v < (int) voices.size(); ++v)
+        if (! voices[(size_t) v].empty()) return v;
+    return -1;
+}
+
+int topmostVoice (const RollSelection& selection)
+{
+    if (selection.voice >= 0) return selection.voice;
+    return selection.notes.empty() ? -1 : selection.notes.begin()->voice;
+}
+
+namespace
+{
+    /** True when the chord has a note that is selected. */
+    bool touched (const RollSelection& selection, int v, int c, const Chord& chord)
+    {
+        if (selection.voice == v) return ! chord.notes.empty();
+        for (int n = 0; n < (int) chord.notes.size(); ++n)
+            if (selection.has ({ v, c, n })) return true;
+        return false;
+    }
+
+    bool hasTagged (const Chord& chord)
+    {
+        for (const auto& note : chord.notes)
+            if (note.flags & flagTagged) return true;
+        return false;
+    }
+
+    /** A chord that may be moved: neither it nor its voice is locked, and not every selected note of it is. */
+    bool mayMove (const Voice& voice, const Chord& chord)
+    {
+        if ((voice.flags | chord.flags) & flagLocked) return false;
+        for (const auto& note : chord.notes)
+            if ((note.flags & flagTagged) && ! (note.flags & flagLocked)) return true;
+        return false;
+    }
+}
+
+bool onsetSpan (const Roll& roll, const RollSelection& selection, double& first, double& last)
+{
+    bool any = false;
+    for (int v = 0; v < (int) roll.voices.size(); ++v)
+    {
+        const auto& chords = roll.voices[(size_t) v].chords;
+        for (int c = 0; c < (int) chords.size(); ++c)
+            if (touched (selection, v, c, chords[(size_t) c]))
+            {
+                const double onset = chords[(size_t) c].onset;
+                first = any ? juce::jmin (first, onset) : onset;
+                last = any ? juce::jmax (last, onset) : onset;
+                any = true;
+            }
+    }
+    return any;
+}
+
+Clip copy (const Roll& roll, const RollSelection& selection)
+{
+    Clip clip;
+    clip.voices.resize (roll.voices.size());
+    bool any = false;
+    for (int v = 0; v < (int) roll.voices.size(); ++v)
+    {
+        const auto& chords = roll.voices[(size_t) v].chords;
+        for (int c = 0; c < (int) chords.size(); ++c)
+        {
+            std::vector<Note> taken;
+            for (int n = 0; n < (int) chords[(size_t) c].notes.size(); ++n)
+                if (selection.voice == v || selection.has ({ v, c, n }))
+                    taken.push_back (chords[(size_t) c].notes[(size_t) n]);
+            if (taken.empty()) continue;
+            auto chord = chords[(size_t) c].withoutNotes();
+            chord.notes = std::move (taken);
+            clip.onset = any ? juce::jmin (clip.onset, chord.onset) : chord.onset;
+            any = true;
+            clip.voices[(size_t) v].push_back (std::move (chord));
+        }
+    }
+    while (! clip.voices.empty() && clip.voices.back().empty()) clip.voices.pop_back();
+    return clip;
+}
+
+bool paste (Roll& roll, RollSelection& selection, const Clip& clip, bool keepOnsets, double ms, int firstVoice)
+{
+    const int clipFirst = clip.firstVoice();
+    if (clipFirst < 0) return false;
+    const int shift = firstVoice < 0 ? 0 : firstVoice - clipFirst;
+    const double delta = keepOnsets ? 0.0 : juce::jmax (0.0, ms) - clip.onset;
+
+    bool changed = false;
+    for (int v = clipFirst; v < (int) clip.voices.size(); ++v)
+    {
+        const int target = v + shift;
+        if (target < 0 || target >= (int) roll.voices.size()) continue;
+        for (auto chord : clip.voices[(size_t) v])
+        {
+            chord.onset = juce::jmax (0.0, chord.onset + delta);
+            for (auto& note : chord.notes) note.flags |= flagTagged;
+            roll.voices[(size_t) target].chords.push_back (std::move (chord));
+            changed = true;
+        }
+    }
+    if (! changed) return false;
+    tidy (roll);            // the new chords come after those that already stood at their onset
+    RollSelection pasted;
+    untag (roll, pasted);
+    selection = pasted;
+    return true;
+}
+
+bool alignOnsets (Roll& roll, RollSelection& selection)
+{
+    double first = 0.0, last = 0.0;
+    if (! onsetSpan (roll, selection, first, last) || last <= first) return false;
+    tag (roll, selection);
+    bool changed = false;
+    for (auto& voice : roll.voices)
+        for (auto& chord : voice.chords)
+            if (hasTagged (chord) && mayMove (voice, chord) && chord.onset > first)
+            {
+                chord.onset = first;
+                changed = true;
+            }
+    tidy (roll);
+    untag (roll, selection);
+    return changed;
+}
+
+bool distributeOnsets (Roll& roll, RollSelection& selection)
+{
+    tag (roll, selection);
+    struct Item { Voice* voice; Chord* chord; };
+    std::vector<Item> items;
+    for (auto& voice : roll.voices)
+        for (auto& chord : voice.chords)
+            if (hasTagged (chord)) items.push_back ({ &voice, &chord });
+    bool changed = false;
+    if (items.size() > 2)
+    {
+        std::stable_sort (items.begin(), items.end(), [] (const Item& a, const Item& b) { return a.chord->onset < b.chord->onset; });
+        const double first = items.front().chord->onset;
+        const double step = (items.back().chord->onset - first) / (double) (items.size() - 1);
+        for (size_t i = 1; i + 1 < items.size(); ++i)
+        {
+            const double onset = first + step * (double) i;
+            if (! mayMove (*items[i].voice, *items[i].chord) || std::abs (items[i].chord->onset - onset) < 1.0e-9) continue;
+            items[i].chord->onset = onset;
+            changed = true;
+        }
+    }
+    tidy (roll);
+    untag (roll, selection);
+    return changed;
+}
+
+bool legato (Roll& roll, const RollSelection& selection)
+{
+    bool changed = false;
+    for (int v = 0; v < (int) roll.voices.size(); ++v)
+    {
+        auto& voice = roll.voices[(size_t) v];
+        if (selection.voice >= 0 && selection.voice != v) continue;
+        for (int c = 0; c < (int) voice.chords.size(); ++c)
+        {
+            auto& chord = voice.chords[(size_t) c];
+            // The next chord of the voice that begins later (bach takes the very next one, and gives a note
+            // no length at all when that one begins at the same moment).
+            double next = -1.0;
+            for (int later = c + 1; later < (int) voice.chords.size() && next < 0.0; ++later)
+                if (voice.chords[(size_t) later].onset > chord.onset) next = voice.chords[(size_t) later].onset;
+            if (next < 0.0) continue;
+            for (int n = 0; n < (int) chord.notes.size(); ++n)
+            {
+                auto& note = chord.notes[(size_t) n];
+                if (! (selection.voice == v || selection.has ({ v, c, n })) || locked (voice, chord, note)) continue;
+                const double duration = next - chord.onset;
+                if (std::abs (note.duration - duration) < 1.0e-9) continue;
+                note.duration = duration;
+                changed = true;
+            }
+        }
+    }
+    return changed;
+}
+
+bool rippleDelete (Roll& roll, RollSelection& selection)
+{
+    double first = 0.0, last = 0.0;
+    if (! onsetSpan (roll, selection, first, last)) return false;
+    if (! removeNotes (roll, selection)) return false;
+    const double delta = first - last;      // never above 0
+    if (delta < 0.0)
+    {
+        for (auto& voice : roll.voices)
+            for (auto& chord : voice.chords)
+                if (chord.onset >= last && ! ((voice.flags | chord.flags) & flagLocked))
+                    chord.onset = juce::jmax (0.0, chord.onset + delta);
+        for (auto& marker : roll.markers)
+            if (marker.position >= last) marker.position = juce::jmax (0.0, marker.position + delta);
+        std::stable_sort (roll.markers.begin(), roll.markers.end(), [] (const Marker& a, const Marker& b) { return a.position < b.position; });
+        tidy (roll);
+    }
+    selection.clear();
+    return true;
+}
+
 // --- For playing -------------------------------------------------------------------------
 
 Roll onlySelected (const Roll& roll, const RollSelection& selection, bool atOnce)

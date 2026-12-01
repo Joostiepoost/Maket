@@ -249,6 +249,50 @@ namespace edit
     bool linearDeleteChord (Roll&, int voice, int chord);
     bool linearDeleteNote (Roll&, int voice, int chord, double cursorCents, int toneDivision);
 
+    // --- Stage 4d.1: copy and paste, align, distribute, legato, ripple delete -----------------
+    //
+    // As bach.roll does them (`roll_copy_selection`, `roll_paste_clipboard`, `align_selection_onsets`,
+    // `equally_respace_selection_onsets`, `legato`, `roll_delete_selection` with "ripple").
+
+    /** What a copy holds: for every voice of the roll it came from, the chords that had selected notes, with
+        those notes only, and the onset of the first of them. */
+    struct Clip
+    {
+        std::vector<std::vector<Chord>> voices;
+        double onset = 0.0;
+
+        bool isEmpty() const;
+        int numNotes() const;
+        int firstVoice() const;         // the first voice that holds something, or -1
+    };
+
+    /** The first voice that has something selected, or -1. */
+    int topmostVoice (const RollSelection&);
+    /** The onset of the first and of the last chord that has something selected; false when nothing is selected. */
+    bool onsetSpan (const Roll&, const RollSelection&, double& first, double& last);
+
+    Clip copy (const Roll&, const RollSelection&);
+
+    /** Puts the clip's chords into the roll as new chords and selects them (nothing else stays selected).
+        `keepOnsets`: at the times they were copied from; else the first of them comes at `ms` and the rest
+        keep their distances. `firstVoice`: the voice in which the clip's first voice with content lands, the
+        others following below it; -1 keeps the voices they were copied from. What would land below the
+        roll's last voice is left out. False when nothing went in. */
+    bool paste (Roll&, RollSelection&, const Clip&, bool keepOnsets, double ms, int firstVoice);
+
+    /** bach's "Align In Time": every chord that has something selected starts when the first of them starts. */
+    bool alignOnsets (Roll&, RollSelection&);
+    /** bach's "Evenly Distribute In Time": the chords that have something selected, in the order of their
+        onsets, start at equal distances between the first and the last of them. */
+    bool distributeOnsets (Roll&, RollSelection&);
+    /** bach's "Legato": every selected note lasts until the next chord of its voice begins (the next one that
+        begins later; a note with no chord after it stays as it is). A glide keeps its shape. */
+    bool legato (Roll&, const RollSelection&);
+    /** bach's "Ripple Delete Selection": the selection is deleted, and everything that began at or after the
+        last selected onset (chords of every voice, markers) moves earlier by the distance between the first
+        and the last selected onset. */
+    bool rippleDelete (Roll&, RollSelection&);
+
     // --- For playing ---------------------------------------------------------------------
 
     /** The roll with nothing but the selected notes (voices, header and markers stay, so every voice keeps

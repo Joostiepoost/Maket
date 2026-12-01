@@ -288,15 +288,20 @@ juce::Result Settings::set (const juce::String& key, const juce::String& value)
 
     juce::String tidied;
     const auto result = validate (*info, value, tidied);
-    if (result.wasOk())
+    if (result.wasOk() && values[key] != tidied)
+    {
         values.set (key, tidied);
+        listeners.call ([] (Listener& l) { l.settingsChanged(); });
+    }
     return result;
 }
 
 void Settings::reset (const juce::String& key)
 {
-    if (const auto* info = find (key))
-        values.set (key, info->defaultValue);
+    const auto* info = find (key);
+    if (info == nullptr || values[key] == info->defaultValue) return;
+    values.set (key, info->defaultValue);
+    listeners.call ([] (Listener& l) { l.settingsChanged(); });
 }
 
 bool Settings::isDefault (const juce::String& key) const

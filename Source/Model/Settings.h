@@ -97,6 +97,16 @@ public:
 
     bool isDefault (const juce::String& key) const;
 
+    /** Hears when a setting gets another value (`set`, `reset`), so that every place that shows a setting
+        or works by it follows a change made in another place. */
+    struct Listener
+    {
+        virtual ~Listener() = default;
+        virtual void settingsChanged() = 0;
+    };
+    void addListener (Listener* listener)       { listeners.add (listener); }
+    void removeListener (Listener* listener)    { listeners.remove (listener); }
+
     /** Checks a value for a setting; on success `tidied` holds the form in
         which it would be kept. */
     static juce::Result validate (const SettingInfo&, const juce::String& value, juce::String& tidied);
@@ -111,6 +121,7 @@ private:
     juce::File file;
     juce::StringPairArray values;       // key -> value, for every known setting
     juce::var others;                   // entries of the file this version does not know; kept and written back
+    juce::ListenerList<Listener> listeners;
 };
 
 } // namespace maket

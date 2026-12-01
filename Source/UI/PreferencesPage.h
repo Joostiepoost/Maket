@@ -13,7 +13,8 @@
 
 #include "../Model/Settings.h"
 
-class PreferencesPage : public juce::Component
+class PreferencesPage : public juce::Component,
+                        private maket::Settings::Listener
 {
 public:
     explicit PreferencesPage (maket::Settings&);
@@ -44,6 +45,9 @@ public:
 
 private:
     class Row;
+
+    /** A setting was changed, here or in another place (a roll's View settings): the fields follow. */
+    void settingsChanged() override;
 
     struct Layout
     {

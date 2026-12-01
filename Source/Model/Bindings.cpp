@@ -163,6 +163,17 @@ const std::vector<BindingInfo>& Bindings::all()
         // --- Entry note by note (stage 4c.2) ---
         { "roll.linearEdit",        "Roll: notes with the keys", "Entry note by note (linear editing): begin or end", K::key, P::roll, "", "shift+N", "M34", "bach begins it with the control key and a click on a staff, which works here too. The cursor comes at the first selected note, or else at the playhead. Inside it the keys are bach's: A to G, the digits, N, + and -, backspace, the arrows, Esc." },
 
+        // --- Stage 4d.1: copy and paste, align, distribute, legato, ripple delete ---
+        { "roll.cut",           "Roll: copy, paste, align", "Cut",                                      K::key, P::roll, "", "cmd+X",       "K37", "Copies the selected notes and deletes them; what is locked stays." },
+        { "roll.copy",          "Roll: copy, paste, align", "Copy",                                     K::key, P::roll, "", "cmd+C",       "K35", "Copies the selected notes, to paste them in this roll or in another snippet." },
+        { "roll.paste",         "Roll: copy, paste, align", "Paste where the mouse is",                 K::key, P::roll, "", "cmd+V",       "K38", "As bach: the first copied chord comes at the mouse's time, in the voice the mouse is over. With the mouse away from the paper: at the playhead, in the voices they came from." },
+        { "roll.pasteInPlace",  "Roll: copy, paste, align", "Paste at the original times",              K::key, P::roll, "", "shift+cmd+V", "K39", "As bach: at the times they were copied from, in the voice the mouse is over (away from the paper: in the voices they came from)." },
+        { "roll.pasteReplace",  "Roll: copy, paste, align", "Paste in place of the selection",          K::key, P::roll, "", "alt+cmd+V",   "K40", "As bach: the selection is deleted and the copied chords come at its first onset, from its first voice down." },
+        { "roll.align",         "Roll: copy, paste, align", "Align in time",                            K::key, P::roll, "", "cmd+Y",       "K15", "Every selected chord starts when the first of them starts." },
+        { "roll.distribute",    "Roll: copy, paste, align", "Distribute evenly in time",                K::key, P::roll, "", "cmd+F",       "K16", "The selected chords start at equal distances between the first and the last of them." },
+        { "roll.legato",        "Roll: copy, paste, align", "Legato",                                   K::key, P::roll, "", "alt+L",       "P21", "Every selected note lasts until the next chord of its voice begins. bach has it in the menu only; the key is Maket's." },
+        { "roll.rippleDelete",  "Roll: copy, paste, align", "Ripple delete",                            K::key, P::roll, "", "",            "P3",  "bach's \"Ripple Delete Selection\": deletes the selection, and what began at or after its last onset moves earlier by the distance between its first and last onset. No key until you give it one; it is in the Edit menu." },
+
         // --- The inspector (stage 4a) ---
         { "inspector.next",     "Inspector (while it has the keys)", "Next element",                K::key, P::inspector, "", "right",  "K32", "The chord after this one." },
         { "inspector.previous", "Inspector (while it has the keys)", "Previous element",            K::key, P::inspector, "", "left",   "K32", "The chord before this one." },

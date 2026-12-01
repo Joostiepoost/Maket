@@ -179,5 +179,28 @@ void testLinearEditing (const juce::File& work)
                       "the time step of entry note by note (100 ms), stems and duration lines; a switch is on or off and nothing else");
     }
 
+    // --- Stage 4c.3: every place that shows a setting hears of a change made in another place ---
+    {
+        struct Counter : public maket::Settings::Listener
+        {
+            int heard = 0;
+            void settingsChanged() override     { ++heard; }
+        };
+        maket::Settings settings (work.getChildFile ("settings 4c3.json"));
+        Counter counter;
+        settings.addListener (&counter);
+        bool ok = settings.set ("snapOnsets", "on").wasOk() && counter.heard == 1;
+        ok = ok && settings.set ("snapOnsets", "yes").wasOk() && counter.heard == 1;           // the same value again: no change
+        ok = ok && settings.set ("snapOnsets", "perhaps").failed() && counter.heard == 1;      // refused: no change
+        settings.reset ("snapOnsets");
+        ok = ok && counter.heard == 2 && ! settings.isOn ("snapOnsets");
+        settings.reset ("snapOnsets");
+        ok = ok && counter.heard == 2;
+        settings.removeListener (&counter);
+        ok = ok && settings.set ("gridParts", "7").wasOk() && counter.heard == 2;
+        checkRow (ok, "A change of a setting is told to whoever listens (the preferences page, every open roll), once, and only when the value really changes; "
+                      "so a page never holds an older value that it could write back");
+    }
+
     line();
 }

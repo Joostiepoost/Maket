@@ -96,6 +96,11 @@ public:
     std::function<void (const juce::String& what)> onDragEnd;
     /** A double click on empty paper: a chord in that voice, at that time and pitch. */
     std::function<void (int voice, double ms, double cents)> onAddChord;
+    /** Stage 4d.1: a place on the paper: its time, and the voice in whose room it lies (-1: in none, or not on the paper). */
+    struct Place { double ms = 0.0; int voice = -1; };
+    Place placeAt (juce::Point<float>) const;
+    /** Where the mouse is now (bach pastes there). */
+    Place mousePlace() const            { return placeAt (getMouseXYRelative().toFloat()); }
     /** The delete key and a click on a notehead. */
     std::function<void (const maket::NoteRef&)> onDeleteNote;
     /** Stage 4c.1: the sound key and a click on empty paper: the selection is to sound at once. */

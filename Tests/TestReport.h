@@ -83,3 +83,6 @@ void testKeyEditing (const juce::File& workFolder);
 
 /** Stage 4c.2: the time grid and entry note by note (Tests/LinearEditTests.cpp). */
 void testLinearEditing (const juce::File& workFolder);
+
+/** Stage 4d.1: copy and paste, align, distribute, legato, ripple delete (Tests/ClipTests.cpp). */
+void testClip (const juce::File& workFolder);

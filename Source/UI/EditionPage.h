@@ -28,7 +28,8 @@
 
 class EditionPage : public juce::Component,
                     public juce::FileDragAndDropTarget,
-                    private juce::Timer
+                    private juce::Timer,
+                    private maket::Settings::Listener
 {
 public:
     EditionPage (maket::Settings&, maket::Bindings&, maket::OscScheduler&, maket::Synth&, AudioOutput&);
@@ -97,6 +98,18 @@ public:
     // --- Stage 4b: the mouse on notes ---
     /** Deletes the selected notes (what is locked stays). */
     void deleteSelection();
+
+    // --- Stage 4d.1: copy and paste, align, distribute, legato, ripple delete (as bach.roll) ---
+    enum class Paste { atMouse, inPlace, replace };
+    /** ⌘C and ⌘X. The copy is kept for every roll that is open, so that it can be pasted into another snippet. */
+    void copySelection (bool cut);
+    /** ⌘V: where the mouse is. ⇧⌘V: at the original times. ⌥⌘V: in place of the selection. */
+    void pasteClip (Paste);
+    static bool canPaste();
+    void alignSelection();
+    void distributeSelection();
+    void legatoSelection();
+    void rippleDeleteSelection();
     /** bach's "snap pitch to grid when editing": dragged and added notes land on the roll's pitch grid. On when
         Maket starts; one switch for all rolls; kept only while Maket runs until the View settings of stage 4c.2. */
     bool snapsPitch() const                 { return settings.isOn ("snapPitch"); }
@@ -110,7 +123,8 @@ public:
     void toggleLinearEdit();
     bool inLinearEdit() const               { return linear.on; }
     bool keyPressed (const juce::KeyPress&) override;
-    void visibilityChanged() override;
+    /** A setting was changed, by this roll's View settings, another roll's or the preferences: the paper follows. */
+    void settingsChanged() override;
 
     // --- Stage 4c.1: the keys on notes ---
     /** bach's arrows on the selection (K2 to K9), its control key with a letter (K14), and the spelling of a
@@ -215,6 +229,8 @@ private:
     void drag (const RollView::NoteDrag&);
     void endDrag (const juce::String& what);
     double pitchGrid() const;
+    /** Stage 4d.1: puts the copy into the roll, as one step for undo; `replacing` deletes the selection first. */
+    void pasteAt (bool keepOnsets, double ms, int firstVoice, bool replacing);
     void changed();                 // what follows every change: kept, heard at the next play, told
     bool inspectorKey (const juce::KeyPress&);
     juce::String typedNumber (const juce::String& typed, double& value) const;

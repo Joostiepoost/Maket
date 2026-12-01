@@ -373,6 +373,8 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     for (int i = 0; i < numNoteKeys; ++i)
         c.add (cmdNoteKey + i);
     c.add (cmdLinearEdit);
+    for (auto id : { cmdCut, cmdCopy, cmdPaste, cmdPasteInPlace, cmdPasteReplace, cmdAlign, cmdDistribute, cmdLegato, cmdRippleDelete })
+        c.add (id);
 }
 
 bool MainComponent::openRollFile (const juce::File& file)
@@ -540,6 +542,68 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             info.setTicked (rollInFront && editor()->inLinearEdit());
             info.setActive (rollInFront);
             return;
+        // --- Stage 4d.1: copy and paste, align, distribute, legato, ripple delete ---
+        case cmdCut:
+        case cmdCopy:
+        case cmdPaste:
+        case cmdPasteInPlace:
+        case cmdPasteReplace:
+        {
+            // In a text field these are the field's own cut, copy and paste.
+            const bool typing = dynamic_cast<juce::TextEditor*> (juce::Component::getCurrentlyFocusedComponent()) != nullptr;
+            const bool chosen = rollInFront && editor()->hasSelection();
+            if (id == cmdCut)
+            {
+                info.setInfo ("Cut", "Copy the selected notes and delete them", "Edit", 0);
+                addKey (info, "roll.cut");
+                info.setActive (typing || chosen);
+            }
+            else if (id == cmdCopy)
+            {
+                info.setInfo ("Copy", "Copy the selected notes, for this roll or another snippet", "Edit", 0);
+                addKey (info, "roll.copy");
+                info.setActive (typing || chosen);
+            }
+            else if (id == cmdPaste)
+            {
+                info.setInfo ("Paste", "As bach: the copied chords come where the mouse is, in the voice it is over", "Edit", 0);
+                addKey (info, "roll.paste");
+                info.setActive (typing || (rollInFront && EditionPage::canPaste()));
+            }
+            else if (id == cmdPasteInPlace)
+            {
+                info.setInfo ("Paste at the original times", "As bach: the copied chords come at the times they were copied from", "Edit", 0);
+                addKey (info, "roll.pasteInPlace");
+                info.setActive (rollInFront && EditionPage::canPaste());
+            }
+            else
+            {
+                info.setInfo ("Paste in place of the selection", "As bach: the selection is deleted and the copied chords take its place", "Edit", 0);
+                addKey (info, "roll.pasteReplace");
+                info.setActive (chosen && EditionPage::canPaste());
+            }
+            return;
+        }
+        case cmdAlign:
+            info.setInfo ("Align in time", "Every selected chord starts when the first of them starts", "Notes", 0);
+            addKey (info, "roll.align");
+            info.setActive (rollInFront && editor()->hasSelection());
+            return;
+        case cmdDistribute:
+            info.setInfo ("Distribute evenly in time", "The selected chords start at equal distances between the first and the last", "Notes", 0);
+            addKey (info, "roll.distribute");
+            info.setActive (rollInFront && editor()->hasSelection());
+            return;
+        case cmdLegato:
+            info.setInfo ("Legato", "Every selected note lasts until the next chord of its voice begins", "Notes", 0);
+            addKey (info, "roll.legato");
+            info.setActive (rollInFront && editor()->hasSelection());
+            return;
+        case cmdRippleDelete:
+            info.setInfo ("Ripple delete the selection", "Delete the selection; what began at or after its last onset moves earlier by the distance between its first and last onset", "Edit", 0);
+            addKey (info, "roll.rippleDelete");
+            info.setActive (rollInFront && editor()->hasSelection());
+            return;
         case cmdSnapPitch:
             info.setInfo ("Snap pitch to the grid when editing", "Dragged and added notes land on the roll's pitch grid (bach's snappitch)", "Edit", 0);
             addKey (info, "roll.snapPitch");
@@ -647,6 +711,22 @@ bool MainComponent::perform (const InvocationInfo& info)
                  + (info.invocationMethod == InvocationInfo::fromKeyPress ? "by its key, taken by Maket"
                     : info.invocationMethod == InvocationInfo::fromMenu ? "from the menu bar"
                     : info.invocationMethod == InvocationInfo::fromButton ? "from a button" : "directly"));
+    // Inside entry note by note a letter without the command key runs no command (as in bach): the roll takes
+    // these keys itself when it has the keyboard, and this covers the case that it has not.
+    if (info.invocationMethod == InvocationInfo::fromKeyPress && info.commandID != cmdLinearEdit
+        && editor() != nullptr && tabBar.getCurrent() == Tabs::library && editor()->inLinearEdit()
+        && ! info.keyPress.getModifiers().isCommandDown()
+        && juce::CharacterFunctions::isLetter ((juce::juce_wchar) info.keyPress.getKeyCode()) && info.keyPress.getKeyCode() < 128)
+        return true;
+    // Stage 4d.1: in a text field, cut, copy and paste are the field's own.
+    if (info.commandID == cmdCut || info.commandID == cmdCopy || info.commandID == cmdPaste)
+        if (auto* field = dynamic_cast<juce::TextEditor*> (juce::Component::getCurrentlyFocusedComponent()))
+        {
+            if (info.commandID == cmdCut)       field->cut();
+            else if (info.commandID == cmdCopy) field->copy();
+            else                                field->paste();
+            return true;
+        }
     if (info.commandID == cmdLinearEdit)
     {
         // Not while a value is typed (the key is a capital N).
@@ -736,6 +816,16 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdRedo:               edition->redo();                commandManager.commandStatusChanged(); return true;
             case cmdExportRoll:         edition->exportRoll();          return true;
             case cmdSelectAll:          edition->selectAll();           return true;
+            // Stage 4d.1.
+            case cmdCut:                edition->copySelection (true);  commandManager.commandStatusChanged(); return true;
+            case cmdCopy:               edition->copySelection (false); commandManager.commandStatusChanged(); return true;
+            case cmdPaste:              edition->pasteClip (EditionPage::Paste::atMouse);   commandManager.commandStatusChanged(); return true;
+            case cmdPasteInPlace:       edition->pasteClip (EditionPage::Paste::inPlace);   commandManager.commandStatusChanged(); return true;
+            case cmdPasteReplace:       edition->pasteClip (EditionPage::Paste::replace);   commandManager.commandStatusChanged(); return true;
+            case cmdAlign:              edition->alignSelection();          return true;
+            case cmdDistribute:         edition->distributeSelection();     return true;
+            case cmdLegato:             edition->legatoSelection();         return true;
+            case cmdRippleDelete:       edition->rippleDeleteSelection();   return true;
             case cmdSelectRight:        edition->stepSelection (maket::edit::Step::right);  return true;
             case cmdSelectLeft:         edition->stepSelection (maket::edit::Step::left);   return true;
             case cmdSelectUp:           edition->stepSelection (maket::edit::Step::up);     return true;
@@ -839,7 +929,11 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addCommandItem (&commandManager, cmdSoundSelection);
         m.addCommandItem (&commandManager, cmdInspect);
         m.addSeparator();
+        for (auto id : { cmdCut, cmdCopy, cmdPaste, cmdPasteInPlace, cmdPasteReplace })
+            m.addCommandItem (&commandManager, id);
+        m.addSeparator();
         m.addCommandItem (&commandManager, cmdDeleteSelection);
+        m.addCommandItem (&commandManager, cmdRippleDelete);
         m.addSeparator();
         // The build surface.
         m.addCommandItem (&commandManager, cmdDuplicateBlock);
@@ -866,6 +960,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addSubMenu ("To the nearest", letters);
         m.addSeparator();
         add (m, { K::respell, K::snapToGrid, K::retranscribe });
+        m.addSeparator();
+        for (auto id : { cmdAlign, cmdDistribute, cmdLegato })
+            m.addCommandItem (&commandManager, id);
         m.addSeparator();
         addToMenu (m, cmdLinearEdit);
         m.addSeparator();

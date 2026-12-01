@@ -81,17 +81,26 @@ public:
     /** Shows the value as it is kept. */
     void refresh()
     {
-        field.setText (owner.settings.get (info.key), false);
+        shown = owner.settings.get (info.key);
+        field.setText (shown, false);
         defaultButton.setEnabled (! owner.settings.isDefault (info.key));
         repaint();
         owner.repaint();        // the line about the settings file may have changed too
     }
 
-    /** Takes over what stands in the field, if it is valid. */
+    /** Takes over what was typed in the field, if it is valid. A field in which nothing was typed is left
+        alone: the setting may have been changed in another place since the field last showed it (a roll's
+        View settings), and the field's older text must not be written back over that. */
     void commit()
     {
-        if (field.getText() == owner.settings.get (info.key)) return;
+        if (field.getText() == shown) return;
         apply (field.getText());
+    }
+
+    /** The setting was changed in another place: show it, unless something is being typed here. */
+    void settingChanged()
+    {
+        if (field.getText() == shown && shown != owner.settings.get (info.key)) refresh();
     }
 
     void timerCallback() override       { if (isShowing()) repaint(); }
@@ -205,6 +214,7 @@ private:
     Field field;
     juce::TextButton chooseButton, defaultButton;
     juce::String problem;                       // why the last change was refused, or empty
+    juce::String shown;                         // the value the field last showed; another text in the field was typed
     std::unique_ptr<juce::FileChooser> chooser;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Row)
@@ -216,6 +226,7 @@ PreferencesPage::PreferencesPage (maket::Settings& settingsToEdit) : settings (s
 {
     setOpaque (true);
     setWantsKeyboardFocus (true);       // a click beside the fields ends an edit
+    settings.addListener (this);
 
     for (const auto& s : maket::Settings::all())
     {
@@ -239,7 +250,15 @@ PreferencesPage::PreferencesPage (maket::Settings& settingsToEdit) : settings (s
     addAndMakeVisible (showFileButton);
 }
 
-PreferencesPage::~PreferencesPage() = default;
+PreferencesPage::~PreferencesPage()
+{
+    settings.removeListener (this);
+}
+
+void PreferencesPage::settingsChanged()
+{
+    for (auto* row : rows) row->settingChanged();
+}
 
 void PreferencesPage::setNotice (const juce::String& text)
 {

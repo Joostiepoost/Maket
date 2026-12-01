@@ -76,8 +76,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 3f | The closing: one project, one orchestra (the library plays by the project's list too); a double click on a block opens its snippet; the timing project and the large surface for the closing tests; **3f.1** a redraw of a large surface made lighter | 3f tested by Joost on 29 Nov; 3f.1 built 29 Nov |
 | 4a | Roll editing, first stage: selecting with the mouse and the keys as in bach.roll, the menus of the right button, lock, mute and solo, typed values in the inspector, undo, every change kept in the snippet, export as bach text, playing the selection, zoom by region and the dragging hand, the loop's ends and bar; every key and mouse gesture changeable under Utilities > Keys and mouse | tested by Joost on 1 Dec |
 | 4b | The mouse on notes: adding and deleting, dragging pitch and onset (with a change of voice), duration and glide by the tail, velocity, copying, trimming, bach's dilation rectangle, slicing; the pitch names in the inspector as "F5 -1/8" | done; tested by Joost on 1 Dec |
-| 4c | The keyboard and linear editing. In parts: **4c.1** the paper scrolls along with a drag; the arrows on notes (onset, duration, pitch, octave), ⌃A to ⌃G, the next spelling of a pitch, Snap Pitch To Grid, Retranscribe Pitches; the selection sounds on ⌥V and with ⌘-click on empty paper; **4c.2** what the test of 4c.1 found (keys on the Mac, the pointer of a trim, the larger signs), the time grid and its snapping, the View settings, entry note by note (linear editing) with the digit row of an azerty keyboard | 4c.1 tested by Joost on 1 Dec; 4c.2 built 1 Dec |
-| 4d | Copy, paste, duplicate, align, distribute, legato, ripple delete | |
+| 4c | The keyboard and linear editing. In parts: **4c.1** the paper scrolls along with a drag; the arrows on notes (onset, duration, pitch, octave), ⌃A to ⌃G, the next spelling of a pitch, Snap Pitch To Grid, Retranscribe Pitches; the selection sounds on ⌥V and with ⌘-click on empty paper; **4c.2** what the test of 4c.1 found (keys on the Mac, the pointer of a trim, the larger signs), the time grid and its snapping, the View settings, entry note by note (linear editing) with the digit row of an azerty keyboard | 4c.1 tested by Joost on 1 Dec; 4c.2 tested by Joost on 1 Dec |
+| 4d | Copy and paste, align, groups. In parts: **4d.1** what the test of 4c.2 left (settings kept after quitting; letters do nothing inside entry note by note); cut, copy, paste where the mouse is, at the original times and in place of the selection, also from one snippet to another; align and distribute in time; legato (with a key); ripple delete. **4d.2** bach's groups (⌘G) | 4d.1 built 1 Dec |
 | 4e | Pitch breakpoints and the slots as bach shows them (dynamics, lyrics, llll and function slots) | |
 | 4f | Voices and markers: clefs, names, order, ensembles; markers and their roles | |
 | 4g | The closing test of step 4: a passage written from scratch, reopened and exported to bach | |
@@ -1368,6 +1368,52 @@ Not yet: the arrows on selected tails and on a glide's points (4e); the font siz
 2. Then the checklist of stage 4c.2 in the Claude doc "Maket — step 4: sign-off checklists".
 
 The test machine here has no menu bar, so the first point above (the keys through the Mac's menu bar) could not be tried here at all; and its control key is the command key, so ⌃-click was tried with another key.
+
+### After the test of 4c.2 (1 Dec)
+
+Joost signed off every row of 4c.2 but one, and answered the open question.
+
+- **The View settings were not kept after quitting.** Found: the Preferences page writes back, when Maket quits, every field in which a value "is still being typed", and it took a field to be that whenever its text differed from the setting. A setting changed in a roll's View settings menu made the page's field differ, so quitting put the older value back. Now a field only counts as typed in when its text differs from what it last showed, and the page hears of every change made elsewhere and shows it at once (and a roll's paper hears of a change made on the page). The same fault would have undone the "Snap pitch" switch of the menu Edit and the time step changed with ⌃+ and ⌃-.
+- **Letters inside entry note by note** (row 31): as bach. A letter that is not A to G or N does nothing there, with or without ⇧ or ⌥ (L no longer sets the loop while you enter notes); keys with ⌘ work as always, and so does the key that ends the mode.
+- **For the manual, when it is written** (row 13): to drag a note between the lines of the time grid, begin the drag first and then hold ⌃; ⌃ held before the press is the drag of the velocity.
+- The run of one held arrow is one step for ⌘Z (row 3): signed off.
+
+## Using stage 4d.1
+
+Everything here is as bach.roll does it, unless said. The keys can be changed on Utilities > Keys and mouse, under "Roll: copy, paste, align".
+
+**Copy and cut.** ⌘C copies the selected notes; ⌘X copies and deletes them (what is locked stays). Of a chord only the selected notes are copied. There is one copy for all of Maket: it can be pasted into another snippet, and it stays until you copy again or quit. It is Maket's own, not the Mac's clipboard (as bach's is Max's own).
+
+**Paste.**
+
+- ⌘V: where the mouse is. The first copied chord comes at the mouse's time and the others keep their distances. The copy's first voice that holds something lands in the voice the mouse is over, the others in the voices below it; what would fall below the roll's last voice is left out.
+- ⇧⌘V: at the times they were copied from, from the voice the mouse is over down. (bach's list says "at the original position"; its code takes the voice from the mouse, and Maket follows the code.)
+- ⌥⌘V: in place of the selection. The selection is deleted and the copy comes at its first onset, from its first voice down.
+- The right button on empty paper: "Paste" (at the clicked time, in the clicked voice) and "Paste At Original Position" (the original times and the original voices).
+- The pasted notes are new chords of their own, also where a chord already stands at that moment, and they are what is selected afterwards. They go onto the pitch grid and the time grid when those snap switches are on.
+- Maket's own: with the mouse not over the paper (when you choose Paste in the menu bar, for instance) ⌘V pastes at the playhead and ⇧⌘V at the original times, both in the voices they were copied from. Over the paper every height belongs to a voice, as in bach: above the first voice is the first voice, below the last one the last.
+- In a text field ⌘X, ⌘C and ⌘V are the field's own, as everywhere on the Mac.
+
+**Align in time** (⌘Y; the menu Notes; "Align In Time" under the right button): every chord that has something selected starts when the first of them starts. A chord moves as a whole, also when only one of its notes is selected.
+
+**Distribute evenly in time** (⌘F; "Evenly Distribute In Time"): the chords that have something selected, in the order of their onsets and across voices, start at equal distances between the first and the last. It needs three chords or more.
+
+**Legato** (⌥L, Maket's own key, as you asked; the menu Notes; "Legato" under the right button): every selected note lasts until the next chord of its voice begins. The last chord of a voice stays as it is; a glide keeps its shape. Where two chords of a voice start at the same moment, each lasts until the next one that starts later (bach would give the first of them no length at all).
+
+**Ripple delete** (the menu Edit; "Ripple Delete Selection" under the right button; no key until you give it one): the selection is deleted, and every chord and marker that began at or after the *last selected onset* moves earlier by the distance between the first and the last selected onset. So it closes the stretch between the first and the last chord you selected; one chord alone is simply deleted. This is exactly bach's rule; locked chords stay where they are.
+
+Every one of these is one step for ⌘Z.
+
+Not yet: groups (⌘G), which come as stage 4d.2; copying a duration line or a slot, and ⇧⌘C for all slots of a note (with the slots, 4e); markers in a copy (4f, when markers can be selected).
+
+### Testing stage 4d.1
+
+1. `./build.sh tests` should end with "All 284 checks passed"; please push the report. Section 20 is new (copy, paste, align, distribute, legato, ripple delete); section 19 has one more row (a change of a setting is told to every place that shows it).
+2. Then the checklist of stage 4d.1 in the Claude doc "Maket — step 4: sign-off checklists".
+
+For stage 4d.2 I would like one thing from you: a small roll saved from bach.roll as text **with two groups in it** (three or four chords grouped with ⌘G, and two others grouped), pushed to `Temp`. None of the rolls in the repository has a group, and Maket must write groups exactly as bach does.
+
+The test machine here has no menu bar: the items of the menus Edit and Notes, and ⌘C, ⌘X and ⌘V in a text field while these menu items exist, could not be tried here.
 
 ## The repository
 

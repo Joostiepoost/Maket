@@ -66,6 +66,7 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
     viewSettingsButton.setWantsKeyboardFocus (false);
     viewSettingsButton.onClick = [this] { showViewSettings(); };
     addAndMakeVisible (viewSettingsButton);
+    settings.addListener (this);
     applyViewSettings();
     view.onDeleteNote = [this] (const maket::NoteRef& note)
     {
@@ -173,6 +174,7 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
 }
 EditionPage::~EditionPage()
 {
+    settings.removeListener (this);
     keepLater.stopTimer();
     if (inspector != nullptr) inspector->release (this);
     stopTimer();
@@ -754,6 +756,116 @@ void EditionPage::deleteSelection()
         setNotice ("What is locked stays.");
 }
 
+// --- Stage 4d.1: copy and paste, align, distribute, legato, ripple delete -------------
+
+namespace
+{
+    /** What was copied last, in whichever roll: one copy for all of Maket, as bach has one for all of Max. */
+    maket::edit::Clip& clipboard()
+    {
+        static maket::edit::Clip clip;
+        return clip;
+    }
+
+    juce::String countOfNotes (int notes)
+    {
+        return notes == 1 ? juce::String ("1 note") : juce::String (notes) + " notes";
+    }
+}
+
+bool EditionPage::canPaste()
+{
+    return ! clipboard().isEmpty();
+}
+
+void EditionPage::copySelection (bool cut)
+{
+    if (! view.hasRoll()) return;
+    if (selection.isEmpty()) { setNotice ("Nothing is selected."); return; }
+    clipboard() = maket::edit::copy (*document, selection);
+    const auto count = countOfNotes (clipboard().numNotes());
+    if (! cut) { setNotice ("Copied " + count + "."); return; }
+    if (change ("Cut", [] (maket::Roll& roll, maket::RollSelection& chosen) { return maket::edit::removeNotes (roll, chosen); }))
+        setNotice ("Cut " + count + ".");
+    else
+        setNotice ("Copied " + count + "; what is locked stays.");
+}
+
+void EditionPage::pasteAt (bool keepOnsets, double ms, int firstVoice, bool replacing)
+{
+    const auto& clip = clipboard();
+    const double grid = snapsPitch() ? pitchGrid() : 0.0;
+    const double timeStep = view.gridStepMs();
+    const bool onsets = settings.isOn ("snapOnsets"), tails = settings.isOn ("snapTails");
+    const bool done = change (replacing ? "Paste in place of the selection" : "Paste", [=, &clip] (maket::Roll& roll, maket::RollSelection& chosen)
+    {
+        if (replacing) maket::edit::removeNotes (roll, chosen);
+        if (! maket::edit::paste (roll, chosen, clip, keepOnsets, ms, firstVoice)) return false;
+        // As bach (`snap_onset_tail_pitch_to_grid_for_selection_if_needed`): what was pasted goes onto the grids that are on.
+        if (onsets) maket::edit::snapOnsets (roll, chosen, timeStep);
+        if (tails)  maket::edit::snapTails (roll, chosen, timeStep);
+        if (grid > 0.0) maket::edit::snapPitches (roll, chosen, grid);
+        return true;
+    });
+    if (done) setNotice ("Pasted " + countOfNotes ((int) selection.notes.size()) + ".");
+    else      setNotice ("Nothing was pasted: the copy would land below the roll's last voice.");
+}
+
+void EditionPage::pasteClip (Paste how)
+{
+    if (! view.hasRoll()) return;
+    if (clipboard().isEmpty()) { setNotice ("Nothing was copied yet."); return; }
+    const auto mouse = view.mousePlace();
+    if (how == Paste::replace)
+    {
+        double first = 0.0, last = 0.0;
+        if (! maket::edit::onsetSpan (*document, selection, first, last))
+        {
+            setNotice ("Nothing is selected: this paste puts the copy in place of the selection.");
+            return;
+        }
+        pasteAt (false, first, maket::edit::topmostVoice (selection), true);
+    }
+    else if (how == Paste::inPlace)
+        pasteAt (true, 0.0, mouse.voice, false);            // away from the paper: the voices they came from
+    else if (mouse.voice >= 0)
+        pasteAt (false, mouse.ms, mouse.voice, false);
+    else
+        pasteAt (false, view.playhead(), -1, false);        // the mouse is not over the paper (the menu bar was used): at the playhead
+}
+
+void EditionPage::alignSelection()
+{
+    if (! view.hasRoll()) return;
+    if (selection.isEmpty()) { setNotice ("Nothing is selected."); return; }
+    if (! change ("Align in time", [] (maket::Roll& roll, maket::RollSelection& chosen) { return maket::edit::alignOnsets (roll, chosen); }))
+        setNotice ("Nothing to align: select chords that start at different times (what is locked stays).");
+}
+
+void EditionPage::distributeSelection()
+{
+    if (! view.hasRoll()) return;
+    if (selection.isEmpty()) { setNotice ("Nothing is selected."); return; }
+    if (! change ("Distribute in time", [] (maket::Roll& roll, maket::RollSelection& chosen) { return maket::edit::distributeOnsets (roll, chosen); }))
+        setNotice ("Nothing to distribute: select three chords or more (the first and the last stay where they are).");
+}
+
+void EditionPage::legatoSelection()
+{
+    if (! view.hasRoll()) return;
+    if (selection.isEmpty()) { setNotice ("Nothing is selected."); return; }
+    if (! change ("Legato", [] (maket::Roll& roll, maket::RollSelection& chosen) { return maket::edit::legato (roll, chosen); }))
+        setNotice ("Nothing changed: these notes already last until the next chord of their voice, or have none after them.");
+}
+
+void EditionPage::rippleDeleteSelection()
+{
+    if (! view.hasRoll()) return;
+    if (selection.isEmpty()) { setNotice ("Nothing is selected."); return; }
+    if (! change ("Ripple delete", [] (maket::Roll& roll, maket::RollSelection& chosen) { return maket::edit::rippleDelete (roll, chosen); }))
+        setNotice ("What is locked stays.");
+}
+
 // --- Stage 4c.1: the keys on notes ---------------------------------------------------
 
 void EditionPage::noteKey (NoteKey key)
@@ -862,9 +974,9 @@ void EditionPage::applyViewSettings()
     view.setShown (settings.isOn ("showStems"), settings.isOn ("showDurationLines"));
 }
 
-void EditionPage::visibilityChanged()
+void EditionPage::settingsChanged()
 {
-    if (isVisible()) applyViewSettings();       // another roll's bar, or the preferences, may have changed them
+    applyViewSettings();        // another roll's bar, or the preferences, may have changed them
 }
 
 void EditionPage::setSetting (const char* key, const juce::String& value)
@@ -1219,6 +1331,12 @@ bool EditionPage::linearKey (const juce::KeyPress& key)
         cursorMoved();
         return true;
     }
+
+    // As in bach: a letter that is not one of the mode's own does nothing here, so that a slip of the hand
+    // while entering notes does not run a command (L, the loop). The key that ends the mode goes through.
+    const bool anyLetter = (code >= 'a' && code <= 'z') || (code >= 'A' && code <= 'Z');
+    if (anyLetter && key != keys::pressOf (bindings.get ("roll.linearEdit")))
+        return true;
     return false;
 }
 
@@ -1335,7 +1453,9 @@ void EditionPage::exportRoll()
 void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
 {
     enum { inspect = 1, lock, unlock, mute, unmute, solo, unsolo, noSolos, noMutes, sound, tillHere, fromHere, deleteThem, sliceNote,
-           snapToGrid, retranscribe, spellingFirst = 100 };
+           snapToGrid, retranscribe, rippleDeleteThem, copyThem, pasteReplace, alignThem, distributeThem, legatoThem, pasteHere, pasteOriginal,
+           spellingFirst = 100 };
+    const auto clickedPlace = view.mousePlace();        // the menu opens under the mouse: the voice a "Paste" on empty paper goes to
     const bool onNote = where != 0;
     juce::PopupMenu menu;
     std::vector<maket::notation::Spelling> spellings;
@@ -1352,6 +1472,15 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
         const int soloed = maket::edit::flagState (*document, selection, maket::flagSolo);
         menu.addItem (inspect, "Open Inspector", true, false);
         menu.addItem (deleteThem, "Delete Selection");
+        menu.addItem (rippleDeleteThem, "Ripple Delete Selection");
+        {
+            // Stage 4d.1, as bach: Copy and Paste are submenus (the duration line and the slots join them with stage 4e).
+            juce::PopupMenu copyMenu, pasteMenu;
+            copyMenu.addItem (copyThem, "Copy Selection");
+            pasteMenu.addItem (pasteReplace, "Paste Replace Selection", canPaste());
+            menu.addSubMenu ("Copy", copyMenu);
+            menu.addSubMenu ("Paste", pasteMenu);
+        }
         menu.addSeparator();
         // Stage 4c.1, as bach: the spellings of the clicked note, then two entries for the whole selection.
         if (const auto* note = maket::edit::noteAt (*document, clicked))
@@ -1370,6 +1499,10 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
         }
         menu.addItem (snapToGrid, "Snap Pitch To Grid");
         menu.addItem (retranscribe, "Retranscribe Pitches");
+        menu.addSeparator();
+        menu.addItem (alignThem, "Align In Time");
+        menu.addItem (distributeThem, "Evenly Distribute In Time");
+        menu.addItem (legatoThem, "Legato");
         menu.addSeparator();
         menu.addItem (lock, "Lock", locked != 1);
         menu.addItem (unlock, "Unlock", locked != 0);
@@ -1390,10 +1523,13 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
         menu.addSeparator();
         menu.addItem (tillHere, "Select All Items Till Here");
         menu.addItem (fromHere, "Select All Items From Here");
+        menu.addSeparator();
+        menu.addItem (pasteHere, "Paste", canPaste() && clickedPlace.voice >= 0);
+        menu.addItem (pasteOriginal, "Paste At Original Position", canPaste());
     }
 
     juce::Component::SafePointer<EditionPage> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options(), [safe, ms, clicked, spellings] (int chosen)
+    menu.showMenuAsync (juce::PopupMenu::Options(), [safe, ms, clicked, spellings, clickedPlace] (int chosen)
     {
         if (safe == nullptr || chosen == 0) return;
         auto& page = *safe;
@@ -1421,6 +1557,14 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
             case noMutes:   page.change ("No Mutes", [] (maket::Roll& roll, maket::RollSelection&) { return maket::edit::clearFlag (roll, maket::flagMuted); }); break;
             case sound:     page.soundSelection(); break;
             case deleteThem: page.deleteSelection(); break;
+            case rippleDeleteThem:  page.rippleDeleteSelection(); break;
+            case copyThem:          page.copySelection (false); break;
+            case pasteReplace:      page.pasteClip (Paste::replace); break;
+            case alignThem:         page.alignSelection(); break;
+            case distributeThem:    page.distributeSelection(); break;
+            case legatoThem:        page.legatoSelection(); break;
+            case pasteHere:         page.pasteAt (false, ms, clickedPlace.voice, false); break;      // bach: at the clicked time, in the clicked voice
+            case pasteOriginal:     page.pasteAt (true, 0.0, -1, false); break;                      // bach: the original times and voices
             case snapToGrid:    page.noteKey (NoteKey::snapToGrid); break;
             case retranscribe:  page.noteKey (NoteKey::retranscribe); break;
             case sliceNote:

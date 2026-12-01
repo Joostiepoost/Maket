@@ -1290,6 +1290,15 @@ void RollView::mouseDown (const juce::MouseEvent& e)
     }
 }
 
+RollView::Place RollView::placeAt (juce::Point<float> at) const
+{
+    Place place;
+    if (! hasRoll() || ! rollArea().toFloat().contains (at) || at.y < (float) rulerHeight) return place;
+    place.ms = juce::jmax (0.0, timeAt (at.x));
+    place.voice = maket::notation::voiceAtUnits (rollLayout, unitsAt (at.y));
+    return place;
+}
+
 void RollView::mouseDoubleClick (const juce::MouseEvent& e)
 {
     // Joost's addition to bach (M2): a double click on empty paper adds a chord. Since stage 4c.1 it is the only way
