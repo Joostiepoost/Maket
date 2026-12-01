@@ -36,6 +36,14 @@ namespace
             case Accidental::quarterFlatDown:   return { 1.75, 1.60, 0.90 };
             case Accidental::naturalUp:         return { 2.20, 1.35, 0.75 };
             case Accidental::naturalDown:       return { 1.35, 2.20, 0.75 };
+            case Accidental::sharpUp:           return { 2.20, 1.40, 1.00 };
+            case Accidental::sesquiSharp:       return { 1.40, 1.40, 1.30 };
+            case Accidental::sesquiSharpUp:     return { 2.20, 1.40, 1.30 };
+            case Accidental::doubleSharp:       return { 0.50, 0.50, 1.00 };
+            case Accidental::flatDown:          return { 1.75, 1.60, 0.90 };
+            case Accidental::sesquiFlat:        return { 1.75, 0.70, 1.60 };
+            case Accidental::sesquiFlatDown:    return { 1.75, 1.60, 1.60 };
+            case Accidental::doubleFlat:        return { 1.75, 0.70, 1.65 };
             case Accidental::none:              break;
         }
         return { 0.0, 0.0, 0.0 };
@@ -231,11 +239,13 @@ static void testAccidentals (const juce::File& temp)
         for (const auto& n : named) namesOk = namesOk && spellAs (n.name, n.cents, 8) == Spelling { n.steps, n.alteration }
                                                        && spellAs (n.name, n.cents, 2) == Spelling { n.steps, n.alteration };
         namesOk = namesOk && spellAs ("", 8000, 8) == spell (8000, 8) && spell (8000, 8) == Spelling { 12, -4 }      // without a name: A flat
-                          && spellAs ("G#6", 8025, 8) == spell (8025, 8)                                             // beyond a sharp from G: the pitch decides
+                          && spellAs ("G#6", 8025, 8) == Spelling { 11, 5 }                                          // five eighths from G: still a G (since stage 4c.2)
+                          && spellAs ("Gx6", 8100, 8) == Spelling { 11, 8 }                                          // G double sharp
+                          && spellAs ("G#6", 8125, 8) == spell (8125, 8)                                             // beyond a double sharp from G: the pitch decides
                           && spellAs ("G6", 7925, 8) == Spelling { 11, 1 }                                           // a named G an eighth tone up stays a G
                           && spellAs ("nonsense", 6100, 8) == spell (6100, 8);
         checkRow (namesOk, "A note the file gives by name keeps that letter, as in bach: G#6 is drawn as G sharp (the pitch alone gives A flat), A#6 as A sharp, "
-                           "Db5, E#5, Fb5, B#4 and Cb5 as named; without a name, or when the name would need more than a sharp or a flat, the pitch decides");
+                           "Db5, E#5, Fb5, B#4 and Cb5 as named; without a name, or when the name would need more than a double sharp or a double flat, the pitch decides");
 
         checkRow (signs8 == 41 && other2 == 0,
                   "Of the 48 eighth-tone steps of an octave, 41 carry a sign on the eighth-tone grid (all but the seven white keys); "

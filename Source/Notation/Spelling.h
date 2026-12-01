@@ -44,7 +44,8 @@ double centsOf (const Spelling&);
 /** The same for a note whose pitch the file gives as a name (G#6, Bb4): bach keeps the letter that was named
     (`note_compute_approximation` in its source) and draws the accidental that leads from there to the pitch
     on the grid, so G#6 stays a G sharp where the pitch alone would be drawn as A flat. Without a name, with
-    one that cannot be read, or when the note would need more than a sharp or a flat: as `spell`. */
+    one that cannot be read, or when the note would need more than a double sharp or a double flat: as `spell`.
+    (Until stage 4c.2 the limit was a sharp or a flat.) */
 Spelling spellAs (const juce::String& pitchName, double cents, int toneDivision = 8);
 
 /** The sign drawn for an alteration, as bach.roll draws it with its own font: an eighth tone is a natural
@@ -52,7 +53,9 @@ Spelling spellAs (const juce::String& pitchName, double cents, int toneDivision 
     with an arrow that points further away (half sharp with an arrow up, reversed flat with an arrow down).
     A natural note has no sign: in a roll bach gives every altered note its own accidental and never draws
     a natural (its "Classically" is, in a roll, "altered notes, no naturals"). */
-enum class Accidental { none, naturalUp, quarterSharp, quarterSharpUp, sharp, naturalDown, quarterFlat, quarterFlatDown, flat };
+enum class Accidental { none, naturalUp, quarterSharp, quarterSharpUp, sharp, naturalDown, quarterFlat, quarterFlatDown, flat,
+                        // Stage 4c.2, for a spelling the composer chose: five eighths to a whole tone, either way.
+                        sharpUp, sesquiSharp, sesquiSharpUp, doubleSharp, flatDown, sesquiFlat, sesquiFlatDown, doubleFlat };
 
 Accidental accidentalOf (int alteration);
 
@@ -66,11 +69,12 @@ juce::String shortName (const Spelling&);
 
 // --- Stage 4c.1: other spellings of the same pitch ---
 
-/** The ways a pitch can be drawn with one sign, on the grid it is shown on: first the automatic spelling
-    (`spell`), then the natural notes that lie within a semitone of it, from the lowest. C sharp gives
-    C sharp and D flat; E flat gives E flat and D sharp; C gives C and B sharp; E an eighth tone high
-    gives that and F three eighths low; D gives D alone. bach's menu "Enharmonicity" also offers the neighbours that need a double
-    sharp, a double flat or a larger microtonal sign; Maket does not draw those signs. */
+/** The ways a pitch can be written, on the grid it is shown on, as bach's menu "Enharmonicity" offers them:
+    first the automatic spelling (`spell`), then the natural note below and the one above with the sign that
+    leads from there to the pitch, the smaller sign first. C sharp gives C sharp, D flat and B double sharp;
+    D gives D, C double sharp and E double flat; E an eighth tone high gives that and F three eighths low.
+    A neighbour that would need more than a whole tone (bach lists those too) is left out. Until stage 4c.2
+    only signs up to a sharp or a flat were offered; Joost asked for the others, for scores that players read. */
 std::vector<Spelling> spellings (double cents, int toneDivision = 8);
 
 /** The name to keep with a note so that it is drawn as `drawn` (its letter and octave) and still stands for

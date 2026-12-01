@@ -119,6 +119,14 @@ namespace
             case Accidental::quarterFlat:   return MusicFont::quarterFlat;
             case Accidental::quarterFlatDown: return MusicFont::quarterFlatArrowDown;
             case Accidental::flat:          return MusicFont::flat;
+            case Accidental::sharpUp:       return MusicFont::sharpArrowUp;
+            case Accidental::sesquiSharp:   return MusicFont::sesquiSharp;
+            case Accidental::sesquiSharpUp: return MusicFont::sesquiSharpArrowUp;
+            case Accidental::doubleSharp:   return MusicFont::doubleSharp;
+            case Accidental::flatDown:      return MusicFont::flatArrowDown;
+            case Accidental::sesquiFlat:    return MusicFont::sesquiFlat;
+            case Accidental::sesquiFlatDown: return MusicFont::sesquiFlatArrowDown;
+            case Accidental::doubleFlat:    return MusicFont::doubleFlat;
             case Accidental::none:          break;
         }
         return 0;
@@ -895,7 +903,9 @@ namespace
         g.strokePath (bracket, juce::PathStrokeType (7.0f, juce::PathStrokeType::mitered, juce::PathStrokeType::square));
         g.setColour (juce::Colours::black);
         g.strokePath (bracket, juce::PathStrokeType (3.2f, juce::PathStrokeType::mitered, juce::PathStrokeType::square));
-        return juce::MouseCursor (image, (int) bar, 22, 2.0f);
+        // The pointer's point is given in the size the image is shown at (half of what is drawn). Given in drawn
+        // pixels (stage 4c.1) it lay on the image's lower edge, and the Mac then showed no bracket at all.
+        return juce::MouseCursor (image, (int) (bar / 2.0f), 11, 2.0f);
     }
 
     const juce::MouseCursor& trimStartPointer()     { static const juce::MouseCursor pointer = bracketPointer (true);  return pointer; }

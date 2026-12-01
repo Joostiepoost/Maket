@@ -240,16 +240,20 @@ void testKeyEditing (const juce::File& work)
     {
         using notation::Spelling;
         using List = std::vector<Spelling>;
-        bool ok = notation::spellings (6100.0) == List { { 0, 4 }, { 1, -4 } }               // C sharp, D flat
-                  && notation::spellings (6300.0) == List { { 2, -4 }, { 1, 4 } }            // E flat, D sharp
-                  && notation::spellings (6200.0) == List { { 1, 0 } }                       // D alone
-                  && notation::spellings (6000.0) == List { { 0, 0 }, { -1, 4 } }            // C, B sharp
-                  && notation::spellings (6400.0) == List { { 2, 0 }, { 3, -4 } }            // E, F flat
-                  && notation::spellings (6425.0) == List { { 2, 1 }, { 3, -3 } }            // E an eighth high, F three eighths low
+        bool ok = notation::spellings (6100.0) == List { { 0, 4 }, { 1, -4 }, { -1, 8 } }    // C sharp, D flat, B double sharp
+                  && notation::spellings (6300.0) == List { { 2, -4 }, { 1, 4 }, { 3, -8 } } // E flat, D sharp, F double flat
+                  && notation::spellings (6200.0) == List { { 1, 0 }, { 0, 8 }, { 2, -8 } }  // D, C double sharp, E double flat
+                  && notation::spellings (6000.0) == List { { 0, 0 }, { -1, 4 }, { 1, -8 } } // C, B sharp, D double flat
+                  && notation::spellings (6400.0) == List { { 2, 0 }, { 3, -4 }, { 1, 8 } }  // E, F flat, D double sharp
+                  && notation::spellings (6425.0) == List { { 2, 1 }, { 3, -3 } }            // E an eighth high, F three eighths low (D would need nine eighths)
                   && notation::spellings (7150.0) == List { { 6, 2 }, { 7, -2 } }            // B a quarter high, C a quarter low
-                  && notation::spellings (6075.0) == List { { 0, 3 } }                       // C three eighths high: D would need five
+                  && notation::spellings (6075.0) == List { { 0, 3 }, { 1, -5 }, { -1, 7 } } // C three eighths high, D five eighths low, B seven eighths high
                   && notation::spellings (5975.0) == List { { 0, -1 }, { -1, 3 } }           // C an eighth low, B three eighths high
-                  && notation::spellings (6050.0, 2) == List { { 0, 4 }, { 1, -4 } };        // a quarter tone shown on semitones: drawn as C sharp or D flat
+                  && notation::spellings (6050.0, 2) == List { { 0, 4 }, { 1, -4 }, { -1, 8 } }     // a quarter tone shown on semitones
+                  && notation::accidentalOf (8) == notation::Accidental::doubleSharp && notation::accidentalOf (-6) == notation::Accidental::sesquiFlat
+                  && notation::accidentalOf (5) == notation::Accidental::sharpUp && notation::accidentalOf (9) == notation::Accidental::none
+                  && notation::shortName ({ -1, 8 }) == "B##4" && notation::shortName ({ 2, -8 }) == "Ebb5" && notation::shortName ({ 1, -5 }) == "D5 -5/8"
+                  && notation::shortName ({ 0, 6 }) == "C5 +3/4";
 
         ok = ok && notation::pitchNameFor ({ 1, -4 }, 6100.0) == "Db5" && notation::pitchNameFor ({ 1, 4 }, 6300.0) == "D#5"
                 && notation::pitchNameFor ({ 3, -3 }, 6425.0) == "Fdv5" && notation::pitchNameFor ({ 7, -2 }, 7150.0) == "Cd6"
@@ -260,14 +264,16 @@ void testKeyEditing (const juce::File& work)
         const struct { Spelling drawn; double cents; int division; } cases[] =
         {
             { { 1, -4 }, 6100.0, 8 }, { { 1, 4 }, 6300.0, 8 }, { { 3, -3 }, 6425.0, 8 }, { { 7, -2 }, 7150.0, 8 }, { { -1, 3 }, 5975.0, 8 },
-            { { 1, -4 }, 6050.0, 2 }, { { 8, -4 }, 7300.0, 4 }, { { -13, -2 }, 3750.0, 4 }, { { -1, 4 }, 6000.0, 8 }
+            { { 1, -4 }, 6050.0, 2 }, { { 8, -4 }, 7300.0, 4 }, { { -13, -2 }, 3750.0, 4 }, { { -1, 4 }, 6000.0, 8 },
+            { { -1, 8 }, 6100.0, 8 }, { { 2, -8 }, 6200.0, 8 }, { { 1, -5 }, 6075.0, 8 }, { { -1, 7 }, 6075.0, 8 }, { { 0, 6 }, 6150.0, 8 }
         };
         for (const auto& each : cases)
         {
             const auto name = notation::pitchNameFor (each.drawn, each.cents);
             ok = ok && name.isNotEmpty() && standsFor (name, each.cents) && notation::spellAs (name, each.cents, each.division) == each.drawn;
         }
-        checkRow (ok, "A pitch has the spellings that one sign can write: C sharp or D flat, E flat or D sharp, C or B sharp, E an eighth tone high or F three eighths low, a D only as D; "
+        checkRow (ok, "A pitch has bach's three spellings, the automatic one and the natural notes next to it, the smaller sign first: C sharp, D flat, B double sharp; D, C double sharp, E double flat; "
+                      "E an eighth tone high or F three eighths low (no sign reaches further than a whole tone); "
                       "each is kept as a pitch name of bach's (Db5, Fdv5, Bq^4) that reads back as exactly that pitch and is drawn as that spelling");
     }
 
@@ -275,16 +281,17 @@ void testKeyEditing (const juce::File& work)
     {
         Roll r = roll;
         auto s = selectionOf ({ { 0, 0, 0 }, { 0, 0, 1 }, { 0, 0, 2 }, { 0, 1, 0 }, { 0, 2, 0 } });    // C, C sharp, E flat, the named D flat, the F off the grid
-        // Next: C becomes B sharp, C sharp D flat, E flat D sharp; the D flat goes back to the automatic C sharp; the F off the grid has no other.
+        // Next: C becomes B sharp, C sharp D flat, E flat D sharp; the D flat, second of its three, becomes B double sharp; the F off the grid has no other.
         bool ok = edit::respellNext (r, s, 8)
                   && noteOf (r, 0, 0, 0).pitchName == "B#4" && noteOf (r, 0, 0, 1).pitchName == "Db5" && noteOf (r, 0, 0, 2).pitchName == "D#5"
-                  && noteOf (r, 0, 1, 0).pitchName.isEmpty() && noteOf (r, 0, 2, 0).pitchName.isEmpty();
+                  && noteOf (r, 0, 1, 0).pitchName == "B##4" && noteOf (r, 0, 2, 0).pitchName.isEmpty();
         // No pitch changed.
         for (int c = 0; c < 3 && ok; ++c)
             for (size_t n = 0; n < roll.voices[0].chords[(size_t) c].notes.size(); ++n)
                 ok = ok && near (noteOf (r, 0, c, (int) n).cents, noteOf (roll, 0, c, (int) n).cents);
-        // Once more: back where it began. A selection of notes with one spelling only: nothing.
-        ok = ok && edit::respellNext (r, s, 8) && maket::writeBachRollText (r) == maket::writeBachRollText (roll);
+        // Twice more: round the three, back where it began. A selection of notes with one spelling only: nothing.
+        ok = ok && edit::respellNext (r, s, 8) && noteOf (r, 0, 0, 1).pitchName == "B##4" && noteOf (r, 0, 1, 0).pitchName.isEmpty()
+                && edit::respellNext (r, s, 8) && maket::writeBachRollText (r) == maket::writeBachRollText (roll);
         auto plain = selectionOf ({ { 0, 2, 0 } });
         ok = ok && ! edit::respellNext (r, plain, 8);
 
@@ -318,7 +325,7 @@ void testKeyEditing (const juce::File& work)
         ok = ok && maket::writeBachRollFile (file, r).wasOk() && maket::readBachRollFile (file, back, remarks).wasOk()
                 && noteOf (back, 0, 0, 1).pitchName == "Db5" && near (noteOf (back, 0, 0, 1).cents, 6100.0) && noteOf (back, 0, 0, 2).pitchName == "D#5"
                 && maket::writeBachRollText (back) == maket::writeBachRollText (r) && file.loadFileAsString().contains ("Db5");
-        checkRow (ok, "The next spelling goes round (C sharp, D flat, C sharp) without changing a pitch; the menu gives one note one spelling; \"Retranscribe Pitches\" brings the automatic spelling back; "
+        checkRow (ok, "The next spelling goes round (C sharp, D flat, B double sharp, C sharp) without changing a pitch; the menu gives one note one spelling; \"Retranscribe Pitches\" brings the automatic spelling back; "
                       "\"Snap Pitch To Grid\" moves notes onto the grid and keeps a named note's letter; a spelling is written to the file as a name and read back");
     }
 

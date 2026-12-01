@@ -1,6 +1,8 @@
 // MainComponent.cpp
 
 #include "MainComponent.h"
+#include <typeinfo>
+#include "UI/KeyLog.h"
 #include "UI/Keys.h"
 #include "Model/AppInfo.h"
 #include "Engine/ConTimbre.h"
@@ -142,6 +144,7 @@ MainComponent::MainComponent()
     commandManager.registerAllCommandsForTarget (this);
     commandManager.setFirstCommandTarget (this);
     addKeyListener (commandManager.getKeyMappings());
+    addKeyListener (&keyLogger);        // added last, so asked first: it only writes the key down
     setApplicationCommandManagerToWatch (&commandManager);
    #if JUCE_MAC
     juce::MenuBarModel::setMacMainMenu (this);
@@ -422,7 +425,9 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         if (const auto* about = maket::Bindings::find (binding))
             info.setInfo (juce::String::fromUTF8 (about->label), juce::String::fromUTF8 (about->help), "Notes", 0);
         addKey (info, binding);
-        info.setActive (rollInFront && editor()->hasSelection());
+        // Active with nothing selected too: the key then says so in the roll's bar, where a command that is
+        // not active makes the Mac sound its alert at every press.
+        info.setActive (rollInFront);
         return;
     }
     const bool project = library != nullptr && library->hasProject();
@@ -631,6 +636,10 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
 
 bool MainComponent::perform (const InvocationInfo& info)
 {
+    keylog::add ("ran \"" + commandManager.getNameOfCommand (info.commandID) + "\" "
+                 + (info.invocationMethod == InvocationInfo::fromKeyPress ? "by its key, taken by Maket"
+                    : info.invocationMethod == InvocationInfo::fromMenu ? "from the menu bar"
+                    : info.invocationMethod == InvocationInfo::fromButton ? "from a button" : "directly"));
     if (info.commandID == cmdSnapPitch)
     {
         EditionPage::setSnapsPitch (! EditionPage::snapsPitch());
@@ -744,6 +753,40 @@ juce::StringArray MainComponent::getMenuBarNames()
     return { "File", "Edit", "Notes", "View", "Transport" };
 }
 
+bool MainComponent::KeyLogger::keyPressed (const juce::KeyPress& key, juce::Component* from)
+{
+    const auto chord = keys::chordOf (key);
+    auto name = chord.toDisplay();
+    if (chord.key.isEmpty()) name << "(key code " << key.getKeyCode() << ")";
+    if (from != nullptr) name << "   [came up from " << typeid (*from).name() << "]";
+    keylog::add ("key " + name);
+    return false;
+}
+
+void MainComponent::addToMenu (juce::PopupMenu& menu, juce::CommandID id)
+{
+    juce::ApplicationCommandInfo info (id);
+    getCommandInfo (id, info);
+    const bool noteKey = id >= cmdNoteKey && id < cmdNoteKey + numNoteKeys;
+    if (! noteKey)
+    {
+        menu.addCommandItem (&commandManager, id);
+        return;
+    }
+    // The Mac's menu bar, given an arrow or the control key as an item's key, was seen to run "Longer" for the
+    // key of "Longer, a glide's points keep their times", and to sound the alert for an arrow held down
+    // (Joost's test of 4c.1). So these items carry no key of the menu bar's: the key press comes to Maket,
+    // which matches it exactly and takes every repeat, and the item's name says which key it is.
+    juce::String name = info.shortName;
+    if (! info.defaultKeypresses.isEmpty())
+        name << "      " << keys::chordOf (info.defaultKeypresses.getFirst()).toDisplay();
+    juce::PopupMenu::Item item (name);
+    item.itemID = (int) id;
+    item.isEnabled = (info.flags & juce::ApplicationCommandInfo::isDisabled) == 0;
+    item.action = [this, id] { commandManager.invokeDirectly (id, true); };
+    menu.addItem (item);
+}
+
 juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::String&)
 {
     juce::PopupMenu m;
@@ -789,7 +832,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         using K = EditionPage::NoteKey;
         const auto add = [this] (juce::PopupMenu& menu, std::initializer_list<K> keys)
         {
-            for (auto key : keys) menu.addCommandItem (&commandManager, cmdNoteKey + (int) key);
+            for (auto key : keys) addToMenu (menu, cmdNoteKey + (int) key);
         };
         add (m, { K::later, K::earlier, K::longer, K::shorter, K::trimLonger, K::trimShorter });
         juce::PopupMenu fast;

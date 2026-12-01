@@ -25,7 +25,12 @@ public:
         flat = 0xE260, sharp = 0xE262,
         naturalArrowUp = 0xE272, naturalArrowDown = 0xE273,
         quarterFlat = 0xE280, quarterSharp = 0xE282,            // the reversed flat and the half sharp
-        quarterFlatArrowDown = 0xE291, quarterSharpArrowUp = 0xE299
+        quarterFlatArrowDown = 0xE291, quarterSharpArrowUp = 0xE299,
+        // Stage 4c.2: the signs beyond a sharp and a flat.
+        doubleSharp = 0xE263, doubleFlat = 0xE264,
+        flatArrowDown = 0xE271, sharpArrowUp = 0xE274,          // five eighths
+        sesquiFlat = 0xE281, sesquiSharp = 0xE283,              // three quarters: the reversed flat with a flat, the sharp with three strokes
+        sesquiFlatArrowDown = 0xE295, sesquiSharpArrowUp = 0xE29B   // seven eighths
     };
 
     static MusicFont& get();

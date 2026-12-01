@@ -61,6 +61,7 @@ private:
     maket::Bindings& bindings;
     std::vector<Row> rows;
     juce::TextButton allToDefault, showFileButton;
+    juce::TextButton copyLogButton;     // stage 4c.2: the key log to the clipboard
     juce::String notice, problem;
     int waiting = -1;           // the row whose key is waited for
     int problemRow = -1;

@@ -77,7 +77,7 @@ Spelling spellAs (const juce::String& pitchName, double cents, int toneDivision)
     Spelling named { (octave - 5) * 7 + degree, 0 };
     const double off = (centsOf (automatic) - centsOf (named)) / 25.0;
     const int alteration = (int) std::lround (off);
-    if (std::abs (off - alteration) > 1.0e-6 || std::abs (alteration) > 4) return automatic;
+    if (std::abs (off - alteration) > 1.0e-6 || std::abs (alteration) > 8) return automatic;
     named.alteration = alteration;
     return named;
 }
@@ -94,6 +94,14 @@ Accidental accidentalOf (int alteration)
         case -2: return Accidental::quarterFlat;
         case -3: return Accidental::quarterFlatDown;
         case -4: return Accidental::flat;
+        case 5:  return Accidental::sharpUp;
+        case 6:  return Accidental::sesquiSharp;
+        case 7:  return Accidental::sesquiSharpUp;
+        case 8:  return Accidental::doubleSharp;
+        case -5: return Accidental::flatDown;
+        case -6: return Accidental::sesquiFlat;
+        case -7: return Accidental::sesquiFlatDown;
+        case -8: return Accidental::doubleFlat;
         default: return Accidental::none;
     }
 }
@@ -101,25 +109,29 @@ Accidental accidentalOf (int alteration)
 juce::String spellingName (const Spelling& s)
 {
     static const char* letters[7] = { "C", "D", "E", "F", "G", "A", "B" };
-    static const char* words[9] = { " flat", " three eighths flat", " quarter flat", " eighth flat", "",
-                                    " eighth sharp", " quarter sharp", " three eighths sharp", " sharp" };
+    static const char* words[17] = { " double flat", " seven eighths flat", " three quarters flat", " five eighths flat",
+                                     " flat", " three eighths flat", " quarter flat", " eighth flat", "",
+                                     " eighth sharp", " quarter sharp", " three eighths sharp", " sharp",
+                                     " five eighths sharp", " three quarters sharp", " seven eighths sharp", " double sharp" };
     const int octaves = (int) std::floor (s.steps / 7.0);
     const int degree = s.steps - octaves * 7;
-    const int a = s.alteration < -4 ? -4 : s.alteration > 4 ? 4 : s.alteration;
-    return juce::String (letters[degree]) + juce::String (octaves + 5) + words[a + 4];
+    const int a = s.alteration < -8 ? -8 : s.alteration > 8 ? 8 : s.alteration;
+    return juce::String (letters[degree]) + juce::String (octaves + 5) + words[a + 8];
 }
 
 juce::String shortName (const Spelling& s)
 {
     static const char* letters[7] = { "C", "D", "E", "F", "G", "A", "B" };
-    static const char* parts[4] = { "", "1/8", "1/4", "3/8" };
+    static const char* parts[8] = { "", "1/8", "1/4", "3/8", "1/2", "5/8", "3/4", "7/8" };
     const int octaves = (int) std::floor (s.steps / 7.0);
     const int degree = s.steps - octaves * 7;
-    const int a = s.alteration < -4 ? -4 : s.alteration > 4 ? 4 : s.alteration;
+    const int a = s.alteration < -8 ? -8 : s.alteration > 8 ? 8 : s.alteration;
     const juce::String letter (letters[degree]), octave (octaves + 5);
     if (a == 0)  return letter + octave;
     if (a == 4)  return letter + "#" + octave;
     if (a == -4) return letter + "b" + octave;
+    if (a == 8)  return letter + "##" + octave;
+    if (a == -8) return letter + "bb" + octave;
     return letter + octave + (a > 0 ? " +" : " -") + parts[a > 0 ? a : -a];
 }
 
@@ -133,8 +145,10 @@ std::vector<Spelling> spellings (double cents, int toneDivision)
         if (steps == automatic.steps) continue;
         const double off = (shown - centsOf ({ steps, 0 })) / 25.0;
         const int alteration = (int) std::lround (off);
-        if (std::abs (off - alteration) < 1.0e-6 && std::abs (alteration) <= 4) found.push_back ({ steps, alteration });
+        if (std::abs (off - alteration) < 1.0e-6 && std::abs (alteration) <= 8) found.push_back ({ steps, alteration });
     }
+    // The smaller sign first: D flat before B double sharp. (The lower note first where both are as large.)
+    if (found.size() == 3 && std::abs (found[2].alteration) < std::abs (found[1].alteration)) std::swap (found[1], found[2]);
     return found;
 }
 

@@ -1,6 +1,7 @@
 // KeysPage.cpp
 
 #include "KeysPage.h"
+#include "KeyLog.h"
 #include "Keys.h"
 #include "Theme.h"
 #include "../Model/Settings.h"
@@ -53,6 +54,17 @@ KeysPage::KeysPage (maket::Bindings& b) : bindings (b)
         else                                    bindings.getFile().getParentDirectory().revealToUser();
     };
     addAndMakeVisible (showFileButton);
+
+    // Stage 4c.2: when a key does something else than its row says, this list shows what came in and which way.
+    copyLogButton.setButtonText ("Copy the key log");
+    copyLogButton.setTooltip ("The last 200 key presses Maket got and the commands that ran, with the way they came (taken by Maket, or from the menu bar). To paste where a key that misbehaves is reported.");
+    copyLogButton.setWantsKeyboardFocus (false);
+    copyLogButton.onClick = [this]
+    {
+        juce::SystemClipboard::copyTextToClipboard (keylog::text());
+        setNotice ("The key log is on the clipboard (" + juce::String (keylog::lines().size()) + " lines).");
+    };
+    addAndMakeVisible (copyLogButton);
 }
 
 void KeysPage::setNotice (const juce::String& text)
@@ -87,6 +99,7 @@ void KeysPage::layout()
     allToDefault.setBounds (right - 190, 30, 190, 26);
     fileArea = { margin, 138, right - margin - 130, 22 };
     showFileButton.setBounds (right - 120, 136, 120, 24);
+    copyLogButton.setBounds (right - 120 - 8 - 140, 136, 140, 24);
     noticeArea = { margin, 112, right - margin, 22 };
     allToDefault.setEnabled (bindings.numChanged() > 0);
 }

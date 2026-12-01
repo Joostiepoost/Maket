@@ -120,11 +120,20 @@ private:
     void applyPanelWidths();
 
     maket::Settings settings { maket::Settings::defaultFile() };
+    /** Stage 4c.2: writes every key press that comes up to the window into the key log (UI/KeyLog.h); takes none. */
+    struct KeyLogger : public juce::KeyListener
+    {
+        bool keyPressed (const juce::KeyPress&, juce::Component*) override;
+    };
+    KeyLogger keyLogger;
     maket::Bindings bindings { maket::Bindings::defaultFile() };       // stage 4a: the keys and mouse gestures, as changed in the preferences
     /** The keys were changed: the menus, the key presses and the tooltips follow. */
     void keysChanged();
     /** Gives a command the key it has in `bindings`. */
     void addKey (juce::ApplicationCommandInfo&, const char* bindingId) const;
+    /** Stage 4c.2: a command in a menu of the menu bar. The keys on notes (arrows, the control key) are not handed
+        to the Mac's menu bar as the item's key: Maket takes those key presses itself, and the item names its key. */
+    void addToMenu (juce::PopupMenu&, juce::CommandID);
     maket::WindowState windowState { maket::WindowState::defaultFile() };
     maket::OscScheduler oscScheduler;           // sends OSC messages at their time, on a thread of its own
     maket::SoundPlayer soundPlayer;     // plays one sound file at a time (stage 3c); before the pages
