@@ -1,6 +1,7 @@
 // RollEdit.cpp
 
 #include "RollEdit.h"
+#include "SlotPlan.h"
 
 #include <map>
 #include <set>
@@ -768,6 +769,8 @@ bool move (Roll& roll, RollSelection& selection, const Move& how, const notation
                             Note copy = note;
                             copy.cents = snapCents (juce::jlimit (0.0, 14400.0, notation::centsAtUnits (layout->voices[(size_t) there], units)), how.pitchGrid);
                             copy.pitchName.clear();
+                            // Stage 4e.1: in a voice of another engine its engine slots mean something else, so they go.
+                            if (slots::losesSlots (voice.engine, roll.voices[(size_t) there].engine)) slots::emptyEngineSlots (copy);
                             leavers.push_back ({ std::move (copy), there, chord.onset });
                             note.flags |= flagLeaving;
                             continue;
@@ -1393,6 +1396,7 @@ Clip copy (const Roll& roll, const RollSelection& selection)
 {
     Clip clip;
     clip.voices.resize (roll.voices.size());
+    for (const auto& voice : roll.voices) clip.engines.push_back (voice.engine);
     bool any = false;
     for (int v = 0; v < (int) roll.voices.size(); ++v)
     {
@@ -1427,10 +1431,16 @@ bool paste (Roll& roll, RollSelection& selection, const Clip& clip, bool keepOns
     {
         const int target = v + shift;
         if (target < 0 || target >= (int) roll.voices.size()) continue;
+        // Stage 4e.1: pasted into a voice of another engine, the notes lose their engine slots.
+        const bool loses = v < (int) clip.engines.size() && slots::losesSlots (clip.engines[(size_t) v], roll.voices[(size_t) target].engine);
         for (auto chord : clip.voices[(size_t) v])
         {
             chord.onset = juce::jmax (0.0, chord.onset + delta);
-            for (auto& note : chord.notes) note.flags |= flagTagged;
+            for (auto& note : chord.notes)
+            {
+                note.flags |= flagTagged;
+                if (loses) slots::emptyEngineSlots (note);
+            }
             roll.voices[(size_t) target].chords.push_back (std::move (chord));
             changed = true;
         }

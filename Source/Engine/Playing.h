@@ -32,16 +32,24 @@ namespace maket::playing
 /** Milliseconds a note that is entered in its middle takes to reach the dynamic it would have had there. */
 constexpr double catchUpTime = 20.0;
 
-/** What sounds a voice (stage 2e; a stopgap until the instruments of step 7). */
-enum class VoiceEngine { conTimbre, synth, silent };
+/** What sounds a voice. Stage 4e.1: every voice of a snippet has its engine, kept with the snippet. The soundfont
+    player (4g), plugins and MIDI (step 8) and the custom engine (step 12) do not sound yet: their voices are
+    kept and shown, and stay silent when played. */
+enum class VoiceEngine { conTimbre, synth, silent, soundfont, midi, open };
 
 /** The engine each voice gets when nothing is chosen: a voice whose notes name a technique (slot 1) plays on
     conTimbre; a voice without a clef that tells a pitch (Percussion, None) is silent; any other voice plays on
     the synth. */
 std::vector<VoiceEngine> defaultEngines (const Roll&);
 
+/** Stage 4e.1: brings the curves of slots 2 and 3 to the units the engines read (slot 2 from 0 to 127, slot 3 in
+    dB), from whatever range the roll's own slot table gives them: a roll with the project's table has both from
+    0 to 1 (slot 3 then stands for -20 to +20 dB), an older roll from ScAst has them in those units already.
+    The roll's entries for the two slots are taken out, so that doing it twice changes nothing. */
+void toEngineUnits (Roll&);
+
 /** The roll with the voices of one engine only; the others stay in their place, without chords, so that the
-    numbers of the voices stay what they are. */
+    numbers of the voices stay what they are. Its curves are in the engines' units (`toEngineUnits`). */
 Roll forEngine (const Roll&, const std::vector<VoiceEngine>& engines, VoiceEngine which);
 
 /** True when a note, a chord or a voice of the roll is solo. */

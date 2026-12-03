@@ -1,6 +1,7 @@
 // SurfaceNotes.cpp — see SurfaceNotes.h.
 
 #include "SurfaceNotes.h"
+#include "../Model/SlotPlan.h"
 #include <algorithm>
 
 namespace maket
@@ -29,7 +30,8 @@ SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::
         // Which engine each voice plays on is decided on the whole roll, not on the part.
         const auto engines = block.engines.size() == block.roll->voices.size() ? block.engines : playing::defaultEngines (*block.roll);
         // Mute and solo within the snippet; then its part.
-        const auto part = playing::excerpt (playing::audible (*block.roll), block.offset, block.offset + block.length);
+        auto part = playing::excerpt (playing::audible (*block.roll), block.offset, block.offset + block.length);
+        playing::toEngineUnits (part);      // stage 4e.1: every snippet has its own slot table; the surface's roll has none
         const double shift = block.start - block.offset;
         for (auto marker : part.markers)
         {
@@ -40,7 +42,7 @@ SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::
         for (size_t v = 0; v < part.voices.size() && v < engines.size(); ++v)
         {
             const auto& voice = part.voices[v];
-            if (voice.chords.empty() || engines[v] == playing::VoiceEngine::silent) continue;
+            if (voice.chords.empty() || ! slots::sounds (engines[v])) continue;     // (soundfont, VSTi/MIDI, open: no engine yet)
             int target = tableSize;                                 // the synth's voice
             if (engines[v] == playing::VoiceEngine::conTimbre)
             {

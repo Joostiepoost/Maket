@@ -69,6 +69,7 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
     const bool hasVoices = object->hasProperty ("voices");
     if (auto* listed = object->getProperty ("voices").getArray())
         for (const auto& v : *listed) result.voices.add (v.toString());
+    result.plan.fromVar (object->getProperty ("slots"));        // stage 4e.1: the slots added for the open type
 
     // The library in its order; then whatever lies in Snippets without being listed (nothing gets lost by a damaged list).
     juce::StringArray ids;
@@ -96,6 +97,8 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
         s.name = cleanName (info->getProperty ("name").toString());
         s.added = info->getProperty ("added").toString();
         s.edited = (bool) info->getProperty ("edited");
+        if (auto* listed = info->getProperty ("engines").getArray())
+            for (const auto& e : *listed) s.engines.add (e.toString());
         if (auto* source = info->getProperty ("source").getDynamicObject())
         {
             s.sourcePath = source->getProperty ("path").toString();
@@ -177,6 +180,7 @@ juce::Result Project::writeProjectFile() const
     juce::Array<juce::var> names;
     for (const auto& v : voices) names.add (v);
     object->setProperty ("voices", names);
+    if (const auto added = plan.toVar(); added.size() > 0) object->setProperty ("slots", added);
     return writeJson (folder.getChildFile ("project.json"), root) ? juce::Result::ok()
                                                                     : juce::Result::fail ("project.json could not be written in " + folder.getFullPathName());
 }
@@ -191,6 +195,12 @@ juce::Result Project::writeInfo (const SnippetInfo& s) const
     object->setProperty ("name", s.name);
     object->setProperty ("added", s.added);
     if (s.edited) object->setProperty ("edited", true);
+    if (! s.engines.isEmpty())
+    {
+        juce::Array<juce::var> listed;
+        for (const auto& e : s.engines) listed.add (e);
+        object->setProperty ("engines", listed);
+    }
     auto* source = new juce::DynamicObject();
     source->setProperty ("path", s.sourcePath);
     source->setProperty ("modified", s.sourceModified);
@@ -265,6 +275,115 @@ juce::Result Project::importRoll (const juce::File& bachFile, juce::String& idOu
     idOut = s.id;
     snippets.push_back (std::move (s));
     learnVoices (roll);
+    return writeProjectFile();
+}
+
+// --- Stage 4e.1 -------------------------------------------------------------------------
+
+juce::Result Project::addSlot (int number, const juce::String& name, const juce::String& kind)
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    const auto added = plan.add (number, name, kind);
+    return added.failed() ? added : writeProjectFile();
+}
+
+juce::Result Project::removeSlot (int number)
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    if (! plan.remove (number)) return juce::Result::fail ("Slot " + juce::String (number) + " was not added in this project.");
+    return writeProjectFile();
+}
+
+void writeVoiceEntries (Roll& roll)
+{
+    auto entryOf = [&roll] (const char* name) -> HeaderEntry&
+    {
+        for (auto& entry : roll.header)
+            if (entry.name == name) return entry;
+        HeaderEntry entry;
+        entry.name = name;
+        roll.header.push_back (std::move (entry));
+        return roll.header.back();
+    };
+    auto fill = [&] (const char* name, const std::function<Llll (const Voice&)>& value)
+    {
+        auto& entry = entryOf (name);
+        entry.content = Llll();
+        entry.content.items.push_back (Llll::makeSymbol (name));
+        for (const auto& voice : roll.voices) entry.content.items.push_back (value (voice));
+    };
+    fill ("clefs",        [] (const Voice& v) { return Llll::makeSymbol (v.clef.isEmpty() ? juce::String ("G") : v.clef); });
+    fill ("voicenames",   [] (const Voice& v) { return Llll::makeSymbol (v.name); });
+    fill ("midichannels", [] (const Voice& v) { return Llll::makeInteger (v.midiChannel); });
+}
+
+std::vector<Project::NewVoice> Project::voicesFromLines (const juce::String& text)
+{
+    std::vector<NewVoice> result;
+    juce::StringArray lines;
+    lines.addLines (text);
+    for (const auto& line : lines)
+    {
+        if (line.trim().isEmpty()) continue;
+        NewVoice voice;
+        voice.name = line.trim();
+        voice.clef = "G";
+        // What follows the last comma is the clef, when it is one; else the comma belongs to the name.
+        const auto last = line.fromLastOccurrenceOf (",", false, false).trim();
+        if (line.containsChar (','))
+            for (const auto& clef : clefs())
+                if (clef.equalsIgnoreCase (last))
+                {
+                    voice.clef = clef;
+                    voice.name = line.upToLastOccurrenceOf (",", false, false).trim();
+                }
+        result.push_back (std::move (voice));
+    }
+    return result;
+}
+
+juce::Result Project::newRoll (const juce::String& wantedName, const std::vector<NewVoice>& wanted, playing::VoiceEngine engine, juce::String& idOut)
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    if (wantedName.trim().isEmpty()) return juce::Result::fail ("The snippet needs a name.");
+    const auto name = cleanName (wantedName);
+    if (wanted.empty()) return juce::Result::fail ("A snippet needs one voice at least.");
+
+    Roll roll;
+    HeaderEntry table;
+    table.name = "slotinfo";
+    roll.header.push_back (std::move (table));
+    roll.slotInfo = plan.slotInfo();
+    const int channel = slots::channelOf (engine);
+    for (const auto& w : wanted)
+    {
+        Voice voice;
+        voice.name = w.name.trim();
+        voice.clef = clefs().contains (w.clef) ? w.clef : juce::String ("G");
+        voice.midiChannel = channel > 0 ? channel : 1;
+        voice.engine = slots::engineId (engine);
+        roll.voices.push_back (std::move (voice));
+    }
+    writeVoiceEntries (roll);
+
+    SnippetInfo s;
+    s.id = newId();
+    s.name = name;
+    s.added = juce::Time::getCurrentTime().toISO8601 (true);
+    for (size_t v = 0; v < roll.voices.size(); ++v) s.engines.add (slots::engineId (engine));
+    measure (s, roll);
+
+    if (! rollFile (s.id).getParentDirectory().createDirectory().wasOk()) return juce::Result::fail ("The project's Snippets folder could not be made.");
+    const auto wrote = writeBachRollFile (rollFile (s.id), roll);
+    if (wrote.failed()) return wrote;
+    const auto info = writeInfo (s);
+    if (info.failed()) return info;
+
+    idOut = s.id;
+    snippets.push_back (std::move (s));
+    if (engine == playing::VoiceEngine::conTimbre)
+        for (const auto& voice : roll.voices)
+            if (voice.name.isNotEmpty() && ! voices.contains (voice.name)) voices.add (voice.name);
     return writeProjectFile();
 }
 
@@ -389,8 +508,13 @@ juce::Result Project::saveSurface (const Surface& surface) const
 
 juce::Result Project::loadRoll (const juce::String& id, Roll& roll, juce::StringArray& remarks) const
 {
-    if (find (id) == nullptr) return juce::Result::fail ("That snippet is not in the library.");
-    return readBachRollFile (rollFile (id), roll, remarks);
+    const auto* s = find (id);
+    if (s == nullptr) return juce::Result::fail ("That snippet is not in the library.");
+    const auto read = readBachRollFile (rollFile (id), roll, remarks);
+    if (read.wasOk() && s->engines.size() == (int) roll.voices.size())          // stage 4e.1
+        for (size_t v = 0; v < roll.voices.size(); ++v)
+            if (slots::isEngineId (s->engines[(int) v])) roll.voices[v].engine = s->engines[(int) v];    // (a word that names no engine is left out)
+    return read;
 }
 
 juce::Result Project::saveRoll (const juce::String& id, const Roll& roll)
@@ -400,7 +524,24 @@ juce::Result Project::saveRoll (const juce::String& id, const Roll& roll)
     const auto wrote = writeBachRollFile (rollFile (id), roll);
     if (wrote.failed()) return wrote;
     measure (*s, roll);
-    if (s->edited) return wrote;
+
+    // Stage 4e.1: the engines of its voices, when any is named.
+    juce::StringArray engines;
+    bool named = false;
+    for (const auto& voice : roll.voices) { engines.add (voice.engine); named = named || voice.engine.isNotEmpty(); }
+    if (! named) engines.clear();
+    const bool enginesChanged = engines != s->engines;
+    s->engines = engines;
+    if (named)
+    {
+        const int before = voices.size();
+        for (const auto& voice : roll.voices)
+            if (voice.engine == slots::engineId (playing::VoiceEngine::conTimbre) && voice.name.trim().isNotEmpty()) voices.addIfNotAlreadyThere (voice.name.trim());
+        if (voices.size() != before)
+            if (const auto listed = writeProjectFile(); listed.failed()) return listed;
+    }
+
+    if (s->edited && ! enginesChanged) return wrote;
     s->edited = true;               // stage 4a: "update from its file" asks before it puts the file's notes over these
     return writeInfo (*s);
 }

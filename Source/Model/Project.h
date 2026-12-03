@@ -20,6 +20,7 @@
 
 #include "Roll.h"
 #include "Surface.h"
+#include "SlotPlan.h"
 
 namespace maket
 {
@@ -33,6 +34,8 @@ struct SnippetInfo
     juce::int64 sourceModified = 0; // that file's time of change when it was read, ms
     juce::String added;             // ISO date and time
     bool edited = false;            // stage 4a: its notes were changed in Maket since they were read from its file (stored)
+    juce::StringArray engines;      // stage 4e.1: the engine of each voice, by its id, in the order of the voices (stored);
+                                    // empty, or of another length than the voices: not chosen yet, Maket's guess counts
 
     // Read from the notes or the sound when the project is opened, not stored:
     int voices = 0, notes = 0;
@@ -94,6 +97,30 @@ public:
     /** Puts the snippet at another place in the library's order. */
     void move (const juce::String& id, int newIndex);
 
+    // --- Stage 4e.1: the project's slot table, the engine of every voice, new snippets ---
+
+    /** The project's slot table ("the master table"): the standard one and the slots added for the open type. */
+    const slots::Plan& getPlan() const                      { return plan; }
+    juce::Result addSlot (int number, const juce::String& name, const juce::String& kind);
+    juce::Result removeSlot (int number);
+
+    // The engine of every voice travels in the roll (`Voice::engine`): `loadRoll` puts the kept ones in, `saveRoll`
+    // keeps them with the snippet, and adds the names of new conTimbre voices to the list for the ePlayer.
+
+    /** One voice of a new snippet. */
+    struct NewVoice { juce::String name, clef; };
+    /** Makes an empty note snippet with the project's slot table and these voices, every one on `engine`. */
+    juce::Result newRoll (const juce::String& name, const std::vector<NewVoice>& voices, playing::VoiceEngine engine, juce::String& newId);
+    /** The clefs offered for a new voice, as bach names them. */
+    static juce::StringArray clefs()
+    {
+        return { "G", "F", "FG", "FFGG", "FFG", "FGG", "FF", "GG", "G8va", "G8vb", "G15ma", "G15mb", "F8va", "F8vb", "F15ma", "F15mb",
+                 "Soprano", "Mezzo", "Alto", "Tenor", "Barytone", "Percussion", "None" };
+    }
+    /** Reads the lines of the "New snippet" window: on every line a voice's name and, after a comma, its clef
+        (in any case of letters; left out or not known: G). Empty lines are passed over. */
+    static std::vector<NewVoice> voicesFromLines (const juce::String& text);
+
     juce::Result loadRoll (const juce::String& id, Roll& roll, juce::StringArray& remarks) const;
     juce::Result saveRoll (const juce::String& id, const Roll& roll);
 
@@ -120,6 +147,11 @@ private:
     double sampleRate = defaultSampleRate, standardPitch = 442.0;
     std::vector<SnippetInfo> snippets;
     juce::StringArray voices;
+    slots::Plan plan;
 };
+
+/** Stage 4e.1: writes the header's entry for a value per voice (clefs, voicenames, midichannels) from the voices
+    themselves, in the place of the entry the file had, or as a new entry. */
+void writeVoiceEntries (Roll&);
 
 } // namespace maket

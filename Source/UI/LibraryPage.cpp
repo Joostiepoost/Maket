@@ -37,6 +37,11 @@ public:
         importButton.onClick = [this] { owner.chooseRollsToImport(); };
         styleButton (importButton);
         addAndMakeVisible (importButton);
+        newButton.setButtonText (juce::String::fromUTF8 ("New\xe2\x80\xa6"));
+        newButton.setTooltip (juce::String::fromUTF8 ("Make an empty note snippet: its name, its type and its voices  (\xe2\x8c\x98N)."));
+        newButton.onClick = [this] { owner.newSnippet(); };
+        styleButton (newButton);
+        addAndMakeVisible (newButton);
 
         box.setModel (this);
         box.setColour (juce::ListBox::backgroundColourId, Theme::panel);
@@ -69,7 +74,7 @@ public:
         auto head = getLocalBounds().removeFromTop (headHeight).reduced (12, 0);
         g.setColour (Theme::text);
         g.setFont (Theme::font (14.0f, true));
-        g.drawText (owner.project.getName(), head.removeFromTop (34).withTrimmedTop (10).withTrimmedRight (importButton.getWidth() + 4), juce::Justification::centredLeft, true);
+        g.drawText (owner.project.getName(), head.removeFromTop (34).withTrimmedTop (10).withTrimmedRight (importButton.getWidth() + newButton.getWidth() + 8), juce::Justification::centredLeft, true);
         g.setColour (Theme::textMuted);
         g.setFont (Theme::font (11.5f));
         g.drawText (juce::String (juce::roundToInt (owner.project.getSampleRate() / 1000.0)) + juce::String::fromUTF8 (" kHz  \xc2\xb7  A ")
@@ -97,6 +102,7 @@ public:
         auto area = getLocalBounds();
         auto head = area.removeFromTop (headHeight);
         importButton.setBounds (head.removeFromRight (84).withTrimmedRight (10).withSizeKeepingCentre (74, 26).translated (0, -8));
+        newButton.setBounds (head.removeFromRight (62).withTrimmedRight (4).withSizeKeepingCentre (58, 26).translated (0, -8));
         area.removeFromRight (1);
         if (owner.notice.isNotEmpty()) area.removeFromBottom (noticeHeight);
         box.setBounds (area);
@@ -190,7 +196,7 @@ private:
 
     LibraryPage& owner;
     juce::ListBox box;
-    juce::TextButton importButton;
+    juce::TextButton importButton, newButton;
 };
 
 //==============================================================================
@@ -681,6 +687,47 @@ void LibraryPage::editVoices()
     field->grabKeyboardFocus();
 }
 
+void LibraryPage::newSnippet()
+{
+    if (! project.isOpen()) { setNotice ("A new snippet is made in a project: open or make one first.", true); return; }
+    using maket::playing::VoiceEngine;
+    static const VoiceEngine types[] = { VoiceEngine::conTimbre, VoiceEngine::synth, VoiceEngine::soundfont, VoiceEngine::midi, VoiceEngine::open };
+
+    auto* w = new juce::AlertWindow ("New snippet",
+                                     juce::String::fromUTF8 ("An empty note snippet with the project's slot table. Its type is the engine every voice starts on; "
+                                     "a voice can go to another engine later, by a click on the engine under its name.\n\n"
+                                     "Voices: one on every line, its name, then a comma and its clef (G, F, FG, Alto, Tenor, Percussion \xe2\x80\xa6; G when left out). "
+                                     "For conTimbre the name is the voice's name in the project's list for the ePlayer."), juce::MessageBoxIconType::NoIcon);
+    w->addTextEditor ("name", "", "Name");
+    juce::StringArray labels;
+    for (auto type : types) labels.add (maket::slots::engineLabel (type));
+    w->addComboBox ("type", labels, "Type");
+    auto field = std::make_shared<juce::TextEditor>();
+    field->setMultiLine (true, false);
+    field->setReturnKeyStartsNewLine (true);
+    field->setScrollbarsShown (true);
+    field->setFont (Theme::font (14.0f));
+    field->setSize (420, 150);
+    field->setText ("voice 1, G", false);
+    w->addCustomComponent (field.get());
+    w->addButton ("Make", 1, juce::KeyPress (juce::KeyPress::returnKey, juce::ModifierKeys::commandModifier, 0));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w, field] (int result)
+    {
+        if (result != 1) return;
+        const int type = juce::jlimit (0, (int) std::size (types) - 1, w->getComboBoxComponent ("type")->getSelectedItemIndex());
+        juce::String id;
+        const auto made = project.newRoll (w->getTextEditorContents ("name"), maket::Project::voicesFromLines (field->getText()), types[type], id);
+        if (made.failed()) { setNotice (made.getErrorMessage(), true); return; }
+        refreshMiniature (id);
+        changed();
+        openSnippet (id);
+        setNotice ("\"" + project.find (id)->name + "\" made: " + maket::slots::engineLabel (types[type]) + ", "
+                   + juce::String (project.find (id)->voices) + (project.find (id)->voices == 1 ? " voice." : " voices."));
+    }), true);
+    if (auto* name = w->getTextEditor ("name")) name->grabKeyboardFocus();
+}
+
 void LibraryPage::editStandardPitch()
 {
     if (! project.isOpen()) return;
@@ -762,6 +809,7 @@ void LibraryPage::openSnippet (const juce::String& id)
     o.page->standardPitchNow = [this] { return project.isOpen() ? project.getStandardPitch() : settings.getDouble ("standardPitch"); };
     o.page->projectVoices = [this] { return project.isOpen() ? project.getVoices() : juce::StringArray(); };       // a snippet plays by the project's list of voices
     o.page->onRollChanged = [this, id] (const maket::Roll& changedRoll) { keepRoll (id, changedRoll); };
+    o.page->projectPlan = [this] { return project.getPlan(); };
     o.page->showRoll (roll, info->name);
     bringToFront ((int) open.size() - 1);
 }

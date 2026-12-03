@@ -1,6 +1,7 @@
 // Playing.cpp — see Playing.h.
 
 #include "Playing.h"
+#include "../Model/SlotPlan.h"
 #include "../Notation/Glides.h"
 
 #include <algorithm>
@@ -177,9 +178,34 @@ std::vector<VoiceEngine> defaultEngines (const Roll& roll)
         }
         const bool pitched = voice.clef != "Percussion" && voice.clef != "None";
         // A voice without a name is never sent to the ePlayer (as in the Max patch), so it cannot be a conTimbre voice.
-        engines.push_back (technique && voice.name.isNotEmpty() ? VoiceEngine::conTimbre : pitched ? VoiceEngine::synth : VoiceEngine::silent);
+        const auto guess = technique && voice.name.isNotEmpty() ? VoiceEngine::conTimbre : pitched ? VoiceEngine::synth : VoiceEngine::silent;
+        engines.push_back (slots::engineFromId (voice.engine, guess));     // stage 4e.1: the voice's own engine, when it has one
     }
     return engines;
+}
+
+void toEngineUnits (Roll& roll)
+{
+    double low2 = 0.0, high2 = 127.0, low3 = 0.0, high3 = 0.0;
+    const auto isCurve = [&roll] (int number) { const auto* info = roll.slot (number); return info != nullptr && info->type == "function"; };
+    const bool level = isCurve (2) && slots::rangeOf (roll, 2, low2, high2) && ! slots::isRange (low2, high2, 0.0, 127.0);
+    const bool gain = isCurve (3) && slots::rangeOf (roll, 3, low3, high3) && slots::isRange (low3, high3, 0.0, 1.0);
+    if (level || gain)
+        for (auto& voice : roll.voices)
+            for (auto& chord : voice.chords)
+                for (auto& note : chord.notes)
+                    for (auto& slot : note.slots)
+                    {
+                        if (! ((slot.number == 2 && level) || (slot.number == 3 && gain))) continue;
+                        for (auto& point : slot.content.items)
+                        {
+                            if (! point.isList() || point.size() < 2 || ! point.items[1].isNumber()) continue;
+                            const double y = point.items[1].value;
+                            point.items[1] = Llll::makeReal (slot.number == 2 ? (y - low2) / (high2 - low2) * 127.0 : -20.0 + 40.0 * y);
+                        }
+                    }
+    for (auto it = roll.slotInfo.begin(); it != roll.slotInfo.end();)
+        it = (it->number == 2 || it->number == 3) ? roll.slotInfo.erase (it) : std::next (it);
 }
 
 Roll forEngine (const Roll& roll, const std::vector<VoiceEngine>& engines, VoiceEngine which)
@@ -191,6 +217,7 @@ Roll forEngine (const Roll& roll, const std::vector<VoiceEngine>& engines, Voice
     result.voices.reserve (roll.voices.size());
     for (size_t v = 0; v < roll.voices.size(); ++v)
         result.voices.push_back ((v < engines.size() ? engines[v] : VoiceEngine::conTimbre) == which ? roll.voices[v] : roll.voices[v].withoutChords());
+    toEngineUnits (result);
     return result;
 }
 

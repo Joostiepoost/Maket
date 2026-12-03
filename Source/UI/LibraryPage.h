@@ -41,6 +41,11 @@ public:
     void chooseRollsToImport();
     void importFiles (const juce::Array<juce::File>&);
     void editStandardPitch();
+    /** Stage 4e.1: asks for a name, a type and voices, makes the snippet and opens it. */
+    void newSnippet();
+    /** Stage 4e.1: the project's slot table; a slot added for the open type, or taken out again. */
+    juce::Result addProjectSlot (int number, const juce::String& name, const juce::String& kind)   { return project.addSlot (number, name, kind); }
+    juce::Result removeProjectSlot (int number)                                                    { return project.removeSlot (number); }
 
     // --- A single roll outside any project ---
     void chooseRoll();

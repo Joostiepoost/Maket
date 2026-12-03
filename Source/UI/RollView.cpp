@@ -2094,13 +2094,17 @@ void RollView::paintHeader (juce::Graphics& g, juce::Rectangle<int> area)
             const auto tag = voiceTags[v.place.voice];
             const auto box = tagBounds (v);
             const bool silent = tag == "silent";
-            const auto tint = tag == "synth" ? juce::Colour (0xff5b4fa8) : silent ? juce::Colour (0xff8a8a86) : juce::Colour (0xff1f7a6d);
+            // Stage 4e.1: a colour and, when the tags are small, a letter of its own for every engine.
+            const auto tint = tag == "synth" ? juce::Colour (0xff5b4fa8) : silent ? juce::Colour (0xff8a8a86)
+                            : tag == "soundfont" ? juce::Colour (0xff9a6a1a) : tag == "VSTi/MIDI" ? juce::Colour (0xff2a62b0)
+                            : tag == "open" ? juce::Colour (0xffa8456b) : juce::Colour (0xff1f7a6d);
+            const auto letter = tag == "soundfont" ? juce::String ("f") : tag == "VSTi/MIDI" ? juce::String ("m") : tag.substring (0, 1);
             g.setColour (tint.withAlpha (silent ? 0.0f : 0.14f));
             g.fillRoundedRectangle (box, 4.0f);
             g.setColour (tint.withAlpha (silent ? 0.6f : 0.85f));
             g.drawRoundedRectangle (box.reduced (0.5f), 4.0f, 1.0f);
             g.setFont (Theme::font (10.5f));
-            g.drawText (compactTags ? (silent ? juce::String::fromUTF8 ("\xe2\x80\x93") : tag.substring (0, 1)) : tag, box, juce::Justification::centred, false);
+            g.drawText (compactTags ? (silent ? juce::String::fromUTF8 ("\xe2\x80\x93") : letter) : tag, box, juce::Justification::centred, false);
         }
 
         // The name: in the middle of its column, in the colour of a locked, muted or solo voice, as in ScAst's roll.

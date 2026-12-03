@@ -719,6 +719,7 @@ void SurfacePage::showSelection()
                 plays.add (name + juce::String::fromUTF8 (" \xe2\x86\x92 ")
                            + (engines[v] == maket::playing::VoiceEngine::synth ? juce::String ("synth")
                               : engines[v] == maket::playing::VoiceEngine::silent ? juce::String ("silent")
+                              : engines[v] != maket::playing::VoiceEngine::conTimbre ? maket::slots::engineLabel (engines[v]) + " (silent for now: that engine comes later)"
                               : number > 0 ? "the ePlayer's voice" + juce::String (number) : juce::String ("not in the project's list of voices: silent")));
             }
             lines.set ("Its voices play on", plays.joinIntoString ("\n"));

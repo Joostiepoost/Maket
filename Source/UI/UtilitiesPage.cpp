@@ -20,6 +20,7 @@ namespace
         { "Quantize",     "step 13" },
         { "Preferences",  ""        },
         { "Keys and mouse", ""      },
+        { "Slots",        ""        },
         { "OSC test",     ""        },
         { "Timing test",  ""        },
         { "conTimbre test", ""      },
@@ -28,10 +29,11 @@ namespace
 
     constexpr int preferencesIndex = 5;
     constexpr int keysIndex = 6;
-    constexpr int oscTestIndex = 7;
-    constexpr int timingTestIndex = 8;
-    constexpr int conTimbreTestIndex = 9;
-    constexpr int playerStudyIndex = 10;
+    constexpr int slotsIndex = 7;           // stage 4e.1
+    constexpr int oscTestIndex = 8;
+    constexpr int timingTestIndex = 9;
+    constexpr int conTimbreTestIndex = 10;
+    constexpr int playerStudyIndex = 11;
     constexpr int entryHeight = 30;
     constexpr int listTop = 14;
 
@@ -65,6 +67,7 @@ void UtilitiesPage::showPage (int index)
     currentPage = index;
 
     if (index == keysIndex)             viewport.setViewedComponent (&keysPage, false);
+    else if (index == slotsIndex)       { slotsPage.refresh(); viewport.setViewedComponent (&slotsPage, false); }
     else if (index == oscTestIndex)     viewport.setViewedComponent (&oscTest, false);
     else if (index == timingTestIndex)  viewport.setViewedComponent (&timingTest, false);
     else if (index == conTimbreTestIndex) viewport.setViewedComponent (&conTimbreTest, false);
@@ -109,6 +112,8 @@ void UtilitiesPage::resized()
     const int height = viewport.getMaximumVisibleHeight();
     if (currentPage == keysIndex)
         keysPage.setSize (width, juce::jmax (height, keysPage.getHeightFor (width)));
+    else if (currentPage == slotsIndex)
+        slotsPage.setSize (width, juce::jmax (height, slotsPage.getHeightFor (width)));
     else if (currentPage == oscTestIndex)
         oscTest.setSize (width, juce::jmax (height, oscTest.getHeightFor (width)));
     else if (currentPage == timingTestIndex)

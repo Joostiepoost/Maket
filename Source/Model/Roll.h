@@ -83,11 +83,16 @@ struct Voice
     juce::String clef;
     int midiChannel = 1;
 
+    // Stage 4e.1: what sounds this voice, by its id (conTimbre, synth, soundfont, midi, open, silent; see SlotPlan.h).
+    // Empty: not chosen, Maket guesses from the notes. It is not part of the bach file: a project keeps it with
+    // the snippet.
+    juce::String engine;
+
     bool isMuted() const        { return (flags & flagMuted) != 0; }
     int numNotes() const;
 
     /** This voice without its chords. A field added to Voice must be added here too. */
-    Voice withoutChords() const { Voice v; v.flags = flags; v.name = name; v.clef = clef; v.midiChannel = midiChannel; return v; }
+    Voice withoutChords() const { Voice v; v.flags = flags; v.name = name; v.clef = clef; v.midiChannel = midiChannel; v.engine = engine; return v; }
 };
 
 struct Marker

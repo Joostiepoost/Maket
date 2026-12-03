@@ -40,6 +40,21 @@ MainComponent::MainComponent()
             utilities->setSettingsNotice (settingsRead.getErrorMessage());
             utilities->setKeysNotice (keysRead.getErrorMessage());
             utilities->onKeysChanged = [this] { keysChanged(); };
+            // Stage 4e.1: the page "Slots" shows and changes the table of the project that is open.
+            utilities->slots().projectPlan = [this] (maket::slots::Plan& plan)
+            {
+                if (library == nullptr || ! library->hasProject()) return false;
+                plan = library->getProject().getPlan();
+                return true;
+            };
+            utilities->slots().addSlot = [this] (int number, const juce::String& name, const juce::String& kind)
+            {
+                return library != nullptr ? library->addProjectSlot (number, name, kind) : juce::Result::fail ("No project is open.");
+            };
+            utilities->slots().removeSlot = [this] (int number)
+            {
+                return library != nullptr ? library->removeProjectSlot (number) : juce::Result::fail ("No project is open.");
+            };
             utilities->onKeySelected = [this] (const maket::BindingInfo& info)
             {
                 const bool isMouse = info.kind == maket::BindingKind::mouse;
@@ -77,7 +92,14 @@ MainComponent::MainComponent()
             PreferencesPage::audioOutputState = [this] { return audioOutput.describe(); };
             library = page.get();
             library->turnAudioOn = [this] { return setAudioOn (true); };
-            library->onChanged = [this] { if (surface != nullptr) surface->projectChanged(); resized(); updatePanelButtons(); commandManager.commandStatusChanged(); };
+            library->onChanged = [this]
+            {
+                if (surface != nullptr) surface->projectChanged();
+                if (utilities != nullptr) utilities->projectChanged();
+                resized();
+                updatePanelButtons();
+                commandManager.commandStatusChanged();
+            };
             library->onSnippetChanged = [this] (const juce::String& id) { if (surface != nullptr) surface->snippetChanged (id); };
             library->onWillPlay = [this] { if (surface != nullptr) surface->stopPlaying(); };
             pages[(size_t) i] = std::move (page);
@@ -373,7 +395,8 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     for (int i = 0; i < numNoteKeys; ++i)
         c.add (cmdNoteKey + i);
     c.add (cmdLinearEdit);
-    for (auto id : { cmdCut, cmdCopy, cmdPaste, cmdPasteInPlace, cmdPasteReplace, cmdAlign, cmdDistribute, cmdLegato, cmdRippleDelete, cmdAlignMerge, cmdGroup })
+    for (auto id : { cmdCut, cmdCopy, cmdPaste, cmdPasteInPlace, cmdPasteReplace, cmdAlign, cmdDistribute, cmdLegato, cmdRippleDelete, cmdAlignMerge, cmdGroup,
+                     cmdNewSnippet, cmdEnginesFromChannels, cmdApplyTable })
         c.add (id);
 }
 
@@ -594,6 +617,19 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             addKey (info, "roll.alignMerge");
             info.setActive (rollInFront && editor()->hasSelection());
             return;
+        case cmdNewSnippet:
+            info.setInfo (juce::String::fromUTF8 ("New Snippet\xe2\x80\xa6"), "Make an empty note snippet in the project: its name, its type and its voices", "File", 0);
+            addKey (info, "file.newSnippet");
+            info.setActive (library != nullptr && library->hasProject());
+            return;
+        case cmdEnginesFromChannels:
+            info.setInfo ("Engines From The MIDI Channels", "Every voice of the roll goes on the engine its MIDI channel stands for in ScAst", "Notes", 0);
+            info.setActive (rollInFront);
+            return;
+        case cmdApplyTable:
+            info.setInfo (juce::String::fromUTF8 ("Apply The Project's Slot Table\xe2\x80\xa6"), "Shows what the project's slot table keeps and loses in this roll, and applies it when you confirm", "Notes", 0);
+            info.setActive (rollInFront);
+            return;
         case cmdGroup:
             info.setInfo ("Group or ungroup", "As bach: the selected chords become a group; when they are all in one group, it is dissolved", "Notes", 0);
             addKey (info, "roll.group");
@@ -769,6 +805,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdOpenProject:    showTab (Tabs::library); library->chooseProject();          return true;
             case cmdCloseProject:   library->closeProject();                                    return true;
             case cmdImportRolls:    showTab (Tabs::library); library->chooseRollsToImport();    return true;
+            case cmdNewSnippet:     showTab (Tabs::library); library->newSnippet();             return true;
             case cmdProjectPitch:   library->editStandardPitch();                               return true;
             case cmdProjectVoices:  library->editVoices();                                      return true;
             case cmdBackToSurface:  showTab (Tabs::buildSurface);                               return true;
@@ -835,6 +872,8 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdAlign:              edition->alignSelection();          return true;
             case cmdAlignMerge:         edition->alignMergeSelection();     return true;
             case cmdGroup:              edition->toggleGroup();             return true;
+            case cmdEnginesFromChannels: edition->enginesFromChannels();    return true;
+            case cmdApplyTable:         edition->applyProjectTable();       return true;
             case cmdDistribute:         edition->distributeSelection();     return true;
             case cmdLegato:             edition->legatoSelection();         return true;
             case cmdRippleDelete:       edition->rippleDeleteSelection();   return true;
@@ -918,6 +957,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         for (auto id : { cmdNewProject, cmdOpenProject, cmdCloseProject })
             m.addCommandItem (&commandManager, id);
         m.addSeparator();
+        m.addCommandItem (&commandManager, cmdNewSnippet);
         m.addCommandItem (&commandManager, cmdImportRolls);
         m.addCommandItem (&commandManager, cmdExportRoll);
         m.addCommandItem (&commandManager, cmdProjectPitch);
@@ -977,6 +1017,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
             m.addCommandItem (&commandManager, id);
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdGroup);
+        m.addSeparator();
+        m.addCommandItem (&commandManager, cmdEnginesFromChannels);
+        m.addCommandItem (&commandManager, cmdApplyTable);
         m.addSeparator();
         addToMenu (m, cmdLinearEdit);
         m.addSeparator();

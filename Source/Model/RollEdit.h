@@ -259,6 +259,7 @@ namespace edit
     struct Clip
     {
         std::vector<std::vector<Chord>> voices;
+        std::vector<juce::String> engines;     // stage 4e.1: the engine of each of those voices (empty: not named)
         double onset = 0.0;
 
         bool isEmpty() const;

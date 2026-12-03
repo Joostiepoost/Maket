@@ -11,6 +11,7 @@
 
 #include "PreferencesPage.h"
 #include "KeysPage.h"
+#include "SlotsPage.h"
 #include "OscTestPage.h"
 #include "TimingTestPage.h"
 #include "ConTimbreTestPage.h"
@@ -28,6 +29,11 @@ public:
     std::function<void (const maket::BindingInfo&)> onKeySelected;
     /** A problem met when the keys file was read; shown on that page. */
     void setKeysNotice (const juce::String& text)        { keysPage.setNotice (text); }
+
+    /** Stage 4e.1: the page "Slots" (the main window gives it the project's table). */
+    SlotsPage& slots()                                   { return slotsPage; }
+    /** The project was opened, closed or changed: the page "Slots" reads its table again. */
+    void projectChanged()                                { slotsPage.refresh(); }
 
     /** Called when a setting's field gets the keyboard. */
     std::function<void (const maket::SettingInfo&)> onSettingSelected;
@@ -57,6 +63,7 @@ private:
     int currentPage = 0;            // an index into the list of pages
     PreferencesPage preferences;
     KeysPage keysPage;
+    SlotsPage slotsPage;
     OscTestPage oscTest;
     TimingTestPage timingTest;
     ConTimbreTestPage conTimbreTest;

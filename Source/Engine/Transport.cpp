@@ -37,7 +37,11 @@ void Transport::updateRoll (const Roll& newRoll)
     const bool had = rollSet;
     setRoll (newRoll);
     if (! had) return;
-    if (enginesBefore.size() == roll.voices.size()) engines = enginesBefore;
+    // Stage 4e.1: a voice that names its engine keeps it through the roll itself; what was set by hand for a voice
+    // that names none stays as it was.
+    if (enginesBefore.size() == roll.voices.size())
+        for (size_t v = 0; v < engines.size(); ++v)
+            if (roll.voices[v].engine.isEmpty()) engines[v] = enginesBefore[v];
     started = startedBefore;
     stopped = stoppedBefore;
 }

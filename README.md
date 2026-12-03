@@ -77,10 +77,11 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 4a | Roll editing, first stage: selecting with the mouse and the keys as in bach.roll, the menus of the right button, lock, mute and solo, typed values in the inspector, undo, every change kept in the snippet, export as bach text, playing the selection, zoom by region and the dragging hand, the loop's ends and bar; every key and mouse gesture changeable under Utilities > Keys and mouse | tested by Joost on 1 Dec |
 | 4b | The mouse on notes: adding and deleting, dragging pitch and onset (with a change of voice), duration and glide by the tail, velocity, copying, trimming, bach's dilation rectangle, slicing; the pitch names in the inspector as "F5 -1/8" | done; tested by Joost on 1 Dec |
 | 4c | The keyboard and linear editing. In parts: **4c.1** the paper scrolls along with a drag; the arrows on notes (onset, duration, pitch, octave), ⌃A to ⌃G, the next spelling of a pitch, Snap Pitch To Grid, Retranscribe Pitches; the selection sounds on ⌥V and with ⌘-click on empty paper; **4c.2** what the test of 4c.1 found (keys on the Mac, the pointer of a trim, the larger signs), the time grid and its snapping, the View settings, entry note by note (linear editing) with the digit row of an azerty keyboard | 4c.1 tested by Joost on 1 Dec; 4c.2 tested by Joost on 1 Dec |
-| 4d | Copy and paste, align, groups. In parts: **4d.1** what the test of 4c.2 left (settings kept after quitting; letters do nothing inside entry note by note); cut, copy, paste where the mouse is, at the original times and in place of the selection, also from one snippet to another; align and distribute in time; legato (with a key); ripple delete. **4d.2** bach's groups (⌘G), read from and written to bach's files, selected together and shown as beams; align in time and merge into one chord (⌥⌘Y) | 4d.1 tested by Joost on 1 Dec; 4d.2 built 2 Dec |
-| 4e | Pitch breakpoints and the slots as bach shows them (dynamics, lyrics, llll and function slots) | |
+| 4d | Copy and paste, align, groups. In parts: **4d.1** what the test of 4c.2 left (settings kept after quitting; letters do nothing inside entry note by note); cut, copy, paste where the mouse is, at the original times and in place of the selection, also from one snippet to another; align and distribute in time; legato (with a key); ripple delete. **4d.2** bach's groups (⌘G), read from and written to bach's files, selected together and shown as beams; align in time and merge into one chord (⌥⌘Y) | 4d.1 tested by Joost on 1 Dec; 4d.2 tested by Joost on 2 Dec |
+| 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities | 4e.1 built 3 Dec |
 | 4f | Voices and markers: clefs, names, order, ensembles; markers and their roles | |
-| 4g | The closing test of step 4: a passage written from scratch, reopened and exported to bach | |
+| 4g | The soundfont engine (.sf2), and the synth's sounds | |
+| 4h | The closing test of step 4: a passage written from scratch on several engines, reopened and exported to bach | |
 | 5 | Slot list and data: the project's slots, all built types, import mapping | |
 | 6 | Slot editing: slot window, slot layer, function editor, dynamics slot | |
 | 7 | Instruments: voice assignment, slot bindings, conTimbre settings, tuning, mixer | |
@@ -1440,6 +1441,50 @@ Not yet: bach's other ways of showing groups (lines, colours); say if you use th
 2. Then the checklist of stage 4d.2 in the Claude doc "Maket — step 4: sign-off checklists".
 
 How bach.roll draws the beams could not be compared here: there is no picture of your roll in bach in the repository. The checklist asks you to put the two side by side.
+
+### After the test of 4d.2 (2 Dec)
+
+Every row of the checklist was signed off. Groups stay shown as beams only (bach's other ways of showing them are not built). When "align in time and merge" brings two notes of the same pitch into one chord, both stay.
+
+## Using stage 4e.1
+
+Stage 4e.1 is the ground under the slots: where they are defined, and which engine reads them. Nothing in a note's slots can be edited yet (that starts with 4e.3); what is new is everything around them.
+
+**One slot table per project.** A roll file has one slot table for all its voices; that is bach's rule and Maket keeps it, so every snippet still opens in bach and ScAst. The project has one table of 30 slots, shown under **Utilities > Slots**:
+
+| Slots | Kind | Key | conTimbre | synth | soundfont | VSTi/MIDI |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | text | T | program | sound | program | CCs, preset |
+| 2 | curve 0 to 1 | M | ctdynamic | amplitude | amplitude | CC11 |
+| 3 | curve 0 to 1 | V | gain (played as -20 to +20 dB) | waveshape | volume | CC1 |
+| 4 | message (llll) | O | messages | filter type | | |
+| 5, 6 | curve 0 to 1 | P, I | | cutoff, resonance | | lanes |
+| 7 to 19 | curve 0 to 1 | W X C B N Y U J K for 7 to 15 | | | | lanes |
+| 20 to 24 | dynamics, lyrics, articulations, notehead, annotation | D L R H A | for every engine | | | |
+| 25 to 30 | curve 0 to 1 | | | | | lanes |
+
+In the file the slots have neutral names (sound, level, depth, message, lane 5 ...), because one name has to serve every engine. The keys are listed for later: they open a slot from stage 4e.3 on, and L stays the loop's key until then.
+
+**An engine for every voice.** Under each voice's name stands its engine: conTimbre, synth, soundfont, VSTi/MIDI, open or silent. A click on it opens a menu to choose another. The engine is kept with the snippet, in the project (in the snippet's `.json` beside its roll), not in the roll file; in the roll file the voice gets the MIDI channel ScAst knows the engine by (1 conTimbre, 2 VSTi/MIDI, 5 synth, 4 silent, 7 open), so that ScAst reads the same roll the same way. Only conTimbre and the synth sound today: a voice on the soundfont player (stage 4g), on VSTi/MIDI (step 8) or on the open type is kept and shown, and silent. Until 4e.1 a click on the engine went round conTimbre, synth and silent, and the choice was forgotten when the roll was closed.
+
+When the voice's notes hold slots of the engine it leaves, Maket asks: **Empty them** (the voice starts clean on the new engine; slot 2 and the slots 20 to 24 stay), or **Keep them** (nothing is taken away, for instance to hear a conTimbre voice on the synth for a while). Going to "silent" never empties anything. One undo brings back the engine and the slots together. The same rule holds for a note that is dragged or pasted into a voice of another engine: it keeps slot 2 and 20 to 24 and loses the rest, in the same undo step.
+
+A snippet imported from a bach roll starts as before: Maket guesses the engines from the notes. **Notes > Engines From The MIDI Channels** (also in the engine's menu) puts every voice on the engine of its channel instead (1 conTimbre; 2 and 6 VSTi/MIDI; 3 and 5 synth; 4 silent; 7 and 8 open); it empties nothing.
+
+**New snippet** (File > New Snippet, ⌘N, or the button "New…" above the library): a name, a type (the engine every voice starts on) and the voices, one on every line as `name, clef` (G when the clef is left out). The snippet is empty, has the project's slot table and opens at once. Notes are written into it as in any roll.
+
+**Apply the project's slot table** (Notes menu, and the engine's menu): an imported roll keeps its own table, and plays as before, because Maket reads the range of slots 2 and 3 from the roll's own table. This command first lists, for every slot that holds something, whether it is kept, kept and brought to 0 to 1, or lost because the project's table has another kind of slot on that number; nothing happens until you confirm, and one undo brings the roll back.
+
+**Slots for the open type** (Utilities > Slots, below the table): a name, a kind (text, message, curve) and a free number. An added slot takes the place of one of the lanes 7 to 19 and 25 to 30; it can be taken out again. A roll file has 30 slots and no more.
+
+There is no slot window yet to look into a note with. Until then the inspector tells which slots a selected note holds ("Also holds: slots 1, 2, 22"), and a selected voice's engine.
+
+### Testing stage 4e.1
+
+1. `./build.sh tests` should end with "All 299 checks passed"; please push the report. Section 22 is new (slots and engines).
+2. Then the checklist of stage 4e.1 in the Claude doc "Maket — step 4: sign-off checklists".
+
+Tried on the virtual screen here: the "New…" window and the snippet it makes, the engine menu, the question "Empty them / Keep them", undo of an engine change, "Engines From The MIDI Channels" and "Apply The Project's Slot Table" on the mixed roll of ScAst, the page Utilities > Slots with a slot added and taken out. Not tried here: ⌘N and the menu items (there is no menu bar on the test machine), and anything that sounds.
 
 ## The repository
 

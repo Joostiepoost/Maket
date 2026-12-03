@@ -84,6 +84,7 @@ const std::vector<BindingInfo>& Bindings::all()
         { "file.openRoll",      "File", "Open a bach roll",                 K::key, P::everywhere, "", "cmd+O",        "",    "Opens a single bach.roll text file, outside any project." },
         { "file.newProject",    "File", "New project",                      K::key, P::everywhere, "", "shift+cmd+N",  "",    "Makes a new project: a folder with a library." },
         { "file.openProject",   "File", "Open project",                     K::key, P::everywhere, "", "shift+cmd+O",  "",    "Opens a project by its folder." },
+        { "file.newSnippet",    "File", "New snippet",                      K::key, P::everywhere, "", "cmd+N",        "",    "Stage 4e.1: makes an empty note snippet in the project: its name, its type (the engine its voices start on) and its voices." },
         { "file.import",        "File", "Import",                           K::key, P::everywhere, "", "shift+cmd+I",  "K31", "Brings bach.roll text files and sound files into the project's library. It was on \xe2\x8c\x98I until stage 4a; that key is bach's for the inspector." },
         { "file.export",        "File", "Export as a bach roll",            K::key, P::roll,       "", "shift+cmd+E",  "",    "Writes the roll in front as a bach.roll text file of your choice." },
         { "file.closeTab",      "File", "Close the snippet's tab",          K::key, P::everywhere, "", "cmd+W",        "",    "Closes the tab in front; the snippet stays in the library." },

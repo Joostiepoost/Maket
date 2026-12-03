@@ -22,6 +22,7 @@
 #include "RollView.h"
 #include "../Audio/AudioOutput.h"
 #include "../Engine/Transport.h"
+#include "../Model/SlotPlan.h"
 #include "../Model/Bindings.h"
 #include "../Model/RollEdit.h"
 #include "../Model/Settings.h"
@@ -116,6 +117,15 @@ public:
     void toggleGroup();
     /** Maket's own: Align in time, and the chords of one voice become one chord. */
     void alignMergeSelection();
+
+    // --- Stage 4e.1: engines and the slot table ---
+
+    /** The project's slot table, for a roll that belongs to a project (not set: the standard table). */
+    std::function<maket::slots::Plan()> projectPlan;
+    /** Every voice on the engine its MIDI channel stands for in ScAst. */
+    void enginesFromChannels();
+    /** Shows what the project's slot table would keep and lose in this roll, and applies it when confirmed. */
+    void applyProjectTable();
     /** bach's "snap pitch to grid when editing": dragged and added notes land on the roll's pitch grid. On when
         Maket starts; one switch for all rolls; kept only while Maket runs until the View settings of stage 4c.2. */
     bool snapsPitch() const                 { return settings.isOn ("snapPitch"); }
@@ -253,6 +263,8 @@ private:
     juce::String transportText() const;
 
     void showEngines();
+    void showEngineMenu (int voice);
+    void setVoiceEngine (int voice, maket::playing::VoiceEngine, bool emptySlots);
     bool anyVoiceOnSynth() const;
     void openAudioIfNeeded();
 

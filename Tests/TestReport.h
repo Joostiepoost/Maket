@@ -89,3 +89,6 @@ void testClip (const juce::File& workFolder);
 
 /** Stage 4d.2: bach's groups; align and merge (Tests/ClipTests.cpp). */
 void testGroups (const juce::File& workFolder, const juce::File& temp);
+
+/** Stage 4e.1: the project's slot table and the engine of every voice (Tests/SlotTests.cpp). */
+void testSlots (const juce::File& workFolder, const juce::File& temp);
