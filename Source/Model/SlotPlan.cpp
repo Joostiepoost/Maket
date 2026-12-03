@@ -58,9 +58,10 @@ VoiceEngine engineOfChannel (int channel, VoiceEngine fallback)
     switch (channel)
     {
         case 1:             return VoiceEngine::conTimbre;
-        case 2: case 6:     return VoiceEngine::midi;
+        case 2:             return VoiceEngine::midi;
         case 3: case 5:     return VoiceEngine::synth;
         case 4:             return VoiceEngine::silent;
+        case 6:             return VoiceEngine::soundfont;
         case 7: case 8:     return VoiceEngine::open;
         default:            break;
     }
@@ -76,7 +77,7 @@ int channelOf (VoiceEngine e)
         case VoiceEngine::synth:        return 5;
         case VoiceEngine::open:         return 7;
         case VoiceEngine::silent:       return 4;
-        case VoiceEngine::soundfont:    break;
+        case VoiceEngine::soundfont:    return 6;
     }
     return 0;
 }
@@ -506,9 +507,11 @@ int setEngine (Roll& roll, int voice, VoiceEngine engine, bool emptySlots)
     if (lost > 0) emptyEngineSlots (roll, voice);
     auto& v = roll.voices[(size_t) voice];
     v.engine = engineId (engine);
-    if (const int channel = channelOf (engine); channel > 0 && engineOfChannel (v.midiChannel, VoiceEngine::soundfont) != engine)
+    // (The fallback is any engine but this one: a channel that stands for nothing never counts as "already right".)
+    const auto other = engine == VoiceEngine::silent ? VoiceEngine::conTimbre : VoiceEngine::silent;
+    if (const int channel = channelOf (engine); channel > 0 && engineOfChannel (v.midiChannel, other) != engine)
     {
-        v.midiChannel = channel;        // (a voice on 6 that goes to VSTi/MIDI stays on 6, one on 3 that goes to the synth on 3)
+        v.midiChannel = channel;        // (a voice on 3 that goes to the synth stays on 3, one on 8 that goes to the open type on 8)
         writeMidiChannels (roll);
     }
     return lost;

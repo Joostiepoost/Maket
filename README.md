@@ -1465,11 +1465,11 @@ Stage 4e.1 is the ground under the slots: where they are defined, and which engi
 
 In the file the slots have neutral names (sound, level, depth, message, lane 5 ...), because one name has to serve every engine. The keys are listed for later: they open a slot from stage 4e.3 on, and L stays the loop's key until then.
 
-**An engine for every voice.** Under each voice's name stands its engine: conTimbre, synth, soundfont, VSTi/MIDI, open or silent. A click on it opens a menu to choose another. The engine is kept with the snippet, in the project (in the snippet's `.json` beside its roll), not in the roll file; in the roll file the voice gets the MIDI channel ScAst knows the engine by (1 conTimbre, 2 VSTi/MIDI, 5 synth, 4 silent, 7 open), so that ScAst reads the same roll the same way. Only conTimbre and the synth sound today: a voice on the soundfont player (stage 4g), on VSTi/MIDI (step 8) or on the open type is kept and shown, and silent. Until 4e.1 a click on the engine went round conTimbre, synth and silent, and the choice was forgotten when the roll was closed.
+**An engine for every voice.** Under each voice's name stands its engine: conTimbre, synth, soundfont, VSTi/MIDI, open or silent. A click on it opens a menu to choose another. The engine is kept with the snippet, in the project (in the snippet's `.json` beside its roll), not in the roll file; in the roll file the voice gets a MIDI channel that stands for the engine (1 conTimbre, 2 VSTi/MIDI, 5 synth, 6 soundfont, 7 open, 4 silent). Inside Maket the channel decides nothing; it only says what a voice is when a roll leaves Maket or comes in. Only conTimbre and the synth sound today: a voice on the soundfont player (stage 4g), on VSTi/MIDI (step 8) or on the open type is kept and shown, and silent. Until 4e.1 a click on the engine went round conTimbre, synth and silent, and the choice was forgotten when the roll was closed.
 
 When the voice's notes hold slots of the engine it leaves, Maket asks: **Empty them** (the voice starts clean on the new engine; slot 2 and the slots 20 to 24 stay), or **Keep them** (nothing is taken away, for instance to hear a conTimbre voice on the synth for a while). Going to "silent" never empties anything. One undo brings back the engine and the slots together. The same rule holds for a note that is dragged or pasted into a voice of another engine: it keeps slot 2 and 20 to 24 and loses the rest, in the same undo step.
 
-A snippet imported from a bach roll starts as before: Maket guesses the engines from the notes. **Notes > Engines From The MIDI Channels** (also in the engine's menu) puts every voice on the engine of its channel instead (1 conTimbre; 2 and 6 VSTi/MIDI; 3 and 5 synth; 4 silent; 7 and 8 open); it empties nothing.
+A snippet imported from a bach roll starts as before: Maket guesses the engines from the notes. **Notes > Engines From The MIDI Channels** (also in the engine's menu) puts every voice on the engine of its channel instead (1 conTimbre; 2 VSTi/MIDI; 3 and 5 synth; 6 soundfont; 4 silent; 7 and 8 open); it empties nothing.
 
 **New snippet** (File > New Snippet, ⌘N, or the button "New…" above the library): a name, a type (the engine every voice starts on) and the voices, one on every line as `name, clef` (G when the clef is left out). The snippet is empty, has the project's slot table and opens at once. Notes are written into it as in any roll.
 
@@ -1478,6 +1478,10 @@ A snippet imported from a bach roll starts as before: Maket guesses the engines 
 **Slots for the open type** (Utilities > Slots, below the table): a name, a kind (text, message, curve) and a free number. An added slot takes the place of one of the lanes 7 to 19 and 25 to 30; it can be taken out again. A roll file has 30 slots and no more.
 
 There is no slot window yet to look into a note with. Until then the inspector tells which slots a selected note holds ("Also holds: slots 1, 2, 22"), and a selected voice's engine.
+
+### After the build of 4e.1 (3 Dec): the MIDI channels
+
+Agreed the same afternoon: Maket needs its five engines only (conTimbre, synth, soundfont, VSTi/MIDI, and one open type that sends OSC out), and a roll made in Maket does not have to play in ScAst. The channel of a voice is a code for its engine in the file, nothing more. Reading: 1 conTimbre; 2 VSTi/MIDI; 3 and 5 the synth; 6 the soundfont player (in the first push of 4e.1 channel 6 went to VSTi/MIDI, and a soundfont voice had no channel of its own); 4 silent; 7 and 8 the open type. An import and export wizard, as the last part of 4e, will let these be set per roll.
 
 ### Testing stage 4e.1
 

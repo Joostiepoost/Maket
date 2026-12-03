@@ -214,6 +214,18 @@ void testSlots (const juce::File& work, const juce::File& temp)
         ok = ok && project.newRoll ("Pad", { { "", "FG" } }, VoiceEngine::synth, synthId).wasOk();
         Roll pad;
         ok = ok && project.loadRoll (synthId, pad, remarks).wasOk() && enginesAsText (pad) == "synth" && pad.voices[0].midiChannel == 5 && pad.voices[0].clef == "FG";
+        // The soundfont player has its channel too (6), and a voice already on a channel of its new engine keeps it.
+        {
+            Roll codes = pad;
+            slots::setEngine (codes, 0, VoiceEngine::soundfont, false);
+            ok = ok && codes.voices[0].midiChannel == 6;
+            codes.voices[0].midiChannel = 3;
+            slots::setEngine (codes, 0, VoiceEngine::synth, false);
+            ok = ok && codes.voices[0].midiChannel == 3;
+            codes.voices[0].midiChannel = 11;
+            slots::setEngine (codes, 0, VoiceEngine::open, false);
+            ok = ok && codes.voices[0].midiChannel == 7;
+        }
         checkRow (ok, "A new snippet: a name and one voice at least are asked; it has the project's table (with the slot added for the open type), its voices with their names and clefs, "
                       "every voice on the engine of its type, with the MIDI channel ScAst knows that engine by; the names of conTimbre voices join the project's list for the ePlayer");
     }
@@ -282,10 +294,10 @@ void testSlots (const juce::File& work, const juce::File& temp)
         bool ok = maket::readBachRollFile (file, roll, remarks).wasOk() && roll.voices.size() == 18;
         Roll byChannel = roll;
         ok = ok && slots::enginesFromChannels (byChannel) > 0
-                && enginesAsText (byChannel) == "silent silent synth synth midi midi silent midi midi synth synth conTimbre conTimbre midi midi conTimbre open open"
+                && enginesAsText (byChannel) == "silent silent synth synth midi midi silent midi midi synth synth conTimbre conTimbre soundfont soundfont conTimbre open open"
                 && slots::enginesFromChannels (byChannel) == 0
                 && maket::writeBachRollText (byChannel) == maket::writeBachRollText (roll);         // nothing in the file changes
-        checkRow (ok, "\"Engines from the MIDI channels\" on the mixed roll of ScAst: 1 conTimbre; 2 and 6 VSTi/MIDI; 3 and 5 the synth; 4 silent; 7 and 8 open. The roll's file stays as it was");
+        checkRow (ok, "\"Engines from the MIDI channels\" on the mixed roll of ScAst: 1 conTimbre; 2 VSTi/MIDI; 3 and 5 the synth; 4 silent; 6 the soundfont player; 7 and 8 open. The roll's file stays as it was");
 
         const slots::Plan plan;
         const auto fit = slots::examine (roll, plan);

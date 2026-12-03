@@ -34,8 +34,12 @@ bool sounds (VoiceEngine);
 /** Whether the word is the id of an engine. */
 bool isEngineId (const juce::String&);
 
-/** ScAst's convention: the engine of a voice is its MIDI channel. 1 conTimbre; 2 and 6 MIDI; 3 and 5 a synth;
-    4 sound files (silent here: Maket has audio snippets for those); 7 and 8 custom engines. */
+/** The channel as a code for the engine (agreed with Joost on 3 Dec 2026). In Maket the engine of a voice is kept
+    with the snippet and the channel decides nothing; in a roll file the channel says what the voice is, read by
+    "Engines From The MIDI Channels" and, later, by the import and export wizard. The codes are ScAst's: 1 conTimbre;
+    2 MIDI; 3 (bach's ez.synth) and 5 (ScAst's synth) the synth; 4 sound files (silent here: Maket has sound
+    snippets for those); 6 (bach's ez.midiplay) the soundfont player; 7 and 8 (custom engines) the open type.
+    Maket writes 1, 2, 5, 4, 6 and 7. */
 VoiceEngine engineOfChannel (int channel, VoiceEngine fallback);
 /** The channel written for an engine; 0 when ScAst has none for it (soundfont, silent): the voice keeps its channel. */
 int channelOf (VoiceEngine);
@@ -128,14 +132,12 @@ void nameEngines (Roll&);
 /** True when a note that goes from a voice on `from` to a voice on `to` loses its engine slots: two different
     engines, both named, neither of them "silent" (a silent voice reads nothing, so it leaves everything as it is). */
 bool losesSlots (const juce::String& from, const juce::String& to);
-/** Puts a voice on an engine: the voice names it, and gets the MIDI channel ScAst knows that engine by (a
-    soundfont voice keeps its channel: ScAst has none for it). With `emptySlots`, the engine slots of its notes
+/** Puts a voice on an engine: the voice names it, and gets the MIDI channel that stands for that engine. With `emptySlots`, the engine slots of its notes
     are emptied when `losesSlots` says so. Returns how many slots were emptied. */
 int setEngine (Roll&, int voice, VoiceEngine, bool emptySlots);
 /** How many slots `setEngine` would empty. */
 int slotsLostBy (const Roll&, int voice, VoiceEngine);
-/** Every voice on the engine its MIDI channel stands for in ScAst (1 conTimbre; 2, 6 VSTi/MIDI; 3, 5 synth;
-    4 silent; 7, 8 open); a voice on another channel keeps its engine. Nothing is emptied. Returns how many changed. */
+/** Every voice on the engine its MIDI channel stands for (see `engineOfChannel`); a voice on another channel keeps its engine. Nothing is emptied. Returns how many changed. */
 int enginesFromChannels (Roll&);
 /** Writes the header's `midichannels` from the voices (in the place of the entry the file had, or as a new one). */
 void writeMidiChannels (Roll&);
