@@ -2,6 +2,7 @@
 
 #include "RollEdit.h"
 #include "SlotPlan.h"
+#include "../Notation/Glides.h"
 
 #include <map>
 #include <set>
@@ -40,6 +41,15 @@ void fit (const Roll& roll, RollSelection& selection)
         it = noteAt (roll, *it) == nullptr ? selection.notes.erase (it) : std::next (it);
     if (selection.voice >= (int) roll.voices.size()) selection.voice = -1;
     if (selection.voice >= 0) selection.notes.clear();
+
+    // Stage 4e.2: points of notes that are gone, or that their note no longer has; and never points and notes at once.
+    for (auto it = selection.points.begin(); it != selection.points.end();)
+    {
+        const auto* note = noteAt (roll, it->owner());
+        const bool there = note != nullptr && (it->isTail() || (it->point >= 1 && it->point + 1 < (int) note->breakpoints.size()));
+        it = there ? std::next (it) : selection.points.erase (it);
+    }
+    if (! selection.notes.empty() || selection.voice >= 0) selection.points.clear();
 }
 
 bool wholeChord (const Roll& roll, const RollSelection& selection, int voice, int chord)
@@ -880,6 +890,246 @@ bool moveTail (Roll& roll, const RollSelection& selection, double cents, double 
         tail.cents = snapCents (juce::jlimit (0.0, 14400.0, note.cents + tail.cents + cents), pitchGrid) - note.cents;
         // A tail back at the head's pitch, with nothing in between: no glide any more.
         if (note.breakpoints.size() == 2 && std::abs (tail.cents) < 1.0e-9) note.breakpoints.clear();
+        return true;
+    });
+}
+
+// --- Stage 4e.2: glide points and tails -----------------------------------------------------
+
+namespace
+{
+    /** A note whose line is straight and level again needs no points. */
+    void tidyGlide (Note& note)
+    {
+        auto& b = note.breakpoints;
+        if (b.size() == 2 && std::abs (b.back().cents) < 1.0e-9) b.clear();
+    }
+
+    /** Head and tail, for a note that had no points. */
+    void openGlide (Note& note)
+    {
+        if (note.breakpoints.size() >= 2) return;
+        note.breakpoints.clear();
+        note.breakpoints.push_back ({ 0.0, 0.0, 0.0, false, 0 });
+        note.breakpoints.push_back ({ 1.0, 0.0, 0.0, false, 0 });
+    }
+
+    Note* freeNoteAt (Roll& roll, const NoteRef& r)
+    {
+        auto* note = noteAt (roll, r);
+        if (note == nullptr || locked (roll.voices[(size_t) r.voice], roll.voices[(size_t) r.voice].chords[(size_t) r.chord], *note)) return nullptr;
+        return note;
+    }
+}
+
+bool onlyTails (const RollSelection& selection)
+{
+    if (selection.points.empty()) return false;
+    for (const auto& p : selection.points)
+        if (! p.isTail()) return false;
+    return true;
+}
+
+RollSelection notesOfTails (const RollSelection& selection)
+{
+    RollSelection notes;
+    for (const auto& p : selection.points)
+        if (p.isTail()) notes.notes.insert (p.owner());
+    return notes;
+}
+
+int addPoint (Roll& roll, const NoteRef& r, double position)
+{
+    auto* note = freeNoteAt (roll, r);
+    if (note == nullptr || ! (position > 0.0 && position < 1.0) || note->duration <= 0.0) return -1;
+    openGlide (*note);
+    auto& b = note->breakpoints;
+    for (size_t k = 1; k < b.size(); ++k)
+    {
+        if (b[k].position <= position) continue;
+        const auto& before = b[k - 1];
+        auto& after = b[k];
+        const double span = after.position - before.position;
+        const double t = span > 0.0 ? (position - before.position) / span : 0.0;
+        Breakpoint made;
+        made.position = position;
+        if (std::abs (after.slope) < 1.0e-5)
+            made.cents = before.cents + t * (after.cents - before.cents);
+        else
+        {
+            // As bach: on the curve, and both halves get half the slope.
+            made.cents = before.cents + (after.cents - before.cents) * notation::slopeCurve (t, after.slope);
+            after.slope *= 0.5;
+            made.slope = after.slope;
+        }
+        b.insert (b.begin() + (std::ptrdiff_t) k, made);
+        return (int) k;
+    }
+    return -1;
+}
+
+bool removePoint (Roll& roll, const PointRef& r)
+{
+    auto* note = freeNoteAt (roll, r.owner());
+    if (note == nullptr) return false;
+    auto& b = note->breakpoints;
+    if (r.isTail())
+    {
+        if (b.size() < 2 || (std::abs (b.back().cents) < 1.0e-9 && std::abs (b.back().slope) < 1.0e-9)) return false;
+        b.back().cents = 0.0;
+        b.back().slope = 0.0;
+    }
+    else
+    {
+        if (r.point < 1 || r.point + 1 >= (int) b.size()) return false;
+        b.erase (b.begin() + r.point);
+    }
+    tidyGlide (*note);
+    return true;
+}
+
+bool removePoints (Roll& roll, RollSelection& selection)
+{
+    bool changed = false;
+    // From the last point of a note to its first: the indices of those still to go stay right.
+    for (auto it = selection.points.rbegin(); it != selection.points.rend(); ++it)
+        changed |= removePoint (roll, *it);
+    if (! changed) return false;
+    for (auto it = selection.points.begin(); it != selection.points.end();)
+        it = it->isTail() ? std::next (it) : selection.points.erase (it);
+    return true;
+}
+
+bool movePoints (Roll& roll, const RollSelection& selection, double ms, double cents, double pitchGrid, bool trim)
+{
+    bool changed = false;
+    const bool inTime = ! juce::exactlyEqual (ms, 0.0), inPitch = ! juce::exactlyEqual (cents, 0.0);
+    if (! inTime && ! inPitch) return false;
+
+    // The points between head and tail. Those of one note in the order in which none runs into a neighbour that
+    // has yet to move: later in time, the last one first.
+    std::vector<PointRef> inner;
+    for (const auto& p : selection.points)
+        if (! p.isTail()) inner.push_back (p);
+    if (ms > 0.0) std::reverse (inner.begin(), inner.end());
+    for (const auto& p : inner)
+    {
+        auto* note = freeNoteAt (roll, p.owner());
+        if (note == nullptr || p.point < 1 || p.point + 1 >= (int) note->breakpoints.size()) continue;
+        auto& b = note->breakpoints;
+        auto& point = b[(size_t) p.point];
+        if (inTime && note->duration > 0.0)
+        {
+            const double room = 1.0e-4;
+            const double low = b[(size_t) p.point - 1].position + room, high = b[(size_t) p.point + 1].position - room;
+            if (high > low) point.position = juce::jlimit (low, high, point.position + ms / note->duration);
+        }
+        if (inPitch) point.cents = snapCents (juce::jlimit (0.0, 14400.0, note->cents + point.cents + cents), pitchGrid) - note->cents;
+        changed = true;
+    }
+
+    // The tails: the duration of their notes, and the pitch they glide to.
+    const auto tails = notesOfTails (selection);
+    if (! tails.notes.empty())
+    {
+        if (inTime)  changed |= trim ? trimEnd (roll, tails, ms) : changeDuration (roll, tails, ms);
+        if (inPitch) changed |= moveTail (roll, tails, cents, pitchGrid);
+    }
+    return changed;
+}
+
+int segmentAt (const Roll& roll, const NoteRef& r, double position)
+{
+    const auto* note = noteAt (roll, r);
+    if (note == nullptr || note->breakpoints.size() < 2) return -1;
+    const auto& b = note->breakpoints;
+    for (size_t k = 1; k < b.size(); ++k)
+        if (b[k].position > position) return (int) k;
+    return (int) b.size() - 1;
+}
+
+bool changeSlope (Roll& roll, const NoteRef& r, int point, double delta)
+{
+    auto* note = freeNoteAt (roll, r);
+    if (note == nullptr || point < 1 || point >= (int) note->breakpoints.size() || juce::exactlyEqual (delta, 0.0)) return false;
+    auto& b = note->breakpoints;
+    auto& to = b[(size_t) point];
+    // bach's `change_breakpoint_slope`: the hand's way up bends the line upward, whichever way the segment goes.
+    const double wanted = juce::jlimit (-1.0, 1.0, to.slope + (to.cents <= b[(size_t) point - 1].cents ? 1.0 : -1.0) * delta);
+    if (juce::exactlyEqual (wanted, to.slope)) return false;
+    to.slope = wanted;
+    return true;
+}
+
+bool resetSlopes (Roll& roll, const RollSelection& selection)
+{
+    bool changed = false;
+    for (const auto& p : selection.points)
+    {
+        auto* note = freeNoteAt (roll, p.owner());
+        if (note == nullptr || note->breakpoints.size() < 2) continue;
+        const int index = p.isTail() ? (int) note->breakpoints.size() - 1 : p.point;
+        if (index < 1 || index >= (int) note->breakpoints.size()) continue;
+        auto& slope = note->breakpoints[(size_t) index].slope;
+        if (std::abs (slope) < 1.0e-12) continue;
+        slope = 0.0;
+        changed = true;
+    }
+    return changed;
+}
+
+bool setPoint (Roll& roll, const PointRef& r, const double* ms, const double* cents, const double* slope)
+{
+    auto* note = freeNoteAt (roll, r.owner());
+    if (note == nullptr) return false;
+    if (r.isTail()) openGlide (*note);
+    auto& b = note->breakpoints;
+    const int index = r.isTail() ? (int) b.size() - 1 : r.point;
+    if (index < 1 || index >= (int) b.size()) return false;
+    auto& point = b[(size_t) index];
+    const auto before = point;
+    if (ms != nullptr && ! r.isTail() && note->duration > 0.0)
+    {
+        const double room = 1.0e-4;
+        const double low = b[(size_t) index - 1].position + room, high = b[(size_t) index + 1].position - room;
+        if (high > low) point.position = juce::jlimit (low, high, *ms / note->duration);
+    }
+    if (cents != nullptr) point.cents = juce::jlimit (0.0, 14400.0, note->cents + *cents) - note->cents;
+    if (slope != nullptr) point.slope = juce::jlimit (-1.0, 1.0, *slope);
+    const bool changed = std::abs (point.position - before.position) > 1.0e-12 || std::abs (point.cents - before.cents) > 1.0e-9
+                         || std::abs (point.slope - before.slope) > 1.0e-12;
+    tidyGlide (*note);
+    return changed;
+}
+
+LineClip copyLine (const Roll& roll, const NoteRef& r)
+{
+    LineClip clip;
+    if (const auto* note = noteAt (roll, r))
+    {
+        clip.points = note->breakpoints;
+        clip.filled = true;
+    }
+    return clip;
+}
+
+bool pasteLine (Roll& roll, const RollSelection& selection, const LineClip& clip)
+{
+    if (! clip.filled) return false;
+    return forEachFree (roll, selection, [&clip] (Chord&, Note& note)
+    {
+        const auto same = [] (const std::vector<Breakpoint>& a, const std::vector<Breakpoint>& b)
+        {
+            if (a.size() != b.size()) return false;
+            for (size_t i = 0; i < a.size(); ++i)
+                if (std::abs (a[i].position - b[i].position) > 1.0e-12 || std::abs (a[i].cents - b[i].cents) > 1.0e-9 || std::abs (a[i].slope - b[i].slope) > 1.0e-12) return false;
+            return true;
+        };
+        if (same (note.breakpoints, clip.points)) return false;
+        note.breakpoints = clip.points;
+        // A pitch of the line may not leave the range of pitches: kept within it, as a drag does.
+        for (auto& point : note.breakpoints) point.cents = juce::jlimit (0.0, 14400.0, note.cents + point.cents) - note.cents;
+        tidyGlide (note);
         return true;
     });
 }

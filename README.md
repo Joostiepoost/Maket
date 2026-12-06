@@ -78,7 +78,7 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 4b | The mouse on notes: adding and deleting, dragging pitch and onset (with a change of voice), duration and glide by the tail, velocity, copying, trimming, bach's dilation rectangle, slicing; the pitch names in the inspector as "F5 -1/8" | done; tested by Joost on 1 Dec |
 | 4c | The keyboard and linear editing. In parts: **4c.1** the paper scrolls along with a drag; the arrows on notes (onset, duration, pitch, octave), ⌃A to ⌃G, the next spelling of a pitch, Snap Pitch To Grid, Retranscribe Pitches; the selection sounds on ⌥V and with ⌘-click on empty paper; **4c.2** what the test of 4c.1 found (keys on the Mac, the pointer of a trim, the larger signs), the time grid and its snapping, the View settings, entry note by note (linear editing) with the digit row of an azerty keyboard | 4c.1 tested by Joost on 1 Dec; 4c.2 tested by Joost on 1 Dec |
 | 4d | Copy and paste, align, groups. In parts: **4d.1** what the test of 4c.2 left (settings kept after quitting; letters do nothing inside entry note by note); cut, copy, paste where the mouse is, at the original times and in place of the selection, also from one snippet to another; align and distribute in time; legato (with a key); ripple delete. **4d.2** bach's groups (⌘G), read from and written to bach's files, selected together and shown as beams; align in time and merge into one chord (⌥⌘Y) | 4d.1 tested by Joost on 1 Dec; 4d.2 tested by Joost on 2 Dec |
-| 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities | 4e.1 built 3 Dec |
+| 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities; **4e.8** a wizard for rolls that come in or go out | 4e.1 tested by Joost on 6 Dec; 4e.2 built 6 Dec |
 | 4f | Voices and markers: clefs, names, order, ensembles; markers and their roles | |
 | 4g | The soundfont engine (.sf2), and the synth's sounds | |
 | 4h | The closing test of step 4: a passage written from scratch on several engines, reopened and exported to bach | |
@@ -1455,8 +1455,8 @@ Stage 4e.1 is the ground under the slots: where they are defined, and which engi
 | Slots | Kind | Key | conTimbre | synth | soundfont | VSTi/MIDI |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | text | T | program | sound | program | CCs, preset |
-| 2 | curve 0 to 1 | M | ctdynamic | amplitude | amplitude | CC11 |
-| 3 | curve 0 to 1 | V | gain (played as -20 to +20 dB) | waveshape | volume | CC1 |
+| 2 | curve 0 to 1 | M | ctdynamic | amplitude | amplitude | CC1 |
+| 3 | curve 0 to 1 | V | gain (played as -20 to +20 dB) | waveshape | volume | CC11 |
 | 4 | message (llll) | O | messages | filter type | | |
 | 5, 6 | curve 0 to 1 | P, I | | cutoff, resonance | | lanes |
 | 7 to 19 | curve 0 to 1 | W X C B N Y U J K for 7 to 15 | | | | lanes |
@@ -1489,6 +1489,34 @@ Agreed the same afternoon: Maket needs its five engines only (conTimbre, synth, 
 2. Then the checklist of stage 4e.1 in the Claude doc "Maket — step 4: sign-off checklists".
 
 Tried on the virtual screen here: the "New…" window and the snippet it makes, the engine menu, the question "Empty them / Keep them", undo of an engine change, "Engines From The MIDI Channels" and "Apply The Project's Slot Table" on the mixed roll of ScAst, the page Utilities > Slots with a slot added and taken out. Not tried here: ⌘N and the menu items (there is no menu bar on the test machine), and anything that sounds.
+
+### After the test of 4e.1 (6 Dec)
+
+Every row of the checklist was signed off. One change asked for: on a VSTi/MIDI voice slot 2 (key M) is **CC1** and slot 3 (key V) is **CC11**; the table above has it so. The MIDI channels as settled on 3 Dec (see above) are in this push too: channel 6 reads as the soundfont player, and a voice put on the soundfont player gets channel 6.
+
+## Using stage 4e.2
+
+Stage 4e.2 is about the duration line of a note: its glide points (bach's pitch breakpoints) and its tail. All of it follows bach.roll; the added keys can be changed under Utilities > Keys and mouse ("Mouse: the roll").
+
+- **Add a point:** ⌥-click on a duration line. The point lies on the line where you clicked, so the glide keeps its shape; keep the mouse down and drag on, and the point follows at once (one step to undo).
+- **Delete a point:** ⌘-click on it, or select it and press ⌫.
+- **Select:** a click on a point, or on the tail of a note that is not selected, selects that point or tail by itself; it turns the colour of the selection, and the inspector shows it. ⇧-click adds another point or tail, or takes it out again. Points and notes are never selected together.
+- **Drag** the selected points: left and right in time (a point stays between its neighbours), up and down in pitch (onto the pitch grid when "snap pitch" is on, as a tail already did). ⇧ keeps to one direction, ⇧⌘ gives fine steps. A selected tail dragged left or right changes the duration of its note, with ⌃⇧ it trims.
+- **Arrows** on selected points: ↑ and ↓ change the pitch by a step of the tone division, ⇧↑ and ⇧↓ by an octave. With tails only selected, ← and → (and ⌥← ⌥→) change the durations, as in bach; the trim keys trim.
+- **⌫** on a selected tail brings it back to the pitch of its note (the glide to the tail goes; the other points stay).
+- **Bend a segment:** ⌃-drag on a duration line, up or down. The segment under the mouse bends the way the hand goes; the whole way from one extreme to the other is 120 pixels at 100 % of vertical zoom, as in bach. A straight line without points has nothing to bend.
+- **Esc** with points selected makes the segments that lead to them straight again. (Esc is also "Back to the build surface"; with points selected the roll's meaning wins, as agreed for K41.)
+- **The inspector** on one point: its time after the start of its note, its pitch from the note in cents, the slope of the line to it; all three can be typed. On a tail: the duration of its note, the pitch it glides to, the slope.
+- **Copy Duration Line / Paste Duration Line** (right button on a note or its line, under Copy and Paste): the selected notes get the copied line at the same places along their own duration, which stays. A straight line pasted takes a glide away.
+
+Two things are different from before this stage. ⌥-drag copies notes when it starts on a **notehead or a stem**; on a duration line ⌥ now adds a point, as in bach. And a click on the tail of a note that is not selected selects the tail, not the note; the tail of a selected note still changes the durations of everything selected, as it did.
+
+### Testing stage 4e.2
+
+1. `./build.sh tests` should end with "All 309 checks passed"; please push the report. Section 23 is new (glide points and tails).
+2. Then the checklist of stage 4e.2 in the Claude doc "Maket — step 4: sign-off checklists".
+
+Tried on the virtual screen here: adding a point and dragging it in the same press, undo and redo of it, bending a segment, Esc, the arrows on a point, deleting a point with a click, selecting a tail and a second one, the arrows and ⌫ on a tail, the inspector on a point and on a tail, Copy Duration Line and Paste Duration Line from the menu of the right button. The test machine has no ⌃ key apart from ⌘, so the bend was tried with the gesture put on other keys. Not tried here: anything that sounds, and typing values into the inspector.
 
 ## The repository
 

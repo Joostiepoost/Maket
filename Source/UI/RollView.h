@@ -80,8 +80,14 @@ public:
 
     struct NoteDrag
     {
-        enum class Kind { notes, tail, velocity, dilation };
+        enum class Kind { notes, tail, velocity, dilation, points, slope };
         Kind kind = Kind::notes;
+        // Stage 4e.2. `points`: the selected glide points and tails go by `ms` and `cents`. `slope`: the segment
+        // that leads to `slopePoint` of `slopeNote` bends by `slope` (up is positive).
+        double slope = 0.0;
+        maket::NoteRef slopeNote;
+        int slopePoint = -1;
+        bool newPoint = false;              // the dragged point was made by this same press: one step to undo, as in bach
         double ms = 0.0, cents = 0.0;       // since the press
         double velocity = 0.0;              // steps of velocity since the press
         bool trim = false;                  // bach's trim: the points of a glide keep their times
@@ -101,6 +107,11 @@ public:
     Place placeAt (juce::Point<float>) const;
     /** Where the mouse is now (bach pastes there). */
     Place mousePlace() const            { return placeAt (getMouseXYRelative().toFloat()); }
+    /** Stage 4e.2, bach's click on a duration line with its added key: a glide point there (`position` from 0 to 1
+        along the note). The editor makes it and answers with its index, or -1. */
+    std::function<int (const maket::NoteRef&, double position)> onAddPoint;
+    /** Stage 4e.2, bach's click on a glide point with its added key: that point goes. */
+    std::function<void (const maket::PointRef&)> onDeletePoint;
     /** The delete key and a click on a notehead. */
     std::function<void (const maket::NoteRef&)> onDeleteNote;
     /** Stage 4c.1: the sound key and a click on empty paper: the selection is to sound at once. */
@@ -295,13 +306,13 @@ private:
     /** Where a note is drawn: the same reckoning as paintNotes. */
     struct NotePlace { float headLeft, headWidth, y, lineStart, lineEnd, tailY, stemX; };
     NotePlace placeOf (const VoiceItem&, const ChordItem&, const NoteItem&) const;
-    enum class Part { none, head, line, stem, tail };
-    struct Hit { Part part = Part::none; maket::NoteRef note; };
+    enum class Part { none, head, line, stem, tail, point };
+    struct Hit { Part part = Part::none; maket::NoteRef note; int point = -1; };     // `point`: which glide point (stage 4e.2)
     Hit hitAt (juce::Point<float>) const;
     maket::RollSelection notesIn (juce::Rectangle<float>) const;
 
     enum class Gesture { none, playhead, loopNew, loopStart, loopEnd, loopMove, rectangle, zoomIn, zoomOut, hand, pressOnNote,
-                         notes, tail, velocity, dilation };
+                         notes, tail, velocity, dilation, points, slope };
 
     // --- Stage 4b: dragging notes, and the dilation rectangle ---
     maket::notation::RollLayout rollLayout;
@@ -332,6 +343,10 @@ private:
     int mainDirection = 0;                              // -1 sideways, 1 up and down, 0 not yet known
     bool dragBegun = false, sidewaysOpen = false, upDownOpen = false;
     bool copyWanted = false, removeOnUp = false;
+    maket::PointRef pressedPoint;                       // stage 4e.2: the glide point or tail the mouse was pressed on
+    bool pointMadeAtPress = false;                      // ... and it was made by that press
+    maket::NoteRef slopeNote;                           // the segment a slope drag bends
+    int slopePoint = -1;
     maket::NoteRef pressedNote;
     int pressedStaves = 0;                              // the voice whose staves the pressed note is drawn on
     struct Dilation { double leftMs = 0.0, rightMs = 0.0, topUnits = 0.0, bottomUnits = 0.0; };

@@ -70,6 +70,7 @@ MainComponent::MainComponent()
                                      : info.place == maket::BindingPlace::inspector ? "while the inspector has the keys"
                                      : info.place == maket::BindingPlace::rollNote ? "on a note of the roll in front"
                                      : info.place == maket::BindingPlace::rollEmpty ? "on empty paper of the roll in front"
+                                     : info.place == maket::BindingPlace::rollLine ? "on a duration line of the roll in front"
                                      : info.place == maket::BindingPlace::rollDrag ? "while a note, a tail or the dilation rectangle is dragged in a roll"
                                      : info.place == maket::BindingPlace::rollRelease ? "at the moment a selection rectangle is let go in a roll"
                                      : info.place == maket::BindingPlace::ruler ? "in the ruler of a roll, of a sound and of the build surface"
@@ -486,7 +487,8 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case cmdBackToSurface:
             info.setInfo ("Back to the build surface", "After a double click on a block has opened its snippet: back to the build surface", "View", 0);
             addKey (info, "view.backToSurface");
-            info.setActive (cameFromSurface && tabBar.getCurrent() == Tabs::library);
+            // Stage 4e.2 (K41): with glide points selected in the roll in front, Esc is bach's: their segments go straight.
+            info.setActive ((cameFromSurface && tabBar.getCurrent() == Tabs::library) || (rollInFront && editor() != nullptr && editor()->hasPointsSelected()));
             return;
         case cmdProjectVoices:
             info.setInfo (juce::String::fromUTF8 ("Voices of the ePlayer\xe2\x80\xa6"), "The project's voices for the conTimbre ePlayer: which name plays on which of its voices", "File", 0);
@@ -808,7 +810,12 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdNewSnippet:     showTab (Tabs::library); library->newSnippet();             return true;
             case cmdProjectPitch:   library->editStandardPitch();                               return true;
             case cmdProjectVoices:  library->editVoices();                                      return true;
-            case cmdBackToSurface:  showTab (Tabs::buildSurface);                               return true;
+            case cmdBackToSurface:
+                if (auto* edition = editor(); edition != nullptr && tabBar.getCurrent() == Tabs::library && edition->hasPointsSelected())
+                    edition->resetSlopes();
+                else
+                    showTab (Tabs::buildSurface);
+                return true;
             case cmdCloseTab:       library->closeFrontTab();                                   return true;
             default: break;
         }

@@ -92,3 +92,6 @@ void testGroups (const juce::File& workFolder, const juce::File& temp);
 
 /** Stage 4e.1: the project's slot table and the engine of every voice (Tests/SlotTests.cpp). */
 void testSlots (const juce::File& workFolder, const juce::File& temp);
+
+/** Stage 4e.2: glide points and tails (Tests/GlideTests.cpp). */
+void testGlides (const juce::File& workFolder);

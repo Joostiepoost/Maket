@@ -216,7 +216,7 @@ juce::String Plan::labelFor (int number, VoiceEngine engine) const
         case VoiceEngine::soundfont:
             return number == 1 ? "program" : number == 2 ? "amplitude" : number == 3 ? "volume" : "";
         case VoiceEngine::midi:
-            return number == 1 ? juce::String ("CCs, preset") : number == 2 ? juce::String ("CC11") : number == 3 ? juce::String ("CC1")
+            return number == 1 ? juce::String ("CCs, preset") : number == 2 ? juce::String ("CC1") : number == 3 ? juce::String ("CC11")     // (Joost, 6 Dec: CC1 on M, CC11 on V)
                  : isLane (number) ? "lane " + juce::String (number) : juce::String();
         case VoiceEngine::open:
             return number <= 4 ? p->name : juce::String();

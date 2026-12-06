@@ -41,15 +41,36 @@ struct NoteRef
     }
 };
 
+/** Stage 4e.2: a point of a note's duration line by its place: the note, and which point. `point` is the index
+    of a glide point between head and tail (1 or more, as in `Note::breakpoints`), or -1 for the tail, which
+    every note has, glide or not. */
+struct PointRef
+{
+    int voice = -1, chord = -1, note = -1, point = -1;
+
+    NoteRef owner() const                       { return { voice, chord, note }; }
+    bool isTail() const                         { return point < 0; }
+    bool operator== (const PointRef& o) const   { return voice == o.voice && chord == o.chord && note == o.note && point == o.point; }
+    bool operator<  (const PointRef& o) const
+    {
+        if (voice != o.voice) return voice < o.voice;
+        if (chord != o.chord) return chord < o.chord;
+        if (note != o.note) return note < o.note;
+        return point < o.point;
+    }
+};
+
 struct RollSelection
 {
     std::set<NoteRef> notes;
     int voice = -1;             // a voice selected as such (reached by going out from a chord); then `notes` is empty
+    std::set<PointRef> points;  // stage 4e.2: glide points and tails selected by themselves; then `notes` is empty and `voice` -1
 
-    bool isEmpty() const                        { return notes.empty() && voice < 0; }
+    bool isEmpty() const                        { return notes.empty() && voice < 0 && points.empty(); }
     bool has (const NoteRef& r) const           { return notes.find (r) != notes.end(); }
-    void clear()                                { notes.clear(); voice = -1; }
-    bool operator== (const RollSelection& o) const  { return notes == o.notes && voice == o.voice; }
+    bool hasPoint (const PointRef& r) const     { return points.find (r) != points.end(); }
+    void clear()                                { notes.clear(); voice = -1; points.clear(); }
+    bool operator== (const RollSelection& o) const  { return notes == o.notes && voice == o.voice && points == o.points; }
     bool operator!= (const RollSelection& o) const  { return ! (*this == o); }
 };
 
@@ -256,6 +277,48 @@ namespace edit
 
     /** What a copy holds: for every voice of the roll it came from, the chords that had selected notes, with
         those notes only, and the onset of the first of them. */
+    // --- Stage 4e.2: glide points and tails (bach's pitch breakpoints) ---
+
+    /** True when points are selected and every one of them is a tail. */
+    bool onlyTails (const RollSelection&);
+    /** The notes whose tail is selected, as a selection of notes (for the edits of a duration). */
+    RollSelection notesOfTails (const RollSelection&);
+
+    /** bach's ⌥-click on a duration line: a new point at `position` (0 to 1 along the note), on the line as it is,
+        so that the glide keeps its shape; a curved segment is cut in two, each with half its slope. Returns the
+        point's index, or -1 (a locked note, a place at or beyond the head or the tail). */
+    int addPoint (Roll&, const NoteRef&, double position);
+    /** bach's ⌘-click on a point: it goes. A tail goes back to the pitch of its note, with a straight line. */
+    bool removePoint (Roll&, const PointRef&);
+    /** The delete key on selected points: the same for every one; the points that went leave the selection. */
+    bool removePoints (Roll&, RollSelection&);
+    /** A drag of the selected points: in time (a point stays between its neighbours; a tail changes the duration
+        of its note, or trims it) and in pitch (onto the pitch grid when `pitchGrid` is more than 0). */
+    bool movePoints (Roll&, const RollSelection&, double ms, double cents, double pitchGrid, bool trim);
+    /** The point that ends the segment of the duration line at `position`: an index, -1 when the note has no
+        glide points (its line is straight, and a slope would not show). */
+    int segmentAt (const Roll&, const NoteRef&, double position);
+    /** bach's ⌃-drag on a segment: `delta` more slope on the segment that leads to that point (as the hand moves:
+        up bends the line upward), kept within -1 to 1. */
+    bool changeSlope (Roll&, const NoteRef&, int point, double delta);
+    /** bach's Esc: the segment that leads to each selected point is straight again. */
+    bool resetSlopes (Roll&, const RollSelection&);
+
+    /** A typed value for one point: its time in ms from the start of its note (not for a tail: that is the note's
+        duration), its pitch in cents from the pitch of its note, the slope of the segment that leads to it. A null
+        leaves that value as it is. */
+    bool setPoint (Roll&, const PointRef&, const double* ms, const double* cents, const double* slope);
+
+    /** A copied duration line: the points of one note, as places along it and pitches from its own pitch. */
+    struct LineClip
+    {
+        std::vector<Breakpoint> points;     // empty: a straight line (pasting it takes a glide away)
+        bool filled = false;
+    };
+    LineClip copyLine (const Roll&, const NoteRef&);
+    /** Gives every selected note that is not locked the copied line; its duration stays. */
+    bool pasteLine (Roll&, const RollSelection&, const LineClip&);
+
     struct Clip
     {
         std::vector<std::vector<Chord>> voices;

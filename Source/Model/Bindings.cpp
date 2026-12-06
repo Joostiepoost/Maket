@@ -207,6 +207,10 @@ const std::vector<BindingInfo>& Bindings::all()
         { "mouse.roll.copy",        "Mouse: the roll", "Copy the dragged notes",                    K::mouse, P::rollNote , "drag a notehead",                       "alt",                "M3",  "The selected notes are copied into new chords, and the copies are what you drag." },
         { "mouse.roll.copyInto",    "Mouse: the roll", "Copy into the same chord",                  K::mouse, P::rollNote , "drag a notehead up or down",            "alt+shift",          "M3",  "The copies stay in the chords of their originals and are dragged in pitch only." },
         { "mouse.roll.velocity",    "Mouse: the roll", "Change the velocity",                       K::mouse, P::rollNote , "drag a notehead up or down",            "ctrl",               "M6",  "Up is louder: one step of velocity per pixel at 100 % of vertical zoom." },
+        // --- Mouse: glide points (stage 4e.2) ---
+        { "mouse.roll.addPoint",    "Mouse: the roll", "Add a glide point",                         K::mouse, P::rollLine,  "click on a duration line",              "alt",                "M24", "A point on the line where you click; the glide keeps its shape until the point is dragged, which can be done in the same press." },
+        { "mouse.roll.deletePoint", "Mouse: the roll", "Delete a glide point",                      K::mouse, P::rollLine,  "click on a glide point",                "cmd",                "M25", "The clicked point goes; the line runs straight on between its neighbours." },
+        { "mouse.roll.slope",       "Mouse: the roll", "Bend a segment of a glide",                 K::mouse, P::rollLine,  "drag a duration line up or down",       "ctrl",               "M28", "Changes the slope of the segment under the mouse: up bends it upward. Esc with its end point selected makes it straight again." },
         { "mouse.drag.constrain",   "Mouse: the roll", "Only the pitch, or only the time",          K::mouse, P::rollDrag,  "held while a note, a tail or the dilation rectangle is dragged", "shift",      "M4, M5", "The drag keeps to the direction it began in." },
         { "mouse.drag.fine",        "Mouse: the roll", "Fine steps, and notes stay in their voice", K::mouse, P::rollDrag,  "held while a note, a tail or the dilation rectangle is dragged", "shift+cmd",  "M4, M5", "The mouse counts for a twenty-fifth (bach's 0.04), along the direction the drag began in; a note dragged up or down does not change voice." },
         { "mouse.drag.trim",        "Mouse: the roll", "Trim: a glide's points keep their times",   K::mouse, P::rollDrag,  "held while a note or a tail is dragged left or right",          "ctrl+shift", "M4, M5", "On a note: its start moves and its end stays. On a tail: its end moves. Either way the points of a glide stay where they are in time." },
@@ -261,7 +265,7 @@ bool Bindings::overlap (BindingPlace a, BindingPlace b)
     if (a == b) return true;
     const auto isKeyOfATab = [] (BindingPlace p) { return p == BindingPlace::roll || p == BindingPlace::surface; };
     // A gesture made anywhere on the paper can be meant on a note and on empty paper; those two never at once.
-    const auto isPartOfThePaper = [] (BindingPlace p) { return p == BindingPlace::rollNote || p == BindingPlace::rollEmpty; };
+    const auto isPartOfThePaper = [] (BindingPlace p) { return p == BindingPlace::rollNote || p == BindingPlace::rollEmpty || p == BindingPlace::rollLine; };
     if ((a == BindingPlace::rollPaper && isPartOfThePaper (b)) || (b == BindingPlace::rollPaper && isPartOfThePaper (a))) return true;
     return (a == BindingPlace::everywhere && isKeyOfATab (b)) || (b == BindingPlace::everywhere && isKeyOfATab (a));
 }

@@ -951,7 +951,7 @@ RollView::NotePlace RollView::placeOf (const VoiceItem& v, const ChordItem& c, c
 
 RollView::Hit RollView::hitAt (juce::Point<float> point) const
 {
-    Hit head, line, stem, tail;
+    Hit head, line, stem, tail, glidePoint;
     if (! rollArea().toFloat().contains (point)) return head;
     const float space = spacePixels();
     const double fromMs = timeAt (point.x - 4.0 * space), toMs = timeAt (point.x + 4.0 * space);
@@ -989,6 +989,9 @@ RollView::Hit RollView::hitAt (juce::Point<float> point) const
                                                      (float) yOf (v.place.offset + v.place.clef.unitsOf (n.glide[i].steps)));
                         juce::Point<float> nearest;
                         if (juce::Line<float> (from, to).getDistanceFromPoint (point, nearest) <= reach + 1.0f) line = { Part::line, ref };
+                        // Stage 4e.2: the diamond of a point between head and tail.
+                        if (i + 1 < n.glide.size() && std::abs (point.x - to.x) <= 0.3f * space + 2.0f && std::abs (point.y - to.y) <= 0.5f * space + 2.0f)
+                            glidePoint = { Part::point, ref, (int) i };
                         from = to;
                     }
                 }
@@ -1000,7 +1003,8 @@ RollView::Hit RollView::hitAt (juce::Point<float> point) const
                 stem = { Part::stem, { v.place.voice, c.index, c.notes.front().index } };
         }
     }
-    return head.part != Part::none ? head : tail.part != Part::none ? tail : stem.part != Part::none ? stem : line;
+    return head.part != Part::none ? head : glidePoint.part != Part::none ? glidePoint : tail.part != Part::none ? tail
+         : stem.part != Part::none ? stem : line;
 }
 
 maket::RollSelection RollView::notesIn (juce::Rectangle<float> box) const
@@ -1100,6 +1104,7 @@ void RollView::updatePointer (juce::Point<float> at, const juce::ModifierKeys& m
             {
                 const auto on = hitAt (at).part;
                 if (on == Part::tail) shape = juce::MouseCursor::LeftRightResizeCursor;
+                if (on == Part::point) shape = juce::MouseCursor::UpDownLeftRightResizeCursor;      // stage 4e.2
                 // With the trim keys held: a bracket, as in bach.
                 if (addedKeys (mods) == keys::mouseKeys (bindings, "mouse.drag.trim"))
                 {
@@ -1182,7 +1187,8 @@ void RollView::mouseDown (const juce::MouseEvent& e)
                 if (onSelectionChanged) onSelectionChanged (selected);
             }
         }
-        if (onMenuWanted) onMenuWanted (hit.part == Part::none ? 0 : hit.part == Part::line || hit.part == Part::tail ? 2 : 1, hit.note, juce::jmax (0.0, timeAt (e.x)));
+        if (onMenuWanted) onMenuWanted (hit.part == Part::none ? 0 : hit.part == Part::line || hit.part == Part::tail || hit.part == Part::point ? 2 : 1,
+                                        hit.note, juce::jmax (0.0, timeAt (e.x)));
         return;
     }
 
@@ -1276,8 +1282,49 @@ void RollView::mouseDown (const juce::MouseEvent& e)
         if (onSoundWanted) onSoundWanted();
         return;
     }
-    const bool onNote = hit.part == Part::head || hit.part == Part::line || hit.part == Part::stem;
-    if (onNote && (mouseIs ("mouse.roll.copy", e.mods) || mouseIs ("mouse.roll.copyInto", e.mods)))
+    // --- Stage 4e.2: glide points. As in bach: the added key and a click on a duration line makes a point, which
+    //     can be dragged on at once; the delete key and a click on a point takes it away; the slope key and a drag
+    //     on a duration line bends that segment. ---
+    if (hit.part == Part::line && mouseIs ("mouse.roll.addPoint", e.mods))
+    {
+        const auto* chord = maket::edit::chordAt (roll, hit.note.voice, hit.note.chord);
+        const auto* note = maket::edit::noteAt (roll, hit.note);
+        if (chord == nullptr || note == nullptr || note->duration <= 0.0 || ! onAddPoint) return;
+        const auto owner = hit.note;
+        const int staves = stavesOf (owner.voice);
+        const int made = onAddPoint (owner, (timeAt (e.x) - chord->onset) / note->duration);     // (the roll is another one after this)
+        if (made < 1) return;
+        maket::RollSelection only;
+        pressedPoint = { owner.voice, owner.chord, owner.note, made };
+        only.points.insert (pressedPoint);
+        setSelection (only);
+        if (onSelectionChanged) onSelectionChanged (selected);
+        gesture = Gesture::points;
+        pointMadeAtPress = true;
+        pressedNote = owner;
+        pressedStaves = staves;
+        return;
+    }
+    if (hit.part == Part::point && mouseIs ("mouse.roll.deletePoint", e.mods))
+    {
+        if (onDeletePoint) onDeletePoint ({ hit.note.voice, hit.note.chord, hit.note.note, hit.point });
+        return;
+    }
+    if ((hit.part == Part::line || hit.part == Part::point || hit.part == Part::tail) && mouseIs ("mouse.roll.slope", e.mods))
+    {
+        const auto* chord = maket::edit::chordAt (roll, hit.note.voice, hit.note.chord);
+        const auto* note = maket::edit::noteAt (roll, hit.note);
+        if (chord == nullptr || note == nullptr || note->duration <= 0.0) return;
+        slopePoint = maket::edit::segmentAt (roll, hit.note, (timeAt (e.x) - chord->onset) / note->duration);
+        if (slopePoint < 1) return;         // a straight line without points: a slope would not show
+        slopeNote = hit.note;
+        gesture = Gesture::slope;
+        pressedNote = hit.note;
+        return;
+    }
+
+    // (Stage 4e.2: the copy key on a duration line makes a glide point in bach, so a copy is dragged by a head or a stem.)
+    if ((hit.part == Part::head || hit.part == Part::stem) && (mouseIs ("mouse.roll.copy", e.mods) || mouseIs ("mouse.roll.copyInto", e.mods)))
     {
         selectPressed();
         gesture = Gesture::notes;
@@ -1309,11 +1356,38 @@ void RollView::mouseDown (const juce::MouseEvent& e)
 
     pressedNote = hit.note;
     pressedStaves = stavesOf (hit.note.voice);
-    if (hit.part == Part::tail)
+    if (hit.part == Part::tail && selected.has (hit.note))
     {
-        // The tail: the duration of what is selected, and the pitch the note glides to.
-        selectPressed();
+        // The tail of a selected note: the duration of all that is selected, and the pitch each glides to.
         gesture = Gesture::tail;
+        return;
+    }
+    if (hit.part == Part::tail || hit.part == Part::point)
+    {
+        // Stage 4e.2, as bach: a glide point or a tail is selected by itself (the add key puts it with the points
+        // already selected, or takes it out again when the mouse is let go without a drag), and what is selected
+        // is dragged.
+        pressedPoint = { hit.note.voice, hit.note.chord, hit.note.note, hit.part == Part::tail ? -1 : hit.point };
+        pointMadeAtPress = false;
+        auto next = selected;
+        next.notes.clear();
+        next.voice = -1;
+        if (addingToSelection)
+        {
+            if (next.hasPoint (pressedPoint)) removeOnUp = true;
+            else                              next.points.insert (pressedPoint);
+        }
+        else if (! next.hasPoint (pressedPoint))
+        {
+            next.points.clear();
+            next.points.insert (pressedPoint);
+        }
+        gesture = Gesture::points;
+        if (next != selected)
+        {
+            setSelection (next);
+            if (onSelectionChanged) onSelectionChanged (selected);
+        }
         return;
     }
 
@@ -1465,10 +1539,11 @@ bool RollView::scrollsAlong() const
 {
     switch (gesture)
     {
-        case Gesture::notes: case Gesture::tail: case Gesture::dilation: case Gesture::rectangle:
+        case Gesture::notes: case Gesture::tail: case Gesture::points: case Gesture::dilation: case Gesture::rectangle:
         case Gesture::playhead: case Gesture::loopNew: case Gesture::loopStart: case Gesture::loopEnd: case Gesture::loopMove:
             return dragged;
         case Gesture::none: case Gesture::zoomIn: case Gesture::zoomOut: case Gesture::hand: case Gesture::pressOnNote: case Gesture::velocity:
+        case Gesture::slope:
             break;
     }
     return false;
@@ -1527,6 +1602,8 @@ void RollView::dragMeasured (juce::Point<float> mouse, const juce::ModifierKeys&
     // The pointer of a trim, as long as its keys are held.
     if (gesture == Gesture::notes)      setMouseCursor (trim ? trimStartPointer() : juce::MouseCursor (juce::MouseCursor::NormalCursor));
     else if (gesture == Gesture::tail)  setMouseCursor (trim ? trimEndPointer() : juce::MouseCursor (juce::MouseCursor::LeftRightResizeCursor));
+    else if (gesture == Gesture::points && pressedPoint.isTail())
+        setMouseCursor (trim ? trimEndPointer() : juce::MouseCursor (juce::MouseCursor::LeftRightResizeCursor));
 
     if (mainDirection == 0)
         mainDirection = trim ? -1 : std::abs (at.x - pressedAt.x) > std::abs (at.y - pressedAt.y) ? -1 : 1;
@@ -1570,6 +1647,20 @@ void RollView::dragMeasured (juce::Point<float> mouse, const juce::ModifierKeys&
     else if (gesture == Gesture::tail)
     {
         drag.kind = NoteDrag::Kind::tail;
+    }
+    else if (gesture == Gesture::points)
+    {
+        drag.kind = NoteDrag::Kind::points;
+        drag.newPoint = pointMadeAtPress;
+    }
+    else if (gesture == Gesture::slope)
+    {
+        // bach: the whole way from -1 to 1 is 120 pixels at 100 % of vertical zoom (`CONST_SLOPE_DRAG_UCHANGE`).
+        drag.kind = NoteDrag::Kind::slope;
+        drag.slope = -(double) (effective.y - pressedAt.y) / (60.0 * juce::jmax (0.05, zoomY));
+        drag.slopeNote = slopeNote;
+        drag.slopePoint = slopePoint;
+        drag.ms = drag.cents = 0.0;
     }
     else if (gesture == Gesture::velocity)
     {
@@ -1689,6 +1780,7 @@ void RollView::dragTo (juce::Point<float> mouse, const juce::ModifierKeys& mods)
         }
         case Gesture::notes:
         case Gesture::tail:
+        case Gesture::points:
         case Gesture::dilation:
         {
             // What is dragged stays on the paper: past an edge it waits there, in sight, while the paper scrolls under it.
@@ -1698,6 +1790,7 @@ void RollView::dragTo (juce::Point<float> mouse, const juce::ModifierKeys& mods)
             break;
         }
         case Gesture::velocity:
+        case Gesture::slope:
             dragMeasured (mouse, mods);
             break;
         case Gesture::pressOnNote:
@@ -1766,6 +1859,22 @@ void RollView::mouseUp (const juce::MouseEvent& e)
             if (dragBegun && onDragEnd)
                 onDragEnd (was == Gesture::tail ? "Duration" : was == Gesture::velocity ? "Velocity" : was == Gesture::dilation ? "Dilation"
                            : copyWanted ? "Copy" : "Move");
+            dragBegun = false;
+            break;
+        case Gesture::points:
+            if (! dragBegun && removeOnUp)
+            {
+                // The add key on a point that was selected, and no drag: it goes out of the selection.
+                auto next = selected;
+                next.points.erase (pressedPoint);
+                setSelection (next);
+                if (onSelectionChanged) onSelectionChanged (selected);
+            }
+            if (dragBegun && onDragEnd) onDragEnd (pressedPoint.isTail() ? "Tail" : "Glide point");
+            dragBegun = false;
+            break;
+        case Gesture::slope:
+            if (dragBegun && onDragEnd) onDragEnd ("Slope");
             dragBegun = false;
             break;
         case Gesture::zoomIn:
@@ -1862,13 +1971,18 @@ void RollView::paintNotes (juce::Graphics& g, juce::Rectangle<int> area)
                 const auto colour = n.selected ? selectionColour : colourOf (n.velocity, n.flags);
                 const float startX = headLeft + headWidth - 0.08f * space;
                 const float endX = (float) xOf (n.end);
+                // Stage 4e.2: a glide point or a tail selected by itself shows in the colour of the selection.
+                const bool pointsChosen = ! selected.points.empty();
+                const bool tailChosen = pointsChosen && selected.hasPoint ({ v.place.voice, c.index, n.index, -1 });
                 g.setColour (colour);
                 if (n.glide.empty())
                 {
                     if (endX > startX && durationLinesShown)
                     {
                         g.fillRect (juce::Rectangle<float> (startX, y - lineThickness * 0.5f, endX - startX, lineThickness));
-                        g.fillRect (juce::Rectangle<float> (endX - tailWidth * 0.5f, y - tailHalf, tailWidth, 2.0f * tailHalf));
+                        if (tailChosen) { g.setColour (selectionColour); g.fillRect (juce::Rectangle<float> (endX - tailWidth, y - 1.5f * tailHalf, 2.0f * tailWidth, 3.0f * tailHalf)); }
+                        else            g.fillRect (juce::Rectangle<float> (endX - tailWidth * 0.5f, y - tailHalf, tailWidth, 2.0f * tailHalf));
+                        g.setColour (colour);
                     }
                 }
                 else
@@ -1900,14 +2014,17 @@ void RollView::paintNotes (juce::Graphics& g, juce::Rectangle<int> area)
                         const float px = pointX (n.glide[i]), py = pointY (n.glide[i].steps);
                         juce::Path diamond;
                         diamond.addQuadrilateral (px - 0.3f * space, py, px, py - 0.5f * space, px + 0.3f * space, py, px, py + 0.5f * space);
-                        g.setColour (colour);
+                        const bool chosen = pointsChosen && selected.hasPoint ({ v.place.voice, c.index, n.index, (int) i });
+                        if (chosen) diamond.applyTransform (juce::AffineTransform::scale (1.35f, 1.35f, px, py));
+                        g.setColour (chosen ? selectionColour : colour);
                         g.fillPath (diamond);
                         g.setColour (paper);
                         g.strokePath (diamond, juce::PathStrokeType (0.9f));
                     }
-                    g.setColour (colour);
                     const float tailY = pointY (n.glide.back().steps);
-                    g.fillRect (juce::Rectangle<float> (endX - tailWidth * 0.5f, tailY - tailHalf, tailWidth, 2.0f * tailHalf));
+                    if (tailChosen) { g.setColour (selectionColour); g.fillRect (juce::Rectangle<float> (endX - tailWidth, tailY - 1.5f * tailHalf, 2.0f * tailWidth, 3.0f * tailHalf)); }
+                    else            { g.setColour (colour); g.fillRect (juce::Rectangle<float> (endX - tailWidth * 0.5f, tailY - tailHalf, tailWidth, 2.0f * tailHalf)); }
+                    g.setColour (colour);
                 }
 
                 // A head away from the stem: bach's branch, from the stem to above (or under) the head.

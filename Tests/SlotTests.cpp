@@ -132,7 +132,7 @@ void testSlots (const juce::File& work, const juce::File& temp)
                         && kinds == "tfflfffffffffffffffdtantffffff"
                         && plan.labelFor (1, VoiceEngine::conTimbre) == "program" && plan.labelFor (3, VoiceEngine::conTimbre) == "gain"
                         && plan.labelFor (3, VoiceEngine::synth) == "waveshape" && plan.labelFor (5, VoiceEngine::synth) == "cutoff"
-                        && plan.labelFor (2, VoiceEngine::midi) == "CC11" && plan.labelFor (3, VoiceEngine::midi) == "CC1"
+                        && plan.labelFor (2, VoiceEngine::midi) == "CC1" && plan.labelFor (3, VoiceEngine::midi) == "CC11"
                         && plan.labelFor (5, VoiceEngine::conTimbre).isEmpty() && plan.labelFor (21, VoiceEngine::conTimbre) == "lyrics"
                         && lanes == 21 && plan.slotsOf (VoiceEngine::silent).size() == 5;
         checkRow (ok, "The standard table: 30 slots; 1 a text, 2 and 3 curves, 4 a message, 20 to 24 dynamics, lyrics, articulations, notehead and annotation; "

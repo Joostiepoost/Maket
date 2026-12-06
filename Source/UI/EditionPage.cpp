@@ -33,6 +33,31 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
     view.onMenuWanted = [this] (int where, const maket::NoteRef& note, double ms) { showMenu (where, note, ms); };
 
     // Stage 4b: the mouse on notes.
+    // Stage 4e.2: a glide point made or taken away by a click.
+    view.onAddPoint = [this] (const maket::NoteRef& note, double position)
+    {
+        int made = -1;
+        if (! change ("Add glide point", [&made, note, position] (maket::Roll& roll, maket::RollSelection& chosen)
+                      {
+                          made = maket::edit::addPoint (roll, note, position);
+                          if (made < 1) return false;
+                          chosen.clear();
+                          chosen.points.insert ({ note.voice, note.chord, note.note, made });
+                          return true;
+                      }))
+            setNotice (maket::edit::isLocked (*document, note) ? "What is locked stays." : "No room for a point there.");
+        return made;
+    };
+    view.onDeletePoint = [this] (const maket::PointRef& point)
+    {
+        if (! change ("Delete glide point", [point] (maket::Roll& roll, maket::RollSelection& chosen)
+                      {
+                          if (! maket::edit::removePoint (roll, point)) return false;
+                          chosen.points.clear();        // the indices of the note's other points have changed
+                          return true;
+                      }))
+            setNotice ("What is locked stays.");
+    };
     view.onDragBegin = [this] { beginDrag(); };
     view.onDrag = [this] (const RollView::NoteDrag& how) { drag (how); };
     view.onDragEnd = [this] (const juce::String& what) { endDrag (what); };
@@ -330,6 +355,58 @@ void EditionPage::showEngines()
     if (document != nullptr)
         for (auto e : maket::slots::enginesOf (*document)) tags.add (maket::slots::engineLabel (e));
     view.setVoiceTags (tags);
+}
+
+// --- Stage 4e.2: glide points and tails -----------------------------------------------
+
+namespace
+{
+    /** The duration line copied last, in whichever roll. */
+    maket::edit::LineClip& lineClipboard()
+    {
+        static maket::edit::LineClip clip;
+        return clip;
+    }
+}
+
+bool EditionPage::canPasteLine()        { return lineClipboard().filled; }
+
+void EditionPage::resetSlopes()
+{
+    if (! change ("Straight segments", [] (maket::Roll& roll, maket::RollSelection& chosen) { return maket::edit::resetSlopes (roll, chosen); }))
+        setNotice ("Those segments are straight.");
+}
+
+void EditionPage::copyDurationLine (const maket::NoteRef* from)
+{
+    if (! view.hasRoll()) return;
+    maket::NoteRef source;
+    if (from != nullptr) source = *from;
+    else
+    {
+        // As bach: of the leftmost selected note.
+        double first = 0.0;
+        for (const auto& r : selection.notes)
+            if (const auto* chord = maket::edit::chordAt (*document, r.voice, r.chord))
+                if (source.note < 0 || chord->onset < first) { source = r; first = chord->onset; }
+        if (source.note < 0 && ! selection.points.empty()) source = selection.points.begin()->owner();
+    }
+    const auto clip = maket::edit::copyLine (*document, source);
+    if (! clip.filled) { setNotice ("Select a note first."); return; }
+    lineClipboard() = clip;
+    const int inner = juce::jmax (0, (int) clip.points.size() - 2);
+    setNotice (clip.points.empty() ? juce::String ("Copied: a straight line.")
+                                   : "Copied: a line with " + juce::String (inner) + (inner == 1 ? " point." : " points."));
+}
+
+void EditionPage::pasteDurationLine()
+{
+    if (! view.hasRoll()) return;
+    if (! canPasteLine()) { setNotice ("No duration line was copied."); return; }
+    if (selection.notes.empty() && selection.voice < 0) { setNotice ("Select the notes that get the line."); return; }
+    const auto clip = lineClipboard();
+    if (! change ("Paste duration line", [clip] (maket::Roll& roll, maket::RollSelection& chosen) { return maket::edit::pasteLine (roll, chosen, clip); }))
+        setNotice ("Nothing changed: they have that line, or are locked.");
 }
 
 // --- Stage 4e.1: engines and the slot table -------------------------------------------
@@ -776,6 +853,7 @@ void EditionPage::beginDrag()
     dragBase = document;
     dragSelection = selection;
     velocityDragged = 0;
+    dragOfNewPoint = false;
 }
 
 void EditionPage::drag (const RollView::NoteDrag& how)
@@ -810,6 +888,13 @@ void EditionPage::drag (const RollView::NoteDrag& how)
             any |= maket::edit::changeVelocity (next, chosen, how.velocity);
             velocityDragged = juce::roundToInt (how.velocity);
             break;
+        case Kind::points:          // stage 4e.2
+            any |= maket::edit::movePoints (next, chosen, how.ms, how.cents, grid, how.trim);
+            dragOfNewPoint = how.newPoint;
+            break;
+        case Kind::slope:
+            any |= maket::edit::changeSlope (next, how.slopeNote, how.slopePoint, how.slope);
+            break;
         case Kind::dilation:
             any |= maket::edit::dilateTime (next, chosen, how.timeFactor, how.fixedMs, how.rightMs);
             any |= maket::edit::dilatePitch (next, chosen, how.pitchFactor, how.fixedUnits, view.layout());
@@ -837,6 +922,8 @@ void EditionPage::drag (const RollView::NoteDrag& how)
         }
         else if (how.kind == Kind::tail && ! how.trim && settings.isOn ("snapTails"))
             maket::edit::snapTails (next, chosen, step);
+        else if (how.kind == Kind::points && ! how.trim && settings.isOn ("snapTails"))
+            maket::edit::snapTails (next, maket::edit::notesOfTails (chosen), step);        // a selected tail, as the tail of a selected note
     }
 
     // Back where the drag began: the roll as it was.
@@ -854,13 +941,23 @@ void EditionPage::endDrag (const juce::String& what)
     const auto base = dragBase;
     dragBase = nullptr;
     if (document == base) { refreshInspector(); return; }       // nothing moved in the end
-    history.record ({ base, document, dragSelection, selection, what });
+    // Stage 4e.2, as bach: a glide point made and dragged on in one press is one step to undo.
+    if (! (dragOfNewPoint && history.extendLast (document, selection)))
+        history.record ({ base, document, dragSelection, selection, what });
+    dragOfNewPoint = false;
     changed();
 }
 
 void EditionPage::deleteSelection()
 {
     if (selection.isEmpty()) { setNotice ("Nothing is selected."); return; }
+    if (! selection.points.empty())
+    {
+        // Stage 4e.2, as bach: the selected glide points go; a selected tail goes back to the pitch of its note.
+        if (! change ("Delete glide points", [] (maket::Roll& roll, maket::RollSelection& chosen) { return maket::edit::removePoints (roll, chosen); }))
+            setNotice ("Nothing to take away there.");
+        return;
+    }
     if (! change ("Delete", [] (maket::Roll& roll, maket::RollSelection& chosen) { return maket::edit::removeNotes (roll, chosen); }))
         setNotice ("What is locked stays.");
 }
@@ -1034,6 +1131,51 @@ void EditionPage::noteKey (NoteKey key)
             return trim ? edit::trimEnd (roll, chosen, ms) : edit::changeDuration (roll, chosen, ms);
         }, true);
     };
+    // --- Stage 4e.2: with glide points or tails selected the arrows are theirs, as in bach: up and down the pitch
+    //     of the points; left and right (with or without the key of "longer") the duration, when only tails are
+    //     selected; the trim keys trim. ---
+    if (! selection.points.empty())
+    {
+        const bool tails = edit::onlyTails (selection);
+        double cents = 0.0, sign = 0.0;
+        bool fast = false, trim = false;
+        switch (key)
+        {
+            case K::up:             cents = gridStep;   break;
+            case K::down:           cents = -gridStep;  break;
+            case K::octaveUp:       cents = 1200.0;     break;
+            case K::octaveDown:     cents = -1200.0;    break;
+            case K::later: case K::longer:                      sign = 1.0;  break;
+            case K::earlier: case K::shorter:                   sign = -1.0; break;
+            case K::laterFast: case K::longerFast:              sign = 1.0;  fast = true; break;
+            case K::earlierFast: case K::shorterFast:           sign = -1.0; fast = true; break;
+            case K::trimLonger:     sign = 1.0;  trim = true; break;
+            case K::trimShorter:    sign = -1.0; trim = true; break;
+            case K::trimLongerFast: sign = 1.0;  trim = true; fast = true; break;
+            case K::trimShorterFast: sign = -1.0; trim = true; fast = true; break;
+            case K::octaveUpVoices: case K::octaveDownVoices:
+            case K::pitchC: case K::pitchD: case K::pitchE: case K::pitchF: case K::pitchG: case K::pitchA: case K::pitchB:
+            case K::respell: case K::snapToGrid: case K::retranscribe:
+                setNotice ("That key is for notes: select notes first.");
+                return;
+        }
+        bool done = false;
+        if (! juce::exactlyEqual (cents, 0.0))
+            done = change ("Pitch of glide points", [cents] (maket::Roll& roll, maket::RollSelection& chosen)
+                           { return edit::movePoints (roll, chosen, 0.0, cents, 0.0, false); }, true);
+        else if (! tails)
+            { setNotice ("Left and right change a duration: select tails only."); return; }
+        else
+        {
+            const double ms = sign * (settings.isOn ("snapTails") ? gridStepFor (fast) : edit::keyStepMs (view.horizontalZoom(), fast));
+            done = change (trim ? "Trim" : "Duration", [ms, trim] (maket::Roll& roll, maket::RollSelection& chosen)
+                           { return edit::movePoints (roll, chosen, ms, 0.0, 0.0, trim); }, true);
+        }
+        if (! done) setNotice ("What is locked stays.");
+        else if (! showed) setNotice ({});
+        return;
+    }
+
     const auto inPitch = [this, grid, layout] (double cents, bool voices)
     {
         return change (std::abs (cents) >= 1200.0 ? "Octave" : "Pitch", [cents, grid, voices, layout] (maket::Roll& roll, maket::RollSelection& chosen)
@@ -1586,7 +1728,7 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
 {
     enum { inspect = 1, lock, unlock, mute, unmute, solo, unsolo, noSolos, noMutes, sound, tillHere, fromHere, deleteThem, sliceNote,
            snapToGrid, retranscribe, rippleDeleteThem, copyThem, pasteReplace, alignThem, distributeThem, legatoThem, pasteHere, pasteOriginal,
-           alignMergeThem, groupThem,
+           alignMergeThem, groupThem, copyLineOfIt, pasteLineToThem,
            spellingFirst = 100 };
     const auto clickedPlace = view.mousePlace();        // the menu opens under the mouse: the voice a "Paste" on empty paper goes to
     const bool onNote = where != 0;
@@ -1610,7 +1752,9 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
             // Stage 4d.1, as bach: Copy and Paste are submenus (the duration line and the slots join them with stage 4e).
             juce::PopupMenu copyMenu, pasteMenu;
             copyMenu.addItem (copyThem, "Copy Selection");
+            copyMenu.addItem (copyLineOfIt, "Copy Duration Line");               // stage 4e.2
             pasteMenu.addItem (pasteReplace, "Paste Replace Selection", canPaste());
+            pasteMenu.addItem (pasteLineToThem, "Paste Duration Line", canPasteLine());
             menu.addSubMenu ("Copy", copyMenu);
             menu.addSubMenu ("Paste", pasteMenu);
         }
@@ -1695,6 +1839,8 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
             case deleteThem: page.deleteSelection(); break;
             case rippleDeleteThem:  page.rippleDeleteSelection(); break;
             case copyThem:          page.copySelection (false); break;
+            case copyLineOfIt:      page.copyDurationLine (&clicked); break;
+            case pasteLineToThem:   page.pasteDurationLine(); break;
             case pasteReplace:      page.pasteClip (Paste::replace); break;
             case alignThem:         page.alignSelection(); break;
             case alignMergeThem:    page.alignMergeSelection(); break;
@@ -1897,7 +2043,77 @@ void EditionPage::refreshInspector()
     };
 
     const auto sum = maket::edit::summary (roll, selection);
-    if (selection.isEmpty())
+    if (! selection.points.empty())
+    {
+        // Stage 4e.2: glide points and tails selected by themselves.
+        const auto first = *selection.points.begin();
+        const auto* owner = maket::edit::noteAt (roll, first.owner());
+        if (selection.points.size() == 1 && owner != nullptr)
+        {
+            const auto& b = owner->breakpoints;
+            const bool tail = first.isTail();
+            const int index = tail ? (int) b.size() - 1 : first.point;
+            const maket::Breakpoint point = index >= 1 && index < (int) b.size() ? b[(size_t) index] : maket::Breakpoint { 1.0, 0.0, 0.0, false, 0 };
+            kind = tail ? "Tail" : "Glide point " + juce::String (index) + " of " + juce::String (juce::jmax (0, (int) b.size() - 2));
+            name = maket::notation::shortName (maket::notation::spell (owner->cents + point.cents, view.toneDivision()));
+            if (tail)
+                fields.push_back ({ "Duration of its note (ms)", numberText (owner->duration), [this, first] (const juce::String& typed)
+                {
+                    double ms = 0.0;
+                    const auto wrong = typedNumber (typed, ms);
+                    if (wrong.isNotEmpty()) return wrong;
+                    if (ms < 1.0) return juce::String ("A note lasts at least 1 ms.");
+                    change ("Duration", [ms, first] (maket::Roll& r, maket::RollSelection&)
+                            {
+                                maket::RollSelection one;
+                                one.notes.insert (first.owner());
+                                return maket::edit::setDuration (r, one, ms);
+                            });
+                    return juce::String();
+                } });
+            else
+                fields.push_back ({ "After the note's start (ms)", numberText (point.position * owner->duration), [this, first] (const juce::String& typed)
+                {
+                    double ms = 0.0;
+                    const auto wrong = typedNumber (typed, ms);
+                    if (wrong.isNotEmpty()) return wrong;
+                    if (! change ("Glide point", [ms, first] (maket::Roll& r, maket::RollSelection&) { return maket::edit::setPoint (r, first, &ms, nullptr, nullptr); }))
+                        return juce::String ("A point stays between its neighbours.");
+                    return juce::String();
+                } });
+            fields.push_back ({ "Pitch from its note (cents)", numberText (point.cents), [this, first] (const juce::String& typed)
+            {
+                double cents = 0.0;
+                const auto wrong = typedNumber (typed, cents);
+                if (wrong.isNotEmpty()) return wrong;
+                change ("Glide point", [cents, first] (maket::Roll& r, maket::RollSelection&) { return maket::edit::setPoint (r, first, nullptr, &cents, nullptr); });
+                return juce::String();
+            } });
+            fields.push_back ({ "Slope of the line to it (-1 to 1)", numberText (point.slope), [this, first] (const juce::String& typed)
+            {
+                double slope = 0.0;
+                const auto wrong = typedNumber (typed, slope);
+                if (wrong.isNotEmpty()) return wrong;
+                if (slope < -1.0 || slope > 1.0) return juce::String ("A slope lies between -1 and 1.");
+                change ("Slope", [slope, first] (maket::Roll& r, maket::RollSelection&) { return maket::edit::setPoint (r, first, nullptr, nullptr, &slope); });
+                return juce::String();
+            } });
+            note = tail ? juce::String::fromUTF8 ("The end of a note. Left and right change the duration, up and down the pitch the note glides to; \xe2\x8c\xab brings the tail back to the note's pitch; Esc makes the line to it straight.")
+                        : juce::String::fromUTF8 ("Up and down change its pitch; drag it in time and pitch. \xe2\x8c\xab takes it away; Esc makes the line to it straight.");
+        }
+        else
+        {
+            int tails = 0;
+            for (const auto& p : selection.points) if (p.isTail()) ++tails;
+            const int inner = (int) selection.points.size() - tails;
+            kind = "Glide points";
+            name = juce::String ((int) selection.points.size()) + " selected";
+            if (inner > 0) fields.push_back ({ "Points", juce::String (inner), nullptr });
+            if (tails > 0) fields.push_back ({ "Tails", juce::String (tails), nullptr });
+            note = juce::String::fromUTF8 ("Up and down change their pitch; with tails only, left and right change the durations. \xe2\x8c\xab takes the points away; Esc makes the lines to them straight.");
+        }
+    }
+    else if (selection.isEmpty())
     {
         kind = "Roll";
         name = title;

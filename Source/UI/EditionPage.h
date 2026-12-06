@@ -118,6 +118,18 @@ public:
     /** Maket's own: Align in time, and the chords of one voice become one chord. */
     void alignMergeSelection();
 
+    // --- Stage 4e.2: glide points and tails ---
+
+    /** True when glide points or tails are selected by themselves. */
+    bool hasPointsSelected() const                      { return ! selection.points.empty(); }
+    /** bach's Esc: the segments that lead to the selected points are straight again. */
+    void resetSlopes();
+    /** bach's Copy > Copy Duration Line: of the leftmost selected note (or of `from`, when given). */
+    void copyDurationLine (const maket::NoteRef* from = nullptr);
+    /** bach's Paste > Paste Duration Line: every selected note gets the copied line. */
+    void pasteDurationLine();
+    static bool canPasteLine();
+
     // --- Stage 4e.1: engines and the slot table ---
 
     /** The project's slot table, for a roll that belongs to a project (not set: the standard table). */
@@ -241,6 +253,7 @@ private:
     std::shared_ptr<const maket::Roll> dragBase;
     maket::RollSelection dragSelection;
     int velocityDragged = 0;        // stage 4c.1: steps of velocity in the drag under way, for the inspector
+    bool dragOfNewPoint = false;    // stage 4e.2: the drag moves a glide point made by the same press (one step to undo)
     void beginDrag();
     void drag (const RollView::NoteDrag&);
     void endDrag (const juce::String& what);
