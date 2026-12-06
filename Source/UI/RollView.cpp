@@ -245,6 +245,36 @@ void RollView::setGrid (bool fixed, double periodMs, int parts)
     paperLayer.repaint();
 }
 
+void RollView::setSlotText (bool shown, int size)
+{
+    size = juce::jlimit (6, 40, size);
+    if (shown == slotTextShown && size == slotTextSize) return;
+    slotTextShown = shown;
+    slotTextSize = size;
+    if (hasRoll()) { rebuild(); setSelection (selected); }
+    repaint();
+}
+
+bool RollView::headPlace (const maket::NoteRef& ref, juce::Point<float>& place) const
+{
+    for (const auto& v : voices)
+    {
+        if (v.place.voice != ref.voice || v.place.hidden) continue;
+        for (const auto& c : v.chords)
+        {
+            if (c.index != ref.chord) continue;
+            for (const auto& n : c.notes)
+                if (n.index == ref.note)
+                {
+                    const auto p = placeOf (v, c, n);
+                    place = { p.headLeft + p.headWidth, p.y };
+                    return true;
+                }
+        }
+    }
+    return false;
+}
+
 void RollView::setShown (bool stems, bool durationLines, bool groups)
 {
     if (stems == stemsShown && durationLines == durationLinesShown && groups == groupsShown) return;
@@ -390,6 +420,10 @@ void RollView::rebuild()
     const auto nameFont = Theme::font (13.0f);
     nameWidth = 0.0f;
 
+    // Stage 4e.3: the text of slot 1 beside the notes, when that slot is a text in this roll's table.
+    const auto* slotOne = roll.slot (1);
+    const bool slotOneIsText = slotTextShown && slotOne != nullptr && slotOne->type == "text";
+
     // Stage 4d.2: bach's groups, shown its default way, as beams (`roll_preprocess_group_beamings`): the stems of
     // a group's chords all go one way and end on one level line, seven steps beyond the group's outermost note.
     // A group within one voice takes the direction a chord of all its notes would have; across voices, upwards.
@@ -467,6 +501,14 @@ void RollView::rebuild()
                 n.velocity = note.velocity;
                 n.flags = note.flags | c.flags;
                 n.glide = glidePoints (spelling, note.breakpoints);
+                if (slotOneIsText)
+                    if (const auto* held = note.slot (1); held != nullptr && held->content.size() > 0)
+                    {
+                        juce::StringArray words;
+                        for (const auto& word : held->content.items)
+                            if (word.isSymbol()) words.add (word.text);
+                        n.slotText = words.joinIntoString (" ");
+                    }
                 n.ledgers = ledgerSteps (place.clef, n.step);
                 c.end = juce::jmax (c.end, n.end);
                 c.maxVelocity = juce::jmax (c.maxVelocity, note.velocity);
@@ -1182,6 +1224,8 @@ void RollView::updatePointer (juce::Point<float> at, const juce::ModifierKeys& m
 
 void RollView::mouseDown (const juce::MouseEvent& e)
 {
+    if (onPressed) onPressed();         // stage 4e.3: an open slot window closes at any press in the roll
+
     gesture = Gesture::none;
     dragged = false;
     stopTimer();
@@ -2141,6 +2185,16 @@ void RollView::paintNotes (juce::Graphics& g, juce::Rectangle<int> area)
                 // The accidental.
                 if (n.accidental != 0)
                     font.draw (g, n.accidental, stemX + n.accidentalLeft * space, y, space);
+
+                // Stage 4e.3: the text of slot 1, small, right of the head and above its line (bach's slot in the background).
+                if (n.slotText.isNotEmpty())
+                {
+                    const float size = (float) slotTextSize * (float) juce::jlimit (0.75, 1.5, zoomY);
+                    g.setFont (Theme::font (size));
+                    g.setColour (colour.withMultipliedAlpha (0.8f));
+                    g.drawSingleLineText (n.slotText, juce::roundToInt (headLeft + headWidth + 3.0f), juce::roundToInt (y - 0.5f * space - 1.0f));
+                    g.setColour (colour);
+                }
             }
 
             // The stem.

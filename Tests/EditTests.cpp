@@ -108,7 +108,7 @@ void testEditing (const juce::File& work, const juce::File& temp)
         // The decisions of 30 Nov 2026.
         ok = fresh.get ("file.import").toText() == "shift+cmd+I" && fresh.get ("roll.inspect").toText() == "cmd+I"
              && fresh.get ("transport.playPs").toText() == "shift+space" && fresh.get ("transport.playSelection").toText() == "alt+shift+space"
-             && fresh.get ("transport.loop").toText() == "L" && fresh.get ("roll.lock").toText() == "cmd+L"
+             && fresh.get ("transport.loop").toText() == "shift+L" && fresh.get ("roll.lock").toText() == "cmd+L"
              && fresh.get ("roll.mute").toText() == "cmd+U" && fresh.get ("roll.solo").toText() == "cmd+J" && fresh.get ("roll.sound").toText() == "alt+V"
              && fresh.mouseMatches ("mouse.roll.add", maket::modShift) && fresh.mouseMatches ("mouse.roll.zoomIn", maket::modOption | maket::modCommand)
              && fresh.mouseMatches ("mouse.ruler.loop", maket::modOption) && ! fresh.mouseMatches ("mouse.ruler.loop", maket::modOption | maket::modShift);

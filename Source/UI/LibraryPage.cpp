@@ -445,6 +445,28 @@ juce::StringArray LibraryPage::unexportedRolls() const
     return names;
 }
 
+juce::StringArray LibraryPage::programsOf (const juce::String& voiceName)
+{
+    if (! project.isOpen()) return {};
+    if (programsOfFolder != project.getFolder())
+    {
+        // Every note snippet of the project is read once (a roll is read in a few milliseconds).
+        programs.clear();
+        programsOfFolder = project.getFolder();
+        for (const auto& snippet : project.getSnippets())
+        {
+            if (snippet.kind != "notes") continue;
+            maket::Roll roll;
+            juce::StringArray remarks;
+            if (project.loadRoll (snippet.id, roll, remarks).failed()) continue;
+            for (const auto& voice : roll.voices)
+                if (voice.name.trim().isNotEmpty()) maket::slots::gatherPrograms (roll, voice.name, programs[voice.name.trim()]);
+        }
+    }
+    const auto found = programs.find (voiceName.trim());
+    return found != programs.end() ? found->second : juce::StringArray();
+}
+
 void LibraryPage::keepRoll (const juce::String& id, const maket::Roll& roll)
 {
     // The snippet's file is bach.roll text: after every change it holds the roll as bach would save it.
@@ -453,6 +475,9 @@ void LibraryPage::keepRoll (const juce::String& id, const maket::Roll& roll)
     const int at = indexOfSnippet (id);
     if (at >= 0 && open[(size_t) at].page != nullptr) open[(size_t) at].page->markKept();
     miniatures[id] = maket::notation::miniatureOf (roll);
+    if (programsOfFolder == project.getFolder())        // stage 4e.3: the names of this roll join those already read
+        for (const auto& voice : roll.voices)
+            if (voice.name.trim().isNotEmpty()) maket::slots::gatherPrograms (roll, voice.name, programs[voice.name.trim()]);
     if (onSnippetChanged) onSnippetChanged (id);        // the build surface's blocks of this snippet play the new notes
     if (list != nullptr) list->refresh();
     if (onCommandsChanged) onCommandsChanged();
@@ -810,6 +835,7 @@ void LibraryPage::openSnippet (const juce::String& id)
     o.page->projectVoices = [this] { return project.isOpen() ? project.getVoices() : juce::StringArray(); };       // a snippet plays by the project's list of voices
     o.page->onRollChanged = [this, id] (const maket::Roll& changedRoll) { keepRoll (id, changedRoll); };
     o.page->projectPlan = [this] { return project.getPlan(); };
+    o.page->programNames = [this] (const juce::String& voiceName) { return programsOf (voiceName); };
     o.page->showRoll (roll, info->name);
     bringToFront ((int) open.size() - 1);
 }

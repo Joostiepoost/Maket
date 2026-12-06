@@ -91,6 +91,10 @@ const std::vector<SettingInfo>& Settings::all()
           "Off: notes are drawn as heads only, without the line of their duration. Glides stay." },
         { "showGroups", "Editing a roll", "Show groups as beams", SettingKind::onOff, "on", false,
           "bach's groups (made with their key, command G by default): the stems of a group's chords end on one beam, as bach.roll shows them by default. Off: nothing shows which chords are grouped; they are still selected together." },
+        { "showSlotText", "Editing a roll", "Show the text of slot 1 beside the notes", SettingKind::onOff, "on", false,
+          "The text a note holds in slot 1 (the program of a conTimbre voice, the sound of another), written small beside its head, as bach.roll shows a slot in the background. Only in a roll whose slot 1 is a text." },
+        { "slotTextSize", "Editing a roll", "Size of that text", SettingKind::count, "11", false,
+          "The size of the letters of the slot text beside the notes, in points at 100 % of the staves' zoom." },
 
         { "logPatchPort", "Tests", "Logging patch port", SettingKind::port, "46002", false,
           "The port of Maket's logging patch in Max (Max/Maket OSC log.maxpat), which notes when each message "

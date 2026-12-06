@@ -179,8 +179,37 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
     for (auto* c : std::initializer_list<juce::Component*> { &openButton, &acrossOut, &acrossIn, &downOut, &downIn, &fitButton, &gridBox, &velocityBox })
         c->setWantsKeyboardFocus (false);
 
-    view.onViewChanged = [this] { repaint (barArea); };
+    view.onViewChanged = [this] { repaint (barArea); placeSlotWindow(); };
     addChildComponent (view);
+
+    // Stage 4e.3: the slot window lies over the roll, beside its note.
+    slotWindow.setSizesFile (settings.getFile().getSiblingFile ("slot-windows.json"));
+    slotWindow.onEnter = [this] (const juce::String& text, bool toAll)
+    {
+        if (enterSlot (slotWindow.slotNumber(), text, toAll)) { showSlot (slotWindow.slotNumber(), false); view.grabKeyboardFocus(); }
+    };
+    slotWindow.onStep = [this] (int step, const juce::String& text, bool wasTyping)
+    {
+        if (wasTyping && ! enterSlot (slotWindow.slotNumber(), text, false)) return;
+        stepSlot (step);
+    };
+    slotWindow.onEditorWanted = [this] { editSlotApart (slotWindow.slotNumber()); };
+    slotWindow.onEraseWanted = [this]
+    {
+        if (enterSlot (slotWindow.slotNumber(), {}, false)) showSlot (slotWindow.slotNumber(), false);
+    };
+    slotWindow.onClosed = [this] { if (view.isShowing()) view.grabKeyboardFocus(); };
+    view.onPressed = [this] { slotWindow.close(); };
+    view.onKey = [this] (const juce::KeyPress& key)
+    {
+        // bach's Shift-Tab and Shift-Alt-Tab (or the keys set for them), while a slot window is open.
+        if (! slotWindow.isOpen()) return false;
+        const auto chord = keys::chordOf (key);
+        if (chord == bindings.get ("slot.next"))        { stepSlot (1);  return true; }
+        if (chord == bindings.get ("slot.previous"))    { stepSlot (-1); return true; }
+        return false;
+    };
+    addChildComponent (slotWindow);
     keysChanged();
     updateBar();
 }
@@ -355,6 +384,153 @@ void EditionPage::showEngines()
     if (document != nullptr)
         for (auto e : maket::slots::enginesOf (*document)) tags.add (maket::slots::engineLabel (e));
     view.setVoiceTags (tags);
+}
+
+// --- Stage 4e.3: the slot window ---------------------------------------------------------
+
+bool EditionPage::slotNote (maket::NoteRef& found) const
+{
+    // The leftmost selected note (the lowest of a chord).
+    if (document == nullptr || selection.notes.empty()) return false;
+    double first = 0.0;
+    bool any = false;
+    for (const auto& r : selection.notes)
+        if (const auto* chord = maket::edit::chordAt (*document, r.voice, r.chord))
+            if (! any || chord->onset < first) { found = r; first = chord->onset; any = true; }
+    return any;
+}
+
+void EditionPage::openSlot (int number)
+{
+    if (! view.hasRoll()) return;
+    if (linear.on) return;                          // in entry note by note the letters are not the slots'
+    maket::NoteRef owner;
+    if (! slotNote (owner)) { setNotice ("Select a note first: a slot belongs to a note."); return; }
+    const auto shown = maket::slots::shownSlot (*document, owner.voice, plan(), number);
+    if (shown.number == 0)
+    {
+        const bool ownTable = ! maket::slots::follows (*document, plan());
+        setNotice (ownTable ? "This roll's slot table has no slot " + juce::String (number) + "."
+                            : "A voice on " + maket::slots::engineLabel (maket::slots::enginesOf (*document)[(size_t) owner.voice]) + " has no slot " + juce::String (number) + ".");
+        return;
+    }
+    slotOwner = owner;
+    showSlot (number, true);
+}
+
+void EditionPage::showSlot (int number, bool typing)
+{
+    const auto* note = document != nullptr ? maket::edit::noteAt (*document, slotOwner) : nullptr;
+    if (note == nullptr) { slotWindow.close(); return; }
+    const auto shown = maket::slots::shownSlot (*document, slotOwner.voice, plan(), number);
+    if (shown.number == 0) { slotWindow.close(); return; }
+    const auto& voice = document->voices[(size_t) slotOwner.voice];
+    const auto engine = maket::slots::enginesOf (*document)[(size_t) slotOwner.voice];
+
+    SlotWindow::Content content;
+    content.number = number;
+    content.label = shown.label;
+    content.kind = shown.kind;
+    content.key = bindings.get ("slot.open." + juce::String (number)).toDisplay();
+    content.ofNote = maket::notation::shortName (maket::notation::spellAs (note->pitchName, note->cents, view.toneDivision()))
+                     + (voice.name.trim().isNotEmpty() ? ", " + voice.name.trim() : juce::String());
+    content.typed = maket::slots::isTyped (shown.kind);
+    content.text = maket::slots::contentText (*note, number, shown.kind);
+    if (! content.typed)
+        content.remark = shown.kind == "function" ? "A curve: its points are edited from stage 4e.4 on. A double click on the header shows it as text."
+                                                  : "Edited in place from a later stage on. A double click on the header shows it as text.";
+    // The programs seen for this voice: those of this roll, and those the library knows of the project.
+    if (number == 1 && engine == maket::playing::VoiceEngine::conTimbre)
+    {
+        maket::slots::gatherPrograms (*document, voice.name, content.names);
+        if (programNames)
+            for (const auto& name : programNames (voice.name)) content.names.addIfNotAlreadyThere (name);
+        content.names.sortNatural();
+    }
+
+    juce::Point<float> head;
+    if (! view.headPlace (slotOwner, head)) { slotWindow.close(); return; }
+    slotWindow.open (content, view.getBounds().getPosition() + head.roundToInt(), view.getBounds(), typing);
+}
+
+void EditionPage::placeSlotWindow()
+{
+    if (! slotWindow.isOpen()) return;
+    juce::Point<float> head;
+    if (! view.headPlace (slotOwner, head)) { slotWindow.close(); return; }
+    slotWindow.follow (view.getBounds().getPosition() + head.roundToInt(), view.getBounds());
+}
+
+bool EditionPage::enterSlot (int number, const juce::String& text, bool toAll)
+{
+    if (document == nullptr) return false;
+    const auto shown = maket::slots::shownSlot (*document, slotOwner.voice, plan(), number);
+    if (shown.number == 0) return false;
+
+    // The note of the window; with the alt key every selected note whose voice shows this slot as the same kind.
+    std::vector<maket::NoteRef> notes { slotOwner };
+    if (toAll)
+        for (const auto& r : selection.notes)
+            if (! (r == slotOwner) && maket::slots::shownSlot (*document, r.voice, plan(), number).kind == shown.kind) notes.push_back (r);
+
+    juce::String wrong;
+    bool done = false;
+    keepSlotWindow = true;
+    change ("Slot " + juce::String (number) + " (" + shown.label + ")", [&] (maket::Roll& roll, maket::RollSelection&)
+    {
+        bool different = false;
+        const auto set = maket::slots::setContent (roll, notes, number, shown.kind, text, different);
+        if (set.failed()) { wrong = set.getErrorMessage(); return false; }
+        done = true;
+        return different;
+    });
+    keepSlotWindow = false;
+    if (wrong.isNotEmpty()) { slotWindow.setProblem (wrong); return false; }
+    if (done && notes.size() > 1) setNotice ("Slot " + juce::String (number) + " given to " + juce::String ((int) notes.size()) + " notes.");
+    return true;
+}
+
+void EditionPage::stepSlot (int step)
+{
+    if (! slotWindow.isOpen() || document == nullptr) return;
+    const int next = maket::slots::neighbourSlot (*document, slotOwner.voice, plan(), slotWindow.slotNumber(), step);
+    if (next > 0) showSlot (next, true);
+}
+
+void EditionPage::editSlotApart (int number)
+{
+    // bach's double click on the header: the slot's content as text, in an editor of its own.
+    const auto* note = document != nullptr ? maket::edit::noteAt (*document, slotOwner) : nullptr;
+    if (note == nullptr) return;
+    const auto shown = maket::slots::shownSlot (*document, slotOwner.voice, plan(), number);
+    if (shown.number == 0) return;
+    const bool text = shown.kind == "text";
+
+    auto* w = new juce::AlertWindow ("Slot " + juce::String (number) + juce::String::fromUTF8 ("  \xc2\xb7  ") + shown.label,
+                                     text ? juce::String ("The text of this slot.")
+                                          : juce::String ("The content of this slot as bach writes it. It is taken over as you leave it: Maket only checks that it can be read."),
+                                     juce::MessageBoxIconType::NoIcon);
+    auto field = std::make_shared<juce::TextEditor>();
+    field->setMultiLine (true, true);
+    field->setReturnKeyStartsNewLine (true);
+    field->setScrollbarsShown (true);
+    field->setFont (Theme::font (14.0f));
+    field->setSize (520, 220);
+    field->setText (maket::slots::contentText (*note, number, shown.kind), false);
+    w->addCustomComponent (field.get());
+    w->addButton ("Take over", 1, juce::KeyPress (juce::KeyPress::returnKey, juce::ModifierKeys::commandModifier, 0));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<EditionPage> safe (this);
+    const auto owner = slotOwner;
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, field, number, owner] (int result)
+    {
+        if (result != 1 || safe == nullptr) return;
+        safe->slotOwner = owner;
+        // (Several lines of a message are one message: bach's text has no line ends of its own.)
+        if (safe->enterSlot (number, field->getText().replaceCharacters ("\r\n", "  "), false)) safe->showSlot (number, false);
+        else safe->setNotice ("Not taken over: that text cannot be read as a message.");
+    }), true);
+    field->grabKeyboardFocus();
 }
 
 // --- Stage 4e.2: glide points and tails -----------------------------------------------
@@ -821,6 +997,7 @@ bool EditionPage::change (const juce::String& what, const std::function<bool (ma
 
 void EditionPage::applied()
 {
+    if (! keepSlotWindow) slotWindow.close();       // stage 4e.3: the roll changed under the window
     maket::edit::fit (*document, selection);
     view.hideDilation();                    // the rectangle belonged to the roll as it was
     view.updateRoll (*document);
@@ -1244,6 +1421,7 @@ void EditionPage::applyViewSettings()
 {
     view.setGrid (settings.isOn ("gridFixed"), settings.getDouble ("gridPeriod"), settings.getInt ("gridParts"));
     view.setShown (settings.isOn ("showStems"), settings.isOn ("showDurationLines"), settings.isOn ("showGroups"));
+    view.setSlotText (settings.isOn ("showSlotText"), settings.getInt ("slotTextSize"));
 }
 
 void EditionPage::settingsChanged()
@@ -1262,7 +1440,7 @@ void EditionPage::setSetting (const char* key, const juce::String& value)
 
 void EditionPage::showViewSettings()
 {
-    enum { pitch = 1, onsets, tails, fixedGrid, linearSnap, linearJump, linearSound, stems, lines, groups, periodFirst = 100, partsFirst = 200, stepFirst = 300 };
+    enum { pitch = 1, onsets, tails, fixedGrid, linearSnap, linearJump, linearSound, stems, lines, groups, slotText, slotTextSmaller, slotTextLarger, periodFirst = 100, partsFirst = 200, stepFirst = 300 };
     static const int periods[] = { 250, 500, 1000, 2000, 5000, 10000 };
     static const int parts[] = { 1, 2, 3, 4, 5, 8, 10, 16 };
     static const int steps[] = { 10, 25, 50, 100, 125, 200, 250, 500, 1000 };
@@ -1302,6 +1480,9 @@ void EditionPage::showViewSettings()
     toggle (menu, stems, "showStems", "Stems");
     toggle (menu, lines, "showDurationLines", "Duration lines");
     toggle (menu, groups, "showGroups", "Groups as beams");
+    toggle (menu, slotText, "showSlotText", "The text of slot 1 beside the notes");
+    menu.addItem (slotTextSmaller, "   Smaller text  (" + settings.get ("slotTextSize") + " pt)", settings.isOn ("showSlotText") && settings.getInt ("slotTextSize") > 6);
+    menu.addItem (slotTextLarger, "   Larger text", settings.isOn ("showSlotText") && settings.getInt ("slotTextSize") < 40);
 
     juce::Component::SafePointer<EditionPage> safe (this);
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (viewSettingsButton), [safe] (int chosen)
@@ -1328,6 +1509,9 @@ void EditionPage::showViewSettings()
             case stems:             flip ("showStems"); return;
             case lines:             flip ("showDurationLines"); return;
             case groups:            flip ("showGroups"); return;
+            case slotText:          flip ("showSlotText"); return;
+            case slotTextSmaller:   page.setSetting ("slotTextSize", juce::String (juce::jmax (6, page.settings.getInt ("slotTextSize") - 1))); return;
+            case slotTextLarger:    page.setSetting ("slotTextSize", juce::String (juce::jmin (40, page.settings.getInt ("slotTextSize") + 1))); return;
             default: break;
         }
         if (pick (periods, std::size (periods), periodFirst, "gridPeriod") || pick (parts, std::size (parts), partsFirst, "gridParts")) { page.setSetting ("gridFixed", "on"); return; }
@@ -1651,6 +1835,9 @@ void EditionPage::redo()
 
 void EditionPage::selectionChanged()
 {
+    // Stage 4e.3: the window is of one note; with another selection it closes.
+    maket::NoteRef now;
+    if (slotWindow.isOpen() && ! (slotNote (now) && now == slotOwner)) slotWindow.close();
     updateBar();
     refreshInspector();
     if (onEditStateChanged) onEditStateChanged();
@@ -1729,7 +1916,7 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
     enum { inspect = 1, lock, unlock, mute, unmute, solo, unsolo, noSolos, noMutes, sound, tillHere, fromHere, deleteThem, sliceNote,
            snapToGrid, retranscribe, rippleDeleteThem, copyThem, pasteReplace, alignThem, distributeThem, legatoThem, pasteHere, pasteOriginal,
            alignMergeThem, groupThem, copyLineOfIt, pasteLineToThem,
-           spellingFirst = 100 };
+           spellingFirst = 100, slotFirst = 300 };
     const auto clickedPlace = view.mousePlace();        // the menu opens under the mouse: the voice a "Paste" on empty paper goes to
     const bool onNote = where != 0;
     juce::PopupMenu menu;
@@ -1757,6 +1944,18 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
             pasteMenu.addItem (pasteLineToThem, "Paste Duration Line", canPasteLine());
             menu.addSubMenu ("Copy", copyMenu);
             menu.addSubMenu ("Paste", pasteMenu);
+        }
+        {
+            // Stage 4e.3, bach's Slots submenu: the slots this voice shows; a tick at those the note holds something in.
+            juce::PopupMenu slotMenu;
+            const auto* note = maket::edit::noteAt (*document, clicked);
+            for (const auto& shown : maket::slots::shownSlots (*document, clicked.voice, plan()))
+            {
+                const auto key = bindings.get ("slot.open." + juce::String (shown.number)).toDisplay();
+                slotMenu.addItem (slotFirst + shown.number, juce::String (shown.number) + "   " + shown.label + (key.isNotEmpty() ? "      " + key : juce::String()),
+                                  true, note != nullptr && maket::slots::holds (*note, shown.number));
+            }
+            if (slotMenu.getNumItems() > 0) menu.addSubMenu ("Slots", slotMenu);
         }
         menu.addSeparator();
         // Stage 4c.1, as bach: the spellings of the clicked note, then two entries for the whole selection.
@@ -1824,6 +2023,16 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
         {
             page.change (what, [flag, on] (maket::Roll& roll, maket::RollSelection& s) { return maket::edit::setFlag (roll, s, flag, on); });
         };
+        // Stage 4e.3: a slot of the clicked note (the right button has selected it).
+        if (chosen > slotFirst && chosen <= slotFirst + 30)
+        {
+            maket::RollSelection one;
+            one.notes.insert (clicked);
+            if (! page.selection.has (clicked)) { page.selection = one; page.view.setSelection (one); page.selectionChanged(); }
+            page.slotOwner = clicked;
+            page.showSlot (chosen - slotFirst, true);
+            return;
+        }
         switch (chosen)
         {
             case inspect:   page.inspectWithKeys(); break;
@@ -2154,6 +2363,39 @@ void EditionPage::refreshInspector()
             fields.push_back (velocityField (juce::String (n.velocity)));
             fields.push_back ({ "Marks", marks (wholeChord ? (chord.flags | n.flags) : n.flags), nullptr });
             if (holds (n).isNotEmpty()) fields.push_back ({ "Also holds", holds (n), nullptr });
+
+            // Stage 4e.3: the slots this voice shows. A text or a message is typed here too; the other kinds
+            // are listed when the note holds something in them.
+            for (const auto& shown : maket::slots::shownSlots (roll, first.voice, plan()))
+            {
+                const bool typed = maket::slots::isTyped (shown.kind);
+                if (! typed && ! maket::slots::holds (n, shown.number)) continue;
+                const auto key = bindings.get ("slot.open." + juce::String (shown.number)).toDisplay();
+                const auto label = juce::String (shown.number) + juce::String::fromUTF8 ("  \xc2\xb7  ") + shown.label + (key.isNotEmpty() ? "   (" + key + ")" : juce::String());
+                auto value = maket::slots::contentText (n, shown.number, shown.kind);
+                if (! typed)
+                {
+                    const auto* held = n.slot (shown.number);
+                    value = shown.kind == "function" ? "a curve of " + juce::String (held != nullptr ? held->content.size() : 0) + " points"
+                                                     : value.substring (0, 60);
+                    fields.push_back ({ label, value, nullptr });
+                    continue;
+                }
+                const int number = shown.number;
+                const auto kindOfSlot = shown.kind;
+                fields.push_back ({ label, value, [this, first, number, kindOfSlot] (const juce::String& typedText)
+                {
+                    juce::String wrong;
+                    change ("Slot " + juce::String (number), [&] (maket::Roll& r, maket::RollSelection&)
+                    {
+                        bool different = false;
+                        const auto set = maket::slots::setContent (r, { first }, number, kindOfSlot, typedText, different);
+                        if (set.failed()) wrong = set.getErrorMessage();
+                        return set.wasOk() && different;
+                    });
+                    return wrong;
+                } });
+            }
         }
         else
         {

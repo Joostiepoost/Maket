@@ -63,6 +63,8 @@ public:
         cmdCut = 0x3085, cmdCopy, cmdPaste, cmdPasteInPlace, cmdPasteReplace, cmdAlign, cmdDistribute, cmdLegato, cmdRippleDelete,     // stage 4d.1
         cmdAlignMerge = 0x308E, cmdGroup = 0x308F,      // stage 4d.2
         cmdNewSnippet = 0x30C0, cmdEnginesFromChannels, cmdApplyTable,      // stage 4e.1
+        cmdSlotOpen = 0x3100,           // stage 4e.3: + the slot's number, 1 to 30
+        cmdSlotNext = 0x3120, cmdSlotPrevious,
         cmdNoteKey = 0x3090                 // stage 4c.1: one command for every EditionPage::NoteKey, in their order (28 of them)
     };
 

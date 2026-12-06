@@ -78,7 +78,7 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 4b | The mouse on notes: adding and deleting, dragging pitch and onset (with a change of voice), duration and glide by the tail, velocity, copying, trimming, bach's dilation rectangle, slicing; the pitch names in the inspector as "F5 -1/8" | done; tested by Joost on 1 Dec |
 | 4c | The keyboard and linear editing. In parts: **4c.1** the paper scrolls along with a drag; the arrows on notes (onset, duration, pitch, octave), ⌃A to ⌃G, the next spelling of a pitch, Snap Pitch To Grid, Retranscribe Pitches; the selection sounds on ⌥V and with ⌘-click on empty paper; **4c.2** what the test of 4c.1 found (keys on the Mac, the pointer of a trim, the larger signs), the time grid and its snapping, the View settings, entry note by note (linear editing) with the digit row of an azerty keyboard | 4c.1 tested by Joost on 1 Dec; 4c.2 tested by Joost on 1 Dec |
 | 4d | Copy and paste, align, groups. In parts: **4d.1** what the test of 4c.2 left (settings kept after quitting; letters do nothing inside entry note by note); cut, copy, paste where the mouse is, at the original times and in place of the selection, also from one snippet to another; align and distribute in time; legato (with a key); ripple delete. **4d.2** bach's groups (⌘G), read from and written to bach's files, selected together and shown as beams; align in time and merge into one chord (⌥⌘Y) | 4d.1 tested by Joost on 1 Dec; 4d.2 tested by Joost on 2 Dec |
-| 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities; **4e.8** a wizard for rolls that come in or go out | 4e.1 tested by Joost on 6 Dec; 4e.2 built 6 Dec |
+| 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities; **4e.8** a wizard for rolls that come in or go out | 4e.1 and 4e.2 tested by Joost on 6 Dec; 4e.3 built 6 Dec |
 | 4f | Voices and markers: clefs, names, order, ensembles; markers and their roles | |
 | 4g | The soundfont engine (.sf2), and the synth's sounds | |
 | 4h | The closing test of step 4: a passage written from scratch on several engines, reopened and exported to bach | |
@@ -1525,6 +1525,42 @@ Every row was signed off; three remarks were answered in the next push:
 - **Selecting a voice** was only possible with the keys. Now a click on a voice's name, or on its clefs left of the paper, selects the voice, as in bach; the inspector then shows its clef, MIDI channel and engine.
 - **The pointer says what a press will do** on a duration line: with ⌃ held over a glide, an arc with an arrow up and down (bend); with ⌥ held over a line, a diamond with a plus (add a point); with ⌘ held over a point, a diamond with a cross (delete it). The pointers follow the keys set under Keys and mouse.
 - **The inspector jumped to a summary** a moment after a value was typed for a glide point. The cause was older than the glide points: a roll is kept a moment after every change, the build surface behind it then read the project again, and its selected block took the inspector over. The build surface now writes into the inspector only while it is in front.
+
+## Using stage 4e.3
+
+Stage 4e.3 opens the slots of a note: bach's slot window, for the slots that are typed (a text, a message).
+
+**Which slots a note has.** In a roll with the project's slot table a voice shows the slots of its own engine, under that engine's names: a conTimbre voice has 1 program, 2 ctdynamic, 3 gain, 4 messages, and the five general ones (20 dynamics, 21 lyrics, 22 articulations, 23 notehead, 24 annotation). A roll that still has its own table (an imported one, before "Apply the project's slot table") shows every slot of that table under its own name, as bach does.
+
+**Opening a slot** of the selected note (the leftmost one when several are selected):
+
+- its **key**: T M V O for slots 1 to 4, P I for 5 and 6, W X C B N Y U J K for the lanes 7 to 15, D L R H A for 20 to 24. Every slot has its own entry under Utilities > Keys and mouse ("Slots"), so each key can be changed, and the slots without a key can get one. The digits are not used: they do not work on an azerty keyboard.
+- the right button on a note > **Slots**, which lists the slots of that voice with a tick at those the note holds something in;
+- the menu Notes > Slots;
+- the **inspector**: with one note selected it lists the typed slots of its voice, and a text or a message can be typed there directly.
+
+**The window** opens beside the note. For a text or a message the content stands selected in a field, ready to be typed over: this is one step shorter than bach, where the window opens first and a double click starts the typing.
+
+- **Enter** takes over what was typed; the window stays, showing it. **⌥Enter** gives it to every selected note.
+- **Esc** closes the window and leaves the slot as it was. Any click in the roll closes it too.
+- **⇧Tab** and **⇧⌥Tab** go to the next and the previous slot of the voice; what was typed is taken over first.
+- A **double click in the window** starts typing again. A **double click on its header** opens the content as text in a larger editor, for any kind of slot; **⌘-double click on the header** empties the slot.
+- The **corner** at the lower right is dragged to change the window's size, which is kept per slot number.
+- A message is read as bach's llll: words, numbers, lists in square brackets. Text that cannot be read is refused, with the reason under the field.
+- A slot of another kind (a curve, dynamics, articulations, a notehead) is shown but not edited in place yet: curves come with 4e.4, dynamics and the like with 4e.6.
+
+**Program names.** In slot 1 of a conTimbre voice the window lists the program names already used for the voice of that name anywhere in the project. Type a few letters to narrow the list, ↓ and ↑ walk it, Enter takes the chosen one, Tab writes it into the field. It only suggests: any text can be typed, and a name that is new gets the line "not seen before in this project". The names are not yet read from the ePlayer's orchestra file.
+
+**The text of slot 1 beside the notes**, small, right of the head, as bach shows a slot in the background. View settings > Show has the switch and the size of the letters.
+
+**Two keys changed.** L is now the lyrics' slot, so the loop went to **⇧L** (change it under Keys and mouse if you prefer another). And while a slot window is open, ⇧Tab belongs to it.
+
+### Testing stage 4e.3
+
+1. `./build.sh tests` should end with "All 316 checks passed"; please push the report. Section 24 is new.
+2. Then the checklist of stage 4e.3 in the Claude doc "Maket — step 4: sign-off checklists".
+
+Tried on the virtual screen here: opening slot 1 with its key, the program names and choosing one with the arrows, Enter, ⇧Tab to the next slot, a message that cannot be read and one that can, the double click on the header and ⌘-double click, ⌥Enter on 68 selected notes, the slot text beside the notes, the inspector's list. Not tried here: dragging the corner, the menu of the right button and the menu bar, ⇧⌥Tab (the test machine did not pass the alt key with Tab), and anything that sounds.
 
 ## The repository
 

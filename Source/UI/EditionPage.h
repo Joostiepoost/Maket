@@ -23,6 +23,8 @@
 #include "../Audio/AudioOutput.h"
 #include "../Engine/Transport.h"
 #include "../Model/SlotPlan.h"
+#include "../Model/SlotEdit.h"
+#include "SlotWindow.h"
 #include "../Model/Bindings.h"
 #include "../Model/RollEdit.h"
 #include "../Model/Settings.h"
@@ -117,6 +119,17 @@ public:
     void toggleGroup();
     /** Maket's own: Align in time, and the chords of one voice become one chord. */
     void alignMergeSelection();
+
+    // --- Stage 4e.3: the slot window ---
+
+    /** bach's slot window: slot `number` of the selected note (the leftmost, when several are selected), beside it.
+        A text or a message can be typed at once. */
+    void openSlot (int number);
+    /** bach's Shift-Tab and Shift-Alt-Tab: the next (1) or the previous (-1) slot the voice shows. */
+    void stepSlot (int step);
+    bool slotWindowOpen() const                         { return slotWindow.isOpen(); }
+    /** The program names seen in the project for a conTimbre voice of that name (set by the library). */
+    std::function<juce::StringArray (const juce::String& voiceName)> programNames;
 
     // --- Stage 4e.2: glide points and tails ---
 
@@ -253,6 +266,9 @@ private:
     std::shared_ptr<const maket::Roll> dragBase;
     maket::RollSelection dragSelection;
     int velocityDragged = 0;        // stage 4c.1: steps of velocity in the drag under way, for the inspector
+    SlotWindow slotWindow;              // stage 4e.3
+    maket::NoteRef slotOwner;           // the note the window is of
+    bool keepSlotWindow = false;        // the change under way comes from the window itself
     bool dragOfNewPoint = false;    // stage 4e.2: the drag moves a glide point made by the same press (one step to undo)
     void beginDrag();
     void drag (const RollView::NoteDrag&);
@@ -276,6 +292,12 @@ private:
     juce::String transportText() const;
 
     void showEngines();
+    maket::slots::Plan plan() const                     { return projectPlan ? projectPlan() : maket::slots::Plan(); }
+    bool slotNote (maket::NoteRef&) const;
+    void showSlot (int number, bool typing);
+    void placeSlotWindow();
+    bool enterSlot (int number, const juce::String& text, bool toAll);
+    void editSlotApart (int number);
     void showEngineMenu (int voice);
     void setVoiceEngine (int voice, maket::playing::VoiceEngine, bool emptySlots);
     bool anyVoiceOnSynth() const;

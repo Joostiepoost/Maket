@@ -403,8 +403,10 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
         c.add (cmdNoteKey + i);
     c.add (cmdLinearEdit);
     for (auto id : { cmdCut, cmdCopy, cmdPaste, cmdPasteInPlace, cmdPasteReplace, cmdAlign, cmdDistribute, cmdLegato, cmdRippleDelete, cmdAlignMerge, cmdGroup,
-                     cmdNewSnippet, cmdEnginesFromChannels, cmdApplyTable })
+                     cmdNewSnippet, cmdEnginesFromChannels, cmdApplyTable, cmdSlotNext, cmdSlotPrevious })
         c.add (id);
+    for (int slot = 1; slot <= 30; ++slot)
+        c.add (cmdSlotOpen + slot);
 }
 
 bool MainComponent::openRollFile (const juce::File& file)
@@ -461,6 +463,18 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         // Active with nothing selected too: the key then says so in the roll's bar, where a command that is
         // not active makes the Mac sound its alert at every press.
         info.setActive (rollInFront);
+        return;
+    }
+    if ((id > cmdSlotOpen && id <= cmdSlotOpen + 30) || id == cmdSlotNext || id == cmdSlotPrevious)
+    {
+        // Stage 4e.3: the slot windows. Names and descriptions are those of Model/Bindings.
+        const auto binding = id == cmdSlotNext ? juce::String ("slot.next") : id == cmdSlotPrevious ? juce::String ("slot.previous")
+                                               : "slot.open." + juce::String (id - cmdSlotOpen);
+        if (const auto* about = maket::Bindings::find (binding))
+            info.setInfo (juce::String::fromUTF8 (about->label), juce::String::fromUTF8 (about->help), "Notes", 0);
+        addKey (info, binding.toRawUTF8());
+        // The two that go from slot to slot only while a slot window is open: Shift-Tab is otherwise not Maket's.
+        info.setActive (rollInFront && (id > cmdSlotOpen && id <= cmdSlotOpen + 30 ? true : editor()->slotWindowOpen()));
         return;
     }
     const bool project = library != nullptr && library->hasProject();
@@ -903,6 +917,21 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdDeleteSelection:    edition->deleteSelection();     return true;
             default: break;
         }
+    if ((info.commandID > cmdSlotOpen && info.commandID <= cmdSlotOpen + 30) || info.commandID == cmdSlotNext || info.commandID == cmdSlotPrevious)
+    {
+        // Not while something is typed in a text field (the slot window's own field takes Shift-Tab itself).
+        if (info.invocationMethod == InvocationInfo::fromKeyPress
+            && dynamic_cast<juce::TextEditor*> (juce::Component::getCurrentlyFocusedComponent()) != nullptr)
+            return true;
+        if (auto* edition = editor())
+            if (tabBar.getCurrent() == Tabs::library)
+            {
+                if (info.commandID == cmdSlotNext)          edition->stepSlot (1);
+                else if (info.commandID == cmdSlotPrevious) edition->stepSlot (-1);
+                else                                        edition->openSlot (info.commandID - cmdSlotOpen);
+            }
+        return true;
+    }
     if (info.commandID >= cmdNoteKey && info.commandID < cmdNoteKey + numNoteKeys)
     {
         // A key that a text field let pass while something is typed there (the control key with a letter) is not meant for the notes.
@@ -941,7 +970,10 @@ void MainComponent::addToMenu (juce::PopupMenu& menu, juce::CommandID id)
 {
     juce::ApplicationCommandInfo info (id);
     getCommandInfo (id, info);
-    const bool noteKey = (id >= cmdNoteKey && id < cmdNoteKey + numNoteKeys) || id == cmdLinearEdit;
+    // (Stage 4e.3: the keys of the slots are plain letters; as keys of the menu bar they would be taken away
+    // from every text field.)
+    const bool noteKey = (id >= cmdNoteKey && id < cmdNoteKey + numNoteKeys) || id == cmdLinearEdit
+                         || (id > cmdSlotOpen && id <= cmdSlotOpen + 30) || id == cmdSlotNext || id == cmdSlotPrevious;
     if (! noteKey)
     {
         menu.addCommandItem (&commandManager, id);
@@ -1033,6 +1065,16 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdEnginesFromChannels);
         m.addCommandItem (&commandManager, cmdApplyTable);
+        {
+            // Stage 4e.3: the slots that have a key, and the two that go from slot to slot.
+            juce::PopupMenu slots;
+            for (int slot = 1; slot <= 30; ++slot)
+                if (! bindings.get ("slot.open." + juce::String (slot)).isEmpty()) addToMenu (slots, cmdSlotOpen + slot);
+            slots.addSeparator();
+            addToMenu (slots, cmdSlotNext);
+            addToMenu (slots, cmdSlotPrevious);
+            m.addSubMenu ("Slots", slots);
+        }
         m.addSeparator();
         addToMenu (m, cmdLinearEdit);
         m.addSeparator();

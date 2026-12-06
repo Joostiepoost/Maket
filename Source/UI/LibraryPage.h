@@ -154,6 +154,12 @@ private:
     maket::SoundPlayer& soundPlayer;
 
     maket::Project project;
+
+    // Stage 4e.3: the program names seen in the project's rolls, per conTimbre voice (the key is the voice's name),
+    // for the slot window. Read once per project, when first asked for; kept up as rolls are kept.
+    juce::StringArray programsOf (const juce::String& voiceName);
+    std::map<juce::String, juce::StringArray> programs;
+    juce::File programsOfFolder;
     std::map<juce::String, std::vector<maket::notation::MiniLine>> miniatures;
     std::vector<Open> open;
     int frontIndex = -1;

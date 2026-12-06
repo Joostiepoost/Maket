@@ -129,6 +129,18 @@ public:
     bool gridIsFixed() const        { return gridFixed; }
     /** Chords without their stems, notes without the line of their duration (glides stay). */
     void setShown (bool stems, bool durationLines, bool groups = true);
+    /** Stage 4e.3: the text of slot 1 written small beside every note (bach's slot in the background), in letters
+        of `size` points; only when the roll's slot 1 is a text slot. */
+    void setSlotText (bool shown, int size);
+    /** Stage 4e.3: where the head of a note is drawn now (its right edge, at its middle height), for the slot
+        window; false when the note is not there. */
+    bool headPlace (const maket::NoteRef&, juce::Point<float>& place) const;
+    /** Stage 4e.3: called at every press of the mouse in the view, before anything else. */
+    std::function<void()> onPressed;
+    /** Stage 4e.3: a key pressed while the view has the keyboard, before anything else gets it (the Tab key would
+        otherwise move the keyboard to another part of the window before a command could have it). */
+    std::function<bool (const juce::KeyPress&)> onKey;
+    bool keyPressed (const juce::KeyPress& key) override     { return onKey && onKey (key); }
 
     /** The cursor of bach's linear editing: a line through the staves of a voice at a time, with a tick on a
         natural note (`step` counts lines and spaces from middle C). */
@@ -232,6 +244,7 @@ private:
         int index = 0;              // its place in the chord, as the Roll has it
         bool selected = false;
         std::vector<maket::notation::GlidePoint> glide;     // the duration line of a note that glides; empty otherwise
+        juce::String slotText;      // stage 4e.3: the text of its slot 1, when that is shown
         juce::juce_wchar accidental = 0;    // the sign left of the chord, 0 for none
         float accidentalLeft = 0.0f;        // the sign's left edge, staff spaces from the stem (negative: left of it)
     };
@@ -333,6 +346,8 @@ private:
     double gridPeriodMs = 1000.0;
     int gridParts = 10;
     bool stemsShown = true, durationLinesShown = true, groupsShown = true;
+    bool slotTextShown = true;          // stage 4e.3
+    int slotTextSize = 11;
     LinearCursor linearCursor;
     void gridSteps (double& majorSeconds, double& minorSeconds) const;
     void paintLinearCursor (juce::Graphics&);
