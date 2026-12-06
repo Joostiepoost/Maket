@@ -124,7 +124,13 @@ MainComponent::MainComponent()
                 commandManager.commandStatusChanged();
             };
             surface->miniatureOf = [this] (const juce::String& id) { return library != nullptr ? library->miniature (id) : nullptr; };
-            surface->showDetail = [this] (const juce::String& kind, const juce::String& name, const juce::StringPairArray& lines) { inspector.showDetail (kind, name, lines); };
+            // Only while the build surface is in front: a roll that is being edited is kept a moment after every
+            // change, the surface behind it reads the project again, and its selected block must not take the
+            // inspector away from the roll (Joost, 6 Dec: "the inspector jumps to a summary display after typing").
+            surface->showDetail = [this] (const juce::String& kind, const juce::String& name, const juce::StringPairArray& lines)
+            {
+                if (tabBar.getCurrent() == Tabs::buildSurface) inspector.showDetail (kind, name, lines);
+            };
             surface->clearDetail = [this] { if (tabBar.getCurrent() == Tabs::buildSurface) inspector.clearDetail(); };
             pages[(size_t) i] = std::move (page);
         }

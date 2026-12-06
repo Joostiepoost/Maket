@@ -1064,6 +1064,55 @@ namespace
         return juce::MouseCursor (image, (int) (bar / 2.0f), 11, 2.0f);
     }
 
+    /** The pointers of the glide gestures (Joost's wish at the test of 4e.2: the pointer should say that the mouse
+        is in "bend" mode). 0: bend a segment, an arc with an arrow up and down; 1: add a point, a diamond with a
+        plus; 2: delete a point, a diamond with a cross. Drawn at twice their size, as the brackets. */
+    juce::MouseCursor glidePointer (int which)
+    {
+        juce::Image image (juce::Image::ARGB, 44, 44, true);
+        juce::Graphics g (image);
+        juce::Path shape, sign;
+        if (which == 0)
+        {
+            shape.startNewSubPath (5.0f, 31.0f);
+            shape.quadraticTo (22.0f, 9.0f, 39.0f, 31.0f);                     // the bent line
+            sign.startNewSubPath (22.0f, 4.0f);   sign.lineTo (22.0f, 40.0f);  // the way of the hand
+            sign.startNewSubPath (17.0f, 9.0f);   sign.lineTo (22.0f, 4.0f);   sign.lineTo (27.0f, 9.0f);
+            sign.startNewSubPath (17.0f, 35.0f);  sign.lineTo (22.0f, 40.0f);  sign.lineTo (27.0f, 35.0f);
+        }
+        else
+        {
+            shape.startNewSubPath (16.0f, 14.0f);
+            shape.lineTo (24.0f, 22.0f);  shape.lineTo (16.0f, 30.0f);  shape.lineTo (8.0f, 22.0f);
+            shape.closeSubPath();                                               // the point
+            if (which == 1)
+            {
+                sign.startNewSubPath (33.0f, 6.0f);   sign.lineTo (33.0f, 18.0f);
+                sign.startNewSubPath (27.0f, 12.0f);  sign.lineTo (39.0f, 12.0f);
+            }
+            else
+            {
+                sign.startNewSubPath (28.0f, 7.0f);   sign.lineTo (38.0f, 17.0f);
+                sign.startNewSubPath (38.0f, 7.0f);   sign.lineTo (28.0f, 17.0f);
+            }
+        }
+        const juce::PathStrokeType halo (7.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+        const juce::PathStrokeType line (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+        g.setColour (juce::Colours::white);
+        g.strokePath (shape, halo);
+        g.strokePath (sign, halo);
+        if (which != 0) g.fillPath (shape);         // the diamond: white inside
+        g.setColour (juce::Colours::black);
+        g.strokePath (shape, line);
+        g.strokePath (sign, line);
+        // The pointer's point, in the size the image is shown at: the middle of the arc, or of the diamond.
+        return which == 0 ? juce::MouseCursor (image, 11, 11, 2.0f) : juce::MouseCursor (image, 8, 11, 2.0f);
+    }
+
+    const juce::MouseCursor& bendPointer()          { static const juce::MouseCursor pointer = glidePointer (0); return pointer; }
+    const juce::MouseCursor& addPointPointer()      { static const juce::MouseCursor pointer = glidePointer (1); return pointer; }
+    const juce::MouseCursor& deletePointPointer()   { static const juce::MouseCursor pointer = glidePointer (2); return pointer; }
+
     const juce::MouseCursor& trimStartPointer()     { static const juce::MouseCursor pointer = bracketPointer (true);  return pointer; }
     const juce::MouseCursor& trimEndPointer()       { static const juce::MouseCursor pointer = bracketPointer (false); return pointer; }
 }
@@ -1105,6 +1154,19 @@ void RollView::updatePointer (juce::Point<float> at, const juce::ModifierKeys& m
                 const auto on = hitAt (at).part;
                 if (on == Part::tail) shape = juce::MouseCursor::LeftRightResizeCursor;
                 if (on == Part::point) shape = juce::MouseCursor::UpDownLeftRightResizeCursor;      // stage 4e.2
+                // With the key of a glide gesture held over a duration line, the pointer says what a press will do.
+                {
+                    const int held = addedKeys (mods);
+                    const bool onLine = on == Part::line || on == Part::point || on == Part::tail;
+                    if (held != 0 && on == Part::line && held == keys::mouseKeys (bindings, "mouse.roll.addPoint"))     { setMouseCursor (addPointPointer()); return; }
+                    if (held != 0 && on == Part::point && held == keys::mouseKeys (bindings, "mouse.roll.deletePoint")) { setMouseCursor (deletePointPointer()); return; }
+                    if (held != 0 && onLine && held == keys::mouseKeys (bindings, "mouse.roll.slope"))
+                    {
+                        // Only where there is a segment to bend: a note with glide points.
+                        const auto hit = hitAt (at);
+                        if (maket::edit::segmentAt (roll, hit.note, 0.5) >= 1) { setMouseCursor (bendPointer()); return; }
+                    }
+                }
                 // With the trim keys held: a bracket, as in bach.
                 if (addedKeys (mods) == keys::mouseKeys (bindings, "mouse.drag.trim"))
                 {
@@ -1140,6 +1202,34 @@ void RollView::mouseDown (const juce::MouseEvent& e)
 
     if (! hasRoll()) return;
     grabKeyboardFocus();
+
+    // A click on a voice's name, or left of the paper on its staves (the clefs): the voice is selected, as in bach
+    // (Joost at the test of 4e.2: "I can't seem to select voices in Maket itself"). Until now a voice could only
+    // be reached with the keys, by going out from a chord.
+    if (e.x < rollArea().getX() && e.y > rulerHeight && ! e.mods.isPopupMenu())
+    {
+        int found = -1;
+        for (const auto& v : voices)
+            if (! v.place.hidden && nameBounds (v).expanded (2.0f).contains (e.position)) found = v.place.voice;
+        if (found < 0)
+            for (const auto& v : voices)
+            {
+                if (v.place.hidden || ! v.place.ownsStaves) continue;
+                const float top = (float) yOf (v.place.offset + v.place.clef.topUnits()), bottom = (float) yOf (v.place.offset + v.place.clef.bottomUnits());
+                if (e.position.y >= top - 3.0f && e.position.y <= bottom + 3.0f) found = v.place.voice;
+            }
+        if (found >= 0)
+        {
+            maket::RollSelection next;
+            next.voice = found;
+            if (next != selected)
+            {
+                setSelection (next);
+                if (onSelectionChanged) onSelectionChanged (selected);
+            }
+            return;
+        }
+    }
     const auto area = rollArea();
     const bool rightButton = e.mods.isRightButtonDown();
 
@@ -1604,6 +1694,8 @@ void RollView::dragMeasured (juce::Point<float> mouse, const juce::ModifierKeys&
     else if (gesture == Gesture::tail)  setMouseCursor (trim ? trimEndPointer() : juce::MouseCursor (juce::MouseCursor::LeftRightResizeCursor));
     else if (gesture == Gesture::points && pressedPoint.isTail())
         setMouseCursor (trim ? trimEndPointer() : juce::MouseCursor (juce::MouseCursor::LeftRightResizeCursor));
+    else if (gesture == Gesture::slope)
+        setMouseCursor (bendPointer());
 
     if (mainDirection == 0)
         mainDirection = trim ? -1 : std::abs (at.x - pressedAt.x) > std::abs (at.y - pressedAt.y) ? -1 : 1;

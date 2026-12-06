@@ -2131,9 +2131,9 @@ void EditionPage::refreshInspector()
         fields.push_back ({ "Clef", voice.clef.isNotEmpty() ? voice.clef : juce::String ("not given"), nullptr });
         fields.push_back ({ "MIDI channel", juce::String (voice.midiChannel), nullptr });
         fields.push_back ({ "Engine", maket::slots::engineLabel (maket::slots::enginesOf (roll)[(size_t) selection.voice]), nullptr });
-        fields.push_back ({ "Holds", juce::String (sum.notes) + " notes in " + juce::String (sum.chords) + " chords", nullptr });
+        fields.push_back ({ "Holds", juce::String (sum.notes) + (sum.notes == 1 ? " note in " : " notes in ") + juce::String (sum.chords) + (sum.chords == 1 ? " chord" : " chords"), nullptr });
         fields.push_back ({ "Marks", marks (voice.flags), nullptr });
-        note = markKeys + " The engine is changed by a click on it under the voice's name; a voice's name, clef and channel at stage 4f.";
+        note = markKeys + " A click on a voice's name or clefs selects it. The engine is changed by a click on it under the name; a voice's name, clef and channel at stage 4f.";
     }
     else if (sum.chords == 1)
     {

@@ -1518,6 +1518,14 @@ Two things are different from before this stage. ⌥-drag copies notes when it s
 
 Tried on the virtual screen here: adding a point and dragging it in the same press, undo and redo of it, bending a segment, Esc, the arrows on a point, deleting a point with a click, selecting a tail and a second one, the arrows and ⌫ on a tail, the inspector on a point and on a tail, Copy Duration Line and Paste Duration Line from the menu of the right button. The test machine has no ⌃ key apart from ⌘, so the bend was tried with the gesture put on other keys. Not tried here: anything that sounds, and typing values into the inspector.
 
+### After the test of 4e.2 (6 Dec)
+
+Every row was signed off; three remarks were answered in the next push:
+
+- **Selecting a voice** was only possible with the keys. Now a click on a voice's name, or on its clefs left of the paper, selects the voice, as in bach; the inspector then shows its clef, MIDI channel and engine.
+- **The pointer says what a press will do** on a duration line: with ⌃ held over a glide, an arc with an arrow up and down (bend); with ⌥ held over a line, a diamond with a plus (add a point); with ⌘ held over a point, a diamond with a cross (delete it). The pointers follow the keys set under Keys and mouse.
+- **The inspector jumped to a summary** a moment after a value was typed for a glide point. The cause was older than the glide points: a roll is kept a moment after every change, the build surface behind it then read the project again, and its selected block took the inspector over. The build surface now writes into the inspector only while it is in front.
+
 ## The repository
 
 ```
