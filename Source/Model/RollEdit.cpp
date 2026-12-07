@@ -3,6 +3,7 @@
 #include "RollEdit.h"
 #include "SlotPlan.h"
 #include "CurveEdit.h"
+#include "Dynamics.h"
 #include "../Notation/Glides.h"
 
 #include <map>
@@ -51,6 +52,13 @@ void fit (const Roll& roll, RollSelection& selection)
         it = there ? std::next (it) : selection.points.erase (it);
     }
     if (! selection.notes.empty() || selection.voice >= 0) selection.points.clear();
+    // Stage 4e.6: selected dynamics, lyrics and annotations: only what a chord still holds, and never beside notes or points.
+    for (auto it = selection.texts.begin(); it != selection.texts.end();)
+    {
+        const bool there = it->kind >= 0 && it->kind <= 2 && dynamics::textOf (roll, it->voice, it->chord, (dynamics::Kind) it->kind).isNotEmpty();
+        it = there ? std::next (it) : selection.texts.erase (it);
+    }
+    if (! selection.notes.empty() || selection.voice >= 0 || ! selection.points.empty()) selection.texts.clear();
 }
 
 bool wholeChord (const Roll& roll, const RollSelection& selection, int voice, int chord)
@@ -1277,6 +1285,8 @@ bool slice (Roll& roll, RollSelection& selection, const NoteRef& r, double ms)
     }
     // Stage 4e.4: the curves that lie along the note are cut at the same moment (bach's `slice_note`).
     curves::slice (roll, note->duration, first, *note, second);
+    // Stage 4e.6: the second half does not say the dynamics, the lyrics and the annotation again.
+    dynamics::afterSlice (roll, second);
     note->duration = first;
 
     auto made = chord.withoutNotes();

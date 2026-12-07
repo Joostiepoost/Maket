@@ -78,7 +78,7 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 4b | The mouse on notes: adding and deleting, dragging pitch and onset (with a change of voice), duration and glide by the tail, velocity, copying, trimming, bach's dilation rectangle, slicing; the pitch names in the inspector as "F5 -1/8" | done; tested by Joost on 1 Dec |
 | 4c | The keyboard and linear editing. In parts: **4c.1** the paper scrolls along with a drag; the arrows on notes (onset, duration, pitch, octave), ⌃A to ⌃G, the next spelling of a pitch, Snap Pitch To Grid, Retranscribe Pitches; the selection sounds on ⌥V and with ⌘-click on empty paper; **4c.2** what the test of 4c.1 found (keys on the Mac, the pointer of a trim, the larger signs), the time grid and its snapping, the View settings, entry note by note (linear editing) with the digit row of an azerty keyboard | 4c.1 tested by Joost on 1 Dec; 4c.2 tested by Joost on 1 Dec |
 | 4d | Copy and paste, align, groups. In parts: **4d.1** what the test of 4c.2 left (settings kept after quitting; letters do nothing inside entry note by note); cut, copy, paste where the mouse is, at the original times and in place of the selection, also from one snippet to another; align and distribute in time; legato (with a key); ripple delete. **4d.2** bach's groups (⌘G), read from and written to bach's files, selected together and shown as beams; align in time and merge into one chord (⌥⌘Y) | 4d.1 tested by Joost on 1 Dec; 4d.2 tested by Joost on 2 Dec |
-| 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities; **4e.8** a wizard for rolls that come in or go out | 4e.1 and 4e.2 tested by Joost on 6 Dec, 4e.3 and 4e.4 on 7 Dec; 4e.5 built 7 Dec |
+| 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities; **4e.8** a wizard for rolls that come in or go out | 4e.1 and 4e.2 tested by Joost on 6 Dec, 4e.3, 4e.4 and 4e.5 on 7 Dec; 4e.6 built 7 Dec |
 | 4f | Voices and markers: clefs, names, order, ensembles; markers and their roles | |
 | 4g | The soundfont engine (.sf2), and the synth's sounds | |
 | 4h | The closing test of step 4: a passage written from scratch on several engines, reopened and exported to bach | |
@@ -1663,6 +1663,58 @@ Also new: a notice in the bar that is too long for one line now takes two smalle
 
 Tried on the virtual screen here, in a new conTimbre snippet: the dilation rectangle (let go with the key, a handle at the top, one at the side, a drag inside), copying selected points and pasting them at the mouse, copying a whole slot and pasting it to another note, cutting points and cutting a slot, pasting it back with the window open, ⌘C in a text slot with no text selected, ⇧⌘C with a slot window open, the menus Copy Slot and Paste Slot (pasting a gain curve into the dynamic slot by name), a notice in the smaller print. Not tried here: a notice long enough to need its second line, ⌃⌘V (the test machine has no ⌃ apart from ⌘; the tests cover what it does), pasting to a voice of another engine and into another snippet (tests only), the two new entries of the Edit menu, and anything that sounds.
 
+
+### After the test of 4e.5 (7 Dec)
+
+All rows passed on Joost's Mac. One choice was turned round: **pasting all slots** now leaves a slot alone when it was empty in the copied note (before, it emptied the target's). A pasted curve keeps its times in milliseconds, as built.
+
+## Using stage 4e.6
+
+Stage 4e.6 brings the dynamics, the lyrics and the annotation of a chord: drawn at the staff and typed there, as in bach.roll.
+
+**Typing them under the staff.** Select a note or a chord and press **⇧⌘D** for dynamics or **⇧⌘L** for lyrics (also in the Notes menu). A field opens under the staff, at that chord.
+
+- **Enter** takes over what you typed and closes the field.
+- **Tab** takes it over and goes on to the next chord of the voice; **⇧Tab** to the one before. So a phrase is typed in one go: `p<` Tab `f>` Tab `o`.
+- **Esc** closes the field without taking over what is in it. A click elsewhere takes it over.
+- Emptying the field takes the dynamics or the lyrics away.
+
+**What to type for dynamics**, as in bach:
+
+- Marks: `pppp` to `ffff`, `mp`, `mf`, `sfz`, `sf`, `fz`, `fp`, and `o` for niente (drawn as a small circle). Any other word is written in letters beside the signs: `sub. p`, `cresc.`.
+- A hairpin after a mark: `<` crescendo, `>` diminuendo, `<<` and `>>` the same but opening slowly and then fast, `_<_` and `_>_` dashed, `_` a dashed line.
+- Several marks on one note stand along it: the first at its start, the last at its end, the others evenly between. `p<f>p` on one long note is a swell. A number from 0 to 1 before a mark places it: `p< 0.8 f`.
+- A hairpin after the last mark runs on to the next chord of the voice that has dynamics.
+
+**Lyrics.** A syllable that ends with `-` gets dashes to the next piece of lyrics: `Glo-` Tab `ri-` Tab `a`.
+
+**The annotation** is a short text over the staff, at its chord: key **A** (the window of slot 24), or the right button > Slots.
+
+**Selecting them.** A click on dynamics, lyrics or an annotation selects them (⇧ adds); they turn purple and the inspector shows them, with a field to type in.
+
+- **↑ and ↓** make selected dynamics a step louder or softer: p, mp, mf, f… from pppp to ffff. `o`, the sforzati, `fp` and words stay as they are.
+- **⌫** deletes them. **Enter** or a **double click** types them.
+
+**In the slot windows.** Dynamics, lyrics and the annotation are slots 20, 21 and 24 of one note of the chord (the one that holds them already, else the first). Key D now opens the dynamics as a field to type in; they can be copied and pasted as any slot.
+
+**View settings > Show** has Dynamics, Lyrics and Annotations.
+
+**Slice Note**: the second half of a cut note does not repeat the dynamics, the lyrics and the annotation of the first. Its sound and its curves it keeps.
+
+Choices of mine that you may want otherwise:
+
+- **Esc discards** what is in the field, as in Maket's slot windows. bach's text says only "end editing".
+- **Where they stand**: dynamics under the staff and under the lowest note of the voice, on one line for the whole voice; the lyrics under the dynamics; the annotation over the staff and over the highest stems.
+- **↑ and ↓ leave the sforzati alone**, and stop at pppp and ffff.
+
+Not in this stage: dynamics change nothing in the sound yet. "Dynamics to velocities" is stage 4e.7; what it will do is written down for your word at the end of the 4e.6 checklist.
+
+### Testing stage 4e.6
+
+1. `./build.sh tests` should end with "All 341 checks passed"; please push the report. Section 27 is new.
+2. Then the checklist of stage 4e.6 in the Claude doc "Maket — step 4: sign-off checklists".
+
+Tried on the virtual screen here, in a new snippet of three notes: ⇧⌘D with Tab from chord to chord, hairpins from one chord to the next, a row of marks on one note (sfz> p<<ff), ⇧⌘L with a dash, an annotation through the slot window, a click on dynamics with ↑, ⌫ on selected dynamics, a double click on lyrics, the dynamics slot window, View settings > Lyrics, ⇧Tab and Esc in the field, a place written before a mark, the dashed hairpins. Not tried here: keys A and D for the slot windows (on the test machine a plain letter that also has a ⌃ key acts as that ⌃ key), Slice Note (tests only), and a roll from ScAst with its own dynamics.
 
 ## The repository
 

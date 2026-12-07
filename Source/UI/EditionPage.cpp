@@ -180,7 +180,8 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
     for (auto* c : std::initializer_list<juce::Component*> { &openButton, &acrossOut, &acrossIn, &downOut, &downIn, &fitButton, &gridBox, &velocityBox })
         c->setWantsKeyboardFocus (false);
 
-    view.onViewChanged = [this] { repaint (barArea); placeSlotWindow(); };
+    view.onViewChanged = [this] { repaint (barArea); placeSlotWindow(); placeChordField(); };
+    view.onTextEditWanted = [this] (const maket::TextRef& text) { beginChordText (text); };
     addChildComponent (view);
 
     // Stage 4e.3: the slot window lies over the roll, beside its note.
@@ -207,6 +208,12 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
     view.onPressed = [this] { slotWindow.close(); };
     view.onKey = [this] (const juce::KeyPress& key)
     {
+        // Stage 4e.6: Enter on selected dynamics, lyrics or an annotation types them.
+        if (key == juce::KeyPress (juce::KeyPress::returnKey) && ! selection.texts.empty() && ! slotWindow.isOpen())
+        {
+            beginChordText (*selection.texts.begin());
+            return true;
+        }
         // bach's Shift-Tab and Shift-Alt-Tab (or the keys set for them), while a slot window is open.
         if (! slotWindow.isOpen()) return false;
         // Stage 4e.4: with points selected in a curve's window the delete key is theirs (S5); Esc closes any slot window.
@@ -226,6 +233,29 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
         return false;
     };
     addChildComponent (slotWindow);
+
+    // Stage 4e.6: the field for dynamics, lyrics and the annotation.
+    chordField.setFont (Theme::font (14.0f));
+    chordField.onKey = [this] (const juce::KeyPress& key)
+    {
+        if (! chordFieldOpen) return false;
+        if (key == juce::KeyPress (juce::KeyPress::returnKey))  { endChordText (true); return true; }
+        if (key == juce::KeyPress (juce::KeyPress::escapeKey))  { endChordText (false); return true; }
+        if (key.getKeyCode() == juce::KeyPress::tabKey)
+        {
+            // bach's Tab and Shift-Tab: what was typed is taken over, and the chord after (or before) is next.
+            const auto here = chordFieldOf;
+            const int step = key.getModifiers().isShiftDown() ? -1 : 1;
+            takeChordText();
+            const int next = document != nullptr ? maket::dynamics::neighbourChord (*document, here.voice, here.chord, step) : -1;
+            if (next < 0) endChordText (false);
+            else beginChordText ({ here.voice, next, here.kind });
+            return true;
+        }
+        return false;
+    };
+    chordField.onFocusLost = [this] { if (chordFieldOpen && ! chordFieldMoving) endChordText (true); };
+    addChildComponent (chordField);
     keysChanged();
     updateBar();
 }
@@ -480,6 +510,120 @@ void EditionPage::showSlot (int number, bool typing)
     if (! view.headPlace (slotOwner, head)) { slotWindow.close(); return; }
     giveSlotWindowItsSpan();
     slotWindow.open (content, view.getBounds().getPosition() + head.roundToInt(), view.getBounds(), typing);
+}
+
+// --- Stage 4e.6: dynamics, lyrics and the annotation of a chord ---
+
+void EditionPage::editChordText (int kind)
+{
+    if (document == nullptr) return;
+    // The selected dynamics (or lyrics) first; else the leftmost selected chord.
+    for (const auto& text : selection.texts)
+        if (text.kind == kind) { beginChordText (text); return; }
+    if (! selection.texts.empty())
+    {
+        const auto first = *selection.texts.begin();
+        beginChordText ({ first.voice, first.chord, kind });
+        return;
+    }
+    maket::NoteRef leftmost;
+    if (! slotNote (leftmost)) { setNotice ("Select a chord first"); return; }
+    beginChordText ({ leftmost.voice, leftmost.chord, kind });
+}
+
+void EditionPage::beginChordText (const maket::TextRef& text)
+{
+    if (document == nullptr || text.kind < 0 || text.kind > 2) return;
+    const auto kind = (maket::dynamics::Kind) text.kind;
+    if (maket::dynamics::linkedSlots (*document).of (kind) <= 0)
+    {
+        setNotice (text.kind == 0 ? "This roll's slot table has no slot for dynamics" : text.kind == 1 ? "This roll's slot table has no slot for lyrics"
+                                                                                                          : "This roll's slot table has no slot for an annotation");
+        return;
+    }
+    const auto* chord = maket::edit::chordAt (*document, text.voice, text.chord);
+    if (chord == nullptr || chord->notes.empty()) return;
+
+    chordFieldMoving = true;            // (the keyboard focus goes to and fro in here; that is no leaving of the field)
+    slotWindow.close();
+    if (chordFieldOpen) takeChordText();
+    // The chord the field belongs to is selected, so that it can be seen which one is typed for.
+    maket::RollSelection chosen;
+    maket::edit::addChord (*document, chosen, text.voice, text.chord);
+    if (chosen != selection)
+    {
+        selection = chosen;
+        view.setSelection (selection);
+        selectionChanged();
+    }
+    if (! view.firstSelectedShows()) view.revealSelection();
+
+    chordFieldOf = text;
+    chordFieldOpen = true;
+    chordField.setText (maket::dynamics::textOf (*document, text.voice, text.chord, kind), false);
+    chordField.setTextToShowWhenEmpty (text.kind == 0 ? "p< f> o" : text.kind == 1 ? "lyrics" : "annotation", Theme::textMuted);
+    placeChordField();
+    chordField.setVisible (true);
+    chordField.toFront (false);
+    chordField.grabKeyboardFocus();
+    chordField.selectAll();
+    chordFieldMoving = false;
+}
+
+void EditionPage::placeChordField()
+{
+    if (! chordFieldOpen) return;
+    juce::Point<float> place;
+    if (! view.textPlace (chordFieldOf, place)) return;
+    const int width = chordFieldOf.kind == 2 ? 220 : 150, height = 24;
+    auto bounds = juce::Rectangle<int> (view.getX() + juce::roundToInt (place.x), view.getY() + juce::roundToInt (place.y) - height / 2, width, height);
+    chordField.setBounds (bounds.constrainedWithin (view.getBounds()));
+}
+
+void EditionPage::takeChordText()
+{
+    if (document == nullptr || ! chordFieldOpen) return;
+    const auto of = chordFieldOf;
+    const auto kind = (maket::dynamics::Kind) of.kind;
+    const auto typed = chordField.getText();
+    juce::String wrong;
+    const bool wasMoving = chordFieldMoving;
+    chordFieldMoving = true;
+    change (of.kind == 0 ? "Dynamics" : of.kind == 1 ? "Lyrics" : "Annotation", [&] (maket::Roll& roll, maket::RollSelection&)
+    {
+        bool changed = false;
+        const auto result = maket::dynamics::setText (roll, of.voice, of.chord, kind, typed, changed);
+        if (result.failed()) wrong = result.getErrorMessage();
+        return changed;
+    });
+    chordFieldMoving = wasMoving;
+    if (wrong.isNotEmpty()) setNotice (wrong);
+}
+
+void EditionPage::endChordText (bool take)
+{
+    if (! chordFieldOpen) return;
+    if (take) takeChordText();
+    chordFieldOpen = false;
+    chordField.setVisible (false);
+    if (view.isShowing()) view.grabKeyboardFocus();
+}
+
+void EditionPage::stepTexts (int delta)
+{
+    // bach's up and down with dynamics selected: a step louder or softer.
+    bool any = false;
+    for (const auto& text : selection.texts) any = any || text.kind == 0;
+    if (! any) { setNotice ("Up and down are for dynamics"); return; }
+    const auto chosen = selection.texts;
+    if (! change (delta > 0 ? "Louder" : "Softer", [&chosen, delta] (maket::Roll& roll, maket::RollSelection&)
+        {
+            bool done = false;
+            for (const auto& text : chosen)
+                if (text.kind == 0) done = maket::dynamics::stepChord (roll, text.voice, text.chord, delta) || done;
+            return done;
+        }, true))
+        setNotice (delta > 0 ? "No louder: ffff is the end of the row, and other marks stay" : "No softer: pppp is the end of the row, and other marks stay");
 }
 
 void EditionPage::giveSlotWindowItsSpan()
@@ -1252,6 +1396,24 @@ void EditionPage::endDrag (const juce::String& what)
 void EditionPage::deleteSelection()
 {
     if (selection.isEmpty()) { setNotice ("Nothing is selected."); return; }
+    if (! selection.texts.empty())
+    {
+        // Stage 4e.6, as bach: the selected dynamics, lyrics and annotations go.
+        const auto chosen = selection.texts;
+        if (! change ("Delete", [&chosen] (maket::Roll& roll, maket::RollSelection&)
+            {
+                bool done = false;
+                for (const auto& text : chosen)
+                {
+                    bool changed = false;
+                    maket::dynamics::setText (roll, text.voice, text.chord, (maket::dynamics::Kind) text.kind, {}, changed);
+                    done = done || changed;
+                }
+                return done;
+            }))
+            setNotice ("Nothing was deleted: the chord is locked");
+        return;
+    }
     if (! selection.points.empty())
     {
         // Stage 4e.2, as bach: the selected glide points go; a selected tail goes back to the pitch of its note.
@@ -1572,6 +1734,14 @@ void EditionPage::noteKey (NoteKey key)
     // --- Stage 4e.2: with glide points or tails selected the arrows are theirs, as in bach: up and down the pitch
     //     of the points; left and right (with or without the key of "longer") the duration, when only tails are
     //     selected; the trim keys trim. ---
+    // --- Stage 4e.6: with dynamics selected, up and down make them a step louder or softer (K48, K49). ---
+    if (! selection.texts.empty())
+    {
+        if (key == K::up)           stepTexts (1);
+        else if (key == K::down)    stepTexts (-1);
+        else setNotice ("That key is for notes: select notes first.");
+        return;
+    }
     if (! selection.points.empty())
     {
         const bool tails = edit::onlyTails (selection);
@@ -1690,6 +1860,7 @@ void EditionPage::applyViewSettings()
     for (const auto& word : numbers)
         if (word.getIntValue() > 0) curveSlots.push_back (word.getIntValue());
     view.setCurves (settings.isOn ("showCurves"), curveSlots, settings.getInt ("curveStrength"));
+    view.setChordTexts (settings.isOn ("showDynamics"), settings.isOn ("showLyrics"), settings.isOn ("showAnnotations"));
 }
 
 void EditionPage::settingsChanged()
@@ -1708,7 +1879,7 @@ void EditionPage::setSetting (const char* key, const juce::String& value)
 
 void EditionPage::showViewSettings()
 {
-    enum { pitch = 1, onsets, tails, fixedGrid, linearSnap, linearJump, linearSound, stems, lines, groups, slotText, curvesOn, periodFirst = 100, slotSizeFirst = 400, partsFirst = 200, stepFirst = 300, curveSlotFirst = 500, curveStrengthFirst = 600 };
+    enum { pitch = 1, onsets, tails, fixedGrid, linearSnap, linearJump, linearSound, stems, lines, groups, slotText, curvesOn, dynamicsOn, lyricsOn, annotationsOn, periodFirst = 100, slotSizeFirst = 400, partsFirst = 200, stepFirst = 300, curveSlotFirst = 500, curveStrengthFirst = 600 };
     static const int periods[] = { 250, 500, 1000, 2000, 5000, 10000 };
     static const int parts[] = { 1, 2, 3, 4, 5, 8, 10, 16 };
     static const int steps[] = { 10, 25, 50, 100, 125, 200, 250, 500, 1000 };
@@ -1762,6 +1933,10 @@ void EditionPage::showViewSettings()
         if (! listed) sizes.addItem (slotSizeFirst + now, juce::String (now) + " pt", true, true);     // one set under Preferences
         menu.addSubMenu ("   Size of that text", sizes, settings.isOn ("showSlotText"));
     }
+    // Stage 4e.6: what the chords say at the staff.
+    toggle (menu, dynamicsOn, "showDynamics", "Dynamics");
+    toggle (menu, lyricsOn, "showLyrics", "Lyrics");
+    toggle (menu, annotationsOn, "showAnnotations", "Annotations");
     // Stage 4e.4: the curves behind the notes, slot by slot.
     toggle (menu, curvesOn, "showCurves", "Curves behind the notes");
     {
@@ -1843,6 +2018,9 @@ void EditionPage::showViewSettings()
             case groups:            flip ("showGroups"); return;
             case slotText:          flip ("showSlotText"); return;
             case curvesOn:          flip ("showCurves"); return;
+            case dynamicsOn:        flip ("showDynamics"); return;
+            case lyricsOn:          flip ("showLyrics"); return;
+            case annotationsOn:     flip ("showAnnotations"); return;
 
             default: break;
         }
@@ -2616,6 +2794,40 @@ void EditionPage::refreshInspector()
         return text;
     };
 
+    if (! selection.texts.empty())
+    {
+        // Stage 4e.6: dynamics, lyrics or annotations selected by themselves.
+        const auto first = *selection.texts.begin();
+        const auto textKind = (maket::dynamics::Kind) first.kind;
+        kind = first.kind == 0 ? "Dynamics" : first.kind == 1 ? "Lyrics" : "Annotation";
+        if (selection.texts.size() == 1)
+        {
+            name = maket::dynamics::textOf (roll, first.voice, first.chord, textKind);
+            fields.push_back ({ first.kind == 0 ? "Marks and hairpins" : "Text", name, [this, first, textKind] (const juce::String& typed)
+            {
+                juce::String wrong;
+                change (first.kind == 0 ? "Dynamics" : first.kind == 1 ? "Lyrics" : "Annotation", [&] (maket::Roll& r, maket::RollSelection&)
+                {
+                    bool changed = false;
+                    const auto result = maket::dynamics::setText (r, first.voice, first.chord, textKind, typed, changed);
+                    if (result.failed()) wrong = result.getErrorMessage();
+                    return changed;
+                });
+                return wrong;
+            } });
+            if (const auto* chord = maket::edit::chordAt (roll, first.voice, first.chord))
+                fields.push_back ({ "Of the chord at (ms)", numberText (chord->onset), nullptr });
+            fields.push_back ({ "Voice", voiceLabel (first.voice), nullptr });
+        }
+        else name = juce::String ((int) selection.texts.size()) + " selected";
+        note = first.kind == 0 ? juce::String::fromUTF8 ("\xe2\x86\x91 and \xe2\x86\x93 make dynamics a step louder or softer. Enter or a double click types them, \xe2\x8c\xab deletes them. "
+                                                         "Marks: pppp to ffff, mp, mf, sfz, fp, o (to nothing), and words such as sub. or cresc. "
+                                                         "Hairpins after a mark: <  >  <<  >>  _<_  _>_  _ ; a number from 0 to 1 before a mark places it along the note.")
+                               : juce::String::fromUTF8 ("Enter or a double click types it, \xe2\x8c\xab deletes it.")
+                                     + (first.kind == 1 ? " A syllable that ends with - gets dashes to the next piece of lyrics." : juce::String());
+        inspector->showFields (this, kind, name, std::move (fields), note);
+        return;
+    }
     const auto sum = maket::edit::summary (roll, selection);
     if (! selection.points.empty())
     {

@@ -147,7 +147,7 @@ void testSlotEdit (const juce::File& work, const juce::File& temp)
         const auto before = maket::writeBachRollText (roll);
         const auto wrong = slots::setContent (roll, { { 0, 0, 0 } }, 4, "llll", "[ detune 12", changed);
         ok = ok && wrong.failed() && wrong.getErrorMessage().isNotEmpty() && ! changed && maket::writeBachRollText (roll) == before;
-        ok = ok && slots::isTyped ("text") && slots::isTyped ("llll") && ! slots::isTyped ("function") && ! slots::isTyped ("dynamics");
+        ok = ok && slots::isTyped ("text") && slots::isTyped ("llll") && ! slots::isTyped ("function") && slots::isTyped ("dynamics") && ! slots::isTyped ("articulations");      // (dynamics are typed from stage 4e.6 on)
         checkRow (ok, "A typed message is read as bach's llll (words, numbers, lists in square brackets) and shown again as bach writes it; "
                       "text that cannot be read is refused with the reason and changes nothing");
     }

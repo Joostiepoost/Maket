@@ -181,10 +181,10 @@ void testSlotClip (const juce::File& work)
         ok = ok && clip.what == slots::SlotClip::What::allSlots && clip.entries.size() == 30 && clip.describe() == "all slots of a note"
                 && clip.engine == slots::engineId (VoiceEngine::conTimbre)
                 && slots::paste (roll, { below, synth }, clip, 0, false, pasted).wasOk() && pasted.notes == 2 && pasted.otherEngine == 1 && pasted.leftOut == 0;
-        // The same engine: the note's slots are those of the copy; what it held and the copy does not, is gone.
+        // The same engine: the note gets every slot the copy holds; what it held and the copy does not, stays.
         const auto& same = noteOf (roll, below);
         ok = ok && slots::contentText (same, 1, "text") == "flute.ordinario" && curves::pointsOf (same, 2).size() == 4 && curves::pointsOf (same, 3).size() == 1
-                && slots::contentText (same, 21, "text") == "la" && ! slots::holds (same, 4) && same.slots.size() == 4;
+                && slots::contentText (same, 21, "text") == "la" && slots::contentText (same, 4, "llll") == "vibrato 3" && same.slots.size() == 5;
         // Another engine (rule 4): it keeps its own sound and lanes and gets slot 2 and the general slots.
         const auto& other = noteOf (roll, synth);
         ok = ok && slots::contentText (other, 1, "text") == "saw" && curves::pointsOf (other, 5).size() == 1 && curves::pointsOf (other, 2).size() == 4
@@ -194,8 +194,8 @@ void testSlotClip (const juce::File& work)
         for (auto& info : foreign.slotInfo) if (info.number == 21) info.type = "llll";
         ok = ok && slots::paste (foreign, { first }, clip, 0, false, pasted).wasOk() && pasted.leftOut == 1
                 && ! slots::holds (noteOf (foreign, first), 21) && slots::contentText (noteOf (foreign, first), 1, "text") == "flute.ordinario";
-        checkRow (ok, "All slots of a note are copied together (S7, K36, P6) and replace the slots of the notes they are pasted to; a note of another engine keeps its own "
-                      "engine slots and gets the dynamic and the general slots (rule 4); a slot that is of another kind in the roll it lands in is left out");
+        checkRow (ok, "All slots of a note are copied together (S7, K36, P6); pasted, every slot that held something replaces the note's, an empty one leaves the note's "
+                      "alone; a note of another engine gets the dynamic and the general slots only (rule 4); a slot that is of another kind in the roll it lands in is left out");
     }
 
     // --- Cutting, and the keys ---

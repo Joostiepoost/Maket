@@ -60,17 +60,34 @@ struct PointRef
     }
 };
 
+/** Stage 4e.6: the dynamics, the lyrics or the annotation of a chord, as a thing that can be selected (bach selects
+    them with a click). `kind`: 0 dynamics, 1 lyrics, 2 annotation (maket::dynamics::Kind). */
+struct TextRef
+{
+    int voice = -1, chord = -1, kind = 0;
+
+    bool operator== (const TextRef& o) const    { return voice == o.voice && chord == o.chord && kind == o.kind; }
+    bool operator<  (const TextRef& o) const
+    {
+        if (voice != o.voice) return voice < o.voice;
+        if (chord != o.chord) return chord < o.chord;
+        return kind < o.kind;
+    }
+};
+
 struct RollSelection
 {
     std::set<NoteRef> notes;
     int voice = -1;             // a voice selected as such (reached by going out from a chord); then `notes` is empty
     std::set<PointRef> points;  // stage 4e.2: glide points and tails selected by themselves; then `notes` is empty and `voice` -1
+    std::set<TextRef> texts;    // stage 4e.6: dynamics, lyrics, annotations selected by themselves; then all the others are empty
 
-    bool isEmpty() const                        { return notes.empty() && voice < 0 && points.empty(); }
+    bool isEmpty() const                        { return notes.empty() && voice < 0 && points.empty() && texts.empty(); }
     bool has (const NoteRef& r) const           { return notes.find (r) != notes.end(); }
     bool hasPoint (const PointRef& r) const     { return points.find (r) != points.end(); }
-    void clear()                                { notes.clear(); voice = -1; points.clear(); }
-    bool operator== (const RollSelection& o) const  { return notes == o.notes && voice == o.voice && points == o.points; }
+    bool hasText (const TextRef& r) const       { return texts.find (r) != texts.end(); }
+    void clear()                                { notes.clear(); voice = -1; points.clear(); texts.clear(); }
+    bool operator== (const RollSelection& o) const  { return notes == o.notes && voice == o.voice && points == o.points && texts == o.texts; }
     bool operator!= (const RollSelection& o) const  { return ! (*this == o); }
 };
 

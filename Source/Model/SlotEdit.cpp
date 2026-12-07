@@ -1,6 +1,7 @@
 // SlotEdit.cpp — see SlotEdit.h.
 
 #include "SlotEdit.h"
+#include "Dynamics.h"
 #include "../Formats/LlllText.h"
 
 #include <algorithm>
@@ -59,7 +60,7 @@ int neighbourSlot (const Roll& roll, int voice, const Plan& plan, int number, in
     return shown[(size_t) (((at + (step > 0 ? 1 : -1)) % count + count) % count)].number;
 }
 
-bool isTyped (const juce::String& kind)     { return kind == "text" || kind == "llll"; }
+bool isTyped (const juce::String& kind)     { return kind == "text" || kind == "llll" || kind == "dynamics"; }      // (dynamics: stage 4e.6)
 
 bool holds (const Note& note, int number)
 {
@@ -71,6 +72,7 @@ juce::String contentText (const Note& note, int number, const juce::String& kind
 {
     const auto* s = note.slot (number);
     if (s == nullptr || s->content.size() == 0) return {};
+    if (kind == "dynamics") return dynamics::toText (dynamics::fromContent (s->content));      // as it is typed: "p< f"
     if (kind == "text")
     {
         // A text is one word to bach; a file that holds several is read as their line.
@@ -95,6 +97,7 @@ juce::Result setContent (Roll& roll, const std::vector<NoteRef>& notes, int numb
     if (text.isNotEmpty())
     {
         if (kind == "text") content.items.push_back (Llll::makeSymbol (text));
+        else if (kind == "dynamics") content = dynamics::toContent (dynamics::parse (text));       // as bach saves them
         else
         {
             const auto read = readLlllText (text, content);

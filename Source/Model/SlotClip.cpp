@@ -244,10 +244,9 @@ juce::Result paste (Roll& roll, const std::vector<NoteRef>& notes, const SlotCli
             const auto& voice = roll.voices[(size_t) ref.voice];
             const auto engine = voice.engine.isNotEmpty() ? voice.engine : engineId (engines[(size_t) ref.voice]);
             // Rule 4: a note of another engine keeps its own engine slots; it gets slot 2 and the general slots.
+            // A slot that was empty in the copy leaves the note's own slot alone (Joost, 7 Dec).
             const bool other = losesSlots (clip.engine, engine);
             const auto shared = [] (int number) { return number == 2 || (number >= 20 && number <= 24); };
-            note->slots.erase (std::remove_if (note->slots.begin(), note->slots.end(),
-                                               [&] (const SlotValue& value) { return ! other || shared (value.number); }), note->slots.end());
             for (const auto& entry : clip.entries)
             {
                 if (entry.empty || (other && ! shared (entry.number))) continue;

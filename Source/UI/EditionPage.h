@@ -25,6 +25,7 @@
 #include "../Model/SlotPlan.h"
 #include "../Model/SlotEdit.h"
 #include "SlotWindow.h"
+#include "ChordField.h"
 #include "../Model/Bindings.h"
 #include "../Model/RollEdit.h"
 #include "../Model/Settings.h"
@@ -148,6 +149,10 @@ public:
     /** bach's Cmd-V with the Ctrl key: as Paste; copied points of a curve leave the points between them in place. */
     void pasteKeeping();
     static bool canPasteSlot();
+    // Stage 4e.6: bach's Cmd-Shift-D and Cmd-Shift-L: the dynamics or the lyrics of the leftmost selected chord (or the
+    // selected dynamics or lyrics) are typed under the staff. `kind`: 0 dynamics, 1 lyrics, 2 annotation.
+    void editChordText (int kind);
+    bool canEditChordText() const       { return ! selection.notes.empty() || ! selection.texts.empty(); }
 
     // --- Stage 4e.1: engines and the slot table ---
 
@@ -273,6 +278,15 @@ private:
     maket::RollSelection dragSelection;
     int velocityDragged = 0;        // stage 4c.1: steps of velocity in the drag under way, for the inspector
     SlotWindow slotWindow;              // stage 4e.3
+    // Stage 4e.6: the field for a chord's dynamics, lyrics or annotation.
+    ChordField chordField;
+    maket::TextRef chordFieldOf;
+    bool chordFieldOpen = false, chordFieldMoving = false;
+    void beginChordText (const maket::TextRef&);
+    void endChordText (bool take);
+    void takeChordText();
+    void placeChordField();
+    void stepTexts (int delta);
     maket::NoteRef slotOwner;           // the note the window is of
     bool keepSlotWindow = false;        // the change under way comes from the window itself
     bool dragOfNewPoint = false;    // stage 4e.2: the drag moves a glide point made by the same press (one step to undo)

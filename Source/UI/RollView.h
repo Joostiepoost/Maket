@@ -31,6 +31,7 @@
 #include "../Model/Roll.h"
 #include "../Model/RollEdit.h"
 #include "../Model/CurveEdit.h"
+#include "../Model/Dynamics.h"
 #include "../Notation/Glides.h"
 #include "../Notation/Staves.h"
 
@@ -139,6 +140,12 @@ public:
     /** Stage 4e.3: where the head of a note is drawn now (its right edge, at its middle height), for the slot
         window; false when the note is not there. */
     bool headPlace (const maket::NoteRef&, juce::Point<float>& place) const;
+    /** Stage 4e.6: the dynamics (with their hairpins) and the lyrics under the staves, the annotations over them. */
+    void setChordTexts (bool dynamics, bool lyrics, bool annotations);
+    /** Where a chord's dynamics, lyrics or annotation are typed: the left end and the middle of the line of a field. */
+    bool textPlace (const maket::TextRef&, juce::Point<float>& place) const;
+    /** A double click on dynamics, lyrics or an annotation: they are to be typed. */
+    std::function<void (const maket::TextRef&)> onTextEditWanted;
     /** Stage 4e.4: where that note begins (its onset) and ends across. */
     bool noteSpan (const maket::NoteRef&, float& startX, float& endX) const;
     /** Stage 4e.3: called at every press of the mouse in the view, before anything else. */
@@ -270,12 +277,25 @@ private:
         int group = 0;              // stage 4d.2: bach's group it is drawn in (a beam over its chords), or 0
         std::vector<NoteItem> notes;
     };
+    struct TextItem     // stage 4e.6: what a chord says under or over the staff
+    {
+        int kind = 0;               // 0 dynamics, 1 lyrics, 2 annotation
+        int chord = 0;              // its place in the voice, as the Roll has it
+        double onset = 0.0, end = 0.0;      // ms: of the note that bears it
+        maket::dynamics::Dynamics marks;    // dynamics
+        std::vector<double> glide;          // … and where that note's glide points stand, from 0 to 1
+        juce::String text;                  // lyrics, annotation
+        bool selected = false;
+        juce::Rectangle<float> bounds;      // where it was drawn last: for the mouse
+    };
     struct VoiceItem
     {
         maket::notation::VoicePlace place;
         juce::String name;
         int flags = 0;
         std::vector<ChordItem> chords;
+        std::vector<TextItem> texts;        // in the order of the chords, the kinds of a chord together
+        double lowUnits = 0.0, highUnits = 0.0;     // its lowest and its highest note (its staff, when it has no notes)
     };
     struct MarkerItem
     {
@@ -356,6 +376,10 @@ private:
     bool stemsShown = true, durationLinesShown = true, groupsShown = true;
     bool slotTextShown = true;          // stage 4e.3
     int slotTextSize = 11;
+    bool dynamicsShown = true, lyricsShown = true, annotationsShown = true;     // stage 4e.6
+    void paintTexts (juce::Graphics&, juce::Rectangle<int> area);
+    float textLineY (const VoiceItem&, int kind) const;
+    bool textAt (juce::Point<float>, maket::TextRef&) const;
     bool curvesShown = true;            // stage 4e.4
     std::vector<int> curveSlots { 2, 3 };
     int curveStrength = 55;

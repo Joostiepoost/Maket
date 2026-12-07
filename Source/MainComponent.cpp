@@ -408,7 +408,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
         c.add (cmdNoteKey + i);
     c.add (cmdLinearEdit);
     for (auto id : { cmdCut, cmdCopy, cmdPaste, cmdPasteInPlace, cmdPasteReplace, cmdAlign, cmdDistribute, cmdLegato, cmdRippleDelete, cmdAlignMerge, cmdGroup,
-                     cmdNewSnippet, cmdEnginesFromChannels, cmdApplyTable, cmdSlotNext, cmdSlotPrevious, cmdSlotCopyAll, cmdSlotPasteKeeping })
+                     cmdNewSnippet, cmdEnginesFromChannels, cmdApplyTable, cmdSlotNext, cmdSlotPrevious, cmdSlotCopyAll, cmdSlotPasteKeeping, cmdEditDynamics, cmdEditLyrics })
         c.add (id);
     for (int slot = 1; slot <= 30; ++slot)
         c.add (cmdSlotOpen + slot);
@@ -468,6 +468,16 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         // Active with nothing selected too: the key then says so in the roll's bar, where a command that is
         // not active makes the Mac sound its alert at every press.
         info.setActive (rollInFront);
+        return;
+    }
+    if (id == cmdEditDynamics || id == cmdEditLyrics)
+    {
+        // Stage 4e.6: bach's Cmd-Shift-D and Cmd-Shift-L.
+        const char* binding = id == cmdEditDynamics ? "chord.editDynamics" : "chord.editLyrics";
+        if (const auto* about = maket::Bindings::find (binding))
+            info.setInfo (juce::String::fromUTF8 (about->label), juce::String::fromUTF8 (about->help), "Notes", 0);
+        addKey (info, binding);
+        info.setActive (rollInFront && editor()->canEditChordText());
         return;
     }
     if (id == cmdSlotCopyAll || id == cmdSlotPasteKeeping)
@@ -913,6 +923,8 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdPasteInPlace:       edition->pasteClip (EditionPage::Paste::inPlace);   commandManager.commandStatusChanged(); return true;
             case cmdPasteReplace:       edition->pasteClip (EditionPage::Paste::replace);   commandManager.commandStatusChanged(); return true;
             case cmdSlotCopyAll:        edition->copyAllSlots();                            commandManager.commandStatusChanged(); return true;
+            case cmdEditDynamics:       edition->editChordText (0);                         return true;
+            case cmdEditLyrics:         edition->editChordText (1);                         return true;
             case cmdSlotPasteKeeping:   edition->pasteKeeping();                            commandManager.commandStatusChanged(); return true;
             case cmdAlign:              edition->alignSelection();          return true;
             case cmdAlignMerge:         edition->alignMergeSelection();     return true;
@@ -1080,6 +1092,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
             m.addCommandItem (&commandManager, id);
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdGroup);
+        m.addSeparator();
+        m.addCommandItem (&commandManager, cmdEditDynamics);       // stage 4e.6
+        m.addCommandItem (&commandManager, cmdEditLyrics);
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdEnginesFromChannels);
         m.addCommandItem (&commandManager, cmdApplyTable);

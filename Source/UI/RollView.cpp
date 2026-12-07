@@ -175,6 +175,9 @@ void RollView::markSelection()
             }
             c.selected = all;
         }
+    for (auto& v : voices)
+        for (auto& t : v.texts)
+            t.selected = selected.hasText ({ v.place.voice, t.chord, t.kind });
 }
 
 void RollView::revealSelection()
@@ -253,6 +256,58 @@ void RollView::setSlotText (bool shown, int size)
     slotTextSize = size;
     if (hasRoll()) { rebuild(); setSelection (selected); }
     paperLayer.repaint();           // the notes are drawn on the paper's own layer
+}
+
+void RollView::setChordTexts (bool dynamics, bool lyrics, bool annotations)
+{
+    if (dynamics == dynamicsShown && lyrics == lyricsShown && annotations == annotationsShown) return;
+    dynamicsShown = dynamics;
+    lyricsShown = lyrics;
+    annotationsShown = annotations;
+    if (hasRoll()) { rebuild(); setSelection (selected); markSelection(); }
+    paperLayer.repaint();
+}
+
+float RollView::textLineY (const VoiceItem& v, int kind) const
+{
+    // Dynamics under the staff and under the voice's lowest note; the lyrics under them; the annotation over the
+    // staff and over the stems of the highest notes. One line per voice, so that a phrase reads as a line.
+    const float space = spacePixels();
+    const float staffTop = (float) yOf (v.place.offset + v.place.clef.topUnits()), staffBottom = (float) yOf (v.place.offset + v.place.clef.bottomUnits());
+    if (kind == 2) return juce::jmin (staffTop - 2.6f * space, (float) yOf (v.highUnits) - 5.0f * space);
+    const float dynamicsY = juce::jmax (staffBottom + 3.0f * space, (float) yOf (v.lowUnits) + 2.6f * space);
+    return kind == 0 ? dynamicsY : dynamicsY + 2.9f * space;
+}
+
+bool RollView::textPlace (const maket::TextRef& ref, juce::Point<float>& place) const
+{
+    for (const auto& v : voices)
+    {
+        if (v.place.voice != ref.voice || v.place.hidden) continue;
+        for (const auto& c : v.chords)
+            if (c.index == ref.chord)
+            {
+                place = { (float) xOf (c.onset) - 0.6f * spacePixels(), textLineY (v, ref.kind) };
+                return true;
+            }
+    }
+    return false;
+}
+
+bool RollView::textAt (juce::Point<float> at, maket::TextRef& found) const
+{
+    if (! rollArea().toFloat().contains (at)) return false;
+    for (const auto& v : voices)
+    {
+        if (v.place.hidden) continue;
+        for (const auto& t : v.texts)
+            if (t.bounds.expanded (3.0f).contains (at))
+            {
+                found = { v.place.voice, t.chord, t.kind };
+                return true;
+            }
+    }
+    return false;
 }
 
 void RollView::setCurves (bool shown, const std::vector<int>& slotNumbers, int strength)
@@ -492,6 +547,7 @@ void RollView::rebuild()
         }
     }
 
+    const auto linked = maket::dynamics::linkedSlots (roll);       // stage 4e.6: the slots drawn at the staff
     for (const auto& place : layout.voices)
     {
         VoiceItem item;
@@ -621,6 +677,46 @@ void RollView::rebuild()
 
             item.chords.push_back (std::move (c));
         }
+
+        // Stage 4e.6: what the chords say under and over the staff, and how far the voice's notes reach.
+        item.lowUnits = place.offset + place.clef.bottomUnits();
+        item.highUnits = place.offset + place.clef.topUnits();
+        for (const auto& c : item.chords)
+        {
+            item.lowUnits = juce::jmax (item.lowUnits, c.bottomUnits);
+            item.highUnits = juce::jmin (item.highUnits, c.topUnits);
+        }
+        if (linked.dynamics > 0 || linked.lyrics > 0 || linked.annotation > 0)
+            for (const auto& chord : voice.chords)
+            {
+                if (chord.notes.empty()) continue;
+                const int index = (int) (&chord - voice.chords.data());
+                for (int kind = 0; kind <= 2; ++kind)
+                {
+                    if ((kind == 0 && ! dynamicsShown) || (kind == 1 && ! lyricsShown) || (kind == 2 && ! annotationsShown)) continue;
+                    const int slot = linked.of ((maket::dynamics::Kind) kind);
+                    const int bearer = maket::dynamics::bearerOf (chord, slot);
+                    if (bearer < 0) continue;
+                    const auto& note = chord.notes[(size_t) bearer];
+                    TextItem text;
+                    text.kind = kind;
+                    text.chord = index;
+                    text.onset = chord.onset;
+                    text.end = chord.onset + note.duration;
+                    if (kind == 0)
+                    {
+                        text.marks = maket::dynamics::fromContent (note.slot (slot)->content);
+                        for (size_t b = 1; b < note.breakpoints.size(); ++b) text.glide.push_back (note.breakpoints[b].position);
+                        if (text.marks.isEmpty()) continue;
+                    }
+                    else
+                    {
+                        text.text = maket::dynamics::textOf (roll, place.voice, index, (maket::dynamics::Kind) kind);
+                        if (text.text.isEmpty()) continue;
+                    }
+                    item.texts.push_back (std::move (text));
+                }
+            }
         voices.push_back (std::move (item));
     }
 
@@ -874,6 +970,7 @@ void RollView::paintPaper (juce::Graphics& g)
             paintStaves (g, area.getX(), area.getRight());
             paintMarkers (g, area, false);
             paintNotes (g, area);
+            paintTexts (g, area);
             paintMarkers (g, area, true);
         }
         paintHeader (g, { 0, rulerHeight, headerWidth(), area.getHeight() });
@@ -1296,6 +1393,26 @@ void RollView::mouseDown (const juce::MouseEvent& e)
     if (! hasRoll()) return;
     grabKeyboardFocus();
 
+    // Stage 4e.6: a click on dynamics, lyrics or an annotation selects them, as in bach; with the key that adds to a
+    // selection it joins the selected ones or leaves them.
+    if (maket::TextRef text; ! e.mods.isPopupMenu() && e.y > rulerHeight && textAt (e.position, text) && hitAt (e.position).part == Part::none)
+    {
+        maket::RollSelection next;
+        if (mouseIs ("mouse.roll.add", e.mods))
+        {
+            next.texts = selected.texts;
+            if (next.hasText (text)) next.texts.erase (text);
+            else next.texts.insert (text);
+        }
+        else next.texts.insert (text);
+        if (next != selected)
+        {
+            setSelection (next);
+            if (onSelectionChanged) onSelectionChanged (next);
+        }
+        return;
+    }
+
     // A click on a voice's name, or left of the paper on its staves (the clefs): the voice is selected, as in bach
     // (Joost at the test of 4e.2: "I can't seem to select voices in Maket itself"). Until now a voice could only
     // be reached with the keys, by going out from a chord.
@@ -1626,6 +1743,12 @@ void RollView::mouseDoubleClick (const juce::MouseEvent& e)
     // with the mouse: bach's click with the command key lets the selection sound in Maket.
     if (! hasRoll() || e.mods.isRightButtonDown() || addedKeys (e.mods) != 0 || ! rollArea().contains (e.getPosition()) || e.y < rulerHeight) return;
     if (hitAt (e.position).part != Part::none || (dilationShown && dilationPartAt (e.position) != DilationPart::none)) return;
+    // Stage 4e.6: a double click on dynamics, lyrics or an annotation types them (bach: lyrics are edited directly).
+    if (maket::TextRef text; textAt (e.position, text))
+    {
+        if (onTextEditWanted) onTextEditWanted (text);
+        return;
+    }
     const double units = unitsAt (e.position.y);
     const int voice = maket::notation::voiceAtUnits (rollLayout, units);
     if (voice >= 0 && timeAt (e.x) >= 0.0 && onAddChord)
@@ -2105,6 +2228,231 @@ void RollView::paintStaves (juce::Graphics& g, int fromX, int toX)
                 if (y < (float) (clip.getY() - 2) || y > (float) (clip.getBottom() + 2)) continue;
                 g.fillRect (juce::Rectangle<float> ((float) fromX, y - thickness * 0.5f, (float) (toX - fromX), thickness));
             }
+    }
+}
+
+namespace
+{
+    // Stage 4e.6: the signs of dynamics in Bravura (SMuFL): whole marks where the font has them, else letter by letter.
+    juce::juce_wchar wholeDynamicSign (const juce::String& word)
+    {
+        static const std::map<juce::String, juce::juce_wchar> signs {
+            { "p", 0xE520 }, { "m", 0xE521 }, { "f", 0xE522 }, { "r", 0xE523 }, { "s", 0xE524 }, { "z", 0xE525 }, { "n", 0xE526 },
+            { "pppp", 0xE529 }, { "ppp", 0xE52A }, { "pp", 0xE52B }, { "mp", 0xE52C }, { "mf", 0xE52D }, { "pf", 0xE52E }, { "ff", 0xE52F },
+            { "fff", 0xE530 }, { "ffff", 0xE531 }, { "fp", 0xE534 }, { "fz", 0xE535 }, { "sf", 0xE536 }, { "sfp", 0xE537 }, { "sfpp", 0xE538 },
+            { "sfz", 0xE539 }, { "sfzp", 0xE53A }, { "sffz", 0xE53B }, { "rf", 0xE53C }, { "rfz", 0xE53D } };
+        const auto found = signs.find (word);
+        return found != signs.end() ? found->second : 0;
+    }
+
+    /** A dynamic sign as a path in staff spaces, its left edge at 0 and its base line at 0. */
+    juce::Path dynamicPath (MusicFont& font, const juce::String& word)
+    {
+        juce::Path whole;
+        if (const auto sign = wholeDynamicSign (word); sign != 0) whole = font.path (sign);
+        if (whole.isEmpty())
+        {
+            float x = 0.0f;
+            for (int i = 0; i < word.length(); ++i)
+            {
+                const auto letter = wholeDynamicSign (juce::String::charToString (word[i]));
+                if (letter == 0) continue;
+                const auto& path = font.path (letter);
+                if (path.isEmpty()) continue;
+                const auto bounds = path.getBounds();
+                whole.addPath (path, juce::AffineTransform::translation (x - bounds.getX(), 0.0f));
+                x += bounds.getWidth() * 0.9f;
+            }
+        }
+        if (! whole.isEmpty()) whole.applyTransform (juce::AffineTransform::translation (-whole.getBounds().getX(), 0.0f));
+        return whole;
+    }
+
+    void strokeHairpin (juce::Graphics& g, maket::dynamics::Hairpin hairpin, float x1, float x2, float y, float aperture, float thickness, float dash)
+    {
+        using H = maket::dynamics::Hairpin;
+        if (x2 - x1 < 2.0f || hairpin == H::none) return;
+        const int way = maket::dynamics::direction (hairpin);
+        const bool dashed = hairpin == H::dashed || hairpin == H::crescendoDashed || hairpin == H::diminuendoDashed;
+        const bool bent = hairpin == H::crescendoExp || hairpin == H::diminuendoExp;
+        juce::Path lines;
+        if (way == 0)
+        {
+            lines.startNewSubPath (x1, y);
+            lines.lineTo (x2, y);
+        }
+        else
+            for (float side : { -1.0f, 1.0f })
+            {
+                // Closed at the soft end, open at the loud one; the "exponential" hairpin opens slowly, then fast.
+                const float closedX = way > 0 ? x1 : x2, openX = way > 0 ? x2 : x1;
+                lines.startNewSubPath (closedX, y);
+                if (bent) lines.quadraticTo (closedX + 0.6f * (openX - closedX), y, openX, y + side * aperture);
+                else      lines.lineTo (openX, y + side * aperture);
+            }
+        juce::PathStrokeType stroke (thickness, juce::PathStrokeType::curved, juce::PathStrokeType::butt);
+        if (dashed)
+        {
+            const float dashes[2] = { dash, dash };
+            juce::Path broken;
+            stroke.createDashedStroke (broken, lines, dashes, 2);
+            g.fillPath (broken);
+        }
+        else g.strokePath (lines, stroke);
+    }
+}
+
+void RollView::paintTexts (juce::Graphics& g, juce::Rectangle<int> area)
+{
+    auto& font = MusicFont::get();
+    const float space = spacePixels();
+    const float signSize = 0.82f * space;                           // a staff space of the dynamic signs
+    const auto wordFont = juce::Font (juce::FontOptions (juce::jmax (9.0f, 1.9f * space), juce::Font::italic));
+    const auto lyricFont = juce::Font (juce::FontOptions (juce::jmax (9.0f, 1.95f * space)));
+    const auto noteFont = juce::Font (juce::FontOptions (juce::jmax (9.0f, 1.75f * space)));
+    const float pad = 0.4f * space, aperture = 0.5f * space, thin = juce::jmax (1.0f, 0.13f * space);
+    const auto markInk = juce::Colour (0xff1c1c1c), annotationInk = juce::Colour (0xff4a4a4a);
+    const float fromX = (float) area.getX() - 40.0f * space, toX = (float) area.getRight() + 40.0f * space;
+
+    for (auto& v : voices)
+    {
+        if (v.place.hidden) continue;
+        for (auto& t : v.texts) t.bounds = {};
+
+        // The dynamics first lay out their marks, so that a hairpin after a last mark can run to the next chord that
+        // has dynamics.
+        struct Laid { TextItem* item; std::vector<float> left, right; };
+        std::vector<Laid> dynamics;
+        for (auto& t : v.texts)
+        {
+            if (t.kind != 0) continue;
+            Laid laid;
+            laid.item = &t;
+            const float x1 = (float) xOf (t.onset), x2 = (float) xOf (t.end);
+            for (int i = 0; i < (int) t.marks.marks.size(); ++i)
+            {
+                const auto& mark = t.marks.marks[(size_t) i];
+                float width = 0.0f, first = 0.0f;
+                for (int w = 0; w < mark.words.size(); ++w)
+                {
+                    const auto& word = mark.words[w];
+                    const float one = word == "o" ? 0.9f * space
+                                    : maket::dynamics::isSign (word) ? dynamicPath (font, word).getBounds().getWidth() * signSize
+                                                                     : juce::GlyphArrangement::getStringWidth (wordFont, word);
+                    if (w == 0) first = one;
+                    width += one + (w > 0 ? 0.45f * space : 0.0f);
+                }
+                // A sign is centred on its place; words begin there.
+                const float at = x1 + (float) maket::dynamics::placeOf (t.marks, i, t.glide) * (x2 - x1);
+                const bool centred = ! mark.words.isEmpty() && maket::dynamics::isSign (mark.words[0]);
+                const float left = centred ? at - 0.5f * first : at;
+                laid.left.push_back (left);
+                laid.right.push_back (left + width);
+            }
+            dynamics.push_back (std::move (laid));
+        }
+
+        const float dynamicsY = textLineY (v, 0);
+        for (size_t d = 0; d < dynamics.size(); ++d)
+        {
+            auto& t = *dynamics[d].item;
+            const auto& laid = dynamics[d];
+            if (laid.left.empty()) continue;
+            float endX = laid.right.back();
+            const auto lastHairpin = t.marks.marks.back().toNext;
+            if (lastHairpin != maket::dynamics::Hairpin::none)
+            {
+                // To the next chord with dynamics; without one, to the end of the note, or a short one after it.
+                if (d + 1 < dynamics.size() && ! dynamics[d + 1].left.empty()) endX = dynamics[d + 1].left.front() - pad;
+                else endX = juce::jmax ((float) xOf (t.end), laid.right.back() + 5.0f * space);
+            }
+            if (endX < fromX || laid.left.front() > toX) { t.bounds = {}; continue; }
+
+            const auto colour = t.selected ? selectionColour : markInk;
+            g.setColour (colour);
+            for (int i = 0; i < (int) t.marks.marks.size(); ++i)
+            {
+                const auto& mark = t.marks.marks[(size_t) i];
+                float x = laid.left[(size_t) i];
+                for (int w = 0; w < mark.words.size(); ++w)
+                {
+                    const auto& word = mark.words[w];
+                    if (w > 0) x += 0.45f * space;
+                    if (word == "o")
+                    {
+                        // Niente: bach's small circle.
+                        g.drawEllipse (x + 0.1f * space, dynamicsY - 0.35f * space, 0.7f * space, 0.7f * space, thin);
+                        x += 0.9f * space;
+                    }
+                    else if (maket::dynamics::isSign (word))
+                    {
+                        const auto path = dynamicPath (font, word);
+                        g.fillPath (path, juce::AffineTransform::scale (signSize).translated (x, dynamicsY + 0.55f * space));
+                        x += path.getBounds().getWidth() * signSize;
+                    }
+                    else
+                    {
+                        g.setFont (wordFont);
+                        const float width = juce::GlyphArrangement::getStringWidth (wordFont, word);
+                        g.drawText (word, juce::Rectangle<float> (x, dynamicsY - 1.3f * space, width + 2.0f, 2.6f * space), juce::Justification::centredLeft, false);
+                        x += width;
+                    }
+                }
+                // The hairpin to the next mark, or on from the last one.
+                const bool last = i + 1 == (int) t.marks.marks.size();
+                const float from = laid.right[(size_t) i] + pad, to = last ? endX : laid.left[(size_t) i + 1] - pad;
+                strokeHairpin (g, mark.toNext, from, to, dynamicsY, aperture, thin, juce::jmax (2.0f, 0.6f * space));
+            }
+            t.bounds = juce::Rectangle<float>::leftTopRightBottom (laid.left.front(), dynamicsY - 1.3f * space, juce::jmax (endX, laid.right.back()), dynamicsY + 1.3f * space);
+        }
+
+        // Lyrics: centred under the chord; a syllable that ends with "-" sends dashes to the next piece of lyrics.
+        const float lyricsY = textLineY (v, 1);
+        const TextItem* before = nullptr;
+        float beforeRight = 0.0f;
+        for (auto& t : v.texts)
+        {
+            if (t.kind != 1) continue;
+            const bool goesOn = t.text.endsWithChar ('-') && t.text.length() > 1;
+            const auto shown = goesOn ? t.text.dropLastCharacters (1) : t.text;
+            const float width = juce::GlyphArrangement::getStringWidth (lyricFont, shown);
+            const float left = (float) xOf (t.onset) - 0.5f * width;
+            t.bounds = { left, lyricsY - 1.2f * space, width, 2.4f * space };
+            if (before != nullptr && left - beforeRight > 1.2f * space)
+            {
+                g.setColour (before->selected ? selectionColour : markInk);
+                const float dashes[2] = { 0.7f * space, 0.9f * space };
+                g.drawDashedLine (juce::Line<float> (beforeRight + 0.5f * space, lyricsY + 0.1f * space, left - 0.5f * space, lyricsY + 0.1f * space), dashes, 2, thin);
+            }
+            if (left <= toX && left + width >= fromX)
+            {
+                g.setColour (t.selected ? selectionColour : markInk);
+                g.setFont (lyricFont);
+                g.drawText (shown, t.bounds.expanded (2.0f, 0.0f), juce::Justification::centred, false);
+            }
+            before = goesOn ? &t : nullptr;
+            beforeRight = left + width;
+        }
+        if (before != nullptr)
+        {
+            // The last syllable asks for more and nothing follows: one dash says so.
+            g.setColour (before->selected ? selectionColour : markInk);
+            g.fillRect (juce::Rectangle<float> (beforeRight + 0.3f * space, lyricsY + 0.1f * space - 0.5f * thin, 0.7f * space, thin));
+        }
+
+        // The annotation: over the staff, beginning at the chord.
+        const float annotationY = textLineY (v, 2);
+        for (auto& t : v.texts)
+        {
+            if (t.kind != 2) continue;
+            const float width = juce::GlyphArrangement::getStringWidth (noteFont, t.text);
+            const float left = (float) xOf (t.onset) - 0.6f * space;
+            t.bounds = { left, annotationY - 1.1f * space, width, 2.2f * space };
+            if (left > toX || left + width < fromX) continue;
+            g.setColour (t.selected ? selectionColour : annotationInk);
+            g.setFont (noteFont);
+            g.drawText (t.text, t.bounds.expanded (2.0f, 0.0f), juce::Justification::centredLeft, false);
+        }
     }
 }
 

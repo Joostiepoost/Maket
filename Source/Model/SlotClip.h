@@ -67,8 +67,9 @@ struct Pasted
     int leftOut = 0;        // slots that did not fit the table of this roll
 };
 /** Gives the clip to every one of those notes that is not locked. `into`: the slot to paste into; 0: the slot (or
-    slots) it came from. One slot replaces what the note held there. All slots replace all the note's slots; a note
-    in a voice of another engine than the copy's keeps its own engine slots and gets slot 2 and 20 to 24 (rule 4).
+    slots) it came from. One slot replaces what the note held there. Of all slots, every one that held something in
+    the copy replaces the note's; one that was empty in the copy leaves the note's alone. A note in a voice of
+    another engine than the copy's gets slot 2 and 20 to 24 only (rule 4).
     Points go in at the time they were copied from; what the note held between the first and the last of them
     goes, unless `keepBetween`. */
 juce::Result paste (Roll&, const std::vector<NoteRef>&, const SlotClip&, int into, bool keepBetween, Pasted&);

@@ -104,3 +104,6 @@ void testCurves (const juce::File& workFolder, const juce::File& temp);
 
 /** Stage 4e.5: copying and pasting slots (Tests/SlotClipTests.cpp). */
 void testSlotClip (const juce::File& workFolder);
+
+/** Stage 4e.6: dynamics, lyrics, annotation (Tests/DynamicsTests.cpp). */
+void testDynamics (const juce::File& workFolder);
