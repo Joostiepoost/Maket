@@ -40,6 +40,7 @@ void CurveGraph::show (const Content& what)
     content = what;
     points = content.points;
     chosen.clear();
+    boxShown = false;
     drag = Drag::none;
     grabbedNow = hoverPoint = -1;
     hovering = false;
@@ -50,6 +51,7 @@ void CurveGraph::setPoints (const std::vector<curves::Point>& now)
 {
     content.points = points = now;
     chosen.clear();
+    boxShown = false;
     drag = Drag::none;
     grabbedNow = hoverPoint = -1;
     repaint();
@@ -57,9 +59,48 @@ void CurveGraph::setPoints (const std::vector<curves::Point>& now)
 
 void CurveGraph::clearChosen()
 {
-    if (chosen.empty()) return;
+    if (chosen.empty() && ! boxShown) return;
     chosen.clear();
+    boxShown = false;
     repaint();
+}
+
+bool CurveGraph::mouseAcross (double& x) const
+{
+    if (! hovering || ! plot().expanded (2.0f).contains (hoverAt)) return false;
+    x = juce::jlimit (content.frame.xLow, std::max (content.frame.xLow, content.frame.xHigh), xAt (hoverAt.x));
+    return true;
+}
+
+void CurveGraph::hideBox()
+{
+    if (! boxShown) return;
+    boxShown = false;
+    repaint();
+}
+
+juce::Rectangle<float> CurveGraph::boxBounds() const
+{
+    return juce::Rectangle<float>::leftTopRightBottom (xOf (box.left), yOf (box.top), xOf (box.right), yOf (box.bottom));
+}
+
+CurveGraph::BoxPart CurveGraph::boxPartAt (juce::Point<float> at) const
+{
+    const auto bounds = boxBounds();
+    const float reach = 5.0f;
+    if (! bounds.expanded (reach).contains (at)) return BoxPart::none;
+    const bool left = std::abs (at.x - bounds.getX()) <= reach, right = std::abs (at.x - bounds.getRight()) <= reach;
+    const bool top = std::abs (at.y - bounds.getY()) <= reach, bottom = std::abs (at.y - bounds.getBottom()) <= reach;
+    const bool midX = std::abs (at.x - bounds.getCentreX()) <= reach, midY = std::abs (at.y - bounds.getCentreY()) <= reach;
+    if (top && left)        return BoxPart::topLeft;
+    if (top && right)       return BoxPart::topRight;
+    if (bottom && left)     return BoxPart::bottomLeft;
+    if (bottom && right)    return BoxPart::bottomRight;
+    if (left && midY)       return BoxPart::left;
+    if (right && midY)      return BoxPart::right;
+    if (top && midX)        return BoxPart::top;
+    if (bottom && midX)     return BoxPart::bottom;
+    return bounds.contains (at) ? BoxPart::body : BoxPart::none;
 }
 
 bool CurveGraph::deleteChosen()
@@ -69,6 +110,7 @@ bool CurveGraph::deleteChosen()
     points = content.points;
     auto gone = chosen;
     chosen.clear();
+    boxShown = false;
     curves::removePoints (points, gone);
     return commit (many ? "Delete curve points" : "Delete a curve point");
 }
@@ -83,6 +125,7 @@ bool CurveGraph::commit (const juce::String& what)
     }
     points = content.points;
     chosen.clear();
+    boxShown = false;
     repaint();
     return false;
 }
@@ -277,6 +320,32 @@ void CurveGraph::paint (juce::Graphics& g)
         g.setColour (Theme::accent);
         g.drawRect (rectangle, 1.0f);
     }
+    if (boxShown)
+    {
+        // The dilation rectangle, drawn as the roll's: a dashed outline and eight handles.
+        const auto bounds = boxBounds();
+        g.saveState();
+        g.reduceClipRegion (area.expanded (5.0f).toNearestInt());
+        g.setColour (Theme::accent.withAlpha (0.06f));
+        g.fillRect (bounds);
+        g.setColour (Theme::accent.withAlpha (0.9f));
+        const float dashes[2] = { 5.0f, 4.0f };
+        juce::Path outline, dashed;
+        outline.addRectangle (bounds);
+        juce::PathStrokeType (1.0f).createDashedStroke (dashed, outline, dashes, 2);
+        g.fillPath (dashed);
+        for (const auto& at : { bounds.getTopLeft(), bounds.getTopRight(), bounds.getBottomLeft(), bounds.getBottomRight(),
+                                juce::Point<float> (bounds.getX(), bounds.getCentreY()), juce::Point<float> (bounds.getRight(), bounds.getCentreY()),
+                                juce::Point<float> (bounds.getCentreX(), bounds.getY()), juce::Point<float> (bounds.getCentreX(), bounds.getBottom()) })
+        {
+            const auto square = juce::Rectangle<float> (7.0f, 7.0f).withCentre (at);
+            g.setColour (Theme::background);
+            g.fillRect (square);
+            g.setColour (Theme::accent);
+            g.drawRect (square, 1.0f);
+        }
+        g.restoreState();
+    }
 
     // The read-out: the point in the hand, the point under the mouse, or the place of the mouse.
     juce::String words;
@@ -287,7 +356,9 @@ void CurveGraph::paint (juce::Graphics& g)
         return timeText (p.x) + juce::String::fromUTF8 ("  \xc2\xb7  ") + valueText (p.y)
                + (std::abs (p.slope) > 0.004 && i > 0 ? juce::String::fromUTF8 ("  \xc2\xb7  slope ") + juce::String (p.slope, 2) : juce::String());
     };
-    if (drag == Drag::points && grabbedNow >= 0 && grabbedNow < (int) points.size()) words = of (grabbedNow);
+    if (drag == Drag::stretch && boxPart != BoxPart::body)
+        words = juce::String::fromUTF8 ("across \xc3\x97 ") + juce::String (stretchedAcross, 2) + juce::String::fromUTF8 ("  \xc2\xb7  height \xc3\x97 ") + juce::String (stretchedInHeight, 2);
+    else if (drag == Drag::points && grabbedNow >= 0 && grabbedNow < (int) points.size()) words = of (grabbedNow);
     else if ((drag == Drag::segment || drag == Drag::slope) && segment >= 1 && segment < (int) points.size())
         words = drag == Drag::slope ? "slope " + juce::String (points[(size_t) segment].slope, 2)
                                     : valueText (points[(size_t) segment - 1].y) + juce::String::fromUTF8 ("  \xe2\x86\x92  ") + valueText (points[(size_t) segment].y);
@@ -330,6 +401,21 @@ void CurveGraph::mouseDown (const juce::MouseEvent& e)
     {
         if (hit >= 0 && onValuesWanted) onValuesWanted (hit);
         return;
+    }
+    if (boxShown)
+    {
+        // The dilation rectangle: a handle stretches, its inside moves; a press anywhere else takes it away.
+        boxPart = keys::addedKeys (e.mods) == 0 && ! chosen.empty() ? boxPartAt (at) : BoxPart::none;
+        if (boxPart != BoxPart::none)
+        {
+            drag = Drag::stretch;
+            boxAtPress = box;
+            moving = chosen;
+            stretchedAcross = stretchedInHeight = 1.0;
+            pendingWhat = boxPart == BoxPart::body ? "Move curve points" : "Stretch curve points";
+            return;
+        }
+        boxShown = false;
     }
     if (hit >= 0)
     {
@@ -427,6 +513,56 @@ void CurveGraph::mouseDrag (const juce::MouseEvent& e)
         grabbedNow = move.grabbed;
         chosen = ofSelection ? now : std::vector<int>();
     }
+    else if (drag == Drag::stretch)
+    {
+        const auto& was = boxAtPress;
+        const auto& frame = content.frame;
+        const auto part = boxPart;
+        const bool movesLeft = part == BoxPart::left || part == BoxPart::topLeft || part == BoxPart::bottomLeft;
+        const bool movesRight = part == BoxPart::right || part == BoxPart::topRight || part == BoxPart::bottomRight;
+        const bool movesTop = part == BoxPart::top || part == BoxPart::topLeft || part == BoxPart::topRight;
+        const bool movesBottom = part == BoxPart::bottom || part == BoxPart::bottomLeft || part == BoxPart::bottomRight;
+        const double across = d.x * perX, upward = -d.y * perY;
+        const double narrowest = 3.0 * perX, lowest = 3.0 * perY;         // an edge stops three pixels short of the one opposite
+        const bool wide = was.right - was.left > narrowest, tall = was.top - was.bottom > lowest;
+        box = was;
+        curves::Stretch stretch;
+        if (movesLeft && wide)
+        {
+            box.left = juce::jlimit (frame.xLow, was.right - narrowest, was.left + across);
+            stretch.xFactor = (was.right - box.left) / (was.right - was.left);
+            stretch.xFixed = was.right;
+        }
+        if (movesRight && wide)
+        {
+            box.right = juce::jlimit (was.left + narrowest, juce::jmax (was.left + narrowest, frame.xHigh), was.right + across);
+            stretch.xFactor = (box.right - was.left) / (was.right - was.left);
+            stretch.xFixed = was.left;
+        }
+        if (movesTop && tall)
+        {
+            box.top = juce::jlimit (was.bottom + lowest, juce::jmax (was.bottom + lowest, frame.yHigh), was.top + upward);
+            stretch.yFactor = (box.top - was.bottom) / (was.top - was.bottom);
+            stretch.yFixed = was.bottom;
+        }
+        if (movesBottom && tall)
+        {
+            box.bottom = juce::jlimit (frame.yLow, was.top - lowest, was.bottom + upward);
+            stretch.yFactor = (was.top - box.bottom) / (was.top - was.bottom);
+            stretch.yFixed = was.top;
+        }
+        if (part == BoxPart::body) { stretch.dx = across; stretch.dy = upward; }
+        auto now = moving;
+        points = curves::stretchPoints (base, now, stretch, frame);
+        chosen = now;
+        if (part == BoxPart::body)
+        {
+            box.left = was.left + stretch.dx;   box.right = was.right + stretch.dx;
+            box.top = was.top + stretch.dy;     box.bottom = was.bottom + stretch.dy;
+        }
+        stretchedAcross = stretch.xFactor;
+        stretchedInHeight = stretch.yFactor;
+    }
     else if (drag == Drag::segment)
     {
         points = base;
@@ -447,9 +583,33 @@ void CurveGraph::mouseUp (const juce::MouseEvent& e)
     grabbedNow = -1;
     hoverPoint = pointAt (e.position);
     hoverAt = e.position;
-    if (was == Drag::none || was == Drag::rectangle) { repaint(); return; }
-    if (differ (points, content.points)) commit (pendingWhat);
-    else repaint();
+    if (was == Drag::rectangle)
+    {
+        // Stage 4e.5: let go with the key for it (the key of the rectangle may still be held too), the rectangle
+        // stays as the dilation rectangle of the points it selected.
+        const int held = keys::addedKeys (e.mods), wanted = keys::mouseKeys (bindings, "mouse.curve.dilation");
+        const auto kept = rectangle.getIntersection (plot());
+        if (wanted != 0 && (held == wanted || held == (wanted | keys::mouseKeys (bindings, "mouse.curve.select")))
+            && ! chosen.empty() && kept.getWidth() >= 4.0f && kept.getHeight() >= 4.0f)
+        {
+            box.left = xAt (kept.getX());       box.right = xAt (kept.getRight());
+            box.top = yAt (kept.getY());        box.bottom = yAt (kept.getBottom());
+            boxShown = true;
+        }
+        repaint();
+        return;
+    }
+    if (was == Drag::none) { repaint(); return; }
+    if (differ (points, content.points))
+    {
+        // (A stretch that the roll does not take leaves no rectangle behind: `commit` sees to that.)
+        commit (pendingWhat);
+    }
+    else
+    {
+        if (was == Drag::stretch) box = boxAtPress;
+        repaint();
+    }
 }
 
 void CurveGraph::mouseMove (const juce::MouseEvent& e)
@@ -459,6 +619,18 @@ void CurveGraph::mouseMove (const juce::MouseEvent& e)
     hoverPoint = pointAt (e.position);
     // The cursor says what a press would do here.
     const bool onSegment = hoverPoint < 0 && segmentNear (e.position) >= 1;
+    if (const auto part = boxShown ? boxPartAt (e.position) : BoxPart::none; part != BoxPart::none)
+    {
+        setMouseCursor (part == BoxPart::body ? juce::MouseCursor::DraggingHandCursor
+                        : part == BoxPart::left || part == BoxPart::right ? juce::MouseCursor::LeftRightResizeCursor
+                        : part == BoxPart::top || part == BoxPart::bottom ? juce::MouseCursor::UpDownResizeCursor
+                        : part == BoxPart::topLeft ? juce::MouseCursor::TopLeftCornerResizeCursor
+                        : part == BoxPart::topRight ? juce::MouseCursor::TopRightCornerResizeCursor
+                        : part == BoxPart::bottomLeft ? juce::MouseCursor::BottomLeftCornerResizeCursor
+                        : juce::MouseCursor::BottomRightCornerResizeCursor);
+        repaint();
+        return;
+    }
     setMouseCursor (hoverPoint >= 0 ? juce::MouseCursor::PointingHandCursor
                     : onSegment ? juce::MouseCursor::UpDownResizeCursor
                     : plot().contains (e.position) ? juce::MouseCursor::CrosshairCursor : juce::MouseCursor::NormalCursor);
@@ -484,5 +656,6 @@ void CurveGraph::mouseDoubleClick (const juce::MouseEvent& e)
     drag = Drag::none;
     points = content.points;
     chosen.clear();
+    boxShown = false;
     if (curves::placePoint (points, hit, place)) commit ("Place a curve point");
 }

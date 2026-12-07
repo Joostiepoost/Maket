@@ -73,6 +73,7 @@ enum class BindingPlace
     curveSegment,   // a mouse gesture made on a segment of such a curve (clashes with curveBack)
     curveBack,      // a mouse gesture made anywhere in the window of a curve but on a point
     curveDouble,    // an added key held at a double click on a point of a curve
+    curveRelease,   // an added key held when a selection rectangle in the window of a curve is let go (stage 4e.5)
     ruler,          // a mouse gesture in a ruler (of a roll, a sound, the build surface)
     wheel,          // an added key for the wheel or two fingers on the trackpad
     surfaceBlocks   // a mouse gesture on the build surface

@@ -142,6 +142,12 @@ public:
     /** bach's Paste > Paste Duration Line: every selected note gets the copied line. */
     void pasteDurationLine();
     static bool canPasteLine();
+    // Stage 4e.5: copying and pasting slots.
+    /** bach's Cmd-Shift-C: with a slot window open, all slots of its note; otherwise as Copy. */
+    void copyAllSlots();
+    /** bach's Cmd-V with the Ctrl key: as Paste; copied points of a curve leave the points between them in place. */
+    void pasteKeeping();
+    static bool canPasteSlot();
 
     // --- Stage 4e.1: engines and the slot table ---
 
@@ -302,6 +308,10 @@ private:
     bool takeCurve (const std::vector<maket::curves::Point>&, const juce::String& what);
     void typeCurvePoint (int index);
     void giveSlotWindowItsSpan();
+    // Stage 4e.5.
+    void copySlotOf (const maket::NoteRef&, int number);        // number 0: all its slots
+    bool copyOfSlotWindow (bool cut);
+    void pasteSlotClip (int into, bool keepBetween);
     void showEngineMenu (int voice);
     void setVoiceEngine (int voice, maket::playing::VoiceEngine, bool emptySlots);
     bool anyVoiceOnSynth() const;

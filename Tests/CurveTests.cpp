@@ -224,6 +224,36 @@ void testCurves (const juce::File& work, const juce::File& temp)
                       "(whole decibels for conTimbre's gain); the point does not move across (S15)");
     }
 
+    // --- The dilation rectangle (stage 4e.5) ---
+    {
+        const Roll roll = engineRoll();
+        const auto frame = curves::frameOf (roll, 2, 1000.0);
+        const auto from = fourPoints();
+        // Stretched away from a line that stays: across by a half from 200 ms, in height by two from 0.5.
+        std::vector<int> chosen { 1, 2 };
+        curves::Stretch stretch;
+        stretch.xFactor = 0.5;  stretch.xFixed = 200.0;
+        stretch.yFactor = 2.0;  stretch.yFixed = 0.5;
+        auto points = curves::stretchPoints (from, chosen, stretch, frame);
+        bool ok = xs (points) == "0 200 400 1000" && near (points[1].y, 1.0) && near (points[2].y, 0.5) && chosen == std::vector<int> { 1, 2 } && near (points[0].y, 0.2);
+        // Moved as they are: as far as the whole group can go.
+        chosen = { 1, 2 };
+        stretch = {};
+        stretch.dx = 900.0;
+        stretch.dy = -1.0;
+        points = curves::stretchPoints (from, chosen, stretch, frame);
+        ok = ok && xs (points) == "0 600 1000 1000" && near (points[1].y, 0.3) && near (points[2].y, 0.0) && near (stretch.dx, 400.0) && near (stretch.dy, -0.5)
+                && chosen == std::vector<int> { 1, 2 };
+        // A stretched point may pass another; its name follows it.
+        chosen = { 1 };
+        stretch = {};
+        stretch.xFactor = 4.0;
+        points = curves::stretchPoints (from, chosen, stretch, frame);
+        ok = ok && xs (points) == "0 600 800 1000" && chosen == std::vector<int> { 2 } && near (points[2].y, 0.8);
+        checkRow (ok, "The dilation rectangle of a curve's points (as the roll's): the selected points are stretched across and in height away from the edge that stays, "
+                      "and stay inside the note and the range; a drag inside it moves them as a group");
+    }
+
     // --- Segments ---
     {
         const Roll roll = engineRoll();
@@ -337,14 +367,15 @@ void testCurves (const juce::File& work, const juce::File& temp)
                   && bindings.get ("mouse.curve.axis").toText() == "shift" && bindings.get ("mouse.curve.snap").toText() == "alt+shift"
                   && bindings.get ("mouse.curve.following").toText() == "ctrl+shift" && bindings.get ("mouse.curve.passing").toText() == "alt"
                   && bindings.get ("mouse.curve.slope").toText() == "ctrl" && bindings.get ("mouse.curve.before").toText() == "shift"
-                  && bindings.get ("mouse.curve.after").toText() == "alt" && bindings.allClashes().isEmpty();
+                  && bindings.get ("mouse.curve.after").toText() == "alt" && bindings.get ("mouse.curve.dilation").toText() == "cmd" && bindings.allClashes().isEmpty();
         ok = ok && bindings.set ("mouse.curve.passing", maket::KeyChord::fromText ("shift")).failed()          // taken by "only across, or only up and down"
                 && bindings.set ("mouse.curve.slope", maket::KeyChord::fromText ("shift")).failed()             // a segment is part of what is not a point
                 && bindings.set ("mouse.curve.slope", maket::KeyChord::fromText ("alt")).wasOk()
                 && bindings.set ("mouse.curve.after", maket::KeyChord::fromText ("cmd")).wasOk()
                 && maket::Bindings::overlap (P::curveBack, P::curveSegment) && ! maket::Bindings::overlap (P::curvePoint, P::curveBack)
-                && ! maket::Bindings::overlap (P::curvePoint, P::curveDouble) && ! maket::Bindings::overlap (P::curvePoint, P::rollNote);
-        checkRow (ok, "The nine mouse gestures of a curve stand under Keys and mouse with bach's keys as defaults; two gestures on the same thing cannot get the same keys");
+                && ! maket::Bindings::overlap (P::curvePoint, P::curveDouble) && ! maket::Bindings::overlap (P::curvePoint, P::rollNote)
+                && ! maket::Bindings::overlap (P::curveRelease, P::curvePoint) && ! maket::Bindings::overlap (P::curveRelease, P::rollRelease);
+        checkRow (ok, "The mouse gestures of a curve stand under Keys and mouse with bach's keys as defaults (nine of bach's, and the dilation rectangle); two gestures on the same thing cannot get the same keys");
     }
     {
         maket::Settings settings (work.getChildFile ("settings of 4e4.json"));

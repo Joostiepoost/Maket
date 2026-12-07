@@ -48,6 +48,10 @@ public:
     void clearChosen();
     /** The delete key: the selected points go. */
     bool deleteChosen();
+    /** Stage 4e.5: the selected points (rising), and where the mouse is across, in the slot's own measure
+        (false when it is not over the curve). */
+    const std::vector<int>& chosenPoints() const    { return chosen; }
+    bool mouseAcross (double& x) const;
 
     /** The points after a gesture, and what it was ("Move curve points"). Answers whether they were taken over. */
     std::function<bool (const std::vector<maket::curves::Point>&, const juce::String& what)> onChanged;
@@ -63,7 +67,14 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override;
 
 private:
-    enum class Drag { none, points, segment, slope, rectangle };
+    enum class Drag { none, points, segment, slope, rectangle, stretch };
+    // Stage 4e.5: the dilation rectangle, as the roll's: it stays after a selection rectangle is let go with the
+    // key for it, and its handles stretch the selected points.
+    struct Box { double left = 0.0, right = 0.0, top = 0.0, bottom = 0.0; };       // in the slot's own measures; top is the higher value
+    enum class BoxPart { none, body, left, right, top, bottom, topLeft, topRight, bottomLeft, bottomRight };
+    juce::Rectangle<float> boxBounds() const;
+    BoxPart boxPartAt (juce::Point<float>) const;
+    void hideBox();
 
     juce::Rectangle<float> plot() const;
     float xOf (double x) const;
@@ -94,6 +105,10 @@ private:
     bool added = false;                             // this press added the point it drags
     bool addedByThisClick = false;                  // the first click of a double click added a point
     juce::Rectangle<float> rectangle;
+    Box box, boxAtPress;
+    bool boxShown = false;
+    BoxPart boxPart = BoxPart::none;
+    double stretchedAcross = 1.0, stretchedInHeight = 1.0;     // for the read-out, while a handle is dragged
     juce::String pendingWhat;
     int hoverPoint = -1;
     juce::Point<float> hoverAt;

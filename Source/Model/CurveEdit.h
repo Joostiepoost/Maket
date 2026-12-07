@@ -83,6 +83,18 @@ struct Move
     frame, and a group keeps its shape up and down. */
 std::vector<Point> movePoints (const std::vector<Point>& from, std::vector<int>& chosen, Move& move, const Frame&);
 
+/** The dilation rectangle for the points of a curve (Joost, 7 Dec; as the roll's, M13): the chosen points are
+    stretched away from a line that stays, across and in height, or moved as they are. */
+struct Stretch
+{
+    double xFactor = 1.0, xFixed = 0.0;     // across: x goes to xFixed + (x - xFixed) * xFactor
+    double yFactor = 1.0, yFixed = 0.0;     // in height likewise
+    double dx = 0.0, dy = 0.0;              // a drag inside the rectangle: after the call, as far as the points could go
+};
+/** Stretches or moves the chosen points of `from` and returns the new row; `chosen` then names the same points in
+    it. A stretched point stays inside the frame; a moved group keeps its shape. Points may pass others. */
+std::vector<Point> stretchPoints (const std::vector<Point>& from, std::vector<int>& chosen, Stretch&, const Frame&);
+
 /** The segment that leads to point `to` goes up or down, both its ends alike (S16). */
 bool moveSegment (std::vector<Point>&, int to, double dy, const Frame&);
 /** Bends the segment that leads to point `to` (S17): a positive `delta` bends it upward, whichever way it runs. */

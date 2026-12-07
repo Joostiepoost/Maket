@@ -78,7 +78,7 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 4b | The mouse on notes: adding and deleting, dragging pitch and onset (with a change of voice), duration and glide by the tail, velocity, copying, trimming, bach's dilation rectangle, slicing; the pitch names in the inspector as "F5 -1/8" | done; tested by Joost on 1 Dec |
 | 4c | The keyboard and linear editing. In parts: **4c.1** the paper scrolls along with a drag; the arrows on notes (onset, duration, pitch, octave), ⌃A to ⌃G, the next spelling of a pitch, Snap Pitch To Grid, Retranscribe Pitches; the selection sounds on ⌥V and with ⌘-click on empty paper; **4c.2** what the test of 4c.1 found (keys on the Mac, the pointer of a trim, the larger signs), the time grid and its snapping, the View settings, entry note by note (linear editing) with the digit row of an azerty keyboard | 4c.1 tested by Joost on 1 Dec; 4c.2 tested by Joost on 1 Dec |
 | 4d | Copy and paste, align, groups. In parts: **4d.1** what the test of 4c.2 left (settings kept after quitting; letters do nothing inside entry note by note); cut, copy, paste where the mouse is, at the original times and in place of the selection, also from one snippet to another; align and distribute in time; legato (with a key); ripple delete. **4d.2** bach's groups (⌘G), read from and written to bach's files, selected together and shown as beams; align in time and merge into one chord (⌥⌘Y) | 4d.1 tested by Joost on 1 Dec; 4d.2 tested by Joost on 2 Dec |
-| 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities; **4e.8** a wizard for rolls that come in or go out | 4e.1 and 4e.2 tested by Joost on 6 Dec, 4e.3 on 7 Dec; 4e.4 built 7 Dec |
+| 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities; **4e.8** a wizard for rolls that come in or go out | 4e.1 and 4e.2 tested by Joost on 6 Dec, 4e.3 and 4e.4 on 7 Dec; 4e.5 built 7 Dec |
 | 4f | Voices and markers: clefs, names, order, ensembles; markers and their roles | |
 | 4g | The soundfont engine (.sf2), and the synth's sounds | |
 | 4h | The closing test of step 4: a passage written from scratch on several engines, reopened and exported to bach | |
@@ -1612,6 +1612,57 @@ Three choices of mine that you may want otherwise:
 2. Then the checklist of stage 4e.4 in the Claude doc "Maket — step 4: sign-off checklists".
 
 Tried on the virtual screen here: a curve's window under its note in an imported roll and in a new conTimbre snippet (dB and 0 to 127), adding points, dragging one and a selected group, the rectangle, ⌫ with and without selected points, ⌘-click, the double click with and without ⇧ and ⌥, a segment up and down, ⇧ and ⇧⌥ and ⌥ while dragging, the typed values, undo with the window open, the corner, View settings (the list of slots, how strongly), the curves behind a note, Slice Note. The two gestures with ⌃ (bending, the following points) were tried with other keys set for them, since the test machine has no ⌃ apart from ⌘. Not tried here: the page Keys and mouse with its new group, a locked note, and anything that sounds.
+
+### After the test of 4e.4 (7 Dec)
+
+All 31 rows passed on Joost's Mac. His three "your call" rows stay as built (⇧⌃-drag moves the following points across only; ⇧⌥ snaps to round values where the table names no `ysnap`; Slice Note copies a text into both halves). Two things came out of the test:
+
+- **Exported curves run from 0 to 1** (conTimbre's dynamic too), where ScAst expects 0 to 127. Agreed: the export wizard of stage 4e.8 lets you choose, per curve slot, the range the heights are scaled to when a roll leaves Maket; nothing changes before that.
+- **A way to scale the points of a curve**, as the roll's dilation rectangle scales notes: built in stage 4e.5, below.
+
+## Using stage 4e.5
+
+Stage 4e.5 copies and pastes what notes hold in their slots, and adds the dilation rectangle for the points of a curve.
+
+**The dilation rectangle for points** (your request of 7 Dec; it works as the one in the roll). In the window of a curve, drag a selection rectangle with ⇧ and press **⌘ before you let go**: the rectangle stays, with eight handles.
+
+- A handle on an edge or a corner stretches the selected points away from the opposite edge, which stays where it is: across, in height, or both. The read-out shows the factors.
+- A drag inside the rectangle moves the selected points as a group.
+- A press anywhere else takes the rectangle away.
+
+Where you draw the rectangle decides what stays put: drawn down to the bottom of the window, the top handle scales every height from the lowest value on (a gain curve drawn down to -20 dB, a dynamic curve down to 0). The key is under Keys and mouse ("Dilation rectangle for the points").
+
+**Copying from a slot**, as in bach:
+
+- **⌘C with a slot window open** copies that slot's content. When points of a curve are selected, only those points are copied. **⌘X** cuts: the slot is emptied, or the selected points are taken out.
+- **⇧⌘C with a slot window open** copies all slots of that note. Without a slot window it is the same as ⌘C.
+- Right button on a note > **Copy ▸ Copy Slot**: All Slots, or one slot by name (a tick shows which slots the note holds).
+
+In the window of a text slot the field is active as soon as it opens, so ⌘C there copies the selected text, as in any text field; with no text selected it copies the slot.
+
+**Pasting**: Maket remembers what was copied last, notes or something from a slot, and ⌘V pastes that.
+
+- A copied slot goes **to every selected note** that is not locked, into the slot it came from. It replaces what the note held there; the copy of an empty slot empties it.
+- **All slots** replace all slots of the selected notes. A note in a voice of another engine keeps its own engine slots and gets the dynamic (slot 2) and the general slots 20 to 24: the rule for notes that change engine.
+- **Copied points** go into the open curve, the first of them **where the mouse is**. The points that stood between the first and the last pasted one are deleted; with **⌃⌘V** they are kept. Points that would land after the note's end are left out. With no curve open, the points go to the selected notes at the times they were copied from.
+- Right button on a note > **Paste ▸ Paste Slot**: To Original Slot, or into another slot by name. Only slots of the same kind can be chosen: a curve goes into any curve slot, a text into a text slot. A curve that lands in a slot with another range keeps its shape: a point at three quarters of the range stays at three quarters.
+
+One copy serves all of Maket: a slot copied in one snippet can be pasted in another. When that roll's table has another kind of slot under a number, that slot is left out, and the bar says so.
+
+Two choices of mine that you may want otherwise:
+
+- **Pasting all slots replaces everything**: a slot the note held and the copied note did not, is emptied. bach's text only says the content of all slots is copied.
+- **A pasted curve keeps its times in milliseconds.** Pasted to a shorter note, the points after its end stay in the slot (the curve's window shows them on darker ground) but are not played.
+
+Also new: a notice in the bar that is too long for one line now takes two smaller lines instead of being cut.
+
+### Testing stage 4e.5
+
+1. `./build.sh tests` should end with "All 335 checks passed"; please push the report. Section 26 is new, and section 25 has one more row.
+2. Then the checklist of stage 4e.5 in the Claude doc "Maket — step 4: sign-off checklists".
+
+Tried on the virtual screen here, in a new conTimbre snippet: the dilation rectangle (let go with the key, a handle at the top, one at the side, a drag inside), copying selected points and pasting them at the mouse, copying a whole slot and pasting it to another note, cutting points and cutting a slot, pasting it back with the window open, ⌘C in a text slot with no text selected, ⇧⌘C with a slot window open, the menus Copy Slot and Paste Slot (pasting a gain curve into the dynamic slot by name), a long notice on two lines. Not tried here: ⌃⌘V (the test machine has no ⌃ apart from ⌘; the tests cover what it does), pasting to a voice of another engine and into another snippet (tests only), the two new entries of the Edit menu, and anything that sounds.
+
 
 ## The repository
 

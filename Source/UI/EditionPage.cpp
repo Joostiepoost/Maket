@@ -1,6 +1,7 @@
 // EditionPage.cpp
 
 #include "EditionPage.h"
+#include "../Model/SlotClip.h"
 #include "Keys.h"
 #include "Theme.h"
 #include "../Formats/BachRoll.h"
@@ -202,6 +203,7 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
     slotWindow.setBindings (&bindings);
     slotWindow.onCurveChanged = [this] (const std::vector<maket::curves::Point>& points, const juce::String& what) { return takeCurve (points, what); };
     slotWindow.onPointValuesWanted = [this] (int index) { typeCurvePoint (index); };
+    slotWindow.onCopyWanted = [this] { copyOfSlotWindow (false); };
     view.onPressed = [this] { slotWindow.close(); };
     view.onKey = [this] (const juce::KeyPress& key)
     {
@@ -1058,7 +1060,14 @@ void EditionPage::paint (juce::Graphics& g)
 
         g.setColour (notice.isNotEmpty() && noticeIsProblem ? Theme::warning : transport.isPlaying() ? Theme::text : Theme::textMuted);
         g.setFont (Theme::font (13.0f));
-        g.drawText (transportText(), transportTextArea, juce::Justification::centredLeft, true);
+        // Stage 4e.5: words that are too long for the one line go onto two smaller ones, so that a notice can be read whole.
+        if (const auto words = transportText(); juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), words) <= (float) transportTextArea.getWidth())
+            g.drawText (words, transportTextArea, juce::Justification::centredLeft, true);
+        else
+        {
+            g.setFont (Theme::font (11.5f));
+            g.drawFittedText (words, transportTextArea.expanded (0, 3), juce::Justification::centredLeft, 2, 0.85f);
+        }
         return;
     }
 
@@ -1269,6 +1278,138 @@ namespace
     {
         return notes == 1 ? juce::String ("1 note") : juce::String (notes) + " notes";
     }
+
+    /** Stage 4e.5: what was copied last from a slot; and whether that, or notes, was copied last of all: as in bach
+        there is one copy at a time, and Paste gives what was copied last. */
+    maket::slots::SlotClip& slotClipboard()
+    {
+        static maket::slots::SlotClip clip;
+        return clip;
+    }
+    bool& slotCopiedLast()
+    {
+        static bool last = false;
+        return last;
+    }
+}
+
+bool EditionPage::canPasteSlot()    { return ! slotClipboard().isEmpty(); }
+
+void EditionPage::copySlotOf (const maket::NoteRef& from, int number)
+{
+    if (document == nullptr) return;
+    auto clip = number > 0 ? maket::slots::copySlot (*document, from, number) : maket::slots::copyAllSlots (*document, from);
+    if (clip.isEmpty()) { setNotice ("Nothing to copy."); return; }
+    // (The words name the slot as the voice shows it: "gain", not the table's "depth".)
+    if (number > 0)
+        if (const auto label = maket::slots::shownSlot (*document, from.voice, plan(), number).label; label.isNotEmpty()) clip.entries.front().name = label;
+    slotClipboard() = clip;
+    slotCopiedLast() = true;
+    setNotice ("Copied " + clip.describe());
+}
+
+bool EditionPage::copyOfSlotWindow (bool cut)
+{
+    // bach's Cmd-C and Cmd-X with a slot window open: the slot's content; of a curve with selected points, those.
+    if (document == nullptr || ! slotWindow.isOpen()) return false;
+    const int number = slotWindow.slotNumber();
+    const auto owner = slotOwner;
+    const bool somePoints = slotWindow.hasChosenPoints();
+    auto clip = somePoints ? maket::slots::copyPoints (*document, owner, number, slotWindow.chosenCurvePoints())
+                           : maket::slots::copySlot (*document, owner, number);
+    if (clip.isEmpty()) { setNotice ("Nothing to copy."); return true; }
+    if (const auto label = maket::slots::shownSlot (*document, owner.voice, plan(), number).label; label.isNotEmpty()) clip.entries.front().name = label;
+    slotClipboard() = clip;
+    slotCopiedLast() = true;
+    if (! cut) { setNotice ("Copied " + clip.describe()); return true; }
+
+    if (maket::edit::isLocked (*document, owner)) { setNotice ("Copied; the note is locked"); return true; }
+    if (somePoints)
+    {
+        // (The window's own way of deleting its selected points: one step for Undo, the window stays.)
+        slotWindow.deleteChosenPoints();
+        setNotice ("Cut " + clip.describe());
+        return true;
+    }
+    keepSlotWindow = true;
+    const bool done = change ("Cut a slot", [owner, number] (maket::Roll& roll, maket::RollSelection&) { return maket::slots::emptySlot (roll, owner, number); });
+    keepSlotWindow = false;
+    if (done) showSlot (number, false);
+    setNotice (done ? "Cut " + clip.describe() : "Copied " + clip.describe());
+    return true;
+}
+
+void EditionPage::copyAllSlots()
+{
+    if (! view.hasRoll()) return;
+    if (! slotWindow.isOpen()) { copySelection (false); return; }
+    copySlotOf (slotOwner, 0);
+}
+
+void EditionPage::pasteKeeping()
+{
+    if (! view.hasRoll()) return;
+    if (slotCopiedLast() && ! slotClipboard().isEmpty()) pasteSlotClip (0, true);
+    else pasteClip (Paste::atMouse);
+}
+
+void EditionPage::pasteSlotClip (int into, bool keepBetween)
+{
+    if (document == nullptr) return;
+    const auto clip = slotClipboard();
+    if (clip.isEmpty()) { setNotice ("Nothing was copied from a slot yet."); return; }
+    using What = maket::slots::SlotClip::What;
+
+    // Copied points go into the open curve, at the mouse's place (bach); away from the curve: at the times they
+    // were copied from.
+    if (clip.what == What::points && into == 0 && slotWindow.showsCurve())
+    {
+        const int number = slotWindow.slotNumber();
+        if (! maket::slots::fits (*document, clip, number)) { setNotice ("The copied points do not fit this slot"); return; }
+        const auto curve = slotWindow.curve();
+        auto points = curve.points;
+        double at = 0.0;
+        if (! slotWindow.curveMouseAcross (at))
+        {
+            // (The clip counts its first point in milliseconds, or in parts of a domain.)
+            const auto& entry = clip.entries.front();
+            at = entry.alongTheNote ? curve.frame.fromMs (clip.firstX, curve.noteLength)
+                                    : curve.frame.xLow + clip.firstX * (curve.frame.xHigh - curve.frame.xLow);
+        }
+        if (! maket::slots::pastePoints (points, clip, curve.frame, curve.noteLength, at, keepBetween))
+        {
+            setNotice ("Not pasted: after the note's end");
+            return;
+        }
+        if (takeCurve (points, "Paste curve points"))
+        {
+            slotWindow.setCurvePoints (points);
+            setNotice ("Pasted " + clip.describe());
+        }
+        return;
+    }
+
+    std::vector<maket::NoteRef> notes (selection.notes.begin(), selection.notes.end());
+    if (notes.empty()) { setNotice ("Select the notes to paste to"); return; }
+    maket::slots::Pasted pasted;
+    juce::String whyNot;
+    const int openSlotNumber = slotWindow.isOpen() ? slotWindow.slotNumber() : 0;
+    keepSlotWindow = openSlotNumber > 0;
+    const bool done = change (clip.what == What::allSlots ? "Paste all slots" : clip.what == What::points ? "Paste curve points" : "Paste a slot",
+                              [&] (maket::Roll& roll, maket::RollSelection&)
+    {
+        const auto result = maket::slots::paste (roll, notes, clip, into, keepBetween, pasted);
+        if (result.failed()) whyNot = result.getErrorMessage();
+        return result.wasOk();
+    });
+    keepSlotWindow = false;
+    if (! done) { setNotice (whyNot.isNotEmpty() ? whyNot : juce::String ("Nothing was pasted")); return; }
+    if (openSlotNumber > 0) showSlot (openSlotNumber, false);
+    auto words = "Pasted to " + countOfNotes (pasted.notes);
+    if (pasted.otherEngine > 0) words << "; " << pasted.otherEngine << " of another engine: shared slots only";
+    else if (pasted.leftOut > 0) words << "; " << pasted.leftOut << (pasted.leftOut == 1 ? " slot" : " slots") << " did not fit";
+    else if (pasted.locked > 0) words << "; " << pasted.locked << " locked";
+    setNotice (words);
 }
 
 bool EditionPage::canPaste()
@@ -1279,6 +1420,9 @@ bool EditionPage::canPaste()
 void EditionPage::copySelection (bool cut)
 {
     if (! view.hasRoll()) return;
+    // Stage 4e.5, as bach: with a slot window open, Copy and Cut are about that slot.
+    if (copyOfSlotWindow (cut)) return;
+    slotCopiedLast() = false;
     if (selection.isEmpty()) { setNotice ("Nothing is selected."); return; }
     clipboard() = maket::edit::copy (*document, selection);
     const auto count = countOfNotes (clipboard().numNotes());
@@ -1312,6 +1456,8 @@ void EditionPage::pasteAt (bool keepOnsets, double ms, int firstVoice, bool repl
 void EditionPage::pasteClip (Paste how)
 {
     if (! view.hasRoll()) return;
+    // Stage 4e.5, as bach: when a slot was copied last, Paste gives it to the selected notes.
+    if (how == Paste::atMouse && slotCopiedLast() && ! slotClipboard().isEmpty()) { pasteSlotClip (0, false); return; }
     if (clipboard().isEmpty()) { setNotice ("Nothing was copied yet."); return; }
     const auto mouse = view.mousePlace();
     if (how == Paste::replace)
@@ -2113,7 +2259,7 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
     enum { inspect = 1, lock, unlock, mute, unmute, solo, unsolo, noSolos, noMutes, sound, tillHere, fromHere, deleteThem, sliceNote,
            snapToGrid, retranscribe, rippleDeleteThem, copyThem, pasteReplace, alignThem, distributeThem, legatoThem, pasteHere, pasteOriginal,
            alignMergeThem, groupThem, copyLineOfIt, pasteLineToThem,
-           spellingFirst = 100, slotFirst = 300 };
+           spellingFirst = 100, slotFirst = 300, copySlotFirst = 400, pasteSlotFirst = 500 };
     const auto clickedPlace = view.mousePlace();        // the menu opens under the mouse: the voice a "Paste" on empty paper goes to
     const bool onNote = where != 0;
     juce::PopupMenu menu;
@@ -2139,6 +2285,25 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
             copyMenu.addItem (copyLineOfIt, "Copy Duration Line");               // stage 4e.2
             pasteMenu.addItem (pasteReplace, "Paste Replace Selection", canPaste());
             pasteMenu.addItem (pasteLineToThem, "Paste Duration Line", canPasteLine());
+            {
+                // Stage 4e.5, as bach: Copy Slot and Paste Slot, with the slots of the clicked note's voice by name.
+                juce::PopupMenu copySlots, pasteSlots;
+                const auto& clip = slotClipboard();
+                const bool oneSlot = ! clip.isEmpty() && clip.what != maket::slots::SlotClip::What::allSlots;
+                copySlots.addItem (copySlotFirst, "All Slots");
+                copySlots.addSeparator();
+                pasteSlots.addItem (pasteSlotFirst, clip.what == maket::slots::SlotClip::What::allSlots ? "All Slots" : "To Original Slot", ! clip.isEmpty());
+                pasteSlots.addSeparator();
+                const auto* clickedNote = maket::edit::noteAt (*document, clicked);
+                for (const auto& shown : maket::slots::shownSlots (*document, clicked.voice, plan()))
+                {
+                    const auto name = juce::String (shown.number) + juce::String::fromUTF8 ("  \xc2\xb7  ") + shown.label;
+                    copySlots.addItem (copySlotFirst + shown.number, name, true, clickedNote != nullptr && maket::slots::holds (*clickedNote, shown.number));
+                    pasteSlots.addItem (pasteSlotFirst + shown.number, name, oneSlot && maket::slots::fits (*document, clip, shown.number));
+                }
+                copyMenu.addSubMenu ("Copy Slot", copySlots);
+                pasteMenu.addSubMenu ("Paste Slot", pasteSlots, ! clip.isEmpty());
+            }
             menu.addSubMenu ("Copy", copyMenu);
             menu.addSubMenu ("Paste", pasteMenu);
         }
@@ -2220,6 +2385,9 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
         {
             page.change (what, [flag, on] (maket::Roll& roll, maket::RollSelection& s) { return maket::edit::setFlag (roll, s, flag, on); });
         };
+        // Stage 4e.5: Copy Slot (of the clicked note) and Paste Slot (to the selected notes).
+        if (chosen >= copySlotFirst && chosen <= copySlotFirst + 30)   { page.copySlotOf (clicked, chosen - copySlotFirst); return; }
+        if (chosen >= pasteSlotFirst && chosen <= pasteSlotFirst + 30) { page.pasteSlotClip (chosen - pasteSlotFirst, false); return; }
         // Stage 4e.3: a slot of the clicked note (the right button has selected it).
         if (chosen > slotFirst && chosen <= slotFirst + 30)
         {

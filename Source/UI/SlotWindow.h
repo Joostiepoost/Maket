@@ -78,6 +78,12 @@ public:
     /** A click with the right button on a point. */
     std::function<void (int index)> onPointValuesWanted;
 
+    // Stage 4e.5: for copying and pasting.
+    const std::vector<int>& chosenCurvePoints() const   { return graph.chosenPoints(); }
+    bool curveMouseAcross (double& x) const             { return showsCurve() && graph.mouseAcross (x); }
+    /** The copy key in the field while no text is selected there: the slot itself is to be copied. */
+    std::function<void()> onCopyWanted;
+
     /** Enter: the typed text; `toAll` with the alt key, for every selected note. */
     std::function<void (const juce::String& text, bool toAll)> onEnter;
     /** Shift-Tab (1) and Shift-Alt-Tab (-1), with what was typed. */

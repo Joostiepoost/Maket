@@ -101,3 +101,6 @@ void testSlotEdit (const juce::File& workFolder, const juce::File& temp);
 
 /** Stage 4e.4: the curves of function slots (Tests/CurveTests.cpp). */
 void testCurves (const juce::File& workFolder, const juce::File& temp);
+
+/** Stage 4e.5: copying and pasting slots (Tests/SlotClipTests.cpp). */
+void testSlotClip (const juce::File& workFolder);

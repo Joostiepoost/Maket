@@ -232,6 +232,53 @@ std::vector<Point> movePoints (const std::vector<Point>& from, std::vector<int>&
     return points;
 }
 
+std::vector<Point> stretchPoints (const std::vector<Point>& from, std::vector<int>& chosen, Stretch& stretch, const Frame& frame)
+{
+    const int count = (int) from.size();
+    std::vector<char> goes ((size_t) count, 0);
+    for (int i : chosen)
+        if (i >= 0 && i < count) goes[(size_t) i] = 1;
+    const double xHigh = std::max (frame.xLow, frame.xHigh);
+
+    // A move: as far as the whole group can go.
+    double left = -std::numeric_limits<double>::max(), right = std::numeric_limits<double>::max();
+    double down = -std::numeric_limits<double>::max(), up = std::numeric_limits<double>::max();
+    for (int i = 0; i < count; ++i)
+        if (goes[(size_t) i])
+        {
+            const double x = stretch.xFixed + (from[(size_t) i].x - stretch.xFixed) * stretch.xFactor;
+            const double y = stretch.yFixed + (from[(size_t) i].y - stretch.yFixed) * stretch.yFactor;
+            left = std::max (left, frame.xLow - x);     right = std::min (right, xHigh - x);
+            down = std::max (down, frame.yLow - y);     up = std::min (up, frame.yHigh - y);
+        }
+    // (Only a move is held back as a whole; a stretched point that would leave the frame stops at its edge.)
+    if (std::abs (stretch.dx) > 0.0) stretch.dx = left <= right ? juce::jlimit (left, right, stretch.dx) : 0.0;
+    if (std::abs (stretch.dy) > 0.0) stretch.dy = down <= up ? juce::jlimit (down, up, stretch.dy) : 0.0;
+
+    struct Kept { Point p; int was; };
+    std::vector<Kept> kept;
+    for (int i = 0; i < count; ++i)
+    {
+        auto p = from[(size_t) i];
+        if (goes[(size_t) i])
+        {
+            p.x = juce::jlimit (frame.xLow, xHigh, stretch.xFixed + (p.x - stretch.xFixed) * stretch.xFactor + stretch.dx);
+            p.y = juce::jlimit (frame.yLow, frame.yHigh, stretch.yFixed + (p.y - stretch.yFixed) * stretch.yFactor + stretch.dy);
+        }
+        kept.push_back ({ p, i });
+    }
+    std::stable_sort (kept.begin(), kept.end(), [] (const Kept& a, const Kept& b) { return a.p.x < b.p.x; });
+    std::vector<Point> points;
+    std::vector<int> chosenNow;
+    for (int i = 0; i < count; ++i)
+    {
+        points.push_back (kept[(size_t) i].p);
+        if (goes[(size_t) kept[(size_t) i].was]) chosenNow.push_back (i);
+    }
+    chosen = chosenNow;
+    return points;
+}
+
 bool moveSegment (std::vector<Point>& points, int to, double dy, const Frame& frame)
 {
     if (to < 1 || to >= (int) points.size()) return false;

@@ -65,6 +65,12 @@ SlotWindow::SlotWindow()
             return true;
         }
         if (key.getKeyCode() == juce::KeyPress::tabKey && matching().isEmpty()) return true;     // a Tab with nothing to complete: no key of the field's
+        // Stage 4e.5: the copy key with no text selected in the field copies the slot, as bach's slot window does.
+        if (key == juce::KeyPress ('c', juce::ModifierKeys::commandModifier, 0) && editor.getHighlightedRegion().isEmpty() && onCopyWanted)
+        {
+            onCopyWanted();
+            return true;
+        }
         const auto names = matching();
         // Enter with the alt key: for every selected note (the field itself only knows the plain Enter).
         if (key.getKeyCode() == juce::KeyPress::returnKey && mods.isAltDown())

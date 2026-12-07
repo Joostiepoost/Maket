@@ -75,6 +75,7 @@ MainComponent::MainComponent()
                                      : info.place == maket::BindingPlace::curveSegment ? "on a segment of a curve, in the window of its slot"
                                      : info.place == maket::BindingPlace::curveBack ? "in the window of a curve's slot, away from its points"
                                      : info.place == maket::BindingPlace::curveDouble ? "at a double click on a point of a curve"
+                                     : info.place == maket::BindingPlace::curveRelease ? "when a selection rectangle in the window of a curve is let go"
                                      : info.place == maket::BindingPlace::rollDrag ? "while a note, a tail or the dilation rectangle is dragged in a roll"
                                      : info.place == maket::BindingPlace::rollRelease ? "at the moment a selection rectangle is let go in a roll"
                                      : info.place == maket::BindingPlace::ruler ? "in the ruler of a roll, of a sound and of the build surface"
@@ -407,7 +408,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
         c.add (cmdNoteKey + i);
     c.add (cmdLinearEdit);
     for (auto id : { cmdCut, cmdCopy, cmdPaste, cmdPasteInPlace, cmdPasteReplace, cmdAlign, cmdDistribute, cmdLegato, cmdRippleDelete, cmdAlignMerge, cmdGroup,
-                     cmdNewSnippet, cmdEnginesFromChannels, cmdApplyTable, cmdSlotNext, cmdSlotPrevious })
+                     cmdNewSnippet, cmdEnginesFromChannels, cmdApplyTable, cmdSlotNext, cmdSlotPrevious, cmdSlotCopyAll, cmdSlotPasteKeeping })
         c.add (id);
     for (int slot = 1; slot <= 30; ++slot)
         c.add (cmdSlotOpen + slot);
@@ -467,6 +468,17 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         // Active with nothing selected too: the key then says so in the roll's bar, where a command that is
         // not active makes the Mac sound its alert at every press.
         info.setActive (rollInFront);
+        return;
+    }
+    if (id == cmdSlotCopyAll || id == cmdSlotPasteKeeping)
+    {
+        // Stage 4e.5: bach's Cmd-Shift-C and Cmd-V with the Ctrl key.
+        const char* binding = id == cmdSlotCopyAll ? "slot.copyAll" : "slot.pasteKeeping";
+        if (const auto* about = maket::Bindings::find (binding))
+            info.setInfo (juce::String::fromUTF8 (about->label), juce::String::fromUTF8 (about->help), "Edit", 0);
+        addKey (info, binding);
+        info.setActive (rollInFront && (id == cmdSlotCopyAll ? (editor()->slotWindowOpen() || editor()->hasSelection())
+                                                             : (EditionPage::canPasteSlot() || EditionPage::canPaste())));
         return;
     }
     if ((id > cmdSlotOpen && id <= cmdSlotOpen + 30) || id == cmdSlotNext || id == cmdSlotPrevious)
@@ -605,19 +617,19 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             {
                 info.setInfo ("Cut", "Copy the selected notes and delete them", "Edit", 0);
                 addKey (info, "roll.cut");
-                info.setActive (typing || chosen);
+                info.setActive (typing || chosen || (rollInFront && editor()->slotWindowOpen()));
             }
             else if (id == cmdCopy)
             {
                 info.setInfo ("Copy", "Copy the selected notes, for this roll or another snippet", "Edit", 0);
                 addKey (info, "roll.copy");
-                info.setActive (typing || chosen);
+                info.setActive (typing || chosen || (rollInFront && editor()->slotWindowOpen()));
             }
             else if (id == cmdPaste)
             {
                 info.setInfo ("Paste", "As bach: the copied chords come where the mouse is, in the voice it is over", "Edit", 0);
                 addKey (info, "roll.paste");
-                info.setActive (typing || (rollInFront && EditionPage::canPaste()));
+                info.setActive (typing || (rollInFront && (EditionPage::canPaste() || EditionPage::canPasteSlot())));
             }
             else if (id == cmdPasteInPlace)
             {
@@ -900,6 +912,8 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdPaste:              edition->pasteClip (EditionPage::Paste::atMouse);   commandManager.commandStatusChanged(); return true;
             case cmdPasteInPlace:       edition->pasteClip (EditionPage::Paste::inPlace);   commandManager.commandStatusChanged(); return true;
             case cmdPasteReplace:       edition->pasteClip (EditionPage::Paste::replace);   commandManager.commandStatusChanged(); return true;
+            case cmdSlotCopyAll:        edition->copyAllSlots();                            commandManager.commandStatusChanged(); return true;
+            case cmdSlotPasteKeeping:   edition->pasteKeeping();                            commandManager.commandStatusChanged(); return true;
             case cmdAlign:              edition->alignSelection();          return true;
             case cmdAlignMerge:         edition->alignMergeSelection();     return true;
             case cmdGroup:              edition->toggleGroup();             return true;
@@ -1030,7 +1044,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addCommandItem (&commandManager, cmdSoundSelection);
         m.addCommandItem (&commandManager, cmdInspect);
         m.addSeparator();
-        for (auto id : { cmdCut, cmdCopy, cmdPaste, cmdPasteInPlace, cmdPasteReplace })
+        for (auto id : { cmdCut, cmdCopy, cmdSlotCopyAll, cmdPaste, cmdPasteInPlace, cmdPasteReplace, cmdSlotPasteKeeping })
             m.addCommandItem (&commandManager, id);
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdDeleteSelection);
