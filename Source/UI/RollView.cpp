@@ -255,6 +255,17 @@ void RollView::setSlotText (bool shown, int size)
     paperLayer.repaint();           // the notes are drawn on the paper's own layer
 }
 
+void RollView::setCurves (bool shown, const std::vector<int>& slotNumbers, int strength)
+{
+    strength = juce::jlimit (1, 100, strength);
+    if (shown == curvesShown && slotNumbers == curveSlots && strength == curveStrength) return;
+    curvesShown = shown;
+    curveSlots = slotNumbers;
+    curveStrength = strength;
+    if (hasRoll()) { rebuild(); setSelection (selected); }
+    paperLayer.repaint();
+}
+
 bool RollView::headPlace (const maket::NoteRef& ref, juce::Point<float>& place) const
 {
     for (const auto& v : voices)
@@ -268,6 +279,26 @@ bool RollView::headPlace (const maket::NoteRef& ref, juce::Point<float>& place) 
                 {
                     const auto p = placeOf (v, c, n);
                     place = { p.headLeft + p.headWidth, p.y };
+                    return true;
+                }
+        }
+    }
+    return false;
+}
+
+bool RollView::noteSpan (const maket::NoteRef& ref, float& startX, float& endX) const
+{
+    for (const auto& v : voices)
+    {
+        if (v.place.voice != ref.voice || v.place.hidden) continue;
+        for (const auto& c : v.chords)
+        {
+            if (c.index != ref.chord) continue;
+            for (const auto& n : c.notes)
+                if (n.index == ref.note)
+                {
+                    startX = (float) xOf (c.onset);
+                    endX = (float) xOf (n.end);
                     return true;
                 }
         }
@@ -508,6 +539,24 @@ void RollView::rebuild()
                         for (const auto& word : held->content.items)
                             if (word.isSymbol()) words.add (word.text);
                         n.slotText = words.joinIntoString (" ");
+                    }
+                // Stage 4e.4: its curves, in parts of the note's length and of the slot's range.
+                if (curvesShown && note.duration > 0.0)
+                    for (int number : curveSlots)
+                    {
+                        if (note.slot (number) == nullptr) continue;
+                        const auto frame = maket::curves::frameOf (roll, number, note.duration);
+                        if (! frame.isCurve || ! frame.alongTheNote() || frame.yHigh <= frame.yLow) continue;
+                        NoteItem::Curve curve;
+                        curve.points = maket::curves::pointsOf (note, number);
+                        if (curve.points.empty()) continue;
+                        for (auto& p : curve.points)
+                        {
+                            p.x = frame.toMs (p.x, note.duration) / note.duration;
+                            p.y = juce::jlimit (0.0, 1.0, (p.y - frame.yLow) / (frame.yHigh - frame.yLow));
+                        }
+                        curve.colour = juce::Colour::fromFloatRGBA ((float) frame.red, (float) frame.green, (float) frame.blue, 1.0f);
+                        n.curves.push_back (std::move (curve));
                     }
                 n.ledgers = ledgerSteps (place.clef, n.step);
                 c.end = juce::jmax (c.end, n.end);
@@ -2107,6 +2156,44 @@ void RollView::paintNotes (juce::Graphics& g, juce::Rectangle<int> area)
                 const auto colour = n.selected ? selectionColour : colourOf (n.velocity, n.flags);
                 const float startX = headLeft + headWidth - 0.08f * space;
                 const float endX = (float) xOf (n.end);
+
+                // Stage 4e.4: the note's curves, behind it: thin, each in its slot's colour, from the onset to the end.
+                // The top of the slot's range lies two staff spaces above the head's line, the bottom two below it.
+                if (! n.curves.empty())
+                {
+                    const float fromX = (float) xOf (c.onset), band = 4.0f * space, low = y + 0.5f * band;
+                    if (endX - fromX >= 2.0f)
+                    {
+                        const float strength = (float) curveStrength / 100.0f;
+                        const float thickness = juce::jmax (1.0f, 0.2f * space);
+                        g.saveState();
+                        g.reduceClipRegion (juce::Rectangle<float> (fromX, y - 0.5f * band - thickness, endX - fromX, band + 2.0f * thickness).getSmallestIntegerContainer());
+                        for (const auto& curve : n.curves)
+                        {
+                            const auto px = [&] (double x) { return fromX + (float) x * (endX - fromX); };
+                            const auto py = [&] (double height) { return low - (float) height * band; };
+                            juce::Path line;
+                            line.startNewSubPath (fromX, py (curve.points.front().y));
+                            line.lineTo (px (curve.points.front().x), py (curve.points.front().y));
+                            for (size_t i = 1; i < curve.points.size(); ++i)
+                            {
+                                const auto& a = curve.points[i - 1];
+                                const auto& b = curve.points[i];
+                                const float x1 = px (a.x), x2 = px (b.x), y1 = py (a.y), y2 = py (b.y);
+                                const int pieces = std::abs (b.slope) < 1.0e-9 || std::abs (y1 - y2) < 0.01f ? 1 : juce::jlimit (4, 200, (int) ((x2 - x1) / 3.0f));
+                                for (int k = 1; k <= pieces; ++k)
+                                {
+                                    const double t = (double) k / pieces;
+                                    line.lineTo (x1 + (x2 - x1) * (float) t, y1 + (y2 - y1) * (float) slopeCurve (t, b.slope));
+                                }
+                            }
+                            line.lineTo (juce::jmax (endX, px (curve.points.back().x)), py (curve.points.back().y));
+                            g.setColour (curve.colour.withAlpha (strength));
+                            g.strokePath (line, juce::PathStrokeType (thickness, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
+                        }
+                        g.restoreState();
+                    }
+                }
                 // Stage 4e.2: a glide point or a tail selected by itself shows in the colour of the selection.
                 const bool pointsChosen = ! selected.points.empty();
                 const bool tailChosen = pointsChosen && selected.hasPoint ({ v.place.voice, c.index, n.index, -1 });

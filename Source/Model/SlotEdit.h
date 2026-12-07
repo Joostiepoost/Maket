@@ -15,6 +15,7 @@
 
 #include "SlotPlan.h"
 #include "RollEdit.h"
+#include "CurveEdit.h"
 
 namespace maket::slots
 {
@@ -51,5 +52,28 @@ juce::Result setContent (Roll&, const std::vector<NoteRef>&, int number, const j
 /** The texts of slot 1 of the notes of the conTimbre voice of that name (every conTimbre voice when the name is
     empty), each once, added to `names`. */
 void gatherPrograms (const Roll&, const juce::String& voiceName, juce::StringArray& names);
+
+// --- Stage 4e.4: the real values of a curve ---
+
+/** How the heights of a curve are shown in a voice. In the project's table every curve is kept from 0 to 1; the
+    engine of the voice says what that stands for: decibels for conTimbre's gain (0.5 is 0 dB), 0 to 127 for a
+    controller. A roll with a table of its own shows the range that table gives the slot. */
+struct Unit
+{
+    double low = 0.0, high = 1.0;   // what the bottom and the top of the slot's range are shown as
+    juce::String suffix;            // "dB", or empty
+    double step = 0.05;             // the round values, as shown, that a height snaps to when the table names none
+
+    /** A shown value as text: "-3.5 dB", "64", "0.25". */
+    juce::String text (double shown) const;
+};
+Unit unitOf (const Roll&, int voice, const Plan&, int number);
+/** A height as the slot keeps it, as it is shown; and back (kept inside the slot's range). */
+double shownValue (const curves::Frame&, const Unit&, double kept);
+double keptValue (const curves::Frame&, const Unit&, double shown);
+/** What a height snaps to in that slot: the table's own values, or the unit's round ones. As the slot keeps them. */
+std::vector<double> snapHeights (const curves::Frame&, const Unit&);
+/** The curve slots (functions that lie along the note) of the roll's table, by their numbers. */
+std::vector<int> curveSlots (const Roll&);
 
 } // namespace maket::slots

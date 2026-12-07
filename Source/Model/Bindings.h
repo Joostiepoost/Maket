@@ -69,6 +69,10 @@ enum class BindingPlace
     rollLine,       // a mouse gesture made on a duration line, a glide point or a tail (stage 4e.2; clashes with rollPaper only)
     rollDrag,       // an added key held while a note or a tail is being dragged (stage 4b)
     rollRelease,    // an added key held when a selection rectangle is let go (stage 4b)
+    curvePoint,     // a mouse gesture made on a point of a curve in a slot window (stage 4e.4)
+    curveSegment,   // a mouse gesture made on a segment of such a curve (clashes with curveBack)
+    curveBack,      // a mouse gesture made anywhere in the window of a curve but on a point
+    curveDouble,    // an added key held at a double click on a point of a curve
     ruler,          // a mouse gesture in a ruler (of a roll, a sound, the build surface)
     wheel,          // an added key for the wheel or two fingers on the trackpad
     surfaceBlocks   // a mouse gesture on the build surface

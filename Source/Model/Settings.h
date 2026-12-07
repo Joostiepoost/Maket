@@ -32,7 +32,8 @@ enum class SettingKind
     milliseconds,   // a shift in time in ms, -200 to 200, with at most one decimal
     duration,       // a length in ms, a whole number from 1 to 60000 (stage 4c.1)
     onOff,          // "on" or "off" (stage 4c.2)
-    count           // a whole number from 1 to 100 (stage 4c.2)
+    count,          // a whole number from 1 to 100 (stage 4c.2)
+    slotList        // slot numbers, 1 to 30, with spaces between them; none at all is allowed (stage 4e.4)
 };
 
 struct SettingInfo

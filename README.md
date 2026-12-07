@@ -78,7 +78,7 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 4b | The mouse on notes: adding and deleting, dragging pitch and onset (with a change of voice), duration and glide by the tail, velocity, copying, trimming, bach's dilation rectangle, slicing; the pitch names in the inspector as "F5 -1/8" | done; tested by Joost on 1 Dec |
 | 4c | The keyboard and linear editing. In parts: **4c.1** the paper scrolls along with a drag; the arrows on notes (onset, duration, pitch, octave), ⌃A to ⌃G, the next spelling of a pitch, Snap Pitch To Grid, Retranscribe Pitches; the selection sounds on ⌥V and with ⌘-click on empty paper; **4c.2** what the test of 4c.1 found (keys on the Mac, the pointer of a trim, the larger signs), the time grid and its snapping, the View settings, entry note by note (linear editing) with the digit row of an azerty keyboard | 4c.1 tested by Joost on 1 Dec; 4c.2 tested by Joost on 1 Dec |
 | 4d | Copy and paste, align, groups. In parts: **4d.1** what the test of 4c.2 left (settings kept after quitting; letters do nothing inside entry note by note); cut, copy, paste where the mouse is, at the original times and in place of the selection, also from one snippet to another; align and distribute in time; legato (with a key); ripple delete. **4d.2** bach's groups (⌘G), read from and written to bach's files, selected together and shown as beams; align in time and merge into one chord (⌥⌘Y) | 4d.1 tested by Joost on 1 Dec; 4d.2 tested by Joost on 2 Dec |
-| 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities; **4e.8** a wizard for rolls that come in or go out | 4e.1 and 4e.2 tested by Joost on 6 Dec; 4e.3 built 6 Dec |
+| 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities; **4e.8** a wizard for rolls that come in or go out | 4e.1 and 4e.2 tested by Joost on 6 Dec, 4e.3 on 7 Dec; 4e.4 built 7 Dec |
 | 4f | Voices and markers: clefs, names, order, ensembles; markers and their roles | |
 | 4g | The soundfont engine (.sf2), and the synth's sounds | |
 | 4h | The closing test of step 4: a passage written from scratch on several engines, reopened and exported to bach | |
@@ -1571,6 +1571,47 @@ Every row was signed off or answered:
 - **The loop has no key any more.** It is set in the ruler, as before, and switched with its button; whoever wants a key gives it one under Keys and mouse (Transport).
 - **The digits** stay unused for slots: the keys per slot are enough.
 - **Double click in the slot window** (bach's S25) and **⌘-double click on its header** (S10) stay as they are. They are gestures inside the small slot window, when it shows its text after Enter; a double click in the roll itself adds a chord, as it always did.
+
+## Using stage 4e.4
+
+Stage 4e.4 is about curves: the slots bach calls functions (a conTimbre voice's dynamic and gain, a controller of a VSTi/MIDI voice, the lanes).
+
+**The window of a curve.** Open the slot as any other (its key, the right button > Slots, Notes > Slots). The window lies under the note and is as wide as the note is long, so that a point stands under the moment it belongs to; under a short note it is wider than the note. The corner at the lower right changes its height. Esc closes it; so does a click in the roll.
+
+**Real values.** In the project's table every curve is kept from 0 to 1. The window shows what that means in the voice it belongs to: **-20 to +20 dB** for conTimbre's gain (the middle is 0 dB), **0 to 127** for conTimbre's dynamic and for every curve of a VSTi/MIDI voice, 0 to 1 elsewhere (the synth and the soundfont get their own values when their sounds are built, in 4g). A roll that still has its own table shows the range that table gives the slot. The line under the curve reads the time and the value under the mouse, or of the point in the hand.
+
+**The gestures**, as in bach's slot window:
+
+- **Click** on free ground adds a point; keep the button down to drag it on at once.
+- **Drag a point** to move it. It stops at its neighbours and at the edges. When it was selected, all selected points move with it.
+  - with **⇧**: only across, or only up and down, whichever way the drag began;
+  - with **⇧⌥**: the height snaps: to the slot's own values (bach's `ysnap`, when the roll's table names some), else to round values of what is shown: whole decibels, whole controller values, twentieths;
+  - with **⇧⌃**: every point after it moves along across, so that a stretch of the curve gets longer or shorter;
+  - with **⌥**: the point goes on past its neighbours, and the ones it passes are deleted.
+- **⌘-click** on a point deletes it (all selected ones when it was selected).
+- **Drag a segment** to move it up or down with both its ends; **⌃-drag** on a segment bends it (up bends it upward).
+- **Double click** on a point puts it midway between its neighbours; with **⇧** at the height of the point before it, with **⌥** at that of the point after it.
+- **⇧-drag** from free ground draws a rectangle: the points in it join the selection, selected ones leave it. A **click on the header** clears the selection. **⌫** deletes the selected points; while a curve's window is open that key never deletes notes.
+- New, not in bach: a click with the **right button on a point** asks for its time, its value and its slope, to be typed.
+
+Each gesture is one step for Undo, and the window stays open over an undo or a redo. The nine added keys stand under Utilities > Keys and mouse ("Mouse: a curve in a slot window").
+
+**Curves behind the notes.** A note's curves are drawn thin along its duration line, each in its slot's colour: the top of the slot's range two staff spaces above the line, the bottom two below it (so a gain of 0 dB runs on the line itself). View settings > Show has the switch, **Which slots** (a tick per curve slot of the roll; 2 and 3 to begin with) and **How strongly**.
+
+**Slice Note** now cuts the curves too: each half gets a point at the cut, at the height the curve has at that moment, so the two halves together sound as the whole note did.
+
+Three choices of mine that you may want otherwise:
+
+- **⇧⌃-drag** moves the following points across only; their heights stay. bach's text says "together with all the following ones" and no more.
+- **Snapping without `ysnap`.** The project's table names no `ysnap` values, so there ⇧⌥ snaps to round values. Your ScAst tables do name some (1 for the modulation, 0 for the gain): in a roll with such a table every snap goes to that one value, as the table says.
+- **Slice Note** copies the text slots (the program) into both halves, as it did before; bach's `copywhensplit` would leave a text out of the second half, which would then have no sound.
+
+### Testing stage 4e.4
+
+1. `./build.sh tests` should end with "All 329 checks passed"; please push the report. Section 25 is new.
+2. Then the checklist of stage 4e.4 in the Claude doc "Maket — step 4: sign-off checklists".
+
+Tried on the virtual screen here: a curve's window under its note in an imported roll and in a new conTimbre snippet (dB and 0 to 127), adding points, dragging one and a selected group, the rectangle, ⌫ with and without selected points, ⌘-click, the double click with and without ⇧ and ⌥, a segment up and down, ⇧ and ⇧⌥ and ⌥ while dragging, the typed values, undo with the window open, the corner, View settings (the list of slots, how strongly), the curves behind a note, Slice Note. The two gestures with ⌃ (bending, the following points) were tried with other keys set for them, since the test machine has no ⌃ apart from ⌘. Not tried here: the page Keys and mouse with its new group, a locked note, and anything that sounds.
 
 ## The repository
 

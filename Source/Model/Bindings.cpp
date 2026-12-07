@@ -251,6 +251,17 @@ const std::vector<BindingInfo>& Bindings::all()
         { "mouse.drag.trim",        "Mouse: the roll", "Trim: a glide's points keep their times",   K::mouse, P::rollDrag,  "held while a note or a tail is dragged left or right",          "ctrl+shift", "M4, M5", "On a note: its start moves and its end stays. On a tail: its end moves. Either way the points of a glide stay where they are in time." },
         { "mouse.roll.dilation",    "Mouse: the roll", "Dilation rectangle",                        K::mouse, P::rollRelease, "held when a selection rectangle is let go",        "cmd",        "M13", "The rectangle stays, with handles: its corners and edges stretch the selection in time and in pitch, a drag inside it moves the selection." },
 
+        // --- Mouse: a curve in a slot window (stage 4e.4) ---
+        { "mouse.curve.select",     "Mouse: a curve in a slot window", "Select points with a rectangle",        K::mouse, P::curveBack,    "drag in the window, not from a point",   "shift",      "S12", "The points in the rectangle join the selection; those that were selected leave it." },
+        { "mouse.curve.delete",     "Mouse: a curve in a slot window", "Delete a point",                        K::mouse, P::curvePoint,   "click on a point",                       "cmd",        "S14", "The clicked point goes; when it was selected, all selected points go." },
+        { "mouse.curve.axis",       "Mouse: a curve in a slot window", "Only across, or only up and down",      K::mouse, P::curvePoint,   "held while a point is dragged",          "shift",      "S15", "The drag keeps to the direction it began in." },
+        { "mouse.curve.snap",       "Mouse: a curve in a slot window", "Snap the height to round values",       K::mouse, P::curvePoint,   "held while a point is dragged up or down", "alt+shift", "S15", "The point's height goes to the nearest of the slot's own values (bach's ysnap); when the slot table names none, to round values of what the voice shows: whole decibels, whole controller values, twentieths. The point does not move across." },
+        { "mouse.curve.following",  "Mouse: a curve in a slot window", "The points after it move along",        K::mouse, P::curvePoint,   "held while a point is dragged",          "ctrl+shift", "S15", "Every point after the dragged one moves across by the same amount; their heights stay." },
+        { "mouse.curve.passing",    "Mouse: a curve in a slot window", "Delete the points it passes",           K::mouse, P::curvePoint,   "held while a point is dragged",          "alt",        "S15", "Without this key a dragged point stops at its neighbours; with it, it goes on and the neighbours it passes are deleted." },
+        { "mouse.curve.slope",      "Mouse: a curve in a slot window", "Bend a segment",                        K::mouse, P::curveSegment, "drag a segment up or down",              "ctrl",       "S17", "Changes the slope of the segment under the mouse: up bends it upward." },
+        { "mouse.curve.before",     "Mouse: a curve in a slot window", "To the height of the point before",     K::mouse, P::curveDouble,  "double click on a point",                "shift",      "S18", "Without a key the double click puts the point midway between its neighbours." },
+        { "mouse.curve.after",      "Mouse: a curve in a slot window", "To the height of the point after",      K::mouse, P::curveDouble,  "double click on a point",                "alt",        "S18", "Without a key the double click puts the point midway between its neighbours." },
+
         // --- Mouse: rulers and the wheel ---
         { "mouse.ruler.loop",       "Mouse: rulers and the wheel", "Mark the loop region",          K::mouse, P::ruler, "drag in a ruler (a click takes the loop away)",     "alt", "M19", "In the ruler of a roll, of a sound and of the build surface. In bach: \xe2\x8c\x83-drag on the background." },
         { "mouse.wheel.zoom",       "Mouse: rulers and the wheel", "Zoom in time",                  K::mouse, P::wheel, "wheel, or two fingers on the trackpad",             "cmd", "M14", "In a roll, a sound and on the build surface." },
@@ -302,6 +313,8 @@ bool Bindings::overlap (BindingPlace a, BindingPlace b)
     // A gesture made anywhere on the paper can be meant on a note and on empty paper; those two never at once.
     const auto isPartOfThePaper = [] (BindingPlace p) { return p == BindingPlace::rollNote || p == BindingPlace::rollEmpty || p == BindingPlace::rollLine; };
     if ((a == BindingPlace::rollPaper && isPartOfThePaper (b)) || (b == BindingPlace::rollPaper && isPartOfThePaper (a))) return true;
+    // In the window of a curve a segment is part of what is not a point.
+    if ((a == BindingPlace::curveBack && b == BindingPlace::curveSegment) || (b == BindingPlace::curveBack && a == BindingPlace::curveSegment)) return true;
     return (a == BindingPlace::everywhere && isKeyOfATab (b)) || (b == BindingPlace::everywhere && isKeyOfATab (a));
 }
 

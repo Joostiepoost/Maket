@@ -30,6 +30,7 @@
 #include "../Model/Bindings.h"
 #include "../Model/Roll.h"
 #include "../Model/RollEdit.h"
+#include "../Model/CurveEdit.h"
 #include "../Notation/Glides.h"
 #include "../Notation/Staves.h"
 
@@ -132,9 +133,14 @@ public:
     /** Stage 4e.3: the text of slot 1 written small beside every note (bach's slot in the background), in letters
         of `size` points; only when the roll's slot 1 is a text slot. */
     void setSlotText (bool shown, int size);
+    /** Stage 4e.4: the curves the notes hold in those slots, drawn thin behind them along their duration lines, each
+        in its slot's colour; `strength` from 1 (hardly there) to 100 (the full colour). */
+    void setCurves (bool shown, const std::vector<int>& slotNumbers, int strength);
     /** Stage 4e.3: where the head of a note is drawn now (its right edge, at its middle height), for the slot
         window; false when the note is not there. */
     bool headPlace (const maket::NoteRef&, juce::Point<float>& place) const;
+    /** Stage 4e.4: where that note begins (its onset) and ends across. */
+    bool noteSpan (const maket::NoteRef&, float& startX, float& endX) const;
     /** Stage 4e.3: called at every press of the mouse in the view, before anything else. */
     std::function<void()> onPressed;
     /** Stage 4e.3: a key pressed while the view has the keyboard, before anything else gets it (the Tab key would
@@ -245,6 +251,8 @@ private:
         bool selected = false;
         std::vector<maket::notation::GlidePoint> glide;     // the duration line of a note that glides; empty otherwise
         juce::String slotText;      // stage 4e.3: the text of its slot 1, when that is shown
+        struct Curve { juce::Colour colour; std::vector<maket::curves::Point> points; };    // x: 0 at the onset, 1 at the end; y: 0 to 1 of the slot's range
+        std::vector<Curve> curves;  // stage 4e.4: its curves that are shown behind it
         juce::juce_wchar accidental = 0;    // the sign left of the chord, 0 for none
         float accidentalLeft = 0.0f;        // the sign's left edge, staff spaces from the stem (negative: left of it)
     };
@@ -348,6 +356,9 @@ private:
     bool stemsShown = true, durationLinesShown = true, groupsShown = true;
     bool slotTextShown = true;          // stage 4e.3
     int slotTextSize = 11;
+    bool curvesShown = true;            // stage 4e.4
+    std::vector<int> curveSlots { 2, 3 };
+    int curveStrength = 55;
     LinearCursor linearCursor;
     void gridSteps (double& majorSeconds, double& minorSeconds) const;
     void paintLinearCursor (juce::Graphics&);

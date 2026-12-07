@@ -2,6 +2,7 @@
 
 #include "RollEdit.h"
 #include "SlotPlan.h"
+#include "CurveEdit.h"
 #include "../Notation/Glides.h"
 
 #include <map>
@@ -1274,6 +1275,8 @@ bool slice (Roll& roll, RollSelection& selection, const NoteRef& r, double ms)
         second.cents = juce::jlimit (0.0, 14400.0, note->cents + at);
         if (std::abs (at) > 1.0e-9) second.pitchName.clear();
     }
+    // Stage 4e.4: the curves that lie along the note are cut at the same moment (bach's `slice_note`).
+    curves::slice (roll, note->duration, first, *note, second);
     note->duration = first;
 
     auto made = chord.withoutNotes();

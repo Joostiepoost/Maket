@@ -142,7 +142,8 @@ void testSettings (const juce::File& work)
                                 : s.kind == SettingKind::level ? "level"
                                 : s.kind == SettingKind::milliseconds ? "milliseconds"
                                 : s.kind == SettingKind::duration ? "length"
-                                : s.kind == SettingKind::onOff ? "on or off" : s.kind == SettingKind::count ? "count" : "port";
+                                : s.kind == SettingKind::onOff ? "on or off" : s.kind == SettingKind::count ? "count"
+                                : s.kind == SettingKind::slotList ? "slot numbers" : "port";
         const juce::String def (s.defaultValue);
         line ("| " + juce::String (s.group) + ": " + s.label + " | " + kind + " | "
               + (def.isEmpty() ? "not set" : "`" + def + "`") + " | `" + s.key + "` |");
@@ -319,7 +320,7 @@ juce::String plainName (const juce::String& name)
 
 void testMaterial (const juce::File& temp)
 {
-    line ("## 25. Test material");
+    line ("## 26. Test material");
     line();
     line ("The files Joost puts in the repository's `Temp` folder are what the coming steps are tested on. "
           "This section lists what the program finds there; nothing is read yet. A missing file is not a "
@@ -447,6 +448,7 @@ int main (int argc, char** argv)
     std::cout << "Slots and engines..." << std::endl;                    testSlots (work, sourceDir.getChildFile ("Temp"));
     std::cout << "Glide points and tails..." << std::endl;               testGlides (work);
     std::cout << "Typed slots..." << std::endl;                          testSlotEdit (work, sourceDir.getChildFile ("Temp"));
+    std::cout << "Curves..." << std::endl;                               testCurves (work, sourceDir.getChildFile ("Temp"));
     std::cout << "Test material..." << std::endl;        testMaterial (sourceDir.getChildFile ("Temp"));
 
     work.deleteRecursively();

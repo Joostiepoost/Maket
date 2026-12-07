@@ -95,6 +95,12 @@ const std::vector<SettingInfo>& Settings::all()
           "The text a note holds in slot 1 (the program of a conTimbre voice, the sound of another), written small beside its head, as bach.roll shows a slot in the background. Only in a roll whose slot 1 is a text." },
         { "slotTextSize", "Editing a roll", "Size of that text", SettingKind::count, "11", false,
           "The size of the letters of the slot text beside the notes, in points at 100 % of the staves' zoom." },
+        { "showCurves", "Editing a roll", "Show curves behind the notes", SettingKind::onOff, "on", false,
+          "The curves a note holds in its slots, drawn thin along its duration line, each in its slot's colour: the top of the slot's range two staff spaces above the line, the bottom two below it." },
+        { "curveSlots", "Editing a roll", "The slots whose curves are shown", SettingKind::slotList, "2 3", true,
+          "The numbers of the slots that are drawn behind the notes, with spaces between them. View settings in a roll ticks them one by one." },
+        { "curveStrength", "Editing a roll", "How strongly those curves are drawn", SettingKind::count, "55", false,
+          "In percent: 100 draws them in the slot's full colour, a low number lets them fade into the paper." },
 
         { "logPatchPort", "Tests", "Logging patch port", SettingKind::port, "46002", false,
           "The port of Maket's logging patch in Max (Max/Maket OSC log.maxpat), which notes when each message "
@@ -222,6 +228,25 @@ juce::Result Settings::validate (const SettingInfo& info, const juce::String& va
             if (! text.containsOnly ("0123456789") || text.length() > 3 || text.getIntValue() < 1 || text.getIntValue() > 100)
                 return juce::Result::fail ("A whole number from 1 to 100.");
             tidied = juce::String (text.getIntValue());
+            return juce::Result::ok();
+        }
+
+        case SettingKind::slotList:
+        {
+            juce::StringArray words;
+            words.addTokens (text.replaceCharacter (',', ' '), " ", "");
+            words.removeEmptyStrings();
+            juce::Array<int> numbers;
+            for (const auto& word : words)
+            {
+                if (! word.containsOnly ("0123456789") || word.length() > 2 || word.getIntValue() < 1 || word.getIntValue() > 30)
+                    return juce::Result::fail ("Slot numbers from 1 to 30 with spaces between them, such as 2 3 5; or nothing.");
+                numbers.addIfNotAlreadyThere (word.getIntValue());
+            }
+            numbers.sort();
+            juce::StringArray tidy;
+            for (int n : numbers) tidy.add (juce::String (n));
+            tidied = tidy.joinIntoString (" ");
             return juce::Result::ok();
         }
 

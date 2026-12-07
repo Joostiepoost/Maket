@@ -98,3 +98,6 @@ void testGlides (const juce::File& workFolder);
 
 /** Stage 4e.3: what a voice shows of its slots, typed slots, the keys of the slots (Tests/SlotEditTests.cpp). */
 void testSlotEdit (const juce::File& workFolder, const juce::File& temp);
+
+/** Stage 4e.4: the curves of function slots (Tests/CurveTests.cpp). */
+void testCurves (const juce::File& workFolder, const juce::File& temp);

@@ -199,11 +199,25 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
         if (enterSlot (slotWindow.slotNumber(), {}, false)) showSlot (slotWindow.slotNumber(), false);
     };
     slotWindow.onClosed = [this] { if (view.isShowing()) view.grabKeyboardFocus(); };
+    slotWindow.setBindings (&bindings);
+    slotWindow.onCurveChanged = [this] (const std::vector<maket::curves::Point>& points, const juce::String& what) { return takeCurve (points, what); };
+    slotWindow.onPointValuesWanted = [this] (int index) { typeCurvePoint (index); };
     view.onPressed = [this] { slotWindow.close(); };
     view.onKey = [this] (const juce::KeyPress& key)
     {
         // bach's Shift-Tab and Shift-Alt-Tab (or the keys set for them), while a slot window is open.
         if (! slotWindow.isOpen()) return false;
+        // Stage 4e.4: with points selected in a curve's window the delete key is theirs (S5); Esc closes any slot window.
+        if ((key.getKeyCode() == juce::KeyPress::backspaceKey || key.getKeyCode() == juce::KeyPress::deleteKey) && ! key.getModifiers().isAnyModifierKeyDown()
+            && slotWindow.showsCurve())
+        {
+            // While a curve's window is open the delete key never reaches the notes: a second press too many would
+            // take the note itself away.
+            if (slotWindow.hasChosenPoints()) slotWindow.deleteChosenPoints();
+            else setNotice ("No curve points selected");     // (the bar has room for a few words)
+            return true;
+        }
+        if (key == juce::KeyPress (juce::KeyPress::escapeKey)) { slotWindow.close(); return true; }
         const auto chord = keys::chordOf (key);
         if (chord == bindings.get ("slot.next"))        { stepSlot (1);  return true; }
         if (chord == bindings.get ("slot.previous"))    { stepSlot (-1); return true; }
@@ -436,9 +450,21 @@ void EditionPage::showSlot (int number, bool typing)
                      + (voice.name.trim().isNotEmpty() ? ", " + voice.name.trim() : juce::String());
     content.typed = maket::slots::isTyped (shown.kind);
     content.text = maket::slots::contentText (*note, number, shown.kind);
-    if (! content.typed)
-        content.remark = shown.kind == "function" ? "A curve: its points are edited from stage 4e.4 on. A double click on the header shows it as text."
-                                                  : "Edited in place from a later stage on. A double click on the header shows it as text.";
+    // Stage 4e.4: a curve is drawn and edited in the window, in the real values of the voice's engine.
+    const auto frame = maket::curves::frameOf (*document, number, note->duration);
+    if (shown.kind == "function" && frame.isCurve)
+    {
+        content.curve = true;
+        content.graph.frame = frame;
+        content.graph.points = maket::curves::pointsOf (*note, number);
+        // A note that was made shorter may hold points after its end: the window reaches as far as they go.
+        if (! content.graph.points.empty()) content.graph.frame.xHigh = juce::jmax (frame.xHigh, content.graph.points.back().x);
+        content.graph.unit = maket::slots::unitOf (*document, slotOwner.voice, plan(), number);
+        content.graph.snapTo = maket::slots::snapHeights (frame, content.graph.unit);
+        content.graph.noteLength = note->duration;
+    }
+    else if (! content.typed)
+        content.remark = "Edited in place from a later stage on. A double click on the header shows it as text.";
     // The programs seen for this voice: those of this roll, and those the library knows of the project.
     if (number == 1 && engine == maket::playing::VoiceEngine::conTimbre)
     {
@@ -450,7 +476,86 @@ void EditionPage::showSlot (int number, bool typing)
 
     juce::Point<float> head;
     if (! view.headPlace (slotOwner, head)) { slotWindow.close(); return; }
+    giveSlotWindowItsSpan();
     slotWindow.open (content, view.getBounds().getPosition() + head.roundToInt(), view.getBounds(), typing);
+}
+
+void EditionPage::giveSlotWindowItsSpan()
+{
+    float start = 0.0f, end = 0.0f;
+    if (view.noteSpan (slotOwner, start, end)) slotWindow.setSpan (view.getX() + juce::roundToInt (start), view.getX() + juce::roundToInt (end));
+    else slotWindow.setSpan (0, 0);
+}
+
+bool EditionPage::takeCurve (const std::vector<maket::curves::Point>& points, const juce::String& what)
+{
+    if (document == nullptr || ! slotWindow.isOpen()) return false;
+    const int number = slotWindow.slotNumber();
+    const auto owner = slotOwner;
+    if (maket::edit::isLocked (*document, owner)) { setNotice ("That note is locked"); return false; }
+    bool done = false;
+    keepSlotWindow = true;
+    change (what, [&] (maket::Roll& roll, maket::RollSelection&)
+    {
+        auto* note = maket::edit::noteAt (roll, owner);
+        if (note == nullptr) return false;
+        maket::curves::setPoints (*note, number, points);
+        done = true;
+        return true;
+    });
+    keepSlotWindow = false;
+    return done;
+}
+
+void EditionPage::typeCurvePoint (int index)
+{
+    // The values of one point, typed: its time, its height in the real values of the voice, its slope.
+    if (! slotWindow.showsCurve()) return;
+    const auto curve = slotWindow.curve();
+    if (index < 0 || index >= (int) curve.points.size()) return;
+    const auto point = curve.points[(size_t) index];
+    const bool timed = curve.frame.alongTheNote();
+    const auto unit = curve.unit;
+    const auto frame = curve.frame;
+    const double length = curve.noteLength;
+    const int number = slotWindow.slotNumber();
+
+    auto* w = new juce::AlertWindow ("Point " + juce::String (index + 1) + " of the curve in slot " + juce::String (number),
+                                     "From " + unit.text (unit.low) + " to " + unit.text (unit.high)
+                                         + (timed ? ", within the note's " + juce::String (juce::roundToInt (length)) + " ms." : juce::String (".")),
+                                     juce::MessageBoxIconType::NoIcon);
+    auto plain = [] (double value, int decimals)
+    {
+        auto text = juce::String (value, decimals);
+        if (text.containsChar ('.')) { while (text.endsWithChar ('0')) text = text.dropLastCharacters (1); if (text.endsWithChar ('.')) text = text.dropLastCharacters (1); }
+        return text == "-0" ? juce::String ("0") : text;
+    };
+    w->addTextEditor ("x", plain (timed ? frame.toMs (point.x, length) : point.x, 3), timed ? "Time after the note's start (ms)" : "Place across");
+    w->addTextEditor ("y", plain (maket::slots::shownValue (frame, unit, point.y), 3), unit.suffix.isNotEmpty() ? "Value (" + unit.suffix + ")" : juce::String ("Value"));
+    w->addTextEditor ("slope", plain (point.slope, 3), "Slope of the segment that leads to it (-1 to 1)");
+    w->addButton ("Take over", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<EditionPage> safe (this);
+    juce::Component::SafePointer<juce::AlertWindow> window (w);
+    const auto owner = slotOwner;
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, window, owner, number, index, frame, unit, length, timed] (int result)
+    {
+        if (result != 1 || safe == nullptr || window == nullptr) return;
+        auto& page = *safe;
+        if (! page.slotWindow.showsCurve() || page.slotWindow.slotNumber() != number || ! (page.slotOwner == owner)) return;
+        auto points = page.slotWindow.curve().points;
+        if (index >= (int) points.size()) return;
+        const auto number_ = [] (const juce::String& text) { return text.trim().replaceCharacter (',', '.').getDoubleValue(); };
+        auto& p = points[(size_t) index];
+        const double across = number_ (window->getTextEditorContents ("x"));
+        p.x = juce::jlimit (frame.xLow, juce::jmax (frame.xLow, frame.xHigh), timed ? frame.fromMs (across, length) : across);
+        p.y = maket::slots::keptValue (frame, unit, number_ (window->getTextEditorContents ("y")));
+        p.slope = juce::jlimit (-1.0, 1.0, number_ (window->getTextEditorContents ("slope")));
+        std::stable_sort (points.begin(), points.end(), [] (const maket::curves::Point& a, const maket::curves::Point& b) { return a.x < b.x; });
+        if (page.takeCurve (points, "Type a curve point")) page.slotWindow.setCurvePoints (points);
+    }), true);
+    // The value is what is typed most: the keys begin there, with the number selected.
+    if (auto* value = w->getTextEditor ("y")) { value->grabKeyboardFocus(); value->selectAll(); }
 }
 
 void EditionPage::placeSlotWindow()
@@ -458,6 +563,7 @@ void EditionPage::placeSlotWindow()
     if (! slotWindow.isOpen()) return;
     juce::Point<float> head;
     if (! view.headPlace (slotOwner, head)) { slotWindow.close(); return; }
+    giveSlotWindowItsSpan();
     slotWindow.follow (view.getBounds().getPosition() + head.roundToInt(), view.getBounds());
 }
 
@@ -1431,6 +1537,13 @@ void EditionPage::applyViewSettings()
     view.setGrid (settings.isOn ("gridFixed"), settings.getDouble ("gridPeriod"), settings.getInt ("gridParts"));
     view.setShown (settings.isOn ("showStems"), settings.isOn ("showDurationLines"), settings.isOn ("showGroups"));
     view.setSlotText (settings.isOn ("showSlotText"), settings.getInt ("slotTextSize"));
+    // Stage 4e.4: the curves behind the notes.
+    std::vector<int> curveSlots;
+    juce::StringArray numbers;
+    numbers.addTokens (settings.get ("curveSlots"), " ", "");
+    for (const auto& word : numbers)
+        if (word.getIntValue() > 0) curveSlots.push_back (word.getIntValue());
+    view.setCurves (settings.isOn ("showCurves"), curveSlots, settings.getInt ("curveStrength"));
 }
 
 void EditionPage::settingsChanged()
@@ -1449,7 +1562,7 @@ void EditionPage::setSetting (const char* key, const juce::String& value)
 
 void EditionPage::showViewSettings()
 {
-    enum { pitch = 1, onsets, tails, fixedGrid, linearSnap, linearJump, linearSound, stems, lines, groups, slotText, periodFirst = 100, slotSizeFirst = 400, partsFirst = 200, stepFirst = 300 };
+    enum { pitch = 1, onsets, tails, fixedGrid, linearSnap, linearJump, linearSound, stems, lines, groups, slotText, curvesOn, periodFirst = 100, slotSizeFirst = 400, partsFirst = 200, stepFirst = 300, curveSlotFirst = 500, curveStrengthFirst = 600 };
     static const int periods[] = { 250, 500, 1000, 2000, 5000, 10000 };
     static const int parts[] = { 1, 2, 3, 4, 5, 8, 10, 16 };
     static const int steps[] = { 10, 25, 50, 100, 125, 200, 250, 500, 1000 };
@@ -1503,6 +1616,40 @@ void EditionPage::showViewSettings()
         if (! listed) sizes.addItem (slotSizeFirst + now, juce::String (now) + " pt", true, true);     // one set under Preferences
         menu.addSubMenu ("   Size of that text", sizes, settings.isOn ("showSlotText"));
     }
+    // Stage 4e.4: the curves behind the notes, slot by slot.
+    toggle (menu, curvesOn, "showCurves", "Curves behind the notes");
+    {
+        juce::StringArray chosenSlots;
+        chosenSlots.addTokens (settings.get ("curveSlots"), " ", "");
+        juce::PopupMenu which;
+        const auto slotsOfRoll = document != nullptr ? maket::slots::curveSlots (*document) : std::vector<int>();
+        const bool projectTable = document != nullptr && maket::slots::follows (*document, plan());
+        for (int number : slotsOfRoll)
+        {
+            const auto* info = document->slot (number);
+            auto name = juce::String (number) + "   " + (info != nullptr ? info->name : juce::String());
+            if (projectTable)
+                if (const auto meaning = plan().describe (number); meaning.isNotEmpty() && meaning != (info != nullptr ? info->name : juce::String()))
+                    name << juce::String::fromUTF8 ("   \xc2\xb7   ") << meaning;
+            which.addItem (curveSlotFirst + number, name, true, chosenSlots.contains (juce::String (number)));
+        }
+        if (slotsOfRoll.empty()) which.addItem (curveSlotFirst, "This roll's slot table has no curves", false, false);
+        which.addSeparator();
+        which.addItem (curveSlotFirst + 40, "All of them", ! slotsOfRoll.empty());
+        which.addItem (curveSlotFirst + 41, "None", ! chosenSlots.isEmpty());
+        menu.addSubMenu ("   Which slots", which, settings.isOn ("showCurves"));
+
+        juce::PopupMenu strengths;
+        const int now = settings.getInt ("curveStrength");
+        bool listed = false;
+        for (int strength : { 25, 40, 55, 70, 85, 100 })
+        {
+            strengths.addItem (curveStrengthFirst + strength, juce::String (strength) + " %", true, strength == now);
+            listed = listed || strength == now;
+        }
+        if (! listed) strengths.addItem (curveStrengthFirst + now, juce::String (now) + " %", true, true);
+        menu.addSubMenu ("   How strongly", strengths, settings.isOn ("showCurves"));
+    }
 
     juce::Component::SafePointer<EditionPage> safe (this);
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (viewSettingsButton), [safe] (int chosen)
@@ -1511,6 +1658,24 @@ void EditionPage::showViewSettings()
         auto& page = *safe;
         const auto flip = [&page] (const char* key) { page.setSetting (key, page.settings.isOn (key) ? "off" : "on"); };
         if (chosen > slotSizeFirst && chosen <= slotSizeFirst + 100) { page.setSetting ("slotTextSize", juce::String (chosen - slotSizeFirst)); return; }
+        if (chosen > curveStrengthFirst && chosen <= curveStrengthFirst + 100) { page.setSetting ("curveStrength", juce::String (chosen - curveStrengthFirst)); return; }
+        if (chosen > curveSlotFirst && chosen <= curveSlotFirst + 41)
+        {
+            // A slot's tick is flipped; "all" names every curve slot of this roll, "none" no slot at all.
+            juce::StringArray slotsNow;
+            slotsNow.addTokens (page.settings.get ("curveSlots"), " ", "");
+            const int number = chosen - curveSlotFirst;
+            if (number == 41) slotsNow.clear();
+            else if (number == 40)
+            {
+                if (page.document != nullptr)
+                    for (int n : maket::slots::curveSlots (*page.document)) slotsNow.addIfNotAlreadyThere (juce::String (n));
+            }
+            else if (slotsNow.contains (juce::String (number))) slotsNow.removeString (juce::String (number));
+            else slotsNow.add (juce::String (number));
+            page.setSetting ("curveSlots", slotsNow.joinIntoString (" "));
+            return;
+        }
         const auto pick = [&page, chosen] (const int* values, size_t count, int first, const char* key)
         {
             const int index = chosen - first;
@@ -1531,6 +1696,7 @@ void EditionPage::showViewSettings()
             case lines:             flip ("showDurationLines"); return;
             case groups:            flip ("showGroups"); return;
             case slotText:          flip ("showSlotText"); return;
+            case curvesOn:          flip ("showCurves"); return;
 
             default: break;
         }
@@ -1828,9 +1994,20 @@ void EditionPage::flushChanges()
 void EditionPage::show (const std::shared_ptr<const maket::Roll>& roll, const maket::RollSelection& chosen)
 {
     if (roll == nullptr) return;
+    // Stage 4e.4: the window of a curve stays over an undo or a redo, as long as its note is still the selected one,
+    // so that a point can be tried, taken back and tried again.
+    const int curveSlot = slotWindow.showsCurve() ? slotWindow.slotNumber() : 0;
     document = roll;
     selection = chosen;
+    keepSlotWindow = curveSlot > 0;
     applied();
+    keepSlotWindow = false;
+    if (curveSlot > 0)
+    {
+        maket::NoteRef now;
+        if (slotNote (now) && now == slotOwner) showSlot (curveSlot, false);
+        else slotWindow.close();
+    }
 }
 
 void EditionPage::undo()

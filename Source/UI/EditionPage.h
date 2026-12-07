@@ -298,6 +298,10 @@ private:
     void placeSlotWindow();
     bool enterSlot (int number, const juce::String& text, bool toAll);
     void editSlotApart (int number);
+    // Stage 4e.4: the curve in the slot window.
+    bool takeCurve (const std::vector<maket::curves::Point>&, const juce::String& what);
+    void typeCurvePoint (int index);
+    void giveSlotWindowItsSpan();
     void showEngineMenu (int voice);
     void setVoiceEngine (int voice, maket::playing::VoiceEngine, bool emptySlots);
     bool anyVoiceOnSynth() const;

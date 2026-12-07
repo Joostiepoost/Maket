@@ -10,12 +10,18 @@
 //
 // For slot 1 of a conTimbre voice the window offers the program names seen in
 // the project; it only suggests, any text can be typed.
+//
+// Stage 4e.4: a curve (bach's function) is drawn and edited in the window
+// itself (CurveGraph). Such a window lies under its note and is as wide as
+// the note is long, so that a point stands under the moment it belongs to.
 
 #pragma once
 
 #include <JuceHeader.h>
 #include <functional>
 #include <map>
+
+#include "CurveGraph.h"
 
 class SlotWindow : public juce::Component
 {
@@ -31,6 +37,8 @@ public:
         bool typed = false;         // a text or a message: edited in place
         juce::StringArray names;    // suggestions (program names); empty for none
         juce::String remark;        // a line under the content, for a kind that is not edited here yet
+        bool curve = false;         // stage 4e.4: a function, edited with the mouse
+        CurveGraph::Content graph;  // its points and how they are shown
     };
 
     SlotWindow();
@@ -38,6 +46,10 @@ public:
 
     /** Where the sizes of the windows are kept between sessions. */
     void setSizesFile (const juce::File&);
+    void setBindings (const maket::Bindings* b)     { graph.setBindings (b); }
+    /** Where the note of the window begins and ends across, in the parent's measure: the window of a curve lies
+        under that stretch. Given before `open` and `follow`. */
+    void setSpan (int left, int right)              { spanLeft = left; spanRight = right; }
 
     /** Shows the slot beside `anchor` (a point of the parent: the notehead), kept inside `within`. With `typing`
         a typed slot opens with its text selected in the editor. */
@@ -54,6 +66,17 @@ public:
     void beginTyping();
     /** A word under the window: why the text was not taken over. */
     void setProblem (const juce::String&);
+
+    // Stage 4e.4: the curve in the window.
+    bool showsCurve() const                         { return isVisible() && content.curve; }
+    bool hasChosenPoints() const                    { return showsCurve() && graph.hasChosen(); }
+    bool deleteChosenPoints()                       { return showsCurve() && graph.deleteChosen(); }
+    const CurveGraph::Content& curve() const        { return graph.shown(); }
+    void setCurvePoints (const std::vector<maket::curves::Point>& points)   { graph.setPoints (points); }
+    /** The points after a gesture in the window, and what it was; answers whether the roll took them. */
+    std::function<bool (const std::vector<maket::curves::Point>&, const juce::String& what)> onCurveChanged;
+    /** A click with the right button on a point. */
+    std::function<void (int index)> onPointValuesWanted;
 
     /** Enter: the typed text; `toAll` with the alt key, for every selected note. */
     std::function<void (const juce::String& text, bool toAll)> onEnter;
@@ -84,6 +107,8 @@ private:
     Content content;
     std::unique_ptr<Field> field;       // the text field (its keys come to the window first)
     juce::TextEditor& editor;           // the same field, as a text editor
+    CurveGraph graph;                   // stage 4e.4: a curve's points
+    int spanLeft = 0, spanRight = 0;
     juce::ResizableCornerComponent corner;
     juce::ComponentBoundsConstrainer limits;
     juce::String problem;

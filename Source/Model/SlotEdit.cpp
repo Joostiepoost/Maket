@@ -3,6 +3,9 @@
 #include "SlotEdit.h"
 #include "../Formats/LlllText.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace maket::slots
 {
 
@@ -145,6 +148,83 @@ void gatherPrograms (const Roll& roll, const juce::String& voiceName, juce::Stri
             for (const auto& note : chord.notes)
                 if (const auto text = contentText (note, 1, "text"); text.isNotEmpty()) names.addIfNotAlreadyThere (text);
     }
+}
+
+// --- Stage 4e.4: the real values of a curve ---
+
+juce::String Unit::text (double shown) const
+{
+    const int decimals = std::abs (high - low) >= 20.0 ? 1 : std::abs (high - low) >= 2.0 ? 2 : 3;
+    auto number = juce::String (shown, decimals);
+    if (number.containsChar ('.'))
+    {
+        while (number.endsWithChar ('0')) number = number.dropLastCharacters (1);
+        if (number.endsWithChar ('.')) number = number.dropLastCharacters (1);
+    }
+    if (number == "-0") number = "0";
+    return suffix.isEmpty() ? number : number + " " + suffix;
+}
+
+Unit unitOf (const Roll& roll, int voice, const Plan& plan, int number)
+{
+    Unit unit;
+    const auto frame = curves::frameOf (roll, number, 0.0);
+    if (! follows (roll, plan))
+    {
+        // The roll's own table: its range is what is kept and what is shown.
+        unit.low = frame.yLow;
+        unit.high = frame.yHigh;
+        const double span = unit.high - unit.low;
+        unit.step = span >= 50.0 ? 1.0 : span >= 5.0 ? 0.5 : span / 20.0;
+        if (const auto* info = roll.slot (number))
+            if (const auto* shown = info->all.find ("representation"))
+            {
+                // One word names the heights' unit; of two the second does (the first is for the way across).
+                const int at = shown->size() >= 3 ? 2 : 1;
+                if (shown->size() > at && (*shown)[at].isSymbol()) unit.suffix = (*shown)[at].text;
+            }
+        return unit;
+    }
+
+    const auto engines = enginesOf (roll);
+    const auto engine = voice >= 0 && voice < (int) engines.size() ? engines[(size_t) voice] : VoiceEngine::open;
+    if (engine == VoiceEngine::conTimbre && number == 3)        { unit.low = -20.0; unit.high = 20.0; unit.suffix = "dB"; unit.step = 1.0; }
+    else if ((engine == VoiceEngine::conTimbre && number == 2) || engine == VoiceEngine::midi)
+                                                                { unit.low = 0.0; unit.high = 127.0; unit.step = 1.0; }
+    return unit;
+}
+
+double shownValue (const curves::Frame& frame, const Unit& unit, double kept)
+{
+    const double span = frame.yHigh - frame.yLow;
+    const double part = span > 0.0 ? (kept - frame.yLow) / span : 0.0;
+    return unit.low + part * (unit.high - unit.low);
+}
+
+double keptValue (const curves::Frame& frame, const Unit& unit, double shown)
+{
+    const double span = unit.high - unit.low;
+    const double part = std::abs (span) > 0.0 ? (shown - unit.low) / span : 0.0;
+    return juce::jlimit (frame.yLow, frame.yHigh, frame.yLow + part * (frame.yHigh - frame.yLow));
+}
+
+std::vector<double> snapHeights (const curves::Frame& frame, const Unit& unit)
+{
+    if (! frame.ySnap.empty()) return frame.ySnap;
+    std::vector<double> kept;
+    const double low = std::min (unit.low, unit.high), high = std::max (unit.low, unit.high);
+    for (double shown : curves::steps (low, high, unit.step)) kept.push_back (keptValue (frame, unit, shown));
+    std::sort (kept.begin(), kept.end());
+    return kept;
+}
+
+std::vector<int> curveSlots (const Roll& roll)
+{
+    std::vector<int> numbers;
+    for (const auto& info : roll.slotInfo)
+        if (info.type == "function" && info.temporalMode != "none") numbers.push_back (info.number);
+    std::sort (numbers.begin(), numbers.end());
+    return numbers;
 }
 
 } // namespace maket::slots

@@ -9,6 +9,8 @@ namespace
     constexpr int nameRow = 18;
     constexpr int maxNames = 8;
     constexpr int remarkHeight = 30;
+    constexpr int curveHeight = 190;        // of a curve's window without its header, until its corner is dragged
+    constexpr int minCurveWidth = 220;      // a curve's own width: under a short note the window is wider than the note
 }
 
 /** A slot's text never holds a tab: the Tab key belongs to the window (the next slot, a suggestion). */
@@ -85,6 +87,10 @@ SlotWindow::SlotWindow()
         return false;
     };
     addChildComponent (editor);
+
+    graph.onChanged = [this] (const std::vector<maket::curves::Point>& points, const juce::String& what) { return onCurveChanged && onCurveChanged (points, what); };
+    graph.onValuesWanted = [this] (int index) { if (onPointValuesWanted) onPointValuesWanted (index); };
+    addChildComponent (graph);
 
     limits.setMinimumSize (150, headerHeight + 30);
     limits.setMaximumSize (900, 600);
@@ -163,6 +169,35 @@ void SlotWindow::place (juce::Point<int> anchor, juce::Rectangle<int> within)
 {
     anchorNow = anchor;
     withinNow = within;
+    if (content.curve)
+    {
+        // Under the note, and as wide as the note is long: a point stands under its moment in the roll. The corner
+        // changes the height only.
+        const auto& frame = content.graph.frame;
+        namesShown = 0;
+        hintShown = false;
+        int plotWidth = 300, left = anchor.x + 14;
+        if (frame.alongTheNote() && spanRight > spanLeft && content.graph.noteLength > 0.0)
+        {
+            const double shownLength = frame.toMs (frame.xHigh, content.graph.noteLength);
+            plotWidth = juce::jmax (minCurveWidth, juce::roundToInt ((spanRight - spanLeft) * shownLength / content.graph.noteLength));
+            left = spanLeft - 1 - CurveGraph::leftMargin;
+        }
+        const int width = juce::jmin (plotWidth + CurveGraph::leftMargin + CurveGraph::rightMargin + 2, juce::jmax (minCurveWidth, within.getWidth()));
+        int height = headerHeight + curveHeight;
+        if (const auto kept = sizes.find (content.number); kept != sizes.end()) height = juce::jmax (headerHeight + 110, kept->second.y);
+        height = juce::jmin (height, juce::jmax (headerHeight + 110, within.getHeight()));
+        juce::Rectangle<int> bounds (left, anchor.y + 18, width, height);
+        if (bounds.getBottom() > within.getBottom()) bounds.setY (anchor.y - 18 - height);
+        bounds = bounds.constrainedWithin (within);
+        limits.setSizeLimits (width, headerHeight + 110, width, 600);
+        placing = true;
+        setBounds (bounds);
+        placing = false;
+        resized();
+        return;
+    }
+    limits.setSizeLimits (150, headerHeight + 30, 900, 600);
     auto size = juce::Point<int> (content.kind == "text" ? 250 : 320, headerHeight + (content.kind == "text" ? 34 : 84));
     if (const auto kept = sizes.find (content.number); kept != sizes.end()) size = kept->second;
     countNames();
@@ -184,6 +219,8 @@ void SlotWindow::open (const Content& what, juce::Point<int> anchor, juce::Recta
     chosenName = -1;
     editor.setVisible (false);
     editor.setMultiLine (content.kind != "text", true);
+    graph.setVisible (content.curve);
+    if (content.curve) graph.show (content.graph);
     place (anchor, within);
     setVisible (true);
     toFront (false);
@@ -242,7 +279,9 @@ void SlotWindow::take (const juce::String& text, bool toAll)
 void SlotWindow::resized()
 {
     editor.setBounds (bodyArea().reduced (3));
+    graph.setBounds (bodyArea());
     corner.setBounds (getWidth() - 14, getHeight() - 14, 14, 14);
+    corner.toFront (false);
     if (! placing && isVisible() && content.number > 0)
     {
         // The corner was dragged: this slot's size from now on.
@@ -253,6 +292,8 @@ void SlotWindow::resized()
 
 void SlotWindow::mouseDown (const juce::MouseEvent& e)
 {
+    // bach: a click on the header of a curve's window clears the selection of its points.
+    if (content.curve && headerArea().contains (e.getPosition())) { graph.clearChosen(); return; }
     // A click on a suggestion takes it.
     if (namesShown > 0 && namesArea().contains (e.getPosition()))
     {
@@ -270,7 +311,7 @@ void SlotWindow::mouseDoubleClick (const juce::MouseEvent& e)
         else if (onEditorWanted) onEditorWanted();
         return;
     }
-    if (bodyArea().contains (e.getPosition()) && ! editor.isVisible()) beginTyping();
+    if (bodyArea().contains (e.getPosition()) && ! editor.isVisible() && ! content.curve) beginTyping();
 }
 
 void SlotWindow::paint (juce::Graphics& g)
@@ -295,7 +336,7 @@ void SlotWindow::paint (juce::Graphics& g)
 
     // The content, when nothing is being typed.
     auto body = bodyArea().reduced (6, 4);
-    if (! editor.isVisible())
+    if (! editor.isVisible() && ! content.curve)
     {
         if (content.remark.isNotEmpty())
         {
