@@ -494,7 +494,16 @@ void EditionPage::stepSlot (int step)
 {
     if (! slotWindow.isOpen() || document == nullptr) return;
     const int next = maket::slots::neighbourSlot (*document, slotOwner.voice, plan(), slotWindow.slotNumber(), step);
-    if (next > 0) showSlot (next, true);
+    if (next <= 0) return;
+    // The window at once, its field a moment later: on the Mac the Tab of the key press that came here would
+    // otherwise still be typed into the field that opens (Joost at the test of 4e.3).
+    showSlot (next, false);
+    juce::Component::SafePointer<EditionPage> safe (this);
+    juce::MessageManager::callAsync ([safe, next]
+    {
+        if (safe != nullptr && safe->slotWindow.isOpen() && safe->slotWindow.slotNumber() == next && ! safe->slotWindow.isTyping())
+            safe->slotWindow.beginTyping();
+    });
 }
 
 void EditionPage::editSlotApart (int number)
@@ -1440,7 +1449,7 @@ void EditionPage::setSetting (const char* key, const juce::String& value)
 
 void EditionPage::showViewSettings()
 {
-    enum { pitch = 1, onsets, tails, fixedGrid, linearSnap, linearJump, linearSound, stems, lines, groups, slotText, slotTextSmaller, slotTextLarger, periodFirst = 100, partsFirst = 200, stepFirst = 300 };
+    enum { pitch = 1, onsets, tails, fixedGrid, linearSnap, linearJump, linearSound, stems, lines, groups, slotText, periodFirst = 100, slotSizeFirst = 400, partsFirst = 200, stepFirst = 300 };
     static const int periods[] = { 250, 500, 1000, 2000, 5000, 10000 };
     static const int parts[] = { 1, 2, 3, 4, 5, 8, 10, 16 };
     static const int steps[] = { 10, 25, 50, 100, 125, 200, 250, 500, 1000 };
@@ -1481,8 +1490,19 @@ void EditionPage::showViewSettings()
     toggle (menu, lines, "showDurationLines", "Duration lines");
     toggle (menu, groups, "showGroups", "Groups as beams");
     toggle (menu, slotText, "showSlotText", "The text of slot 1 beside the notes");
-    menu.addItem (slotTextSmaller, "   Smaller text  (" + settings.get ("slotTextSize") + " pt)", settings.isOn ("showSlotText") && settings.getInt ("slotTextSize") > 6);
-    menu.addItem (slotTextLarger, "   Larger text", settings.isOn ("showSlotText") && settings.getInt ("slotTextSize") < 40);
+    {
+        // The size of those letters, picked from a list (Joost at the test of 4e.3, in place of "smaller" and "larger").
+        juce::PopupMenu sizes;
+        const int now = settings.getInt ("slotTextSize");
+        bool listed = false;
+        for (int size : { 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24 })
+        {
+            sizes.addItem (slotSizeFirst + size, juce::String (size) + " pt", true, size == now);
+            listed = listed || size == now;
+        }
+        if (! listed) sizes.addItem (slotSizeFirst + now, juce::String (now) + " pt", true, true);     // one set under Preferences
+        menu.addSubMenu ("   Size of that text", sizes, settings.isOn ("showSlotText"));
+    }
 
     juce::Component::SafePointer<EditionPage> safe (this);
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (viewSettingsButton), [safe] (int chosen)
@@ -1490,6 +1510,7 @@ void EditionPage::showViewSettings()
         if (safe == nullptr || chosen == 0) return;
         auto& page = *safe;
         const auto flip = [&page] (const char* key) { page.setSetting (key, page.settings.isOn (key) ? "off" : "on"); };
+        if (chosen > slotSizeFirst && chosen <= slotSizeFirst + 100) { page.setSetting ("slotTextSize", juce::String (chosen - slotSizeFirst)); return; }
         const auto pick = [&page, chosen] (const int* values, size_t count, int first, const char* key)
         {
             const int index = chosen - first;
@@ -1510,8 +1531,7 @@ void EditionPage::showViewSettings()
             case lines:             flip ("showDurationLines"); return;
             case groups:            flip ("showGroups"); return;
             case slotText:          flip ("showSlotText"); return;
-            case slotTextSmaller:   page.setSetting ("slotTextSize", juce::String (juce::jmax (6, page.settings.getInt ("slotTextSize") - 1))); return;
-            case slotTextLarger:    page.setSetting ("slotTextSize", juce::String (juce::jmin (40, page.settings.getInt ("slotTextSize") + 1))); return;
+
             default: break;
         }
         if (pick (periods, std::size (periods), periodFirst, "gridPeriod") || pick (parts, std::size (parts), partsFirst, "gridParts")) { page.setSetting ("gridFixed", "on"); return; }

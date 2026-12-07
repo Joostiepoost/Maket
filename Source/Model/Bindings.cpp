@@ -113,7 +113,7 @@ const std::vector<BindingInfo>& Bindings::all()
         { "transport.playPs",       "Transport", "Play prescheduled",               K::key, P::everywhere, "", "shift+space",     "K19", "Plays from the playhead without anything on screen following the sound. In bach this key is pause; Maket keeps it for Play ps (Joost, 30 Nov 2026)." },
         { "transport.playOn",       "Transport", "Play on from where it stopped",   K::key, P::roll,       "", "alt+space",       "",    "Plays from where the last play was stopped." },
         { "transport.playSelection","Transport", "Play the selection",              K::key, P::roll,       "", "alt+shift+space", "K20", "Plays only the selected notes, in time, from the first of them. In bach this is \xe2\x87\xa7Space." },
-        { "transport.loop",         "Transport", "Go round the loop",               K::key, P::everywhere, "", "shift+L",               "K29", "Play goes round the loop region marked in the ruler. Maket's one key in the place of bach's \xe2\x8c\x98L and \xe2\x87\xa7\xe2\x8c\x98L with nothing selected." },
+        { "transport.loop",         "Transport", "Go round the loop",               K::key, P::everywhere, "", "",               "K29", "Play goes round the loop region marked in the ruler. No key by default since 7 Dec 2026 (L is the lyrics' slot; the loop is set in the ruler and with its button); one can be given here." },
         { "transport.toStart",      "Transport", "Playhead to the start",           K::key, P::everywhere, "", "return",          "K28", "Puts the playhead at the start." },
         { "transport.audio",        "Transport", "Audio on or off",                 K::key, P::everywhere, "", "shift+cmd+A",     "",    "Opens or closes Maket's audio output." },
 

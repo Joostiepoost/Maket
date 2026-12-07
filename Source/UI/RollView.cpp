@@ -252,7 +252,7 @@ void RollView::setSlotText (bool shown, int size)
     slotTextShown = shown;
     slotTextSize = size;
     if (hasRoll()) { rebuild(); setSelection (selected); }
-    repaint();
+    paperLayer.repaint();           // the notes are drawn on the paper's own layer
 }
 
 bool RollView::headPlace (const maket::NoteRef& ref, juce::Point<float>& place) const

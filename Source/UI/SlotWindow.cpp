@@ -11,6 +11,12 @@ namespace
     constexpr int remarkHeight = 30;
 }
 
+/** A slot's text never holds a tab: the Tab key belongs to the window (the next slot, a suggestion). */
+struct NoTabs : public juce::TextEditor::InputFilter
+{
+    juce::String filterNewText (juce::TextEditor&, const juce::String& typed) override   { return typed.removeCharacters ("\t"); }
+};
+
 /** The text field of the window: it gives the keys of the window (Shift-Tab, the arrows on the suggestions) to it. */
 class SlotWindow::Field : public juce::TextEditor
 {
@@ -31,6 +37,8 @@ SlotWindow::SlotWindow()
 
     editor.setMultiLine (true, true);
     editor.setReturnKeyStartsNewLine (false);
+    editor.setTabKeyUsedAsCharacter (false);
+    editor.setInputFilter (new NoTabs(), true);
     editor.setScrollbarsShown (true);
     editor.setFont (Theme::font (14.0f));
     editor.setColour (juce::TextEditor::backgroundColourId, Theme::background);
@@ -54,6 +62,7 @@ SlotWindow::SlotWindow()
             if (onStep) onStep (mods.isAltDown() ? -1 : 1, editor.getText(), true);
             return true;
         }
+        if (key.getKeyCode() == juce::KeyPress::tabKey && matching().isEmpty()) return true;     // a Tab with nothing to complete: no key of the field's
         const auto names = matching();
         // Enter with the alt key: for every selected note (the field itself only knows the plain Enter).
         if (key.getKeyCode() == juce::KeyPress::returnKey && mods.isAltDown())

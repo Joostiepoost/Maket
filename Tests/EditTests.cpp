@@ -108,16 +108,16 @@ void testEditing (const juce::File& work, const juce::File& temp)
         // The decisions of 30 Nov 2026.
         ok = fresh.get ("file.import").toText() == "shift+cmd+I" && fresh.get ("roll.inspect").toText() == "cmd+I"
              && fresh.get ("transport.playPs").toText() == "shift+space" && fresh.get ("transport.playSelection").toText() == "alt+shift+space"
-             && fresh.get ("transport.loop").toText() == "shift+L" && fresh.get ("roll.lock").toText() == "cmd+L"
+             && fresh.get ("transport.loop").isEmpty() && fresh.get ("roll.lock").toText() == "cmd+L"
              && fresh.get ("roll.mute").toText() == "cmd+U" && fresh.get ("roll.solo").toText() == "cmd+J" && fresh.get ("roll.sound").toText() == "alt+V"
              && fresh.mouseMatches ("mouse.roll.add", maket::modShift) && fresh.mouseMatches ("mouse.roll.zoomIn", maket::modOption | maket::modCommand)
              && fresh.mouseMatches ("mouse.ruler.loop", maket::modOption) && ! fresh.mouseMatches ("mouse.ruler.loop", maket::modOption | maket::modShift);
         checkRow (ok, juce::String::fromUTF8 ("The defaults are what was settled on 30 Nov: Import on \xe2\x87\xa7\xe2\x8c\x98I and the inspector on \xe2\x8c\x98I; \xe2\x87\xa7Space stays Play ps and the selection plays on \xe2\x8c\xa5\xe2\x87\xa7Space; "
-                      "L for the loop; \xe2\x8c\x98L, \xe2\x8c\x98U, \xe2\x8c\x98J as in bach (the selection sounds on \xe2\x8c\xa5V since 1 Dec); the loop is marked in a ruler with \xe2\x8c\xa5"));
+                      "no key for the loop (since 7 Dec); \xe2\x8c\x98L, \xe2\x8c\x98U, \xe2\x8c\x98J as in bach (the selection sounds on \xe2\x8c\xa5V since 1 Dec); the loop is marked in a ruler with \xe2\x8c\xa5"));
 
         // Changing: what cannot be used, what clashes, what does not.
         Bindings b (work.getChildFile ("keys.json"));
-        ok = b.set ("roll.lock", KeyChord::fromText ("L")).failed()                             // the loop's key
+        ok = b.set ("roll.lock", KeyChord::fromText ("L")).failed()                             // the key of the lyrics' slot
              && b.set ("roll.lock", KeyChord::fromText ("cmd+Q")).failed()                      // macOS
              && b.set ("roll.lock", KeyChord::fromText ("cmd")).failed()                        // no key
              && b.set ("mouse.roll.add", KeyChord()).failed()                                   // a mouse gesture needs an added key

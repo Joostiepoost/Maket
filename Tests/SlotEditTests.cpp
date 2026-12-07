@@ -181,7 +181,7 @@ void testSlotEdit (const juce::File& work, const juce::File& temp)
         }
         bool ok = keysOfSlots == "TMVOPIWXCBNYUJK----DLRHA------"
                   && bindings.get ("slot.next").toText() == "shift+tab" && bindings.get ("slot.previous").toText() == "alt+shift+tab"
-                  && bindings.get ("transport.loop").toText() == "shift+L";
+                  && bindings.get ("transport.loop").isEmpty();
         // No key of a slot is another command's; a key that is taken is refused for a slot, a free one is accepted.
         for (int n = 1; ok && n <= 30; ++n)
         {
@@ -193,7 +193,7 @@ void testSlotEdit (const juce::File& work, const juce::File& temp)
                 && changedKeys.set ("slot.open.16", maket::KeyChord::fromText ("Q")).wasOk() && changedKeys.get ("slot.open.16").toText() == "Q"
                 && changedKeys.set ("slot.open.17", maket::KeyChord::fromText ("Q")).failed();
         checkRow (ok, "Every slot has a key of its own under Keys and mouse: by default T M V O for the slots 1 to 4, P I for 5 and 6, W X C B N Y U J K for the lanes 7 to 15, "
-                      "D L R H A for 20 to 24; a key that is taken is refused. The loop went from L to Shift-L, since L is the lyrics'");
+                      "D L R H A for 20 to 24; a key that is taken is refused. The loop has no key any more (L is the lyrics'): it is set in the ruler and with its button");
     }
 
     // --- The settings ---

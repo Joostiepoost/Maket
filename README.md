@@ -1553,7 +1553,7 @@ Stage 4e.3 opens the slots of a note: bach's slot window, for the slots that are
 
 **The text of slot 1 beside the notes**, small, right of the head, as bach shows a slot in the background. View settings > Show has the switch and the size of the letters.
 
-**Two keys changed.** L is now the lyrics' slot, so the loop went to **⇧L** (change it under Keys and mouse if you prefer another). And while a slot window is open, ⇧Tab belongs to it.
+**Two keys changed.** L is now the lyrics' slot; the loop first went to ⇧L and has had no key at all since 7 Dec (see "After the test of 4e.3"). And while a slot window is open, ⇧Tab belongs to it.
 
 ### Testing stage 4e.3
 
@@ -1561,6 +1561,16 @@ Stage 4e.3 opens the slots of a note: bach's slot window, for the slots that are
 2. Then the checklist of stage 4e.3 in the Claude doc "Maket — step 4: sign-off checklists".
 
 Tried on the virtual screen here: opening slot 1 with its key, the program names and choosing one with the arrows, Enter, ⇧Tab to the next slot, a message that cannot be read and one that can, the double click on the header and ⌘-double click, ⌥Enter on 68 selected notes, the slot text beside the notes, the inspector's list. Not tried here: dragging the corner, the menu of the right button and the menu bar, ⇧⌥Tab (the test machine did not pass the alt key with Tab), and anything that sounds.
+
+### After the test of 4e.3 (7 Dec)
+
+Every row was signed off or answered:
+
+- **⇧⌥Tab typed a tab** into the field of the slot it went to. A slot's field now never takes a tab, and after a step from slot to slot the field opens a moment later, when the key press is done with.
+- **The text of slot 1 beside the notes** only changed after a click in the roll: the paper is now drawn again at once. Its size is picked from a list (View settings > Show > Size of that text) in place of "smaller" and "larger".
+- **The loop has no key any more.** It is set in the ruler, as before, and switched with its button; whoever wants a key gives it one under Keys and mouse (Transport).
+- **The digits** stay unused for slots: the keys per slot are enough.
+- **Double click in the slot window** (bach's S25) and **⌘-double click on its header** (S10) stay as they are. They are gestures inside the small slot window, when it shows its text after Enter; a double click in the roll itself adds a chord, as it always did.
 
 ## The repository
 
