@@ -20,6 +20,8 @@
 #include "../Source/Engine/OscScheduler.h"
 #include "../Source/Engine/Playing.h"
 #include "../Source/Engine/Transport.h"
+#include "../Source/Model/SlotPlan.h"
+#include "../Source/Model/Settings.h"
 
 using namespace testreport;
 using maket::Roll;
@@ -309,5 +311,66 @@ void testPlaying (const juce::File& temp)
                       + juce::String (numbers) + " notes is ended by the loop's end");
         }
     }
+    // --- Stage 4e.8: the gain of conTimbre in steps along its curve ---
+    {
+        auto gains = [] (const std::vector<TimedMessage>& messages)
+        {
+            std::vector<std::pair<double, double>> found;
+            for (const auto& m : messages)
+                if (m.message.address == "gain" && m.message.arguments.size() > 1) found.push_back ({ m.time, m.message.arguments[1].real });
+            return found;
+        };
+        auto at = [] (const std::vector<std::pair<double, double>>& found, double time, double value)
+        {
+            for (const auto& [t, v] : found)
+                if (std::abs (t - time) < 1.0e-6 && std::abs (v - value) < 1.0e-4) return true;
+            return false;
+        };
+
+        // The long note begins at 1000; its gain: -6 dB, -3 at 1000 ms, 0 at 3000 ms.
+        const auto roll = longNoteRoll();
+        int numbers = 0;
+        const auto rough = gains (maket::playing::messagesForPass (roll, 0.0, forever, 1, numbers));
+        const auto stepped = gains (maket::playing::messagesForPass (roll, 0.0, forever, 1, numbers, 250.0));
+        bool ok = rough.size() == 3 && stepped.size() == 13
+                  && at (stepped, 1000.0, -6.0) && at (stepped, 1250.0, -5.25) && at (stepped, 1750.0, -3.75) && at (stepped, 2000.0, -3.0)
+                  && at (stepped, 2250.0, -2.625) && at (stepped, 3750.0, -0.375) && at (stepped, 4000.0, 0.0);
+        // A step that does not divide the piece: it is divided evenly, in steps of at most that length.
+        const auto uneven = gains (maket::playing::messagesForPass (roll, 0.0, forever, 1, numbers, 300.0));
+        ok = ok && uneven.size() == 3 + 3 + 6 && at (uneven, 1250.0, -5.25) && at (uneven, 2000.0 + 2000.0 / 7.0, -3.0 + 3.0 / 7.0);
+        checkRow (ok, "Stage 4e.8: the gain of a conTimbre voice (slot 3) is sent along a rising or falling piece of its curve, evenly, at most the set number of "
+                      "milliseconds apart; with 0 only the points are sent, as before");
+
+        Roll shaped;
+        shaped.voices.resize (1);
+        shaped.voices[0].name = "Vc";
+        auto note = noteOf (6000.0, 3000.0, 80);
+        note.slots.push_back (slotOf (3, "[ 0 0 0 ] [ 1000 6 0.6 ] [ 2000 6 0 ] [ 2000 -6 0 ] [ 3000 -6 0 ]"));
+        addNote (shaped.voices[0], 0.0, note);
+        const auto bent = gains (maket::playing::messagesForPass (shaped, 0.0, forever, 1, numbers, 250.0));
+        // The bent piece follows its bend (slow first); the level pieces and the step get nothing in between.
+        ok = bent.size() == 5 + 3 && at (bent, 250.0, 6.0 * std::pow (0.25, 4.0)) && at (bent, 500.0, 0.375) && at (bent, 750.0, 6.0 * std::pow (0.75, 4.0))
+             && at (bent, 1000.0, 6.0) && at (bent, 2000.0, -6.0);
+        checkRow (ok, "A bent piece is followed along its bend; a level piece and a jump between two points at one moment get no values in between");
+
+        // Entered in the middle of a rise: the voice starts at the last value sent before that moment, then goes on in steps.
+        const auto late = gains (maket::playing::messagesForPass (roll, 2600.0, forever, 1, numbers, 250.0));
+        const auto prepared = maket::playing::prepare (roll, { maket::playing::VoiceEngine::conTimbre }, 250.0);
+        const auto fromPrepared = gains (maket::playing::messagesForPass (prepared, 2600.0, forever, 1, numbers));
+        ok = ! late.empty() && at (late, 2600.0, -2.25) && at (late, 2750.0, -1.875) && at (late, 4000.0, 0.0) && ! at (late, 2250.0, -2.625)
+             && fromPrepared.size() == late.size() && at (fromPrepared, 2600.0, -2.25);
+        // In a roll with the project's table the gain is kept from 0 to 1 and played from -20 to +20 dB: the steps are in dB.
+        Roll kept = longNoteRoll();
+        kept.slotInfo = maket::slots::Plan().slotInfo();
+        kept.voices[0].chords[0].notes[0].slots[2] = slotOf (3, "[ 0 0.5 0 ] [ 1000 0.75 0 ]");
+        const auto inDb = gains (maket::playing::messagesForPass (maket::playing::prepare (kept, { maket::playing::VoiceEngine::conTimbre }, 500.0), 0.0, forever, 1, numbers));
+        maket::Settings settings (temp.getChildFile ("settings gain step.json"));
+        ok = ok && inDb.size() == 3 && at (inDb, 1000.0, 0.0) && at (inDb, 1500.0, 5.0) && at (inDb, 2000.0, 10.0)
+                && settings.getInt ("gainStep") == 200 && settings.set ("gainStep", "0").wasOk() && settings.set ("gainStep", "50").wasOk()
+                && settings.set ("gainStep", "5").failed() && settings.set ("gainStep", "3000").failed() && settings.set ("gainStep", "fast").failed();
+        checkRow (ok, "Playing from the middle of a rise starts at the last value before that moment and goes on in steps; the steps are counted in dB, also in a roll "
+                      "that keeps its gain from 0 to 1; the step is a preference (200 ms; 0 or 10 to 2000)");
+    }
+
     line();
 }

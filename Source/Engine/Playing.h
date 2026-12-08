@@ -48,6 +48,12 @@ std::vector<VoiceEngine> defaultEngines (const Roll&);
     The roll's entries for the two slots are taken out, so that doing it twice changes nothing. */
 void toEngineUnits (Roll&);
 
+/** Stage 4e.8: the gain of conTimbre (slot 3) laid out in steps. The ePlayer takes a gain at once and leads it
+    nowhere, so a rising or falling piece of the curve gets points along it, evenly spread and at most `step` ms
+    apart, each at the height the curve has there (its bend included). The mapping then sends a gain at every
+    one of them. A level piece gets none. 0 or less: the roll stays as it is, the points alone are sent. */
+void gainInSteps (Roll&, double step);
+
 /** The roll with the voices of one engine only; the others stay in their place, without chords, so that the
     numbers of the voices stay what they are. Its curves are in the engines' units (`toEngineUnits`). */
 Roll forEngine (const Roll&, const std::vector<VoiceEngine>& engines, VoiceEngine which);
@@ -73,11 +79,11 @@ Roll excerpt (const Roll&, double from, double to);
     by number with notes numbered from `firstNumber`, and before them, at `from`, the last program and gain
     every voice was given earlier in the roll. Times are those of the roll. `numbersUsed` gets how many
     note numbers the pass took. */
-std::vector<contimbre::TimedMessage> messagesForPass (const Roll& roll, double from, double to, int firstNumber, int& numbersUsed);
+std::vector<contimbre::TimedMessage> messagesForPass (const Roll& roll, double from, double to, int firstNumber, int& numbersUsed, double gainStep = 0.0);
 
 /** The same for a roll whose voices play on different engines: the commands of its conTimbre voices. */
 std::vector<contimbre::TimedMessage> messagesForPass (const Roll& roll, const std::vector<VoiceEngine>& engines,
-                                                     double from, double to, int firstNumber, int& numbersUsed);
+                                                     double from, double to, int firstNumber, int& numbersUsed, double gainStep = 0.0);
 
 /** The notes of the synth's voices for one pass: `audible` and `excerpt` as for conTimbre, so muted and solo, a
     note entered in its middle and the end of a loop are the same for both. `start` and `end` are times of the roll. */
@@ -92,7 +98,8 @@ struct Prepared
     std::vector<contimbre::TimedMessage> programsAndGains;  // of a run from the start, in order: what `stateBefore` reads
 };
 
-Prepared prepare (const Roll&, const std::vector<VoiceEngine>& engines);
+/** `gainStep`: the conTimbre voices get their gain in steps (`gainInSteps`). */
+Prepared prepare (const Roll&, const std::vector<VoiceEngine>& engines, double gainStep = 0.0);
 
 /** As `messagesForPass` and `synthNotesForPass` above, from a prepared roll. */
 std::vector<contimbre::TimedMessage> messagesForPass (const Prepared&, double from, double to, int firstNumber, int& numbersUsed);

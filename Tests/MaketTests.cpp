@@ -143,7 +143,7 @@ void testSettings (const juce::File& work)
                                 : s.kind == SettingKind::milliseconds ? "milliseconds"
                                 : s.kind == SettingKind::duration ? "length"
                                 : s.kind == SettingKind::onOff ? "on or off" : s.kind == SettingKind::count ? "count"
-                                : s.kind == SettingKind::slotList ? "slot numbers" : "port";
+                                : s.kind == SettingKind::slotList ? "slot numbers" : s.kind == SettingKind::step ? "step" : "port";
         const juce::String def (s.defaultValue);
         line ("| " + juce::String (s.group) + ": " + s.label + " | " + kind + " | "
               + (def.isEmpty() ? "not set" : "`" + def + "`") + " | `" + s.key + "` |");

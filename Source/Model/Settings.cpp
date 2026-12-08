@@ -43,6 +43,11 @@ const std::vector<SettingInfo>& Settings::all()
 
         { "ePlayerPort", "conTimbre ePlayer (OSC)", "Port", SettingKind::port, "46001", false,
           "The port on which the Max patch listens for the ePlayer's messages (its udpreceive object)." },
+        { "gainStep", "conTimbre ePlayer (OSC)", "Gain curve: a value every (ms)", SettingKind::step, "200", false,
+          "The ePlayer takes a gain (slot 3 of a conTimbre voice) at once and does not lead it to the next value, as it does for a "
+          "dynamic. So along a rising or falling piece of a gain curve Maket sends the values in between itself, this many "
+          "milliseconds apart at most: 50 is very smooth, 200 to 300 is enough for most crescendi, 0 sends the points alone "
+          "(rough: the gain jumps from point to point, as ScAst sends it). A level piece needs no values in between and gets none." },
 
         { "standardPitch", "Tuning", "Standard pitch (Hz)", SettingKind::frequency, "442", false,
           "The frequency of the A above middle C. Maket sends it to the ePlayer (as kammerton) at the start of every play; "
@@ -226,6 +231,15 @@ juce::Result Settings::validate (const SettingInfo& info, const juce::String& va
             if (word == "on" || word == "yes" || word == "1")        tidied = "on";
             else if (word == "off" || word == "no" || word == "0")   tidied = "off";
             else return juce::Result::fail ("This one is either on or off.");
+            return juce::Result::ok();
+        }
+
+        case SettingKind::step:
+        {
+            if (! text.containsOnly ("0123456789") || text.length() > 4
+                || (text.getIntValue() != 0 && (text.getIntValue() < 10 || text.getIntValue() > 2000)))
+                return juce::Result::fail ("A whole number of milliseconds from 10 to 2000, or 0 for no steps in between.");
+            tidied = juce::String (text.getIntValue());
             return juce::Result::ok();
         }
 

@@ -33,7 +33,8 @@ enum class SettingKind
     duration,       // a length in ms, a whole number from 1 to 60000 (stage 4c.1)
     onOff,          // "on" or "off" (stage 4c.2)
     count,          // a whole number from 1 to 100 (stage 4c.2)
-    slotList        // slot numbers, 1 to 30, with spaces between them; none at all is allowed (stage 4e.4)
+    slotList,       // slot numbers, 1 to 30, with spaces between them; none at all is allowed (stage 4e.4)
+    step            // a step in time in whole ms: 0 for "no steps", or 10 to 2000 (stage 4e.8)
 };
 
 struct SettingInfo

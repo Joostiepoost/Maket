@@ -208,6 +208,38 @@ void toEngineUnits (Roll& roll)
         it = (it->number == 2 || it->number == 3) ? roll.slotInfo.erase (it) : std::next (it);
 }
 
+void gainInSteps (Roll& roll, double step)
+{
+    if (step <= 0.0) return;
+    for (auto& voice : roll.voices)
+        for (auto& chord : voice.chords)
+            for (auto& note : chord.notes)
+            {
+                auto* slot = slotOf (note, 3);
+                if (slot == nullptr) continue;
+                const auto points = pointsOf (slot->content);
+                if (points.size() < 2) continue;
+                std::vector<Point> stepped;
+                for (size_t i = 0; i < points.size(); ++i)
+                {
+                    if (i > 0)
+                    {
+                        const auto& a = points[i - 1];
+                        const auto& b = points[i];
+                        const double length = b.x - a.x;
+                        const int pieces = length > 0.0 && std::abs (b.y - a.y) > 1.0e-9 ? (int) std::ceil (length / step - 1.0e-9) : 1;
+                        for (int k = 1; k < pieces; ++k)
+                        {
+                            const double t = (double) k / pieces;
+                            stepped.push_back ({ a.x + length * t, a.y + (b.y - a.y) * maket::notation::slopeCurve (t, b.slope), 0.0 });
+                        }
+                    }
+                    stepped.push_back ({ points[i].x, points[i].y, 0.0 });
+                }
+                if (stepped.size() != points.size()) slot->content = asContent (stepped);
+            }
+}
+
 Roll forEngine (const Roll& roll, const std::vector<VoiceEngine>& engines, VoiceEngine which)
 {
     Roll result;
@@ -384,16 +416,20 @@ namespace
     }
 }
 
-std::vector<contimbre::TimedMessage> messagesForPass (const Roll& roll, double from, double to, int firstNumber, int& numbersUsed)
+std::vector<contimbre::TimedMessage> messagesForPass (const Roll& roll, double from, double to, int firstNumber, int& numbersUsed, double gainStep)
 {
-    return passOf (audible (roll), nullptr, from, to, firstNumber, numbersUsed);
+    auto playing = audible (roll);
+    gainInSteps (playing, gainStep);
+    return passOf (playing, nullptr, from, to, firstNumber, numbersUsed);
 }
 
 std::vector<contimbre::TimedMessage> messagesForPass (const Roll& roll, const std::vector<VoiceEngine>& engines,
-                                                     double from, double to, int firstNumber, int& numbersUsed)
+                                                     double from, double to, int firstNumber, int& numbersUsed, double gainStep)
 {
     // Muted and solo are judged over the whole roll, whatever plays a voice.
-    return passOf (forEngine (audible (roll), engines, VoiceEngine::conTimbre), nullptr, from, to, firstNumber, numbersUsed);
+    auto playing = forEngine (audible (roll), engines, VoiceEngine::conTimbre);
+    gainInSteps (playing, gainStep);        // after forEngine: the gain is then in dB
+    return passOf (playing, nullptr, from, to, firstNumber, numbersUsed);
 }
 
 std::vector<SynthNote> synthNotesForPass (const Roll& roll, const std::vector<VoiceEngine>& engines, double from, double to)
@@ -402,11 +438,12 @@ std::vector<SynthNote> synthNotesForPass (const Roll& roll, const std::vector<Vo
     return wholeRoll (from, to) ? synthNotesOf (mine) : synthNotesOf (excerpt (mine, from, to));
 }
 
-Prepared prepare (const Roll& roll, const std::vector<VoiceEngine>& engines)
+Prepared prepare (const Roll& roll, const std::vector<VoiceEngine>& engines, double gainStep)
 {
     Prepared prepared;
     auto playing = audible (roll);
     prepared.conTimbre = forEngine (playing, engines, VoiceEngine::conTimbre);
+    gainInSteps (prepared.conTimbre, gainStep);
     for (size_t v = 0; v < playing.voices.size(); ++v)                      // what is left becomes the synth's roll, without another copy
         if ((v < engines.size() ? engines[v] : VoiceEngine::conTimbre) != VoiceEngine::synth)
             playing.voices[v].chords.clear();

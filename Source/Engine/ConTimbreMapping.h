@@ -20,7 +20,11 @@
 // value of the first point of slot 2 is not sent: the note starts at its
 // velocity. The moment a dynamic or a glissando is sent is rounded to a
 // whole millisecond, as the patch does; the durations inside them are not.
-// Curves between points are not sent: the ePlayer shapes them itself.
+// Curves between points are not sent: the ePlayer shapes them itself. That holds
+// for the dynamic and the glissando. A gain sets the volume of the voice at once,
+// the ePlayer leads it nowhere (Joost, 8 Dec 2026): a crescendo drawn in slot 3
+// is only heard when the values in between are sent too. Maket does that before
+// the mapping, by laying points along the curve (playing::gainInSteps).
 //
 // A marker whose name begins with `cpe` is sent as a command of its own.
 //

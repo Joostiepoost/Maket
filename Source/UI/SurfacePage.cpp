@@ -1083,6 +1083,7 @@ void SurfacePage::playOrStop()
         transport.setRoll (made.roll);
         transport.setEngines (made.engines);
         transport.setSynthOffset (settings.getDouble ("synthOffset"));
+        transport.setGainStep (settings.getDouble ("gainStep"));
         transport.setLoop (loopFrom, loopTo);
         transport.setLoopOn (round);
         juce::String nothing;

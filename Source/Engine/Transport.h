@@ -71,6 +71,8 @@ public:
         commands (positive: later). */
     void setSynth (NoteSink* sink)          { synth = sink; }
     void setSynthOffset (double ms)         { synthOffset = ms; }
+    /** Stage 4e.8: milliseconds between two gains along a piece of a conTimbre gain curve (slot 3); 0: the points alone. */
+    void setGainStep (double ms)            { if (! juce::approximatelyEqual (ms, gainStep)) { gainStep = ms; preparedValid = false; } }
 
     /** The loop: from `start` to `end` (ms), and whether play goes round it. Takes effect at the next play. */
     void setLoop (double start, double end);
@@ -137,6 +139,7 @@ private:
     Roll roll;
     std::vector<playing::VoiceEngine> engines;
     mutable playing::Prepared prepared;         // the roll split by engine, made at the first pass after a change
+    double gainStep = 0.0;
     mutable bool preparedValid = false;
     juce::StringArray voiceTable;
     mutable juce::StringArray unknown;
