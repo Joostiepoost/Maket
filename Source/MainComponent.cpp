@@ -55,6 +55,21 @@ MainComponent::MainComponent()
             {
                 return library != nullptr ? library->removeProjectSlot (number) : juce::Result::fail ("No project is open.");
             };
+            // Stage 4e.7: the velocity of each dynamic mark, kept with the project.
+            utilities->slots().projectLevels = [this] (maket::dynamics::Levels& levels)
+            {
+                if (library == nullptr || ! library->hasProject()) return false;
+                levels = library->getProject().getLevels();
+                return true;
+            };
+            utilities->slots().setLevel = [this] (const juce::String& mark, int velocity)
+            {
+                return library != nullptr ? library->setProjectLevel (mark, velocity) : juce::Result::fail ("No project is open.");
+            };
+            utilities->slots().resetLevels = [this]
+            {
+                return library != nullptr ? library->resetProjectLevels() : juce::Result::fail ("No project is open.");
+            };
             utilities->onKeySelected = [this] (const maket::BindingInfo& info)
             {
                 const bool isMouse = info.kind == maket::BindingKind::mouse;
@@ -408,7 +423,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
         c.add (cmdNoteKey + i);
     c.add (cmdLinearEdit);
     for (auto id : { cmdCut, cmdCopy, cmdPaste, cmdPasteInPlace, cmdPasteReplace, cmdAlign, cmdDistribute, cmdLegato, cmdRippleDelete, cmdAlignMerge, cmdGroup,
-                     cmdNewSnippet, cmdEnginesFromChannels, cmdApplyTable, cmdSlotNext, cmdSlotPrevious, cmdSlotCopyAll, cmdSlotPasteKeeping, cmdEditDynamics, cmdEditLyrics })
+                     cmdNewSnippet, cmdEnginesFromChannels, cmdApplyTable, cmdSlotNext, cmdSlotPrevious, cmdSlotCopyAll, cmdSlotPasteKeeping, cmdEditDynamics, cmdEditLyrics, cmdDynamicsToVelocities, cmdDynamicsToLevelCurve })
         c.add (id);
     for (int slot = 1; slot <= 30; ++slot)
         c.add (cmdSlotOpen + slot);
@@ -478,6 +493,16 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             info.setInfo (juce::String::fromUTF8 (about->label), juce::String::fromUTF8 (about->help), "Notes", 0);
         addKey (info, binding);
         info.setActive (rollInFront && editor()->canEditChordText());
+        return;
+    }
+    if (id == cmdDynamicsToVelocities || id == cmdDynamicsToLevelCurve)
+    {
+        // Stage 4e.7: no key of their own (bach has none either); one can be given under Keys and mouse.
+        const char* binding = id == cmdDynamicsToVelocities ? "dynamics.toVelocities" : "dynamics.toLevelCurve";
+        if (const auto* about = maket::Bindings::find (binding))
+            info.setInfo (juce::String::fromUTF8 (about->label), juce::String::fromUTF8 (about->help), "Notes", 0);
+        addKey (info, binding);
+        info.setActive (rollInFront);
         return;
     }
     if (id == cmdSlotCopyAll || id == cmdSlotPasteKeeping)
@@ -925,6 +950,8 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdSlotCopyAll:        edition->copyAllSlots();                            commandManager.commandStatusChanged(); return true;
             case cmdEditDynamics:       edition->editChordText (0);                         return true;
             case cmdEditLyrics:         edition->editChordText (1);                         return true;
+            case cmdDynamicsToVelocities: edition->dynamicsToVelocities();                  return true;
+            case cmdDynamicsToLevelCurve: edition->dynamicsToLevelCurve();                  return true;
             case cmdSlotPasteKeeping:   edition->pasteKeeping();                            commandManager.commandStatusChanged(); return true;
             case cmdAlign:              edition->alignSelection();          return true;
             case cmdAlignMerge:         edition->alignMergeSelection();     return true;
@@ -1095,6 +1122,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdEditDynamics);       // stage 4e.6
         m.addCommandItem (&commandManager, cmdEditLyrics);
+        m.addCommandItem (&commandManager, cmdDynamicsToVelocities);       // stage 4e.7
+        m.addCommandItem (&commandManager, cmdDynamicsToLevelCurve);
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdEnginesFromChannels);
         m.addCommandItem (&commandManager, cmdApplyTable);

@@ -21,6 +21,7 @@
 #include "Roll.h"
 #include "Surface.h"
 #include "SlotPlan.h"
+#include "DynamicsApply.h"
 
 namespace maket
 {
@@ -104,6 +105,13 @@ public:
     juce::Result addSlot (int number, const juce::String& name, const juce::String& kind);
     juce::Result removeSlot (int number);
 
+    // --- Stage 4e.7: the velocity each dynamic mark stands for ---
+
+    const dynamics::Levels& getLevels() const               { return levels; }
+    /** Another velocity for a mark of the table (pppp to ffff, "sfz" for the accents); kept in project.json. */
+    juce::Result setLevel (const juce::String& mark, int velocity);
+    juce::Result resetLevels();
+
     // The engine of every voice travels in the roll (`Voice::engine`): `loadRoll` puts the kept ones in, `saveRoll`
     // keeps them with the snippet, and adds the names of new conTimbre voices to the list for the ePlayer.
 
@@ -148,6 +156,7 @@ private:
     std::vector<SnippetInfo> snippets;
     juce::StringArray voices;
     slots::Plan plan;
+    dynamics::Levels levels;
 };
 
 /** Stage 4e.1: writes the header's entry for a value per voice (clefs, voicenames, midichannels) from the voices

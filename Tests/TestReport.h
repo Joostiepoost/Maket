@@ -107,3 +107,5 @@ void testSlotClip (const juce::File& workFolder);
 
 /** Stage 4e.6: dynamics, lyrics, annotation (Tests/DynamicsTests.cpp). */
 void testDynamics (const juce::File& workFolder);
+/** Stage 4e.7: dynamics to velocities and to the level curve (Tests/DynamicsApplyTests.cpp). */
+void testDynamicsApply (const juce::File& workFolder);

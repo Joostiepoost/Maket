@@ -46,6 +46,8 @@ public:
     /** Stage 4e.1: the project's slot table; a slot added for the open type, or taken out again. */
     juce::Result addProjectSlot (int number, const juce::String& name, const juce::String& kind)   { return project.addSlot (number, name, kind); }
     juce::Result removeProjectSlot (int number)                                                    { return project.removeSlot (number); }
+    juce::Result setProjectLevel (const juce::String& mark, int velocity)                          { return project.setLevel (mark, velocity); }
+    juce::Result resetProjectLevels()                                                              { return project.resetLevels(); }
 
     // --- A single roll outside any project ---
     void chooseRoll();

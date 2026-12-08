@@ -10,6 +10,8 @@ namespace
     constexpr int headHeight = 26;
     constexpr int rowHeight = 22;
     constexpr int formHeight = 130;
+    constexpr int levelsHeight = 150;       // stage 4e.7: the velocities of the dynamic marks
+    constexpr int levelWidth = 46, levelGap = 6;
 
     using maket::playing::VoiceEngine;
     // (The open type has no column: it reads the slots 1 to 4 and the added ones, under their names in the file.)
@@ -61,6 +63,50 @@ SlotsPage::SlotsPage()
         refresh();
     };
     addAndMakeVisible (addButton);
+
+    // Stage 4e.7: a small field for each mark.
+    const auto& marks = maket::dynamics::Levels::names();
+    for (int i = 0; i < marks.size(); ++i)
+    {
+        auto field = std::make_unique<juce::TextEditor>();
+        field->setFont (Theme::font (14.0f));
+        field->setJustification (juce::Justification::centred);
+        field->setInputRestrictions (3, "0123456789");
+        field->setSelectAllWhenFocused (true);
+        field->onReturnKey = [this, i] { takeLevel (i); };
+        field->onFocusLost = [this, i] { takeLevel (i); };
+        field->onEscapeKey = [this] { refresh(); };
+        addAndMakeVisible (*field);
+        levelFields.push_back (std::move (field));
+    }
+    standardButton.setButtonText ("Standard values");
+    standardButton.onClick = [this]
+    {
+        if (! resetLevels) return;
+        const auto done = resetLevels();
+        levelsNotice = done.wasOk() ? juce::String ("Every mark has the velocity of the table again.") : done.getErrorMessage();
+        levelsNoticeIsProblem = done.failed();
+        refresh();
+    };
+    addAndMakeVisible (standardButton);
+    refresh();
+}
+
+void SlotsPage::takeLevel (int index)
+{
+    const auto& marks = maket::dynamics::Levels::names();
+    if (index < 0 || index >= marks.size() || index >= (int) levelFields.size() || ! inProject || ! setLevel) return;
+    const auto mark = marks[index];
+    const auto typed = levelFields[(size_t) index]->getText().trim();
+    const int now = levels.valueOf (mark);
+    if (typed.isEmpty() || typed.getIntValue() == now) { levelFields[(size_t) index]->setText (juce::String (now), false); return; }
+    const auto done = setLevel (mark, typed.getIntValue());
+    const int standard = maket::dynamics::Levels::standard (mark);
+    const auto shown = mark == "sfz" ? juce::String ("The accents (sfz, sf, fz)") : mark;
+    levelsNotice = done.failed() ? done.getErrorMessage()
+                 : typed.getIntValue() == standard ? shown + " is " + juce::String (standard) + " again, as in the table."
+                                                   : shown + " is now " + typed + " in this project (the table says " + juce::String (standard) + ").";
+    levelsNoticeIsProblem = done.failed();
     refresh();
 }
 
@@ -74,12 +120,27 @@ void SlotsPage::refresh()
     for (auto* c : std::initializer_list<juce::Component*> { &nameLabel, &kindLabel, &numberLabel, &nameField, &kindBox, &numberBox, &addButton })
         c->setVisible (inProject);
     addButton.setEnabled (numberBox.getNumItems() > 0);
+
+    levels = maket::dynamics::Levels();
+    const bool ownLevels = projectLevels && projectLevels (levels) && inProject;
+    const auto& marks = maket::dynamics::Levels::names();
+    for (int i = 0; i < (int) levelFields.size(); ++i)
+    {
+        auto& field = *levelFields[(size_t) i];
+        const int value = levels.valueOf (marks[i]);
+        if (! field.hasKeyboardFocus (false) || field.getText().getIntValue() != value) field.setText (juce::String (value), false);
+        field.setEnabled (ownLevels);
+        field.applyColourToAllText (value != maket::dynamics::Levels::standard (marks[i]) ? Theme::accent : Theme::text);
+    }
+    standardButton.setVisible (ownLevels);
+    standardButton.setEnabled (! levels.isStandard());
     resized();
     repaint();
 }
 
 int SlotsPage::tableBottom() const              { return top + headHeight + (int) plan.all().size() * rowHeight; }
-int SlotsPage::getHeightFor (int) const         { return tableBottom() + 40 + formHeight + 60; }
+int SlotsPage::levelsTop() const                { return tableBottom() + 40 + formHeight + 8; }
+int SlotsPage::getHeightFor (int) const         { return levelsTop() + levelsHeight + 40; }
 
 juce::Rectangle<int> SlotsPage::removeBounds (int row) const
 {
@@ -100,6 +161,15 @@ void SlotsPage::resized()
     numberBox.setBounds (x, y + 20, 80, 26);
     x += 92;
     addButton.setBounds (x, y + 20, 110, 26);
+
+    x = margin;
+    y = levelsTop() + 66;
+    for (auto& field : levelFields)
+    {
+        field->setBounds (x, y, levelWidth, 26);
+        x += levelWidth + levelGap;
+    }
+    standardButton.setBounds (margin + 290, levelsTop() - 2, 130, 24);      // beside the title: the row of fields fills a narrow page
 }
 
 void SlotsPage::mouseDown (const juce::MouseEvent& e)
@@ -189,6 +259,34 @@ void SlotsPage::paint (juce::Graphics& g)
         g.setFont (Theme::font (13.0f));
         g.drawText (juce::String::fromUTF8 ("It takes the number of one of the lanes 7 to 19 and 25 to 30. A roll file has 30 slots, no more."),
                     area.withY (tableBottom() + 40).withHeight (18), juce::Justification::centredLeft, true);
+    }
+    // Stage 4e.7: the velocity of each dynamic mark.
+    {
+        const int y0 = levelsTop();
+        g.setColour (Theme::text);
+        g.setFont (Theme::font (15.0f));
+        g.drawText ("Dynamics: the velocity of each mark", area.withY (y0).withHeight (22), juce::Justification::centredLeft, true);
+        g.setColour (Theme::textMuted);
+        g.setFont (Theme::font (13.0f));
+        g.drawFittedText (inProject ? juce::String::fromUTF8 ("What \"Dynamics to velocities\" and \"Dynamics to the level curve\" (Notes menu) read for each mark, 1 to 127. Type another number and press Enter; it is kept with the project. "
+                                                             "The last one is for the accents sfz, sf and fz; o (niente) is always nothing.")
+                                    : juce::String::fromUTF8 ("The standard values. Open a project to change them."),
+                          area.withY (y0 + 22).withHeight (34), juce::Justification::topLeft, 2);
+        const auto& marks = maket::dynamics::Levels::names();
+        g.setFont (Theme::font (13.0f).italicised());
+        int markX = area.getX();
+        for (int i = 0; i < marks.size(); ++i)
+        {
+            g.setColour (levels.valueOf (marks[i]) != maket::dynamics::Levels::standard (marks[i]) ? Theme::text : Theme::textMuted);
+            g.drawText (marks[i], markX - 3, y0 + 96, levelWidth + 6, 16, juce::Justification::centred, false);
+            markX += levelWidth + levelGap;
+        }
+        if (levelsNotice.isNotEmpty())
+        {
+            g.setColour (levelsNoticeIsProblem ? Theme::warning : Theme::textMuted);
+            g.setFont (Theme::font (13.0f));
+            g.drawText (levelsNotice, area.withY (y0 + 118).withHeight (18), juce::Justification::centredLeft, true);
+        }
     }
     if (notice.isNotEmpty())
     {

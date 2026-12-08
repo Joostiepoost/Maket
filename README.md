@@ -78,7 +78,7 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 4b | The mouse on notes: adding and deleting, dragging pitch and onset (with a change of voice), duration and glide by the tail, velocity, copying, trimming, bach's dilation rectangle, slicing; the pitch names in the inspector as "F5 -1/8" | done; tested by Joost on 1 Dec |
 | 4c | The keyboard and linear editing. In parts: **4c.1** the paper scrolls along with a drag; the arrows on notes (onset, duration, pitch, octave), ⌃A to ⌃G, the next spelling of a pitch, Snap Pitch To Grid, Retranscribe Pitches; the selection sounds on ⌥V and with ⌘-click on empty paper; **4c.2** what the test of 4c.1 found (keys on the Mac, the pointer of a trim, the larger signs), the time grid and its snapping, the View settings, entry note by note (linear editing) with the digit row of an azerty keyboard | 4c.1 tested by Joost on 1 Dec; 4c.2 tested by Joost on 1 Dec |
 | 4d | Copy and paste, align, groups. In parts: **4d.1** what the test of 4c.2 left (settings kept after quitting; letters do nothing inside entry note by note); cut, copy, paste where the mouse is, at the original times and in place of the selection, also from one snippet to another; align and distribute in time; legato (with a key); ripple delete. **4d.2** bach's groups (⌘G), read from and written to bach's files, selected together and shown as beams; align in time and merge into one chord (⌥⌘Y) | 4d.1 tested by Joost on 1 Dec; 4d.2 tested by Joost on 2 Dec |
-| 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities; **4e.8** a wizard for rolls that come in or go out | 4e.1 and 4e.2 tested by Joost on 6 Dec, 4e.3, 4e.4 and 4e.5 on 7 Dec; 4e.6 built 7 Dec |
+| 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities; **4e.8** a wizard for rolls that come in or go out | 4e.1 and 4e.2 tested by Joost on 6 Dec, 4e.3, 4e.4 and 4e.5 on 7 Dec, 4e.6 on 8 Dec; 4e.7 built 8 Dec |
 | 4f | Voices and markers: clefs, names, order, ensembles; markers and their roles | |
 | 4g | The soundfont engine (.sf2), and the synth's sounds | |
 | 4h | The closing test of step 4: a passage written from scratch on several engines, reopened and exported to bach | |
@@ -1715,6 +1715,62 @@ Not in this stage: dynamics change nothing in the sound yet. "Dynamics to veloci
 2. Then the checklist of stage 4e.6 in the Claude doc "Maket — step 4: sign-off checklists".
 
 Tried on the virtual screen here, in a new snippet of three notes: ⇧⌘D with Tab from chord to chord, hairpins from one chord to the next, a row of marks on one note (sfz> p<<ff), ⇧⌘L with a dash, an annotation through the slot window, a click on dynamics with ↑, ⌫ on selected dynamics, a double click on lyrics, the dynamics slot window, View settings > Lyrics, ⇧Tab and Esc in the field, a place written before a mark, the dashed hairpins. Not tried here: keys A and D for the slot windows (on the test machine a plain letter that also has a ⌃ key acts as that ⌃ key), Slice Note (tests only), and a roll from ScAst with its own dynamics.
+
+### After the test of 4e.6 (8 Dec)
+
+All 341 checks passed on Joost's Mac and every row of the checklist is OK, the three choices of mine among them: Esc discards what is in the field, dynamics stand under the staff with the lyrics under them and the annotation above, and ↑ and ↓ leave the sforzati alone. Nothing had to change.
+
+His answers on what the dynamics should do to the sound (rows A to K at the end of that checklist) are what stage 4e.7 builds.
+
+## Using stage 4e.7
+
+Stage 4e.7 lets the dynamics change what sounds. Two commands in the **Notes menu**, both for the selected chords, or for the whole roll when nothing is selected. Neither has a key of its own (bach has none); you can give them one under Utilities > Keys and mouse, group "Dynamics and lyrics".
+
+**Dynamics to velocities** (bach's `dynamics2velocities`). Every note gets the velocity of the dynamics in force when it begins.
+
+- **A mark holds** until the next mark of the voice.
+- **Hairpins**: between a mark with `<` or `>` and the next mark, the chords get the velocities in between, by their onsets, on a straight line. `<<` and `>>` are bent: slow first, then fast. A hairpin with no mark after it changes nothing.
+- **A note with several marks** (`p<f` on one long note) gets the velocity of its first mark. The change inside the note is for the level curve, below.
+- **`o`** (niente) is velocity 1.
+- **sfz, sf, fz** are an accent on their chord only: it does not hold, the next chord is back at the level before. **fp** is f on its chord, and p holds after it.
+- **Words** (`sub.`, `cresc.`, `dolce`) change nothing by themselves; `sub. f` counts as f.
+- Notes **before the first dynamics** of their voice keep their velocity; so do **locked** notes. The bar says how many.
+
+**Dynamics to the level curve.** Every note gets a curve in **slot 2** that follows the same marks and hairpins in time, also inside a long note. Slot 2 is the dynamic of a conTimbre voice, the amplitude of the synth, CC1 of a VSTi or MIDI voice. The curve the note had there is **replaced**. Velocities stay as they are.
+
+- A held level is a level line; a hairpin is a slope, over as many notes as it lasts.
+- `<<` and `>>` inside one note are one bent piece; over several notes they are followed in small straight steps.
+- A new mark without a hairpin inside a note (`p = f`) is a step.
+- `o` is 0.
+- An accent, or the loud beginning of an fp, stands at its moment and falls to the level in force in 150 ms (in half the rest of a shorter note).
+- The curves are ordinary curves afterwards: open one with **M** and change it as any other.
+
+One undo takes either command back.
+
+**The velocity of each mark** is a table at the bottom of **Utilities > Slots**:
+
+| ppppp | pppp | ppp | pp | p | mp | mf | f | ff | fff | ffff | fffff | sfz, sf, fz |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 4 | 10 | 24 | 36 | 50 | 63 | 77 | 88 | 96 | 105 | 116 | 127 | 96 |
+
+These are Joost's values of 8 Dec, with room above ffff for the rare fffff. Type another number in a field and press Enter: it is kept with the project (in project.json, only what differs) and shown in yellow. **Standard values** brings the table back. In the level curve the same numbers are read on the scale 0 to 127.
+
+Choices of mine that you may want otherwise:
+
+- **The accents have their own field** in the table. It starts at ff's 96, as agreed, but does not follow when you change ff.
+- **ppppp is 4 and fffff 127**; anything softer or louder reads as those.
+- **The fall of an accent in the level curve takes 150 ms.**
+- **`sfz>` followed by a mark** is read as a hairpin that begins at the accent's level.
+- **A level that does not move is still written as a curve** (two points), so every note after the first mark has one and the level does not depend on what the note before left behind.
+
+Not in this stage: velocities to dynamics (bach's `velocities2dynamics`), moved to a later stage; baking the dynamics into a BPF-snippet, which waits for those snippets.
+
+### Testing stage 4e.7
+
+1. `./build.sh tests` should end with "All 355 checks passed"; please push the report. Section 28 is new.
+2. Then the checklist of stage 4e.7 in the Claude doc "Maket — step 4: sign-off checklists".
+
+Tried on the virtual screen here, in a new snippet of five notes with `p<`, `f>`, `pp` under them: Dynamics to velocities on the whole roll (50, 63, 75, 88, 36) and on two selected notes only, with undo between; Dynamics to the level curve on the whole roll, the curves behind the notes and in the window of slot 2; a long note with `sfz> p<<ff` (a line down and one bent piece up) and with `p = 0.4 f = 0.7 o` (two steps), and a point of a step dragged; the table under Utilities > Slots: another value for mf, a refused 0, Standard values. Not tried here: the two commands through the Notes menu (the test machine has no menu bar; they were given a key for the trial), the sound of it on conTimbre and the synth, a voice on VSTi/MIDI.
 
 ## The repository
 

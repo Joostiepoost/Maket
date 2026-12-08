@@ -67,6 +67,7 @@ public:
         cmdSlotNext = 0x3120, cmdSlotPrevious,
         cmdSlotCopyAll = 0x3124, cmdSlotPasteKeeping,     // stage 4e.5
         cmdEditDynamics = 0x3128, cmdEditLyrics,          // stage 4e.6
+        cmdDynamicsToVelocities = 0x312C, cmdDynamicsToLevelCurve,       // stage 4e.7
         cmdNoteKey = 0x3090                 // stage 4c.1: one command for every EditionPage::NoteKey, in their order (28 of them)
     };
 

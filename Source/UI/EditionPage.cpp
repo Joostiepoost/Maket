@@ -923,6 +923,53 @@ void EditionPage::setVoiceEngine (int voice, maket::playing::VoiceEngine engine,
     view.grabKeyboardFocus();
 }
 
+// --- Stage 4e.7: dynamics to velocities, dynamics to the level curve ---
+
+void EditionPage::applyDynamics (bool asCurve)
+{
+    if (! view.hasRoll() || document == nullptr) return;
+    const auto levels = projectLevels ? projectLevels() : maket::dynamics::Levels();
+
+    // The chords of what is selected: notes, dynamics or lyrics, a voice. Nothing selected: the whole roll.
+    std::set<maket::NoteRef> only;
+    auto wholeChord = [this, &only] (int voice, int chord)
+    {
+        if (const auto* c = maket::edit::chordAt (*document, voice, chord))
+            for (int n = 0; n < (int) c->notes.size(); ++n) only.insert ({ voice, chord, n });
+    };
+    for (const auto& note : selection.notes) wholeChord (note.voice, note.chord);
+    for (const auto& text : selection.texts) wholeChord (text.voice, text.chord);
+    for (const auto& point : selection.points) wholeChord (point.voice, point.chord);
+    if (selection.voice >= 0 && selection.voice < (int) document->voices.size())
+        for (int c = 0; c < (int) document->voices[(size_t) selection.voice].chords.size(); ++c) wholeChord (selection.voice, c);
+    const bool some = ! only.empty();
+
+    maket::dynamics::Applied applied;
+    juce::String whyNot;
+    change (asCurve ? "Dynamics to the level curve" : "Dynamics to velocities", [&] (maket::Roll& roll, maket::RollSelection&)
+    {
+        if (asCurve)
+        {
+            const auto done = maket::dynamics::toLevelCurves (roll, some ? &only : nullptr, levels, applied);
+            if (done.failed()) whyNot = done.getErrorMessage();
+        }
+        else applied = maket::dynamics::toVelocities (roll, some ? &only : nullptr, levels);
+        return applied.notes > 0;
+    });
+
+    if (whyNot.isNotEmpty()) { setNotice (whyNot); return; }
+    if (applied.voices == 0) { setNotice ("This roll has no dynamics yet: select a chord and type them (Notes menu)"); return; }
+    juce::StringArray left;
+    if (applied.before > 0) left.add (juce::String (applied.before) + " before the first dynamics of " + (applied.before == 1 ? "its" : "their") + " voice");
+    if (applied.locked > 0) left.add (juce::String (applied.locked) + " locked");
+    const auto leftAlone = left.isEmpty() ? juce::String() : "; left as " + juce::String (applied.before + applied.locked == 1 ? "it was: " : "they were: ") + left.joinIntoString (", ");
+    if (applied.notes == 0) { setNotice ("Nothing changed" + leftAlone); return; }
+    setNotice (juce::String (applied.notes) + (applied.notes == 1 ? " note" : " notes") + (some ? " of the selected chords" : " (the whole roll)")
+               + (asCurve ? (applied.notes == 1 ? " got its level curve (slot 2) from the dynamics" : " got their level curve (slot 2) from the dynamics")
+                          : (applied.notes == 1 ? " got its velocity from the dynamics" : " got their velocity from the dynamics"))
+               + leftAlone);
+}
+
 void EditionPage::enginesFromChannels()
 {
     if (! view.hasRoll()) return;

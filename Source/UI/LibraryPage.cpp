@@ -835,6 +835,7 @@ void LibraryPage::openSnippet (const juce::String& id)
     o.page->projectVoices = [this] { return project.isOpen() ? project.getVoices() : juce::StringArray(); };       // a snippet plays by the project's list of voices
     o.page->onRollChanged = [this, id] (const maket::Roll& changedRoll) { keepRoll (id, changedRoll); };
     o.page->projectPlan = [this] { return project.getPlan(); };
+    o.page->projectLevels = [this] { return project.getLevels(); };
     o.page->programNames = [this] (const juce::String& voiceName) { return programsOf (voiceName); };
     o.page->showRoll (roll, info->name);
     bringToFront ((int) open.size() - 1);

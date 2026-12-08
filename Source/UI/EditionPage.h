@@ -24,6 +24,7 @@
 #include "../Engine/Transport.h"
 #include "../Model/SlotPlan.h"
 #include "../Model/SlotEdit.h"
+#include "../Model/DynamicsApply.h"
 #include "SlotWindow.h"
 #include "ChordField.h"
 #include "../Model/Bindings.h"
@@ -160,6 +161,15 @@ public:
     std::function<maket::slots::Plan()> projectPlan;
     /** Every voice on the engine its MIDI channel stands for in ScAst. */
     void enginesFromChannels();
+
+    // --- Stage 4e.7: what the dynamics do to the notes ---
+
+    /** The project's velocity for each dynamic mark (not set: the standard table). */
+    std::function<maket::dynamics::Levels()> projectLevels;
+    /** The selected chords, or the whole roll when nothing is selected, get the velocity of their dynamics. */
+    void dynamicsToVelocities()         { applyDynamics (false); }
+    /** The same notes get a curve in slot 2 that follows the dynamics in time. */
+    void dynamicsToLevelCurve()         { applyDynamics (true); }
     /** Shows what the project's slot table would keep and lose in this roll, and applies it when confirmed. */
     void applyProjectTable();
     /** bach's "snap pitch to grid when editing": dragged and added notes land on the roll's pitch grid. On when
@@ -251,6 +261,7 @@ private:
     bool transportBehind = false;       // the transport still holds the roll of before the last change (or a selection)
     bool selectionPlay = false, loopOnBeforeSelectionPlay = false;
     bool change (const juce::String& what, const std::function<bool (maket::Roll&, maket::RollSelection&)>& how, bool partOfARun = false);
+    void applyDynamics (bool asCurve);      // stage 4e.7
     // Stage 4c.1: a run of the same key is one step for undo.
     juce::String runWhat;
     std::shared_ptr<const maket::Roll> runEndedWith;
