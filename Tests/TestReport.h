@@ -113,3 +113,5 @@ void testDynamicsApply (const juce::File& workFolder);
 void testRollExport (const juce::File& workFolder);
 /** Stage 4e.9: the choices for a roll that comes in (Tests/RollImportTests.cpp). */
 void testRollImport (const juce::File& workFolder);
+/** Stage 4f.1: changing the voices of a roll (Tests/VoiceEditTests.cpp). */
+void testVoiceEdit (const juce::File& workFolder);
