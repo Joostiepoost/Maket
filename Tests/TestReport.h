@@ -111,3 +111,5 @@ void testDynamics (const juce::File& workFolder);
 void testDynamicsApply (const juce::File& workFolder);
 /** Stage 4e.8: the numbers the curves of an exported roll are written in (Tests/RollExportTests.cpp). */
 void testRollExport (const juce::File& workFolder);
+/** Stage 4e.9: the choices for a roll that comes in (Tests/RollImportTests.cpp). */
+void testRollImport (const juce::File& workFolder);

@@ -43,10 +43,13 @@ const std::vector<SettingInfo>& Settings::all()
 
         { "ePlayerPort", "conTimbre ePlayer (OSC)", "Port", SettingKind::port, "46001", false,
           "The port on which the Max patch listens for the ePlayer's messages (its udpreceive object)." },
-        { "gainStep", "conTimbre ePlayer (OSC)", "Gain curve: a value every (ms)", SettingKind::step, "200", false,
+        { "importAsk", "Import and export", "Ask how a roll comes in at every import", SettingKind::onOff, "on", false,
+          "On: Import shows a window with the choices for the rolls you bring in (the engine of every voice, conTimbre voice names, the slot table). "
+          "Off: rolls come in at once with the choices made last. The window itself has a tick that switches this off; here you switch it on again." },
+        { "gainStep", "conTimbre ePlayer (OSC)", "Gain curve: a value every (ms)", SettingKind::step, "100", false,
           "The ePlayer takes a gain (slot 3 of a conTimbre voice) at once and does not lead it to the next value, as it does for a "
           "dynamic. So along a rising or falling piece of a gain curve Maket sends the values in between itself, this many "
-          "milliseconds apart at most: 50 is very smooth, 200 to 300 is enough for most crescendi, 0 sends the points alone "
+          "milliseconds apart at most: 50 is very smooth, 100 is the standard, 0 sends the points alone "
           "(rough: the gain jumps from point to point, as ScAst sends it). A level piece needs no values in between and gets none." },
 
         { "standardPitch", "Tuning", "Standard pitch (Hz)", SettingKind::frequency, "442", false,

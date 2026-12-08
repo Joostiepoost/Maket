@@ -70,6 +70,14 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
     if (auto* listed = object->getProperty ("voices").getArray())
         for (const auto& v : *listed) result.voices.add (v.toString());
     result.plan.fromVar (object->getProperty ("slots"));        // stage 4e.1: the slots added for the open type
+    result.lastImportPlan.fromVar (object->getProperty ("importLast"));     // stage 4e.9
+    if (const auto* presets = object->getProperty ("importPresets").getArray())
+        for (const auto& kept : *presets)
+        {
+            transfer::ImportPlan preset;
+            preset.fromVar (kept);
+            if (preset.name.isNotEmpty()) result.importPresets.push_back (preset);
+        }
     result.exportPlan.fromVar (object->getProperty ("export"));    // stage 4e.8: the ranges curves were last exported in
     result.levels.fromVar (object->getProperty ("dynamicLevels")); // stage 4e.7: velocities of the dynamic marks that differ from the standard ones
 
@@ -99,6 +107,7 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
         s.name = cleanName (info->getProperty ("name").toString());
         s.added = info->getProperty ("added").toString();
         s.edited = (bool) info->getProperty ("edited");
+        if (info->hasProperty ("import")) s.importPlan = info->getProperty ("import");      // stage 4e.9
         if (auto* listed = info->getProperty ("engines").getArray())
             for (const auto& e : *listed) s.engines.add (e.toString());
         if (auto* source = info->getProperty ("source").getDynamicObject())
@@ -185,6 +194,13 @@ juce::Result Project::writeProjectFile() const
     if (const auto added = plan.toVar(); added.size() > 0) object->setProperty ("slots", added);
     if (! levels.isStandard()) object->setProperty ("dynamicLevels", levels.toVar());
     if (exportPlan.preset != "maket") object->setProperty ("export", exportPlan.toVar());
+    if (! lastImportPlan.changesNothing() || lastImportPlan.name.isNotEmpty()) object->setProperty ("importLast", lastImportPlan.toVar());
+    if (! importPresets.empty())
+    {
+        juce::Array<juce::var> presets;
+        for (const auto& preset : importPresets) presets.add (preset.toVar());
+        object->setProperty ("importPresets", presets);
+    }
     return writeJson (folder.getChildFile ("project.json"), root) ? juce::Result::ok()
                                                                     : juce::Result::fail ("project.json could not be written in " + folder.getFullPathName());
 }
@@ -199,6 +215,7 @@ juce::Result Project::writeInfo (const SnippetInfo& s) const
     object->setProperty ("name", s.name);
     object->setProperty ("added", s.added);
     if (s.edited) object->setProperty ("edited", true);
+    if (! s.importPlan.isVoid()) object->setProperty ("import", s.importPlan);
     if (! s.engines.isEmpty())
     {
         juce::Array<juce::var> listed;
@@ -255,12 +272,20 @@ void Project::measure (SnippetInfo& s, const Roll& roll) const
     s.length = roll.length();
 }
 
-juce::Result Project::importRoll (const juce::File& bachFile, juce::String& idOut, juce::StringArray& remarks)
+juce::Result Project::importRoll (const juce::File& bachFile, juce::String& idOut, juce::StringArray& remarks, const transfer::ImportPlan* choices)
 {
     if (! isOpen()) return juce::Result::fail ("No project is open.");
     Roll roll;
     const auto read = readBachRollFile (bachFile, roll, remarks);
     if (read.failed()) return read;
+    juce::StringArray enginesChosen;
+    if (choices != nullptr)
+    {
+        // Stage 4e.9: the choices of the import window.
+        const auto done = transfer::apply (roll, *choices, plan);
+        if (done.summary().isNotEmpty()) remarks.add (bachFile.getFileNameWithoutExtension() + ": " + done.summary() + ".");
+        for (const auto& voice : roll.voices) enginesChosen.add (voice.engine);
+    }
 
     SnippetInfo s;
     s.id = newId();
@@ -268,6 +293,8 @@ juce::Result Project::importRoll (const juce::File& bachFile, juce::String& idOu
     s.sourcePath = bachFile.getFullPathName();
     s.sourceModified = bachFile.getLastModificationTime().toMilliseconds();
     s.added = juce::Time::getCurrentTime().toISO8601 (true);
+    s.engines = enginesChosen;
+    if (choices != nullptr) s.importPlan = choices->toVar();
     measure (s, roll);
 
     if (! rollFile (s.id).getParentDirectory().createDirectory().wasOk()) return juce::Result::fail ("The project's Snippets folder could not be made.");
@@ -306,6 +333,31 @@ juce::Result Project::setLevel (const juce::String& mark, int velocity)
     if (dynamics::Levels::standard (mark) < 0) return juce::Result::fail ("\"" + mark + "\" is no mark of the table.");
     if (velocity < 1 || velocity > 127) return juce::Result::fail ("A velocity lies between 1 and 127.");
     levels.set (mark, velocity);
+    return writeProjectFile();
+}
+
+juce::Result Project::keepImportPlan (const transfer::ImportPlan& choices)
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    lastImportPlan = choices;
+    if (choices.name.isNotEmpty())
+    {
+        bool replaced = false;
+        for (auto& preset : importPresets)
+            if (preset.name == choices.name) { preset = choices; replaced = true; }
+        if (! replaced) importPresets.push_back (choices);
+    }
+    return writeProjectFile();
+}
+
+juce::Result Project::removeImportPreset (const juce::String& name)
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    const auto before = importPresets.size();
+    importPresets.erase (std::remove_if (importPresets.begin(), importPresets.end(), [&name] (const transfer::ImportPlan& preset) { return preset.name == name; }),
+                         importPresets.end());
+    if (importPresets.size() == before) return juce::Result::fail ("There is no preset \"" + name + "\".");
+    if (lastImportPlan.name == name) lastImportPlan.name.clear();
     return writeProjectFile();
 }
 
@@ -471,6 +523,16 @@ juce::Result Project::updateFromFile (const juce::String& id, juce::StringArray&
     Roll roll;
     const auto read = readBachRollFile (source, roll, remarks);
     if (read.failed()) return read;             // the snippet stays as it was
+    if (! s->importPlan.isVoid())
+    {
+        // Stage 4e.9: it comes in again by the choices it came in with, without asking.
+        transfer::ImportPlan choices;
+        choices.fromVar (s->importPlan);
+        const auto done = transfer::apply (roll, choices, plan);
+        if (done.summary().isNotEmpty()) remarks.add (done.summary() + ".");
+        s->engines.clear();
+        for (const auto& voice : roll.voices) s->engines.add (voice.engine);
+    }
     const auto wrote = writeBachRollFile (rollFile (id), roll);
     if (wrote.failed()) return wrote;
     s->sourceModified = source.getLastModificationTime().toMilliseconds();

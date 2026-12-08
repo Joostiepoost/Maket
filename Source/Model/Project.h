@@ -23,6 +23,7 @@
 #include "SlotPlan.h"
 #include "DynamicsApply.h"
 #include "RollExport.h"
+#include "RollImport.h"
 
 namespace maket
 {
@@ -36,6 +37,7 @@ struct SnippetInfo
     juce::int64 sourceModified = 0; // that file's time of change when it was read, ms
     juce::String added;             // ISO date and time
     bool edited = false;            // stage 4a: its notes were changed in Maket since they were read from its file (stored)
+    juce::var importPlan;           // stage 4e.9: the choices it came in with (transfer::ImportPlan), applied again by "update from file" (stored)
     juce::StringArray engines;      // stage 4e.1: the engine of each voice, by its id, in the order of the voices (stored);
                                     // empty, or of another length than the voices: not chosen yet, Maket's guess counts
 
@@ -86,7 +88,18 @@ public:
     const SnippetInfo* find (const juce::String& id) const;
 
     /** Reads a bach.roll text file and puts it in the library as a note snippet; the file itself is not touched. */
-    juce::Result importRoll (const juce::File& bachFile, juce::String& newId, juce::StringArray& remarks);
+    juce::Result importRoll (const juce::File& bachFile, juce::String& newId, juce::StringArray& remarks) { return importRoll (bachFile, newId, remarks, nullptr); }
+    /** Stage 4e.9: the same with the choices of the import window; what they did is added to the remarks. The
+        plan is kept with the snippet, and "update from file" applies it again. */
+    juce::Result importRoll (const juce::File& bachFile, juce::String& newId, juce::StringArray& remarks, const transfer::ImportPlan* plan);
+
+    // --- Stage 4e.9: the choices for rolls that come in ---
+
+    const transfer::ImportPlan& getLastImportPlan() const               { return lastImportPlan; }
+    const std::vector<transfer::ImportPlan>& getImportPresets() const   { return importPresets; }
+    /** Keeps the choices as the last ones made; a plan with a name is also kept as the preset of that name. */
+    juce::Result keepImportPlan (const transfer::ImportPlan&);
+    juce::Result removeImportPreset (const juce::String& name);
     /** Stage 3c: reads a sound file and puts a copy without loss (FLAC, 24 bits, at the project's rate) in the library. */
     juce::Result importSound (const juce::File& soundFile, juce::String& newId, juce::StringArray& remarks);
     juce::File soundFile (const juce::String& id) const     { return folder.getChildFile ("Sounds").getChildFile (id + ".flac"); }
@@ -164,6 +177,8 @@ private:
     slots::Plan plan;
     dynamics::Levels levels;
     transfer::ExportPlan exportPlan;
+    transfer::ImportPlan lastImportPlan;
+    std::vector<transfer::ImportPlan> importPresets;
 };
 
 /** Stage 4e.1: writes the header's entry for a value per voice (clefs, voicenames, midichannels) from the voices

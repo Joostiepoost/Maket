@@ -366,10 +366,10 @@ void testPlaying (const juce::File& temp)
         const auto inDb = gains (maket::playing::messagesForPass (maket::playing::prepare (kept, { maket::playing::VoiceEngine::conTimbre }, 500.0), 0.0, forever, 1, numbers));
         maket::Settings settings (temp.getChildFile ("settings gain step.json"));
         ok = ok && inDb.size() == 3 && at (inDb, 1000.0, 0.0) && at (inDb, 1500.0, 5.0) && at (inDb, 2000.0, 10.0)
-                && settings.getInt ("gainStep") == 200 && settings.set ("gainStep", "0").wasOk() && settings.set ("gainStep", "50").wasOk()
+                && settings.getInt ("gainStep") == 100 && settings.set ("gainStep", "0").wasOk() && settings.set ("gainStep", "50").wasOk()
                 && settings.set ("gainStep", "5").failed() && settings.set ("gainStep", "3000").failed() && settings.set ("gainStep", "fast").failed();
         checkRow (ok, "Playing from the middle of a rise starts at the last value before that moment and goes on in steps; the steps are counted in dB, also in a roll "
-                      "that keeps its gain from 0 to 1; the step is a preference (200 ms; 0 or 10 to 2000)");
+                      "that keeps its gain from 0 to 1; the step is a preference (100 ms; 0 or 10 to 2000)");
     }
 
     line();
