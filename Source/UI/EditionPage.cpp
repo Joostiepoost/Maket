@@ -111,6 +111,15 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
 
     // A click on a voice's tag: the engines to choose from (stage 4e.1; until then the click went round three of them).
     view.onVoiceTagClicked = [this] (int voice) { showEngineMenu (voice); };
+    view.onVoiceMenuWanted = [this] (int voice) { showVoiceMenu (voice); };
+    view.onVoiceNameEditWanted = [this] (int voice) { editVoiceName (voice); };
+    nameField.setFont (Theme::font (14.0f));
+    nameField.setJustification (juce::Justification::centred);
+    nameField.setSelectAllWhenFocused (true);
+    nameField.onReturnKey = [this] { takeVoiceName(); };
+    nameField.onFocusLost = [this] { takeVoiceName(); };
+    nameField.onEscapeKey = [this] { nameFieldVoice = -1; nameField.setVisible (false); view.grabKeyboardFocus(); };
+    addChildComponent (nameField);
 
     playButton.setButtonText ("Play");
     prescheduledButton.setButtonText ("Play ps");
@@ -923,6 +932,173 @@ void EditionPage::setVoiceEngine (int voice, maket::playing::VoiceEngine engine,
     view.grabKeyboardFocus();
 }
 
+// --- Stage 4f.1: the voices (bach's voice menu, rows P24 to P32; its name typed in place, M7) ---
+
+void EditionPage::showVoiceMenu (int voice)
+{
+    if (document == nullptr || voice < 0 || voice >= (int) document->voices.size()) return;
+    enum { inspect = 1, join, part, deleteIt, insertBefore, insertAfter, moveUp, moveDown, renameIt, lock, unlock, mute, unmute, solo, unsolo, noSolos, noMutes, engine,
+           clefAuto = 100, clefFirst = 101 };
+    const auto& v = document->voices[(size_t) voice];
+    int first = voice, last = voice;
+    maket::voices::ensembleOf (*document, voice, first, last);
+    const bool ensemble = last > first;
+    const int count = (int) document->voices.size();
+
+    juce::PopupMenu menu, clefs;
+    menu.addSectionHeader (v.name.isNotEmpty() ? v.name : "Voice " + juce::String (voice + 1));
+    menu.addItem (inspect, "Open Inspector");
+    menu.addItem (renameIt, "Rename" + juce::String::fromUTF8 ("\xe2\x80\xa6"));
+    menu.addSeparator();
+    menu.addItem (join, ensemble ? "Add The Voice Below To This Ensemble" : "Create Voice Ensemble With The Voice Below", last + 1 < count);
+    menu.addItem (part, "Break Voice Ensemble", ensemble);
+    clefs.addItem (clefAuto, "Auto");
+    clefs.addSeparator();
+    for (int i = 0; i < maket::voices::clefNames().size(); ++i)
+        clefs.addItem (clefFirst + i, maket::voices::clefNames()[i], true, (v.clef.isEmpty() ? juce::String ("G") : v.clef) == maket::voices::clefNames()[i]);
+    menu.addSubMenu ("Clef", clefs);
+    menu.addItem (engine, "Engine" + juce::String::fromUTF8 ("\xe2\x80\xa6"));
+    menu.addSeparator();
+    menu.addItem (deleteIt, ensemble ? "Delete Voice Ensemble" : "Delete Voice", last - first + 1 < count);
+    menu.addItem (insertBefore, "Insert Voice Before This");
+    menu.addItem (insertAfter, "Insert Voice After This");
+    menu.addItem (moveUp, "Move Voice Up", first > 0);
+    menu.addItem (moveDown, "Move Voice Down", last + 1 < count);
+    menu.addSeparator();
+    const bool locked = (v.flags & maket::flagLocked) != 0, muted = (v.flags & maket::flagMuted) != 0, soloed = (v.flags & maket::flagSolo) != 0;
+    menu.addItem (lock, "Lock", ! locked);
+    menu.addItem (unlock, "Unlock", locked);
+    menu.addItem (mute, "Mute", ! muted);
+    menu.addItem (unmute, "Unmute", muted);
+    menu.addItem (solo, "Solo", ! soloed);
+    menu.addItem (unsolo, "Unsolo", soloed);
+    menu.addItem (noSolos, "No Solos");
+    menu.addItem (noMutes, "No Mutes");
+
+    juce::Component::SafePointer<EditionPage> safe (this);
+    menu.showMenuAsync (juce::PopupMenu::Options(), [safe, voice] (int chosen)
+    {
+        if (safe == nullptr || chosen == 0) return;
+        auto& page = *safe;
+        if (page.document == nullptr || voice >= (int) page.document->voices.size()) return;
+        namespace voices = maket::voices;
+        juce::String whyNot;
+        auto flag = [&page, voice] (const char* what, int bit, bool on)
+        {
+            page.change (what, [voice, bit, on] (maket::Roll& roll, maket::RollSelection&)
+            {
+                auto& marks = roll.voices[(size_t) voice].flags;
+                const int next = on ? (marks | bit) : (marks & ~bit);
+                if (next == marks) return false;
+                marks = next;
+                return true;
+            });
+        };
+        switch (chosen)
+        {
+            case inspect:       page.inspectWithKeys(); break;
+            case renameIt:      page.editVoiceName (voice); break;
+            case engine:        page.showEngineMenu (voice); break;
+            case join:
+                page.change ("Create Voice Ensemble", [&] (maket::Roll& roll, maket::RollSelection&) { const auto done = voices::joinWithNext (roll, voice); whyNot = done.getErrorMessage(); return done.wasOk(); });
+                break;
+            case part:
+                page.change ("Break Voice Ensemble", [&] (maket::Roll& roll, maket::RollSelection&) { const auto done = voices::breakEnsemble (roll, voice); whyNot = done.getErrorMessage(); return done.wasOk(); });
+                break;
+            case deleteIt:
+            {
+                int removed = 0, notes = 0;
+                int from = voice, to = voice;
+                voices::ensembleOf (*page.document, voice, from, to);
+                for (int i = from; i <= to; ++i) notes += page.document->voices[(size_t) i].numNotes();
+                if (page.change ("Delete Voice", [&] (maket::Roll& roll, maket::RollSelection& now)
+                    {
+                        const auto done = voices::deleteVoice (roll, voice, removed);
+                        whyNot = done.getErrorMessage();
+                        if (done.wasOk()) now = {};
+                        return done.wasOk();
+                    }))
+                    page.setNotice (juce::String (removed) + (removed == 1 ? " voice deleted" : " voices deleted") + " with " + juce::String (notes) + (notes == 1 ? " note" : " notes")
+                                    + juce::String::fromUTF8 (" (\xe2\x8c\x98Z brings it back)"));
+                break;
+            }
+            case insertBefore: case insertAfter:
+                page.change ("Insert Voice", [&] (maket::Roll& roll, maket::RollSelection& now)
+                {
+                    now = {};
+                    now.voice = voices::insertBeside (roll, voice, chosen == insertAfter);
+                    return true;
+                });
+                break;
+            case moveUp: case moveDown:
+                page.change (chosen == moveUp ? "Move Voice Up" : "Move Voice Down", [&] (maket::Roll& roll, maket::RollSelection& now)
+                {
+                    const int at = voices::moveVoice (roll, voice, chosen == moveUp ? -1 : 1);
+                    if (at < 0) return false;
+                    now = {};
+                    now.voice = at;
+                    return true;
+                });
+                break;
+            case lock:      flag ("Lock", maket::flagLocked, true); break;
+            case unlock:    flag ("Unlock", maket::flagLocked, false); break;
+            case mute:      flag ("Mute", maket::flagMuted, true); break;
+            case unmute:    flag ("Unmute", maket::flagMuted, false); break;
+            case solo:      flag ("Solo", maket::flagSolo, true); break;
+            case unsolo:    flag ("Unsolo", maket::flagSolo, false); break;
+            case noSolos:   page.change ("No Solos", [] (maket::Roll& roll, maket::RollSelection&) { return maket::edit::clearFlag (roll, maket::flagSolo); }); break;
+            case noMutes:   page.change ("No Mutes", [] (maket::Roll& roll, maket::RollSelection&) { return maket::edit::clearFlag (roll, maket::flagMuted); }); break;
+            default:
+                if (chosen >= clefAuto)
+                {
+                    const auto clef = chosen == clefAuto ? juce::String ("Auto") : voices::clefNames()[chosen - clefFirst];
+                    page.change ("Clef", [&] (maket::Roll& roll, maket::RollSelection&)
+                    {
+                        const auto before = roll.voices[(size_t) voice].clef;
+                        const auto done = voices::setClef (roll, voice, clef);
+                        whyNot = done.getErrorMessage();
+                        return done.wasOk() && roll.voices[(size_t) voice].clef != before;
+                    });
+                    if (chosen == clefAuto && whyNot.isEmpty()) page.setNotice ("Auto gives the clef " + page.document->voices[(size_t) voice].clef);
+                }
+                break;
+        }
+        if (whyNot.isNotEmpty()) page.setNotice (whyNot, true);
+    });
+}
+
+void EditionPage::editVoiceName (int voice)
+{
+    if (document == nullptr || voice < 0 || voice >= (int) document->voices.size()) return;
+    auto bounds = view.voiceNameBounds (voice);
+    if (bounds.isEmpty()) return;
+    nameFieldVoice = voice;
+    nameField.setText (document->voices[(size_t) voice].name, false);
+    nameField.setBounds (bounds.translated (view.getX(), view.getY()).withSizeKeepingCentre (juce::jmax (120, bounds.getWidth()), 24).withX (juce::jmax (2, view.getX() + bounds.getX())));
+    nameField.setVisible (true);
+    nameField.toFront (false);
+    nameField.grabKeyboardFocus();
+}
+
+void EditionPage::takeVoiceName()
+{
+    const int voice = nameFieldVoice;
+    if (voice < 0) return;
+    nameFieldVoice = -1;            // (hiding the field loses the focus, which would come here again)
+    nameField.setVisible (false);
+    const auto typed = nameField.getText().trim();
+    if (document == nullptr || voice >= (int) document->voices.size() || typed == document->voices[(size_t) voice].name) { view.grabKeyboardFocus(); return; }
+    juce::String whyNot;
+    change ("Rename Voice", [&] (maket::Roll& roll, maket::RollSelection&)
+    {
+        const auto done = maket::voices::setName (roll, voice, typed);
+        whyNot = done.getErrorMessage();
+        return done.wasOk();
+    });
+    if (whyNot.isNotEmpty()) setNotice (whyNot, true);
+    view.grabKeyboardFocus();
+}
+
 // --- Stage 4e.7: dynamics to velocities, dynamics to the level curve ---
 
 void EditionPage::applyDynamics (bool asCurve)
@@ -1358,8 +1534,19 @@ void EditionPage::drag (const RollView::NoteDrag& how)
     const double grid = pitchGrid();
     bool any = false;
 
+    if (how.kind == Kind::voiceSpace)
+    {
+        // Stage 4f.1: the space before a voice or after it.
+        maket::voices::changeSpacing (next, how.spaceVoice, how.spaceAfter, how.units);
+        document = std::make_shared<const maket::Roll> (std::move (next));
+        view.updateRoll (*document);
+        view.setSelection (selection);
+        return;
+    }
+
     switch (how.kind)
     {
+        case Kind::voiceSpace: break;       // (done above)
         case Kind::notes:
             if (how.copy) any |= maket::edit::copyNotes (next, chosen, how.copyIntoSameChords);
             if (how.trim) any |= maket::edit::trimStart (next, chosen, how.ms);

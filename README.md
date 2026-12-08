@@ -78,8 +78,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 4b | The mouse on notes: adding and deleting, dragging pitch and onset (with a change of voice), duration and glide by the tail, velocity, copying, trimming, bach's dilation rectangle, slicing; the pitch names in the inspector as "F5 -1/8" | done; tested by Joost on 1 Dec |
 | 4c | The keyboard and linear editing. In parts: **4c.1** the paper scrolls along with a drag; the arrows on notes (onset, duration, pitch, octave), ⌃A to ⌃G, the next spelling of a pitch, Snap Pitch To Grid, Retranscribe Pitches; the selection sounds on ⌥V and with ⌘-click on empty paper; **4c.2** what the test of 4c.1 found (keys on the Mac, the pointer of a trim, the larger signs), the time grid and its snapping, the View settings, entry note by note (linear editing) with the digit row of an azerty keyboard | 4c.1 tested by Joost on 1 Dec; 4c.2 tested by Joost on 1 Dec |
 | 4d | Copy and paste, align, groups. In parts: **4d.1** what the test of 4c.2 left (settings kept after quitting; letters do nothing inside entry note by note); cut, copy, paste where the mouse is, at the original times and in place of the selection, also from one snippet to another; align and distribute in time; legato (with a key); ripple delete. **4d.2** bach's groups (⌘G), read from and written to bach's files, selected together and shown as beams; align in time and merge into one chord (⌥⌘Y) | 4d.1 tested by Joost on 1 Dec; 4d.2 tested by Joost on 2 Dec |
-| 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities and to the level curve; **4e.8** a roll that goes out (the numbers its curves are written in), and the gain of conTimbre in steps; **4e.9** a wizard for rolls that come in | 4e.1 and 4e.2 tested by Joost on 6 Dec, 4e.3, 4e.4 and 4e.5 on 7 Dec, 4e.6, 4e.7 and 4e.8 on 8 Dec; 4e.9 built 8 Dec |
-| 4f | Voices and markers: clefs, names, order, ensembles; markers and their roles | |
+| 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities and to the level curve; **4e.8** a roll that goes out (the numbers its curves are written in), and the gain of conTimbre in steps; **4e.9** a wizard for rolls that come in | 4e.1 and 4e.2 tested by Joost on 6 Dec, 4e.3, 4e.4 and 4e.5 on 7 Dec, 4e.6, 4e.7, 4e.8 and 4e.9 on 8 Dec |
+| 4f | Voices and markers, in parts: **4f.1** the voices (their menu, clefs, names, order, ensembles, the space between them); **4f.2** markers and their roles | 4f.1 built 9 Dec |
 | 4g | The soundfont engine (.sf2), and the synth's sounds | |
 | 4h | The closing test of step 4: a passage written from scratch on several engines, reopened and exported to bach | |
 | 5 | Slot list and data: the project's slots, all built types, import mapping | |
@@ -1843,6 +1843,46 @@ Choices of mine that you may want otherwise:
 2. Then the checklist of stage 4e.9 in the Claude doc "Maket — step 4: sign-off checklists".
 
 Tried on the virtual screen here: the export question with the channel field (a roll exported "For ScAst" on channel 5; the file says `midichannels 5`); that file imported through the window: the voice line with its channel, the three lists, "All voices on conTimbre", "Apply the project's slot table" with the box saying it fits, a preset name; after Import the snippet in the project is on conTimbre with its curves from 0 to 1, and the preset and the snippet's choices are in the project's files. Not tried here: several files at once, the list "becomes" for a voice the orchestra does not have, moves, a curve without a range, removing a preset, the tick and the preference, Update from its file (all of these are in the automatic checks, on the model), anything that sounds.
+
+### After the test of 4e.9 (8 Dec)
+
+All 369 checks passed on Joost's Mac and the checklist is OK; nothing had to change. A curve whose range the file does not name could not be tried: bach and ScAst always write a bottom and a top for a curve slot, so that line of the import window is a safety net only. His calls: Cancel imports nothing; nothing is emptied at import; only conTimbre voices are renamed; one line per voice name; the export question comes for every roll. Stage 4e is closed.
+
+## Using stage 4f.1
+
+Stage 4f.1 is about the voices of a roll (rows M7, M9 to M11 and P24 to P32 of the commands doc). Markers are stage 4f.2.
+
+**The voice's menu.** The right button (or two fingers) on a voice's clefs or on its name, left of the paper, selects the voice and opens its menu, as in bach:
+
+- **Open Inspector**: the inspector shows the voice. **Rename…** opens the field described below.
+- **Create Voice Ensemble With The Voice Below**: the voice and the one under it share one set of staves, their names one under the other. On an ensemble the entry reads "Add The Voice Below To This Ensemble". All parts get the clef of the first. **Break Voice Ensemble** gives every part its own staves again.
+- **Clef ▸**: Auto, and bach's 23 clefs (G, F, FG, FF, GG, FFG, FGG, FFGG, the octave clefs, Soprano, Mezzo, Alto, Tenor, Barytone, Percussion, None). The clef in use has a tick. Auto works one out from the notes: G, F, or FG when they go far both ways. An ensemble has one clef.
+- **Engine…**: the list you also get by clicking the engine tag under the name.
+- **Delete Voice** (on an ensemble: Delete Voice Ensemble, all its parts): the voice goes with its notes; the bar says how many, and ⌘Z brings it back. The last voice of a roll and a locked voice stay.
+- **Insert Voice Before This, Insert Voice After This**: an empty voice with the clef and the engine of the clicked one and a name of its own ("voice 6"). Beside an ensemble it comes before or after the whole ensemble.
+- **Move Voice Up, Move Voice Down**: the voice, with its ensemble, changes places with its neighbour.
+- **Lock, Unlock, Mute, Unmute, Solo, Unsolo** for the whole voice; **No Solos, No Mutes** for the roll.
+
+**A voice's name** (M7): a double click on it opens a field in its place. Enter or a click elsewhere takes the name, Esc leaves it as it was; an empty name is refused.
+
+**The space between voices** (M9, M10): hold **⇧** and drag up or down on a voice's clefs: the voice moves with every voice under it (the space above it). With **⇧⌥** the voice stays and the voices under it move (the space under it). A space never goes under nothing. Both keys can be changed under Utilities > Keys and mouse, "Mouse: the roll".
+
+Everything is one step to undo, and is written into the roll's header as bach keeps it (clefs, voicenames, numparts, voicespacing), so a roll exported from Maket opens in bach with the same voices.
+
+Choices of mine that you may want otherwise:
+
+- **Ensembles are made with the voice below**, from the menu of one voice. bach joins the voices you selected; Maket selects one voice at a time, so there is no such selection to join.
+- **No "Midichannel ▸" in the menu** (P28). Since 4e.2 a voice's channel is the code of its engine, and since 4e.9 the export question sets the channels a file names. "Engine…" stands where bach has the channel.
+- **No "Key ▸"** (P27), as you said: the rolls are atonal.
+- **A new voice gets the name "voice N"** with the first free number; rename it with a double click.
+- **Delete Voice on an ensemble deletes the whole ensemble**, as bach; break the ensemble first to delete one part.
+
+### Testing stage 4f.1
+
+1. `./build.sh tests` should end with "All 374 checks passed"; please push the report. Section 31 is new.
+2. Then the checklist of stage 4f.1 in the Claude doc "Maket — step 4: sign-off checklists".
+
+Tried on the virtual screen here, in the snippet with five voices: the menu on a clef (all its entries), Insert Voice After This, Create Voice Ensemble With The Voice Below (two names beside one staff), a double click on a name and a new name typed, ⇧-drag on a clef (the voice and those under it went down); four undos gave the roll's file back byte for byte. Not tried here: the Clef list, Delete, Move Up and Down, Break, the lock, mute and solo entries, ⇧⌥-drag (all in the automatic checks on the model, except the flags), anything that sounds.
 
 ## The repository
 

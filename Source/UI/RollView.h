@@ -82,7 +82,11 @@ public:
 
     struct NoteDrag
     {
-        enum class Kind { notes, tail, velocity, dilation, points, slope };
+        enum class Kind { notes, tail, velocity, dilation, points, slope, voiceSpace };
+        // Stage 4f.1. `voiceSpace`: the space before `spaceVoice` (or after it) changes by `units` of the layout.
+        int spaceVoice = -1;
+        bool spaceAfter = false;
+        double units = 0.0;
         Kind kind = Kind::notes;
         // Stage 4e.2. `points`: the selected glide points and tails go by `ms` and `cents`. `slope`: the segment
         // that leads to `slopePoint` of `slopeNote` bends by `slope` (up is positive).
@@ -224,6 +228,11 @@ public:
     bool showsTimes() const                     { return showTimes; }
     juce::String voiceName (int voice) const    { return voice >= 0 && voice < (int) voices.size() ? voices[(size_t) voice].name : juce::String(); }
     std::function<void (int voice)> onVoiceTagClicked;
+    /** Stage 4f.1: the right button on a voice's name or clefs; a double click on its name. */
+    std::function<void (int voice)> onVoiceMenuWanted;
+    std::function<void (int voice)> onVoiceNameEditWanted;
+    /** Where a voice's name stands, for a field to type it in; empty when the voice is not shown. */
+    juce::Rectangle<int> voiceNameBounds (int voice) const;
 
     /** A click or drag in the ruler: the playhead is wanted there. */
     std::function<void (double ms, bool dragging)> onPlayheadSet;
@@ -353,7 +362,10 @@ private:
     maket::RollSelection notesIn (juce::Rectangle<float>) const;
 
     enum class Gesture { none, playhead, loopNew, loopStart, loopEnd, loopMove, rectangle, zoomIn, zoomOut, hand, pressOnNote,
-                         notes, tail, velocity, dilation, points, slope };
+                         notes, tail, velocity, dilation, points, slope, voiceSpace };
+    int spaceVoice = -1;            // stage 4f.1: the voice whose clef is being dragged
+    bool spaceAfter = false;
+    int voiceLeftAt (juce::Point<float>, bool* onName = nullptr) const;     // the voice whose name or clefs lie there, left of the paper; -1
 
     // --- Stage 4b: dragging notes, and the dilation rectangle ---
     maket::notation::RollLayout rollLayout;

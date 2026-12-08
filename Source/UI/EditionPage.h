@@ -26,6 +26,7 @@
 #include "../Model/SlotEdit.h"
 #include "../Model/DynamicsApply.h"
 #include "../Model/RollExport.h"
+#include "../Model/VoiceEdit.h"
 #include "SlotWindow.h"
 #include "ChordField.h"
 #include "../Model/Bindings.h"
@@ -266,6 +267,13 @@ private:
     bool selectionPlay = false, loopOnBeforeSelectionPlay = false;
     bool change (const juce::String& what, const std::function<bool (maket::Roll&, maket::RollSelection&)>& how, bool partOfARun = false);
     void applyDynamics (bool asCurve);      // stage 4e.7
+
+    // --- Stage 4f.1: the voices ---
+    void showVoiceMenu (int voice);
+    void editVoiceName (int voice);
+    void takeVoiceName();
+    juce::TextEditor nameField;
+    int nameFieldVoice = -1;
     void chooseExportFile (const maket::transfer::ExportPlan&);     // stage 4e.8
     static maket::transfer::ExportPlan& lastExportPlan();           // for a roll outside any project
     // Stage 4c.1: a run of the same key is one step for undo.

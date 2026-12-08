@@ -777,6 +777,31 @@ void RollView::updateTagLayout()
     }
 }
 
+int RollView::voiceLeftAt (juce::Point<float> where, bool* onName) const
+{
+    if (onName != nullptr) *onName = false;
+    for (const auto& v : voices)
+        if (! v.place.hidden && nameBounds (v).expanded (2.0f).contains (where))
+        {
+            if (onName != nullptr) *onName = true;
+            return v.place.voice;
+        }
+    for (const auto& v : voices)
+    {
+        if (v.place.hidden || ! v.place.ownsStaves) continue;
+        const float top = (float) yOf (v.place.offset + v.place.clef.topUnits()), bottom = (float) yOf (v.place.offset + v.place.clef.bottomUnits());
+        if (where.y >= top - 3.0f && where.y <= bottom + 3.0f) return v.place.voice;
+    }
+    return -1;
+}
+
+juce::Rectangle<int> RollView::voiceNameBounds (int voice) const
+{
+    for (const auto& v : voices)
+        if (v.place.voice == voice && ! v.place.hidden) return nameBounds (v).getSmallestIntegerContainer();
+    return {};
+}
+
 juce::Rectangle<float> RollView::nameBounds (const VoiceItem& v) const
 {
     const float topY = (float) yOf (v.place.offset + v.place.clef.topUnits()), bottomY = (float) yOf (v.place.offset + v.place.clef.bottomUnits());
@@ -1416,18 +1441,10 @@ void RollView::mouseDown (const juce::MouseEvent& e)
     // A click on a voice's name, or left of the paper on its staves (the clefs): the voice is selected, as in bach
     // (Joost at the test of 4e.2: "I can't seem to select voices in Maket itself"). Until now a voice could only
     // be reached with the keys, by going out from a chord.
-    if (e.x < rollArea().getX() && e.y > rulerHeight && ! e.mods.isPopupMenu())
+    if (e.x < rollArea().getX() && e.y > rulerHeight)
     {
-        int found = -1;
-        for (const auto& v : voices)
-            if (! v.place.hidden && nameBounds (v).expanded (2.0f).contains (e.position)) found = v.place.voice;
-        if (found < 0)
-            for (const auto& v : voices)
-            {
-                if (v.place.hidden || ! v.place.ownsStaves) continue;
-                const float top = (float) yOf (v.place.offset + v.place.clef.topUnits()), bottom = (float) yOf (v.place.offset + v.place.clef.bottomUnits());
-                if (e.position.y >= top - 3.0f && e.position.y <= bottom + 3.0f) found = v.place.voice;
-            }
+        bool onName = false;
+        const int found = voiceLeftAt (e.position, &onName);
         if (found >= 0)
         {
             maket::RollSelection next;
@@ -1437,8 +1454,21 @@ void RollView::mouseDown (const juce::MouseEvent& e)
                 setSelection (next);
                 if (onSelectionChanged) onSelectionChanged (selected);
             }
+            // Stage 4f.1: the right button opens the voice's menu; a drag on the clefs with its key changes the
+            // space before the voice or after it (bach's ⇧-drag and ⇧⌥-drag on a clef).
+            if (e.mods.isRightButtonDown()) { if (onVoiceMenuWanted) onVoiceMenuWanted (found); return; }
+            const bool before = mouseIs ("mouse.voice.spaceBefore", e.mods), after = mouseIs ("mouse.voice.spaceAfter", e.mods);
+            if (! onName && (before || after))
+            {
+                gesture = Gesture::voiceSpace;
+                spaceVoice = found;
+                spaceAfter = after;
+                dragBegun = false;
+                setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
+            }
             return;
         }
+        if (e.mods.isRightButtonDown()) return;
     }
     const auto area = rollArea();
     const bool rightButton = e.mods.isRightButtonDown();
@@ -1741,6 +1771,14 @@ void RollView::mouseDoubleClick (const juce::MouseEvent& e)
 {
     // Joost's addition to bach (M2): a double click on empty paper adds a chord. Since stage 4c.1 it is the only way
     // with the mouse: bach's click with the command key lets the selection sound in Maket.
+    // Stage 4f.1, as bach: a double click on a voice's name types it.
+    if (hasRoll() && ! e.mods.isRightButtonDown() && e.x < rollArea().getX() && e.y > rulerHeight)
+    {
+        bool onName = false;
+        const int voice = voiceLeftAt (e.position, &onName);
+        if (voice >= 0 && onName && onVoiceNameEditWanted) onVoiceNameEditWanted (voice);
+        return;
+    }
     if (! hasRoll() || e.mods.isRightButtonDown() || addedKeys (e.mods) != 0 || ! rollArea().contains (e.getPosition()) || e.y < rulerHeight) return;
     if (hitAt (e.position).part != Part::none || (dilationShown && dilationPartAt (e.position) != DilationPart::none)) return;
     // Stage 4e.6: a double click on dynamics, lyrics or an annotation types them (bach: lyrics are edited directly).
@@ -1849,7 +1887,7 @@ bool RollView::scrollsAlong() const
         case Gesture::playhead: case Gesture::loopNew: case Gesture::loopStart: case Gesture::loopEnd: case Gesture::loopMove:
             return dragged;
         case Gesture::none: case Gesture::zoomIn: case Gesture::zoomOut: case Gesture::hand: case Gesture::pressOnNote: case Gesture::velocity:
-        case Gesture::slope:
+        case Gesture::slope: case Gesture::voiceSpace:
             break;
     }
     return false;
@@ -2101,6 +2139,22 @@ void RollView::dragTo (juce::Point<float> mouse, const juce::ModifierKeys& mods)
         case Gesture::slope:
             dragMeasured (mouse, mods);
             break;
+        case Gesture::voiceSpace:
+        {
+            // Stage 4f.1: the space changes by what the mouse went, in the layout's units.
+            if (! dragBegun)
+            {
+                dragBegun = true;
+                if (onDragBegin) onDragBegin();
+            }
+            NoteDrag how;
+            how.kind = NoteDrag::Kind::voiceSpace;
+            how.spaceVoice = spaceVoice;
+            how.spaceAfter = spaceAfter;
+            how.units = unitsAt (mouse.y) - pressedUnits;
+            if (onDrag) onDrag (how);
+            break;
+        }
         case Gesture::pressOnNote:
         case Gesture::none:
             break;
@@ -2116,9 +2170,17 @@ void RollView::mouseUp (const juce::MouseEvent& e)
     dragged = false;
     stopTimer();
     const auto area = rollArea();
+    if (was == Gesture::voiceSpace)
+    {
+        setMouseCursor (juce::MouseCursor::NormalCursor);
+        if (dragBegun && onDragEnd) onDragEnd (spaceAfter ? "Space after a voice" : "Space before a voice");
+        dragBegun = false;
+        return;
+    }
 
     switch (was)
     {
+        case Gesture::voiceSpace: break;    // (done above)
         case Gesture::loopNew:
             if (! wasDragged && onLoopSet) onLoopSet (0.0, 0.0);        // the loop's key and a click without a drag: no loop
             break;
