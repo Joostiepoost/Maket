@@ -78,7 +78,7 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 4b | The mouse on notes: adding and deleting, dragging pitch and onset (with a change of voice), duration and glide by the tail, velocity, copying, trimming, bach's dilation rectangle, slicing; the pitch names in the inspector as "F5 -1/8" | done; tested by Joost on 1 Dec |
 | 4c | The keyboard and linear editing. In parts: **4c.1** the paper scrolls along with a drag; the arrows on notes (onset, duration, pitch, octave), ⌃A to ⌃G, the next spelling of a pitch, Snap Pitch To Grid, Retranscribe Pitches; the selection sounds on ⌥V and with ⌘-click on empty paper; **4c.2** what the test of 4c.1 found (keys on the Mac, the pointer of a trim, the larger signs), the time grid and its snapping, the View settings, entry note by note (linear editing) with the digit row of an azerty keyboard | 4c.1 tested by Joost on 1 Dec; 4c.2 tested by Joost on 1 Dec |
 | 4d | Copy and paste, align, groups. In parts: **4d.1** what the test of 4c.2 left (settings kept after quitting; letters do nothing inside entry note by note); cut, copy, paste where the mouse is, at the original times and in place of the selection, also from one snippet to another; align and distribute in time; legato (with a key); ripple delete. **4d.2** bach's groups (⌘G), read from and written to bach's files, selected together and shown as beams; align in time and merge into one chord (⌥⌘Y) | 4d.1 tested by Joost on 1 Dec; 4d.2 tested by Joost on 2 Dec |
-| 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities; **4e.8** a wizard for rolls that come in or go out | 4e.1 and 4e.2 tested by Joost on 6 Dec, 4e.3, 4e.4 and 4e.5 on 7 Dec, 4e.6 on 8 Dec; 4e.7 built 8 Dec |
+| 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities and to the level curve; **4e.8** a roll that goes out (the numbers its curves are written in), and the gain of conTimbre in steps; **4e.9** a wizard for rolls that come in | 4e.1 and 4e.2 tested by Joost on 6 Dec, 4e.3, 4e.4 and 4e.5 on 7 Dec, 4e.6 and 4e.7 on 8 Dec; 4e.8 built 8 Dec |
 | 4f | Voices and markers: clefs, names, order, ensembles; markers and their roles | |
 | 4g | The soundfont engine (.sf2), and the synth's sounds | |
 | 4h | The closing test of step 4: a passage written from scratch on several engines, reopened and exported to bach | |
@@ -345,7 +345,7 @@ Stage 1e is the full conTimbre mapping: every note of a roll becomes the series 
   | In the roll | Command | When |
   | --- | --- | --- |
   | slot 1, the timbre | `program <voice> <name>` | at the onset, before the note |
-  | slot 3, the gain curve | `gain <voice> <dB>`, one for every point | at the time of each point |
+  | slot 3, the gain curve | `gain <voice> <dB>`, one for every point, and from stage 4e.8 also along a rising or falling piece (Preferences: "Gain curve: a value every (ms)") | at the time of each point, and evenly between two points |
   | the note | `noteon <voice> <pitch> <velocity>`, followed by the first two items of slot 4 when it is filled | at the onset |
   | | `noteoff <voice> <pitch>` | at the end |
   | slot 2, the dynamic curve | `dynamic <voice> <pitch> <value of the next point> <ms to it>`, one for every point but the last | at the time of each point, rounded to a whole millisecond |
@@ -1771,6 +1771,38 @@ Not in this stage: velocities to dynamics (bach's `velocities2dynamics`), moved 
 2. Then the checklist of stage 4e.7 in the Claude doc "Maket — step 4: sign-off checklists".
 
 Tried on the virtual screen here, in a new snippet of five notes with `p<`, `f>`, `pp` under them: Dynamics to velocities on the whole roll (50, 63, 75, 88, 36) and on two selected notes only, with undo between; Dynamics to the level curve on the whole roll, the curves behind the notes and in the window of slot 2; a long note with `sfz> p<<ff` (a line down and one bent piece up) and with `p = 0.4 f = 0.7 o` (two steps), and a point of a step dragged; the table under Utilities > Slots: another value for mf, a refused 0, Standard values. Not tried here: the two commands through the Notes menu (the test machine has no menu bar; they were given a key for the trial), the sound of it on conTimbre and the synth, a voice on VSTi/MIDI.
+
+### After the test of 4e.7 (8 Dec)
+
+All 355 checks passed on Joost's Mac and all 30 rows of the checklist are OK. The choices of mine stand: a note that begins during a long note's hairpin takes the hairpin's value of that moment; an accent falls in 150 ms; ppppp is 4, fffff 127, and the accents have a field of their own; a level that does not move is written as a curve of two points ("often small curve-tweaks are made anyway"); `sfz>` begins at the accent's level.
+
+One thing came out of the test, on conTimbre's gain (slot 3): the ePlayer leads a dynamic to its target by itself, but takes a gain at once. A crescendo drawn in slot 3 was therefore heard as jumps from point to point. That is the first half of stage 4e.8.
+
+## Using stage 4e.8
+
+**The gain of conTimbre in steps.** Along a rising or falling piece of a gain curve (slot 3 of a conTimbre voice) Maket now sends the values in between itself, evenly spread and at most a set number of milliseconds apart, each at the height the curve has there, its bend included. A level piece gets nothing in between, and neither does a jump (two points at one moment).
+
+- The step is a preference: **Utilities > Preferences > conTimbre ePlayer (OSC) > "Gain curve: a value every (ms)"**. It starts at **200**. 50 is very smooth; 0 sends the points alone (rough, as ScAst sends them); anything from 10 to 2000 is taken. A change counts from the next play.
+- It holds wherever a roll is played: in a roll's own tab and on the build surface.
+- Only the gain: the dynamic (slot 2) and the glides are led by the ePlayer itself, as before.
+- Playing from the middle of a rise starts at the last value sent before that moment and goes on in steps from there.
+
+**A roll that goes out.** File > Export as a bach roll (⇧⌘E) now asks first in which numbers the curves are written, when the roll holds any. Maket keeps every curve from 0 to 1; ScAst expects the dynamic of conTimbre from 0 to 127 and its gain in dB.
+
+- **Preset**: "As Maket keeps them" (nothing changes); "For ScAst" (slot 2 from 0 to 127, slot 3 from -20 to +20, the rest as kept); "Own ranges".
+- Under it one field for **every curve slot that notes hold something in**, with its bottom and top: `0 127`, `-20 20`, `0 1`. Choosing a preset fills the fields; you can type over any of them (the choice then counts as your own ranges).
+- The exported file's **slot table names the same range**, so bach, ScAst and Maket itself read the curve as it was meant. Such a file imported into Maket again plays as the roll it came from.
+- Times, bends, and every other slot are written as they are. The roll in Maket does not change.
+- The choice is **kept with the project** (project.json) and offered again at the next export. A roll without curves is exported as before, without the question.
+
+The second half of what was called 4e.8, **a wizard for rolls that come in** (the engine of every voice, conTimbre names against the orchestra, the slot table with "move slot N to slot M", kept as a preset), is stage **4e.9**. The questions that decide it are in the sign-off doc under "Stage 4e.9: proposal".
+
+### Testing stage 4e.8
+
+1. `./build.sh tests` should end with "All 363 checks passed"; please push the report. Section 29 is new; section 9 has three new rows on the gain.
+2. Then the checklist of stage 4e.8 in the Claude doc "Maket — step 4: sign-off checklists".
+
+Tried on the virtual screen here: the export question on a new snippet with level curves, the three presets in the list, "For ScAst" filling the field with `0 127`, the file chooser after it, the written file (its slot table says `range 0. 127.` for slot 2 and `range -20. 20.` for slot 3), the choice kept in project.json. Not tried here: anything that sounds, so the gain in steps is covered by the automatic checks only and waits for your ears; the preference on the Preferences page; own ranges typed in the field; ScAst reading the file.
 
 ## The repository
 

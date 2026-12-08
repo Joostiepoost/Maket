@@ -22,6 +22,7 @@
 #include "Surface.h"
 #include "SlotPlan.h"
 #include "DynamicsApply.h"
+#include "RollExport.h"
 
 namespace maket
 {
@@ -112,6 +113,11 @@ public:
     juce::Result setLevel (const juce::String& mark, int velocity);
     juce::Result resetLevels();
 
+    // --- Stage 4e.8: how the curves of an exported roll are written, as chosen last ---
+
+    const transfer::ExportPlan& getExportPlan() const       { return exportPlan; }
+    juce::Result setExportPlan (const transfer::ExportPlan&);
+
     // The engine of every voice travels in the roll (`Voice::engine`): `loadRoll` puts the kept ones in, `saveRoll`
     // keeps them with the snippet, and adds the names of new conTimbre voices to the list for the ePlayer.
 
@@ -157,6 +163,7 @@ private:
     juce::StringArray voices;
     slots::Plan plan;
     dynamics::Levels levels;
+    transfer::ExportPlan exportPlan;
 };
 
 /** Stage 4e.1: writes the header's entry for a value per voice (clefs, voicenames, midichannels) from the voices

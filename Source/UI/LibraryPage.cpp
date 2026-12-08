@@ -836,6 +836,8 @@ void LibraryPage::openSnippet (const juce::String& id)
     o.page->onRollChanged = [this, id] (const maket::Roll& changedRoll) { keepRoll (id, changedRoll); };
     o.page->projectPlan = [this] { return project.getPlan(); };
     o.page->projectLevels = [this] { return project.getLevels(); };
+    o.page->projectExportPlan = [this] { return project.getExportPlan(); };
+    o.page->keepExportPlan = [this] (const maket::transfer::ExportPlan& plan) { if (project.isOpen()) project.setExportPlan (plan); };
     o.page->programNames = [this] (const juce::String& voiceName) { return programsOf (voiceName); };
     o.page->showRoll (roll, info->name);
     bringToFront ((int) open.size() - 1);

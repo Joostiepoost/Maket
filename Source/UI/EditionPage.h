@@ -25,6 +25,7 @@
 #include "../Model/SlotPlan.h"
 #include "../Model/SlotEdit.h"
 #include "../Model/DynamicsApply.h"
+#include "../Model/RollExport.h"
 #include "SlotWindow.h"
 #include "ChordField.h"
 #include "../Model/Bindings.h"
@@ -99,6 +100,9 @@ public:
     void inspectWithKeys();
     /** Asks for a file and writes the roll there as bach.roll text. */
     void exportRoll();
+    /** Stage 4e.8: the ranges the curves of an exported roll were written in last time (a project keeps them). */
+    std::function<maket::transfer::ExportPlan()> projectExportPlan;
+    std::function<void (const maket::transfer::ExportPlan&)> keepExportPlan;
 
     // --- Stage 4b: the mouse on notes ---
     /** Deletes the selected notes (what is locked stays). */
@@ -262,6 +266,8 @@ private:
     bool selectionPlay = false, loopOnBeforeSelectionPlay = false;
     bool change (const juce::String& what, const std::function<bool (maket::Roll&, maket::RollSelection&)>& how, bool partOfARun = false);
     void applyDynamics (bool asCurve);      // stage 4e.7
+    void chooseExportFile (const maket::transfer::ExportPlan&);     // stage 4e.8
+    static maket::transfer::ExportPlan& lastExportPlan();           // for a roll outside any project
     // Stage 4c.1: a run of the same key is one step for undo.
     juce::String runWhat;
     std::shared_ptr<const maket::Roll> runEndedWith;

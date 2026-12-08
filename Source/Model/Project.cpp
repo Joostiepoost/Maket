@@ -70,6 +70,7 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
     if (auto* listed = object->getProperty ("voices").getArray())
         for (const auto& v : *listed) result.voices.add (v.toString());
     result.plan.fromVar (object->getProperty ("slots"));        // stage 4e.1: the slots added for the open type
+    result.exportPlan.fromVar (object->getProperty ("export"));    // stage 4e.8: the ranges curves were last exported in
     result.levels.fromVar (object->getProperty ("dynamicLevels")); // stage 4e.7: velocities of the dynamic marks that differ from the standard ones
 
     // The library in its order; then whatever lies in Snippets without being listed (nothing gets lost by a damaged list).
@@ -183,6 +184,7 @@ juce::Result Project::writeProjectFile() const
     object->setProperty ("voices", names);
     if (const auto added = plan.toVar(); added.size() > 0) object->setProperty ("slots", added);
     if (! levels.isStandard()) object->setProperty ("dynamicLevels", levels.toVar());
+    if (exportPlan.preset != "maket") object->setProperty ("export", exportPlan.toVar());
     return writeJson (folder.getChildFile ("project.json"), root) ? juce::Result::ok()
                                                                     : juce::Result::fail ("project.json could not be written in " + folder.getFullPathName());
 }
@@ -304,6 +306,13 @@ juce::Result Project::setLevel (const juce::String& mark, int velocity)
     if (dynamics::Levels::standard (mark) < 0) return juce::Result::fail ("\"" + mark + "\" is no mark of the table.");
     if (velocity < 1 || velocity > 127) return juce::Result::fail ("A velocity lies between 1 and 127.");
     levels.set (mark, velocity);
+    return writeProjectFile();
+}
+
+juce::Result Project::setExportPlan (const transfer::ExportPlan& chosen)
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    exportPlan = chosen;
     return writeProjectFile();
 }
 

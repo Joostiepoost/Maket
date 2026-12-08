@@ -109,3 +109,5 @@ void testSlotClip (const juce::File& workFolder);
 void testDynamics (const juce::File& workFolder);
 /** Stage 4e.7: dynamics to velocities and to the level curve (Tests/DynamicsApplyTests.cpp). */
 void testDynamicsApply (const juce::File& workFolder);
+/** Stage 4e.8: the numbers the curves of an exported roll are written in (Tests/RollExportTests.cpp). */
+void testRollExport (const juce::File& workFolder);

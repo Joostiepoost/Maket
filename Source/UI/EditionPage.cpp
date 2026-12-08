@@ -2459,21 +2459,103 @@ void EditionPage::playSelection()
     startPlaying (maket::edit::summary (*document, selection).firstOnset, true, &notes);
 }
 
+maket::transfer::ExportPlan& EditionPage::lastExportPlan()
+{
+    static maket::transfer::ExportPlan plan;
+    return plan;
+}
+
 void EditionPage::exportRoll()
+{
+    if (! view.hasRoll()) return;
+    namespace transfer = maket::transfer;
+
+    // Stage 4e.8: a roll that holds curves asks first in which numbers they are written.
+    const auto inUse = transfer::curveSlotsInUse (*document);
+    if (inUse.empty()) { chooseExportFile ({}); return; }
+    auto plan = projectExportPlan ? projectExportPlan() : lastExportPlan();
+    if (plan.preset != "own") plan = transfer::ExportPlan::of (plan.preset, *document);     // a preset is worked out for this roll; own ranges are kept as typed
+
+    auto* w = new juce::AlertWindow ("Export: the numbers the curves are written in",
+                                     "Maket keeps the heights of a curve from 0 to 1. Choose what they become in the file: the bottom and the top of each slot's range. "
+                                     "The file's slot table names the same range, so bach, ScAst and Maket read the curves back as they are.",
+                                     juce::MessageBoxIconType::NoIcon);
+    juce::StringArray titles;
+    for (const auto& name : transfer::ExportPlan::presets()) titles.add (transfer::ExportPlan::titleOf (name));
+    w->addComboBox ("preset", titles, "Preset");
+    w->getComboBoxComponent ("preset")->setSelectedItemIndex (juce::jmax (0, transfer::ExportPlan::presets().indexOf (plan.preset)), juce::dontSendNotification);
+    for (const auto& slot : inUse)
+    {
+        const auto range = plan.rangeFor (slot);
+        w->addTextEditor ("slot" + juce::String (slot.number), transfer::rangeText (range.first, range.second),
+                          "Slot " + juce::String (slot.number) + " (" + slot.name + "), " + juce::String (slot.notes) + (slot.notes == 1 ? " note" : " notes")
+                              + ": bottom and top");
+    }
+    juce::Component::SafePointer<juce::AlertWindow> window (w);
+    const auto roll = std::make_shared<maket::Roll> (*document);
+    w->getComboBoxComponent ("preset")->onChange = [window, roll, inUse]
+    {
+        if (window == nullptr) return;
+        const auto name = transfer::ExportPlan::presets()[window->getComboBoxComponent ("preset")->getSelectedItemIndex()];
+        if (name == "own") return;                                  // the fields stay as they are, to be typed over
+        const auto chosen = transfer::ExportPlan::of (name, *roll);
+        for (const auto& slot : inUse)
+            if (auto* field = window->getTextEditor ("slot" + juce::String (slot.number)))
+            {
+                const auto range = chosen.rangeFor (slot);
+                field->setText (transfer::rangeText (range.first, range.second), false);
+            }
+    };
+    w->addButton (juce::String::fromUTF8 ("Choose the file\xe2\x80\xa6"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<EditionPage> safe (this);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, window, roll, inUse] (int result)
+    {
+        if (result != 1 || safe == nullptr || window == nullptr) return;
+        auto& page = *safe;
+        const auto name = transfer::ExportPlan::presets()[juce::jmax (0, window->getComboBoxComponent ("preset")->getSelectedItemIndex())];
+        const auto preset = transfer::ExportPlan::of (name, *roll);
+        transfer::ExportPlan chosen;
+        chosen.preset = name;
+        bool asPreset = true;
+        for (const auto& slot : inUse)
+        {
+            double low = 0.0, high = 1.0;
+            const auto read = transfer::readRange (window->getTextEditorContents ("slot" + juce::String (slot.number)), low, high);
+            if (read.failed()) { page.setNotice ("Not exported. Slot " + juce::String (slot.number) + ": " + read.getErrorMessage(), true); return; }
+            const auto meant = preset.rangeFor (slot);
+            if (std::abs (meant.first - low) > 1.0e-9 || std::abs (meant.second - high) > 1.0e-9) asPreset = false;
+            if (std::abs (slot.low - low) > 1.0e-9 || std::abs (slot.high - high) > 1.0e-9) chosen.ranges[slot.number] = { low, high };
+        }
+        if (! asPreset) chosen.preset = "own";                      // a preset typed over is one's own
+        else if (name != "own") chosen = preset;
+        lastExportPlan() = chosen;
+        if (page.keepExportPlan) page.keepExportPlan (chosen);
+        page.chooseExportFile (chosen);
+    }), true);
+}
+
+void EditionPage::chooseExportFile (const maket::transfer::ExportPlan& plan)
 {
     if (! view.hasRoll()) return;
     const auto folder = current.existsAsFile() ? current.getParentDirectory() : settings.getFolder ("importsFolder");
     const auto name = current.existsAsFile() ? current.getFileName() : juce::File::createLegalFileName (title) + ".txt";
     exportChooser = std::make_unique<juce::FileChooser> ("Export as a bach.roll text file", folder.getChildFile (name), "*.txt");
     exportChooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
-                                [this] (const juce::FileChooser& fc)
+                                [this, plan] (const juce::FileChooser& fc)
                                 {
                                     auto file = fc.getResult();
                                     if (file == juce::File()) return;
                                     if (file.getFileExtension().isEmpty()) file = file.withFileExtension ("txt");
-                                    const auto wrote = maket::writeBachRollFile (file, *document);
+                                    const bool asKept = plan.changesNothing (*document);
+                                    const auto wrote = maket::writeBachRollFile (file, asKept ? *document : maket::transfer::forExport (*document, plan));
                                     if (wrote.failed()) { setNotice (wrote.getErrorMessage(), true); return; }
-                                    setNotice ("Exported to " + file.getFullPathName());
+                                    juce::StringArray written;
+                                    for (const auto& [number, range] : plan.ranges)
+                                        written.add ("slot " + juce::String (number) + " as " + maket::transfer::rangeText (range.first, range.second).replace (" ", " to "));
+                                    // The full path fills the bar by itself; with ranges to tell, the file's name and folder are enough.
+                                    if (asKept || written.isEmpty()) setNotice ("Exported to " + file.getFullPathName());
+                                    else setNotice ("Exported " + file.getFileName() + " to " + file.getParentDirectory().getFileName() + "; " + written.joinIntoString (", "));
                                     if (current != juce::File()) { unkept = false; if (onEditStateChanged) onEditStateChanged(); }
                                 });
 }
