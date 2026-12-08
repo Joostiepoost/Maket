@@ -2470,19 +2470,21 @@ void EditionPage::exportRoll()
     if (! view.hasRoll()) return;
     namespace transfer = maket::transfer;
 
-    // Stage 4e.8: a roll that holds curves asks first in which numbers they are written.
+    // Stage 4e.8: the numbers the curves are written in; stage 4e.9: and the MIDI channel of every voice.
     const auto inUse = transfer::curveSlotsInUse (*document);
-    if (inUse.empty()) { chooseExportFile ({}); return; }
     auto plan = projectExportPlan ? projectExportPlan() : lastExportPlan();
     if (plan.preset != "own") plan = transfer::ExportPlan::of (plan.preset, *document);     // a preset is worked out for this roll; own ranges are kept as typed
 
-    auto* w = new juce::AlertWindow ("Export: the numbers the curves are written in",
-                                     "Maket keeps the heights of a curve from 0 to 1. Choose what they become in the file: the bottom and the top of each slot's range. "
-                                     "The file's slot table names the same range, so bach, ScAst and Maket read the curves back as they are.",
+    auto* w = new juce::AlertWindow ("Export: how the roll is written",
+                                     juce::String (inUse.empty() ? "" : "Maket keeps the heights of a curve from 0 to 1. Choose what they become in the file: the bottom and the top of each "
+                                                                        "slot's range. The file's slot table names the same range, so bach, ScAst and Maket read the curves back as they are. ")
+                                         + "The MIDI channels are those the voices have, the code of their engine (1 conTimbre, 2 VSTi/MIDI, 5 synth, 4 silent, 6 soundfont, 7 open); "
+                                           "type others when the file should say something else.",
                                      juce::MessageBoxIconType::NoIcon);
     juce::StringArray titles;
     for (const auto& name : transfer::ExportPlan::presets()) titles.add (transfer::ExportPlan::titleOf (name));
-    w->addComboBox ("preset", titles, "Preset");
+    w->addComboBox ("preset", titles, "Curves");
+    w->getComboBoxComponent ("preset")->setEnabled (! inUse.empty());
     w->getComboBoxComponent ("preset")->setSelectedItemIndex (juce::jmax (0, transfer::ExportPlan::presets().indexOf (plan.preset)), juce::dontSendNotification);
     for (const auto& slot : inUse)
     {
@@ -2491,6 +2493,10 @@ void EditionPage::exportRoll()
                           "Slot " + juce::String (slot.number) + " (" + slot.name + "), " + juce::String (slot.notes) + (slot.notes == 1 ? " note" : " notes")
                               + ": bottom and top");
     }
+    juce::StringArray voiceNames;
+    for (const auto& voice : document->voices) voiceNames.add (voice.name);
+    w->addTextEditor ("channels", transfer::channelsText (*document),
+                      "MIDI channel of each voice, in their order (" + voiceNames.joinIntoString (", ").substring (0, 60) + (voiceNames.joinIntoString (", ").length() > 60 ? juce::String::fromUTF8 ("\xe2\x80\xa6") : juce::String()) + ")");
     juce::Component::SafePointer<juce::AlertWindow> window (w);
     const auto roll = std::make_shared<maket::Roll> (*document);
     w->getComboBoxComponent ("preset")->onChange = [window, roll, inUse]
@@ -2530,7 +2536,9 @@ void EditionPage::exportRoll()
         if (! asPreset) chosen.preset = "own";                      // a preset typed over is one's own
         else if (name != "own") chosen = preset;
         lastExportPlan() = chosen;
-        if (page.keepExportPlan) page.keepExportPlan (chosen);
+        if (page.keepExportPlan) page.keepExportPlan (chosen);      // (the channels are of this export only)
+        const auto channels = transfer::readChannels (window->getTextEditorContents ("channels"), (int) roll->voices.size(), chosen.channels);
+        if (channels.failed()) { page.setNotice ("Not exported. " + channels.getErrorMessage(), true); return; }
         page.chooseExportFile (chosen);
     }), true);
 }
@@ -2551,6 +2559,8 @@ void EditionPage::chooseExportFile (const maket::transfer::ExportPlan& plan)
                                     const auto wrote = maket::writeBachRollFile (file, asKept ? *document : maket::transfer::forExport (*document, plan));
                                     if (wrote.failed()) { setNotice (wrote.getErrorMessage(), true); return; }
                                     juce::StringArray written;
+                                    if (plan.channels.size() == document->voices.size() && maket::transfer::channelsText (*document) != maket::transfer::channelsText (maket::transfer::forExport (*document, plan)))
+                                        written.add ("channels " + maket::transfer::channelsText (maket::transfer::forExport (*document, plan)));
                                     for (const auto& [number, range] : plan.ranges)
                                         written.add ("slot " + juce::String (number) + " as " + maket::transfer::rangeText (range.first, range.second).replace (" ", " to "));
                                     // The full path fills the bar by itself; with ranges to tell, the file's name and folder are enough.

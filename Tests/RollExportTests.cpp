@@ -125,7 +125,16 @@ void testRollExport (const juce::File& work)
                 && transfer::readRange ("0,5 1", low, high).wasOk() && near (low, 0.5)
                 && transfer::readRange ("127", low, high).failed() && transfer::readRange ("1 0", low, high).failed() && transfer::readRange ("a b", low, high).failed()
                 && transfer::readRange ("0 1 2", low, high).failed() && transfer::rangeText (-20.0, 20.0) == "-20 20" && transfer::rangeText (0.0, 0.5) == "0 0.5";
-        checkRow (ok, "Own ranges: any bottom and top per curve slot, typed as two numbers; what is typed wrongly is refused with a reason; a slot that is no curve is left alone");
+        // Stage 4e.9: the MIDI channels the file names can be typed at the export.
+        std::vector<int> channels;
+        transfer::ExportPlan withChannels;
+        ok = ok && transfer::channelsText (roll) == "1" && transfer::readChannels ("3", 1, channels).wasOk() && transfer::readChannels ("1 2", 1, channels).failed()
+                && transfer::readChannels ("17", 1, channels).failed() && transfer::readChannels ("x", 1, channels).failed() && withChannels.changesNothing (roll);
+        withChannels.channels = { 3 };
+        const auto other = transfer::forExport (roll, withChannels);
+        ok = ok && ! withChannels.changesNothing (roll) && other.voices[0].midiChannel == 3 && maket::writeBachRollText (other).contains ("midichannels 3")
+                && roll.voices[0].midiChannel == 1 && withChannels.toVar().getDynamicObject() != nullptr && ! withChannels.toVar().getDynamicObject()->hasProperty ("channels");
+        checkRow (ok, "Own ranges: any bottom and top per curve slot, typed as two numbers; what is typed wrongly is refused with a reason; a slot that is no curve is left alone. The MIDI channel of every voice can be typed for one export (4e.9); it is not kept");
 
         transfer::ExportPlan read;
         read.fromVar (juce::JSON::parse (juce::JSON::toString (own.toVar())));

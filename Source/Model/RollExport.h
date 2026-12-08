@@ -37,6 +37,9 @@ struct ExportPlan
 {
     juce::String preset = "maket";                          // "maket", "scast" or "own"
     std::map<int, std::pair<double, double>> ranges;        // slot -> the range it is written as; a slot not named: as kept
+    /** Stage 4e.9: the MIDI channel written for each voice, in their order; empty: the channels the voices have
+        (the code of their engine). Chosen at each export, not kept. */
+    std::vector<int> channels;
 
     static const juce::StringArray& presets();              // the three names
     static juce::String titleOf (const juce::String& preset);   // as a menu shows it
@@ -54,6 +57,9 @@ struct ExportPlan
 /** "0 127", "-20 20", "0,5 1" -> the two numbers; fails when they are not two numbers with the second above the first. */
 juce::Result readRange (const juce::String& typed, double& low, double& high);
 juce::String rangeText (double low, double high);
+/** "1 1 5 4" -> a channel for each of `voices` voices; fails when the count is another or a number is not 1 to 16. */
+juce::Result readChannels (const juce::String& typed, int voices, std::vector<int>& channels);
+juce::String channelsText (const Roll&);
 
 /** The roll as it is written: the curves of the slots the plan names scaled to their new range, and the slot
     table naming that range. Everything else is as it was. */

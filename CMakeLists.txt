@@ -117,6 +117,7 @@ target_sources(Maket PRIVATE
     Source/UI/PreferencesPage.cpp
     Source/UI/KeysPage.cpp
     Source/UI/SlotsPage.cpp
+    Source/UI/ImportWindow.cpp
     Source/UI/SlotWindow.cpp
     Source/UI/CurveGraph.cpp
     Source/UI/UtilitiesPage.cpp

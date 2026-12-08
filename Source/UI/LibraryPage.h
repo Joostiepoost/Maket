@@ -40,6 +40,8 @@ public:
     void closeProject();
     void chooseRollsToImport();
     void importFiles (const juce::Array<juce::File>&);
+    /** Stage 4e.9: the import itself; the rolls come in by `choices` (nullptr: as they are). */
+    void importFilesWith (const juce::Array<juce::File>&, const maket::transfer::ImportPlan* choices);
     void editStandardPitch();
     /** Stage 4e.1: asks for a name, a type and voices, makes the snippet and opens it. */
     void newSnippet();

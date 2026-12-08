@@ -87,6 +87,9 @@ std::pair<double, double> ExportPlan::rangeFor (const CurveSlot& slot) const
 
 bool ExportPlan::changesNothing (const Roll& roll) const
 {
+    if (channels.size() == roll.voices.size())
+        for (size_t v = 0; v < channels.size(); ++v)
+            if (channels[v] != roll.voices[v].midiChannel) return false;
     for (const auto& [number, range] : ranges)
     {
         if (! isCurve (roll, number)) continue;
@@ -146,9 +149,39 @@ juce::Result readRange (const juce::String& typed, double& low, double& high)
 
 juce::String rangeText (double low, double high)    { return plain (low) + " " + plain (high); }
 
+juce::Result readChannels (const juce::String& typed, int voices, std::vector<int>& channels)
+{
+    juce::StringArray words;
+    words.addTokens (typed.replaceCharacter (',', ' '), " \t", "");
+    words.removeEmptyStrings();
+    if (words.size() != voices)
+        return juce::Result::fail ("One channel for each of the " + juce::String (voices) + (voices == 1 ? " voice" : " voices") + " is needed; " + juce::String (words.size()) + " are typed.");
+    std::vector<int> read;
+    for (const auto& word : words)
+    {
+        if (! word.containsOnly ("0123456789") || word.getIntValue() < 1 || word.getIntValue() > 16)
+            return juce::Result::fail ("\"" + word + "\" is no MIDI channel (1 to 16).");
+        read.push_back (word.getIntValue());
+    }
+    channels = read;
+    return juce::Result::ok();
+}
+
+juce::String channelsText (const Roll& roll)
+{
+    juce::StringArray words;
+    for (const auto& voice : roll.voices) words.add (juce::String (voice.midiChannel));
+    return words.joinIntoString (" ");
+}
+
 Roll forExport (const Roll& roll, const ExportPlan& plan)
 {
     Roll out = roll;
+    if (plan.channels.size() == out.voices.size())
+    {
+        for (size_t v = 0; v < out.voices.size(); ++v) out.voices[v].midiChannel = plan.channels[v];
+        slots::writeMidiChannels (out);
+    }
     for (const auto& [number, range] : plan.ranges)
     {
         if (! isCurve (out, number) || ! (range.second > range.first)) continue;

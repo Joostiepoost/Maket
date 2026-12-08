@@ -78,7 +78,7 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 4b | The mouse on notes: adding and deleting, dragging pitch and onset (with a change of voice), duration and glide by the tail, velocity, copying, trimming, bach's dilation rectangle, slicing; the pitch names in the inspector as "F5 -1/8" | done; tested by Joost on 1 Dec |
 | 4c | The keyboard and linear editing. In parts: **4c.1** the paper scrolls along with a drag; the arrows on notes (onset, duration, pitch, octave), ⌃A to ⌃G, the next spelling of a pitch, Snap Pitch To Grid, Retranscribe Pitches; the selection sounds on ⌥V and with ⌘-click on empty paper; **4c.2** what the test of 4c.1 found (keys on the Mac, the pointer of a trim, the larger signs), the time grid and its snapping, the View settings, entry note by note (linear editing) with the digit row of an azerty keyboard | 4c.1 tested by Joost on 1 Dec; 4c.2 tested by Joost on 1 Dec |
 | 4d | Copy and paste, align, groups. In parts: **4d.1** what the test of 4c.2 left (settings kept after quitting; letters do nothing inside entry note by note); cut, copy, paste where the mouse is, at the original times and in place of the selection, also from one snippet to another; align and distribute in time; legato (with a key); ripple delete. **4d.2** bach's groups (⌘G), read from and written to bach's files, selected together and shown as beams; align in time and merge into one chord (⌥⌘Y) | 4d.1 tested by Joost on 1 Dec; 4d.2 tested by Joost on 2 Dec |
-| 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities and to the level curve; **4e.8** a roll that goes out (the numbers its curves are written in), and the gain of conTimbre in steps; **4e.9** a wizard for rolls that come in | 4e.1 and 4e.2 tested by Joost on 6 Dec, 4e.3, 4e.4 and 4e.5 on 7 Dec, 4e.6 and 4e.7 on 8 Dec; 4e.8 built 8 Dec |
+| 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities and to the level curve; **4e.8** a roll that goes out (the numbers its curves are written in), and the gain of conTimbre in steps; **4e.9** a wizard for rolls that come in | 4e.1 and 4e.2 tested by Joost on 6 Dec, 4e.3, 4e.4 and 4e.5 on 7 Dec, 4e.6, 4e.7 and 4e.8 on 8 Dec; 4e.9 built 8 Dec |
 | 4f | Voices and markers: clefs, names, order, ensembles; markers and their roles | |
 | 4g | The soundfont engine (.sf2), and the synth's sounds | |
 | 4h | The closing test of step 4: a passage written from scratch on several engines, reopened and exported to bach | |
@@ -1803,6 +1803,46 @@ The second half of what was called 4e.8, **a wizard for rolls that come in** (th
 2. Then the checklist of stage 4e.8 in the Claude doc "Maket — step 4: sign-off checklists".
 
 Tried on the virtual screen here: the export question on a new snippet with level curves, the three presets in the list, "For ScAst" filling the field with `0 127`, the file chooser after it, the written file (its slot table says `range 0. 127.` for slot 2 and `range -20. 20.` for slot 3), the choice kept in project.json. Not tried here: anything that sounds, so the gain in steps is covered by the automatic checks only and waits for your ears; the preference on the Preferences page; own ranges typed in the field; ScAst reading the file.
+
+### After the test of 4e.8 (8 Dec)
+
+All 363 checks passed on Joost's Mac and the checklist is OK. Three things changed by his word:
+
+- **The gain step starts at 100 ms** (it was 200). A step you set yourself in Preferences stays as you set it.
+- **The lanes on export** are set in the export question, slot by slot; they need no preset. That is how it was built, so nothing changed.
+- **The MIDI channels can be set at export too**, without a preset: the export question now has a field for them (below).
+
+## Using stage 4e.9
+
+**Import asks how the rolls come in.** Import… (in the library) now opens one window for all the rolls you chose; sound files come in as before. The choices count for each of the rolls:
+
+- **Engines**: Maket's guess (a voice that names a technique on conTimbre, the others on the synth); from the MIDI channels, ScAst's code (1 conTimbre, 2 VSTi/MIDI, 3 and 5 synth, 4 silent, 6 soundfont, 7 and 8 open); or all voices on one engine.
+- **Voices**: one line for every voice name of the files, with its channel. A single voice can get another engine than the choice above gives. A conTimbre voice that the project's orchestra does not have gets a second list: it keeps its name (and is added to the orchestra, as before), or becomes one of the orchestra's voices.
+- **Slot table**: keep the roll's own, or apply the project's. Applying brings every curve to 0 to 1 by the range the file names, as the command "Apply the project's slot table" does.
+- **Move slots**, with the project's table only: `6 to 3, 7 to 5`. The content of slot 6 and its definition go to slot 3 before the table is applied; two slots can change places (`3 to 6, 6 to 3`).
+- **A curve whose range the file does not name** gets a line of its own with a range filled in from what its numbers look like (0 to 1, -20 to 20, 0 to 127); type another if you know better.
+- **The box** under the choices tells, file by file, what they give: every voice with its engine, and with the project's table whether it fits or what would be lost ("slot 7 (remarks, text): 1 note loses it"). It changes as you choose. Nothing is done before you press Import.
+- **Keep as preset**: type a name and the choices are kept under it with the project; the list at the top offers the presets, "The choices made last", and "As before". Remove preset takes the chosen one away.
+- **The tick at the bottom** makes later imports go without asking, with these choices. Utilities > Preferences > Import and export > "Ask how a roll comes in at every import" switches the window on again.
+
+The choices a snippet came in with are kept with it. **Update from its file** (right button on a snippet in the library) brings a changed file in by the same choices, without asking.
+
+**Export**: the question before the file chooser now also has **the MIDI channel of each voice**, in their order, filled in with the channels the voices have (the code of their engine). Type others when the file should say something else. They count for that export only; the roll in Maket keeps its own. Because of this field the question now comes for every roll, also one without curves.
+
+Choices of mine that you may want otherwise:
+
+- **Nothing is emptied at import** when a voice goes to another engine: the notes keep all their slots, as with "Engines from the MIDI channels".
+- **A voice is renamed only when it plays on conTimbre** by the choices; another voice keeps its name whatever the list says.
+- **With the roll's own table a range you give is written into that table**, so the curve is read rightly later; without the project's table the heights themselves do not change.
+- **Cancel imports nothing**, the sound files you chose with the rolls included.
+- **One line per voice name**: a voice called the same in several files gets the same choice in all of them.
+
+### Testing stage 4e.9
+
+1. `./build.sh tests` should end with "All 369 checks passed"; please push the report. Section 30 is new.
+2. Then the checklist of stage 4e.9 in the Claude doc "Maket — step 4: sign-off checklists".
+
+Tried on the virtual screen here: the export question with the channel field (a roll exported "For ScAst" on channel 5; the file says `midichannels 5`); that file imported through the window: the voice line with its channel, the three lists, "All voices on conTimbre", "Apply the project's slot table" with the box saying it fits, a preset name; after Import the snippet in the project is on conTimbre with its curves from 0 to 1, and the preset and the snippet's choices are in the project's files. Not tried here: several files at once, the list "becomes" for a voice the orchestra does not have, moves, a curve without a range, removing a preset, the tick and the preference, Update from its file (all of these are in the automatic checks, on the model), anything that sounds.
 
 ## The repository
 

@@ -2,6 +2,7 @@
 
 #include "LibraryPage.h"
 #include "Theme.h"
+#include "ImportWindow.h"
 #include "../Formats/BachRoll.h"
 #include "../Sound/Sound.h"
 #include "../Model/AppInfo.h"
@@ -645,6 +646,51 @@ void LibraryPage::chooseRollsToImport()
 void LibraryPage::importFiles (const juce::Array<juce::File>& files)
 {
     if (files.isEmpty() || ! project.isOpen()) return;
+
+    // Stage 4e.9: the rolls among them come in by choices, asked once for all of them. Sounds have none to make.
+    std::vector<ImportWindow::File> rolls;
+    for (const auto& file : files)
+    {
+        if (maket::looksLikeSoundFile (file)) continue;
+        maket::Roll roll;
+        juce::StringArray remarks;
+        if (maket::readBachRollFile (file, roll, remarks).wasOk()) rolls.push_back ({ file.getFileNameWithoutExtension(), std::move (roll) });
+    }
+    if (rolls.empty()) { importFilesWith (files, nullptr); return; }
+    if (! settings.isOn ("importAsk"))
+    {
+        const auto choices = project.getLastImportPlan();       // without asking: the choices made last
+        importFilesWith (files, &choices);
+        return;
+    }
+
+    auto* window = new ImportWindow (std::move (rolls), project.getPlan(), project.getVoices(), project.getImportPresets(), project.getLastImportPlan());
+    juce::DialogWindow::LaunchOptions options;
+    options.content.setOwned (window);
+    options.dialogTitle = "Import";
+    options.dialogBackgroundColour = Theme::panel;
+    options.escapeKeyTriggersCloseButton = true;
+    options.useNativeTitleBar = true;
+    options.resizable = true;
+    options.componentToCentreAround = this;
+    juce::Component::SafePointer<juce::DialogWindow> dialog (options.launchAsync());
+    juce::Component::SafePointer<LibraryPage> safe (this);
+    window->onCancel = [dialog] { if (dialog != nullptr) dialog->exitModalState (0); };
+    window->onPresetRemoved = [safe] (const juce::String& name) { if (safe != nullptr) safe->project.removeImportPreset (name); };
+    window->onImport = [safe, dialog, files] (const maket::transfer::ImportPlan& choices, bool withoutAsking)
+    {
+        if (dialog != nullptr) dialog->exitModalState (1);
+        if (safe == nullptr) return;
+        safe->project.keepImportPlan (choices);
+        if (withoutAsking) safe->settings.set ("importAsk", "off");
+        const auto chosen = choices;            // (the window, and with it `choices`, is on its way out)
+        juce::MessageManager::callAsync ([safe, files, chosen] { if (safe != nullptr) safe->importFilesWith (files, &chosen); });
+    };
+}
+
+void LibraryPage::importFilesWith (const juce::Array<juce::File>& files, const maket::transfer::ImportPlan* choices)
+{
+    if (files.isEmpty() || ! project.isOpen()) return;
     int done = 0;
     juce::StringArray refused, notes;
     juce::String last;
@@ -654,7 +700,7 @@ void LibraryPage::importFiles (const juce::Array<juce::File>& files)
         juce::String id;
         juce::StringArray remarks;
         const bool isSound = maket::looksLikeSoundFile (file);
-        const auto result = isSound ? project.importSound (file, id, remarks) : project.importRoll (file, id, remarks);
+        const auto result = isSound ? project.importSound (file, id, remarks) : project.importRoll (file, id, remarks, choices);
         if (result.failed()) { refused.add (file.getFileName()); continue; }
         notes.addArray (remarks);
         if (! isSound) refreshMiniature (id);
