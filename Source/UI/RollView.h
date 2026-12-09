@@ -82,7 +82,13 @@ public:
 
     struct NoteDrag
     {
-        enum class Kind { notes, tail, velocity, dilation, points, slope, voiceSpace };
+        enum class Kind { notes, tail, velocity, dilation, points, slope, voiceSpace, marker };
+        // Stage 4f.2. `marker`: marker number `marker` (as it stood when the drag began) goes to `ms`; `markerMode` 1:
+        // everything after it goes along, 2: the region before it is stretched; `markerCopies`: a copy goes instead;
+        // `snapWithin` over 0: onto an onset or tail within that many ms.
+        int marker = -1, markerMode = 0;
+        bool markerCopies = false;
+        double snapWithin = 0.0;
         // Stage 4f.1. `voiceSpace`: the space before `spaceVoice` (or after it) changes by `units` of the layout.
         int spaceVoice = -1;
         bool spaceAfter = false;
@@ -231,6 +237,12 @@ public:
     /** Stage 4f.1: the right button on a voice's name or clefs; a double click on its name. */
     std::function<void (int voice)> onVoiceMenuWanted;
     std::function<void (int voice)> onVoiceNameEditWanted;
+    /** Stage 4f.2: markers. */
+    std::function<void (double ms)> onMarkerAdd;
+    std::function<void (int marker)> onMarkerDelete;
+    std::function<void (int marker)> onMarkerMenuWanted;
+    std::function<void (int marker)> onMarkerNameEditWanted;
+    juce::Rectangle<int> markerNameBounds (int marker) const;
     /** Where a voice's name stands, for a field to type it in; empty when the voice is not shown. */
     juce::Rectangle<int> voiceNameBounds (int voice) const;
 
@@ -311,6 +323,7 @@ private:
         double ms = 0.0;
         juce::String name;          // its name, or for a tempo or time signature what it holds
         juce::String role;          // empty for a plain marker
+        juce::Rectangle<float> nameBox;     // where its name was drawn last: for the mouse
     };
 
     // The paper with everything on it is kept as a picture; the playhead lies over it.
@@ -362,7 +375,13 @@ private:
     maket::RollSelection notesIn (juce::Rectangle<float>) const;
 
     enum class Gesture { none, playhead, loopNew, loopStart, loopEnd, loopMove, rectangle, zoomIn, zoomOut, hand, pressOnNote,
-                         notes, tail, velocity, dilation, points, slope, voiceSpace };
+                         notes, tail, velocity, dilation, points, slope, voiceSpace, marker };
+    int voiceToggle = -1;           // stage 4f.2: a voice to add to the selection, or take out, if the press ends without a drag
+    void toggleVoice (int voice);
+    int dragMarker = -1;            // stage 4f.2: the marker being dragged
+    bool markerCopies = false;
+    double markerGrabMs = 0.0, markerPressMs = 0.0;
+    int markerAt (juce::Point<float>, bool* onName = nullptr) const;
     int spaceVoice = -1;            // stage 4f.1: the voice whose clef is being dragged
     bool spaceAfter = false;
     int voiceLeftAt (juce::Point<float>, bool* onName = nullptr) const;     // the voice whose name or clefs lie there, left of the paper; -1

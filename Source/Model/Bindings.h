@@ -70,6 +70,8 @@ enum class BindingPlace
     rollDrag,       // an added key held while a note or a tail is being dragged (stage 4b)
     rollRelease,    // an added key held when a selection rectangle is let go (stage 4b)
     voiceClef,      // a drag on the clefs of a voice, left of the paper (stage 4f.1)
+    marker,         // a mouse gesture made on a marker (stage 4f.2)
+    markerDrag,     // an added key held while a marker is being dragged (stage 4f.2)
     curvePoint,     // a mouse gesture made on a point of a curve in a slot window (stage 4e.4)
     curveSegment,   // a mouse gesture made on a segment of such a curve (clashes with curveBack)
     curveBack,      // a mouse gesture made anywhere in the window of a curve but on a point

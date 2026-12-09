@@ -187,7 +187,7 @@ void RollView::revealSelection()
     for (const auto& v : voices)
     {
         if (v.place.hidden) continue;
-        const bool voiceItself = selected.voice == v.place.voice;
+        const bool voiceItself = selected.hasVoice (v.place.voice);
         for (const auto& c : v.chords)
             for (const auto& n : c.notes)
             {
@@ -775,6 +775,51 @@ void RollView::updateTagLayout()
         reachOfPrevious = middle + below;
         first = false;
     }
+}
+
+void RollView::toggleVoice (int voice)
+{
+    maket::RollSelection next = selected;
+    if (next.voice < 0) { next.clear(); next.voice = voice; }
+    else if (next.hasVoice (voice))
+    {
+        if (voice != next.voice) next.voices.erase (voice);
+        else if (next.voices.empty()) next.voice = -1;
+        else { next.voice = *next.voices.begin(); next.voices.erase (next.voices.begin()); }
+    }
+    else next.voices.insert (voice);
+    if (next != selected)
+    {
+        setSelection (next);
+        if (onSelectionChanged) onSelectionChanged (selected);
+    }
+}
+
+int RollView::markerAt (juce::Point<float> where, bool* onName) const
+{
+    if (onName != nullptr) *onName = false;
+    for (int i = 0; i < (int) markers.size(); ++i)
+        if (markers[(size_t) i].nameBox.contains (where))
+        {
+            if (onName != nullptr) *onName = true;
+            return i;
+        }
+    int found = -1;
+    double nearest = 4.5;
+    for (int i = 0; i < (int) markers.size(); ++i)
+    {
+        const double distance = std::abs (xOf (markers[(size_t) i].ms) - (double) where.x);
+        if (distance < nearest) { nearest = distance; found = i; }
+    }
+    return found;
+}
+
+juce::Rectangle<int> RollView::markerNameBounds (int marker) const
+{
+    if (marker < 0 || marker >= (int) markers.size()) return {};
+    const auto& m = markers[(size_t) marker];
+    if (! m.nameBox.isEmpty()) return m.nameBox.getSmallestIntegerContainer();
+    return juce::Rectangle<int> (juce::roundToInt (xOf (m.ms)) + 4, rollArea().getY() + 2, 120, 20);
 }
 
 int RollView::voiceLeftAt (juce::Point<float> where, bool* onName) const
@@ -1447,16 +1492,29 @@ void RollView::mouseDown (const juce::MouseEvent& e)
         const int found = voiceLeftAt (e.position, &onName);
         if (found >= 0)
         {
-            maket::RollSelection next;
-            next.voice = found;
-            if (next != selected)
+            auto selectOnly = [this, found]
             {
-                setSelection (next);
-                if (onSelectionChanged) onSelectionChanged (selected);
+                maket::RollSelection next;
+                next.voice = found;
+                if (next != selected)
+                {
+                    setSelection (next);
+                    if (onSelectionChanged) onSelectionChanged (selected);
+                }
+            };
+            // Stage 4f.1: the right button opens the voice's menu (4f.2: of the selected voices, when it is one of
+            // them); a drag on the clefs with its key changes the space before the voice or after it (bach's ⇧-drag
+            // and ⇧⌥-drag on a clef).
+            if (e.mods.isRightButtonDown())
+            {
+                if (! selected.hasVoice (found)) selectOnly();
+                if (onVoiceMenuWanted) onVoiceMenuWanted (found);
+                return;
             }
-            // Stage 4f.1: the right button opens the voice's menu; a drag on the clefs with its key changes the
-            // space before the voice or after it (bach's ⇧-drag and ⇧⌥-drag on a clef).
-            if (e.mods.isRightButtonDown()) { if (onVoiceMenuWanted) onVoiceMenuWanted (found); return; }
+            // Stage 4f.2 (Joost, 9 Dec): a click with the key that adds to a selection selects a further voice, or
+            // takes one out. On the clefs that key is also the key of the space before a voice: a press that ends
+            // without a drag is the click.
+            const bool adds = mouseIs ("mouse.roll.add", e.mods);
             const bool before = mouseIs ("mouse.voice.spaceBefore", e.mods), after = mouseIs ("mouse.voice.spaceAfter", e.mods);
             if (! onName && (before || after))
             {
@@ -1464,11 +1522,41 @@ void RollView::mouseDown (const juce::MouseEvent& e)
                 spaceVoice = found;
                 spaceAfter = after;
                 dragBegun = false;
+                voiceToggle = adds ? found : -1;
+                if (! adds) selectOnly();
                 setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
+                return;
             }
+            if (adds) toggleVoice (found);
+            else selectOnly();
             return;
         }
         if (e.mods.isRightButtonDown()) return;
+    }
+
+    // Stage 4f.2: markers (bach's M29 to M32). A marker is taken by its name or by its line where no note lies.
+    if (e.y > rulerHeight && rollArea().contains (e.getPosition()) && hitAt (e.position).part == Part::none
+        && ! (dilationShown && dilationPartAt (e.position) != DilationPart::none))
+    {
+        const int marker = markerAt (e.position);
+        if (marker >= 0)
+        {
+            if (e.mods.isRightButtonDown()) { if (onMarkerMenuWanted) onMarkerMenuWanted (marker); return; }
+            if (mouseIs ("mouse.marker.delete", e.mods)) { if (onMarkerDelete) onMarkerDelete (marker); return; }
+            gesture = Gesture::marker;
+            dragMarker = marker;
+            markerCopies = mouseIs ("mouse.marker.duplicate", e.mods);
+            markerPressMs = timeAt (e.position.x);
+            markerGrabMs = markers[(size_t) marker].ms - markerPressMs;
+            dragBegun = false;
+            setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+            return;
+        }
+        if (! e.mods.isRightButtonDown() && mouseIs ("mouse.marker.add", e.mods) && timeAt (e.position.x) >= 0.0)
+        {
+            if (onMarkerAdd) onMarkerAdd (timeAt (e.position.x));
+            return;
+        }
     }
     const auto area = rollArea();
     const bool rightButton = e.mods.isRightButtonDown();
@@ -1779,6 +1867,17 @@ void RollView::mouseDoubleClick (const juce::MouseEvent& e)
         if (voice >= 0 && onName && onVoiceNameEditWanted) onVoiceNameEditWanted (voice);
         return;
     }
+    // Stage 4f.2, as bach: a double click on a marker's name types it; on its line nothing is added.
+    if (hasRoll() && ! e.mods.isRightButtonDown() && rollArea().contains (e.getPosition()) && e.y > rulerHeight && hitAt (e.position).part == Part::none)
+    {
+        bool onName = false;
+        const int marker = markerAt (e.position, &onName);
+        if (marker >= 0)
+        {
+            if (onName && onMarkerNameEditWanted) onMarkerNameEditWanted (marker);
+            return;
+        }
+    }
     if (! hasRoll() || e.mods.isRightButtonDown() || addedKeys (e.mods) != 0 || ! rollArea().contains (e.getPosition()) || e.y < rulerHeight) return;
     if (hitAt (e.position).part != Part::none || (dilationShown && dilationPartAt (e.position) != DilationPart::none)) return;
     // Stage 4e.6: a double click on dynamics, lyrics or an annotation types them (bach: lyrics are edited directly).
@@ -1887,7 +1986,7 @@ bool RollView::scrollsAlong() const
         case Gesture::playhead: case Gesture::loopNew: case Gesture::loopStart: case Gesture::loopEnd: case Gesture::loopMove:
             return dragged;
         case Gesture::none: case Gesture::zoomIn: case Gesture::zoomOut: case Gesture::hand: case Gesture::pressOnNote: case Gesture::velocity:
-        case Gesture::slope: case Gesture::voiceSpace:
+        case Gesture::slope: case Gesture::voiceSpace: case Gesture::marker:
             break;
     }
     return false;
@@ -2155,6 +2254,30 @@ void RollView::dragTo (juce::Point<float> mouse, const juce::ModifierKeys& mods)
             if (onDrag) onDrag (how);
             break;
         }
+        case Gesture::marker:
+        {
+            // Stage 4f.2: the marker goes with the mouse; the keys held decide what goes with it.
+            if (! dragBegun)
+            {
+                dragBegun = true;
+                if (onDragBegin) onDragBegin();
+            }
+            NoteDrag how;
+            how.kind = NoteDrag::Kind::marker;
+            how.marker = dragMarker;
+            how.markerCopies = markerCopies;
+            double went = timeAt (mouse.x) - markerPressMs;
+            if (! markerCopies)
+            {
+                if (keys::mouseHolds (bindings, "mouse.marker.stretch", mods)) how.markerMode = 2;
+                else if (keys::mouseHolds (bindings, "mouse.marker.after", mods)) how.markerMode = 1;
+            }
+            if (how.markerMode == 0 && keys::mouseHolds (bindings, "mouse.marker.fine", mods)) went *= 0.04;
+            else if (how.markerMode == 0 && keys::mouseHolds (bindings, "mouse.marker.snap", mods)) how.snapWithin = std::abs (timeAt (8.0) - timeAt (0.0));
+            how.ms = markerPressMs + markerGrabMs + went;
+            if (onDrag) onDrag (how);
+            break;
+        }
         case Gesture::pressOnNote:
         case Gesture::none:
             break;
@@ -2174,13 +2297,22 @@ void RollView::mouseUp (const juce::MouseEvent& e)
     {
         setMouseCursor (juce::MouseCursor::NormalCursor);
         if (dragBegun && onDragEnd) onDragEnd (spaceAfter ? "Space after a voice" : "Space before a voice");
+        else if (! dragBegun && voiceToggle >= 0) toggleVoice (voiceToggle);       // stage 4f.2: it was a click
+        voiceToggle = -1;
+        dragBegun = false;
+        return;
+    }
+    if (was == Gesture::marker)
+    {
+        setMouseCursor (juce::MouseCursor::NormalCursor);
+        if (dragBegun && onDragEnd) onDragEnd (markerCopies ? "Duplicate Marker" : "Move Marker");
         dragBegun = false;
         return;
     }
 
     switch (was)
     {
-        case Gesture::voiceSpace: break;    // (done above)
+        case Gesture::voiceSpace: case Gesture::marker: break;    // (done above)
         case Gesture::loopNew:
             if (! wasDragged && onLoopSet) onLoopSet (0.0, 0.0);        // the loop's key and a click without a drag: no loop
             break;
@@ -2818,6 +2950,7 @@ void RollView::paintMarkers (juce::Graphics& g, juce::Rectangle<int> area, bool 
         if (m.name.isNotEmpty())
         {
             const juce::Rectangle<float> box (x + 0.5f * space, top + 2.0f + (float) lines[i] * lineHeight, (float) widths[i], lineHeight);
+            markers[i].nameBox = box;       // for the mouse (stage 4f.2)
             g.setColour (paper.withAlpha (0.8f));
             g.fillRect (box.withTrimmedRight (0.4f * space));
             g.setColour (green.withAlpha (1.0f).darker (0.25f));
@@ -2869,7 +3002,7 @@ void RollView::paintHeader (juce::Graphics& g, juce::Rectangle<int> area)
 
         // The name: in the middle of its column, in the colour of a locked, muted or solo voice, as in ScAst's roll.
         // A voice selected as such (reached from one of its chords, stage 4a) is written in the selection's colour.
-        const bool voiceSelected = selected.voice == v.place.voice;
+        const bool voiceSelected = selected.hasVoice (v.place.voice);
         g.setFont (voiceSelected ? Theme::font (13.0f, true) : Theme::font (13.0f));
         g.setColour (voiceSelected ? selectionColour : flagColour (v.flags, ink));
         g.drawText (v.name, nameBounds (v), juce::Justification::centred, false);

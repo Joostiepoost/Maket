@@ -79,7 +79,7 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 4c | The keyboard and linear editing. In parts: **4c.1** the paper scrolls along with a drag; the arrows on notes (onset, duration, pitch, octave), ⌃A to ⌃G, the next spelling of a pitch, Snap Pitch To Grid, Retranscribe Pitches; the selection sounds on ⌥V and with ⌘-click on empty paper; **4c.2** what the test of 4c.1 found (keys on the Mac, the pointer of a trim, the larger signs), the time grid and its snapping, the View settings, entry note by note (linear editing) with the digit row of an azerty keyboard | 4c.1 tested by Joost on 1 Dec; 4c.2 tested by Joost on 1 Dec |
 | 4d | Copy and paste, align, groups. In parts: **4d.1** what the test of 4c.2 left (settings kept after quitting; letters do nothing inside entry note by note); cut, copy, paste where the mouse is, at the original times and in place of the selection, also from one snippet to another; align and distribute in time; legato (with a key); ripple delete. **4d.2** bach's groups (⌘G), read from and written to bach's files, selected together and shown as beams; align in time and merge into one chord (⌥⌘Y) | 4d.1 tested by Joost on 1 Dec; 4d.2 tested by Joost on 2 Dec |
 | 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities and to the level curve; **4e.8** a roll that goes out (the numbers its curves are written in), and the gain of conTimbre in steps; **4e.9** a wizard for rolls that come in | 4e.1 and 4e.2 tested by Joost on 6 Dec, 4e.3, 4e.4 and 4e.5 on 7 Dec, 4e.6, 4e.7, 4e.8 and 4e.9 on 8 Dec |
-| 4f | Voices and markers, in parts: **4f.1** the voices (their menu, clefs, names, order, ensembles, the space between them); **4f.2** markers and their roles | 4f.1 built 9 Dec |
+| 4f | Voices and markers, in parts: **4f.1** the voices (their menu, clefs, names, order, ensembles, the space between them); **4f.2** markers and their roles | 4f.1 tested by Joost on 9 Dec; 4f.2 built 9 Dec |
 | 4g | The soundfont engine (.sf2), and the synth's sounds | |
 | 4h | The closing test of step 4: a passage written from scratch on several engines, reopened and exported to bach | |
 | 5 | Slot list and data: the project's slots, all built types, import mapping | |
@@ -1883,6 +1883,47 @@ Choices of mine that you may want otherwise:
 2. Then the checklist of stage 4f.1 in the Claude doc "Maket — step 4: sign-off checklists".
 
 Tried on the virtual screen here, in the snippet with five voices: the menu on a clef (all its entries), Insert Voice After This, Create Voice Ensemble With The Voice Below (two names beside one staff), a double click on a name and a new name typed, ⇧-drag on a clef (the voice and those under it went down); four undos gave the roll's file back byte for byte. Not tried here: the Clef list, Delete, Move Up and Down, Break, the lock, mute and solo entries, ⇧⌥-drag (all in the automatic checks on the model, except the flags), anything that sounds.
+
+### After the test of 4f.1 (9 Dec)
+
+All 374 checks passed on Joost's Mac and the checklist is OK. Two things changed by his word, both in stage 4f.2:
+
+- **Several voices can be selected and joined to an ensemble**, as in bach: a click on a voice's clefs or name selects it; a click with **⇧** adds another voice to the selection, or takes it out. With two voices or more selected, the menu of one of them has "Create Voice Ensemble (the N selected voices)". They have to stand next to each other; if a voice lies between them that is not selected, the bar says which. With one voice selected the entry "Create Voice Ensemble With The Voice Below" is still there.
+- **After Insert Voice the name field opens at once**, with "voice N" selected to type over. Esc keeps that name.
+
+On the clefs ⇧ is also the key of the space before a voice: a press that ends without a drag is the click that selects, a drag changes the space. His other answers: no channel list in the menu; Delete Voice on an ensemble deletes all its parts.
+
+## Using stage 4f.2
+
+Stage 4f.2 is about markers (rows M29 to M33, P12 and P33 of the commands doc). All gestures are bach's; each key can be changed under Utilities > Keys and mouse, group "Mouse: markers".
+
+- **Add a marker**: **⇧⌥-click** on empty paper, or "Add Marker" in the menu of the right button (on a note and on empty paper). It stands at the clicked time under a name of its own, "marker 1", "marker 2" and so on.
+- **Delete a marker**: **⌘-click** on its line or its name, or Delete Marker in its menu.
+- **Move a marker**: drag its line or its name. While dragging:
+  - **⇧**: it lands on the nearest chord onset, note tail or glide point when one is near;
+  - **⇧⌘**: fine steps, a twenty-fifth of what the mouse goes;
+  - **⌃**: every chord and marker from its place on goes along with it (locked chords stay);
+  - **⌃⌘**: what lies between the marker before it (or the start of the roll) and this one is stretched or squeezed, onsets and durations by one factor; what comes after goes along.
+- **Duplicate a marker**: **⌥-drag** it. The marker stays and a copy goes with the mouse under a new name: "reprise" gives "reprise 2".
+- **Rename a marker**: a double click on its name opens a field in its place, as for a voice's name. Enter takes the name, Esc leaves it.
+- **A marker's menu** (right button on its line or name): Rename…, Role ▸, Delete Marker. The roles Maket can give are None (a plain marker), Bar Line, Measure Division and Measure Subdivision. A tempo or time-signature marker that a file brings is shown, moved, duplicated and deleted like any other; its role is listed in the menu as the file has it.
+
+A marker is taken by its name, or by its line where no note lies under the mouse: a note on a marker's line is still the note. Each of these is one step to undo; a whole drag is one step. Markers are written into the roll as bach keeps them.
+
+Choices of mine that you may want otherwise:
+
+- **A marker cannot be selected** by a click, as it can in bach: every command of the list works on the marker under the mouse, so nothing needed a selection. That also means ⌫ does not delete a marker and the inspector does not show one.
+- **Tempo and time-signature roles cannot be given in Maket**, only kept: they need a value (a tempo, a metre) that would have to be typed, and your rolls are in milliseconds.
+- **A new marker is named "marker N"** and the name field does not open by itself (for a new voice it now does).
+- **With ⌃⌘ what comes after the marker goes along**, so the stretched region does not run into it.
+- **Markers are not part of a copy** (⌘C of notes): the note at 4d.1 that promised this for 4f is still open.
+
+### Testing stage 4f.2
+
+1. `./build.sh tests` should end with "All 379 checks passed"; please push the report. Section 32 is new.
+2. Then the checklist of stage 4f.2 in the Claude doc "Maket — step 4: sign-off checklists".
+
+Tried on the virtual screen here, in the snippet with five voices: two markers added with ⇧⌥-click; one dragged; a double click on a name and a new name typed; ⌥-drag gave "intro 2"; ⌘-click deleted it; the marker's menu; two voices selected with ⇧-click and joined from the menu (the file then says `numparts 1 2 1 1`). Not tried here: ⇧, ⇧⌘, ⌃ and ⌃⌘ while dragging (on the test machine ⌃ and ⌘ are one key; all four are in the automatic checks on the model), the Role list, Add Marker in the menus, the name field after Insert Voice, anything that sounds.
 
 ## The repository
 

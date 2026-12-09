@@ -113,12 +113,19 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
     view.onVoiceTagClicked = [this] (int voice) { showEngineMenu (voice); };
     view.onVoiceMenuWanted = [this] (int voice) { showVoiceMenu (voice); };
     view.onVoiceNameEditWanted = [this] (int voice) { editVoiceName (voice); };
+    view.onMarkerAdd = [this] (double ms) { addMarker (ms); };
+    view.onMarkerDelete = [this] (int marker)
+    {
+        change ("Delete Marker", [marker] (maket::Roll& roll, maket::RollSelection&) { return maket::markers::remove (roll, marker); });
+    };
+    view.onMarkerMenuWanted = [this] (int marker) { showMarkerMenu (marker); };
+    view.onMarkerNameEditWanted = [this] (int marker) { editMarkerName (marker); };
     nameField.setFont (Theme::font (14.0f));
     nameField.setJustification (juce::Justification::centred);
     nameField.setSelectAllWhenFocused (true);
     nameField.onReturnKey = [this] { takeVoiceName(); };
     nameField.onFocusLost = [this] { takeVoiceName(); };
-    nameField.onEscapeKey = [this] { nameFieldVoice = -1; nameField.setVisible (false); view.grabKeyboardFocus(); };
+    nameField.onEscapeKey = [this] { nameFieldVoice = nameFieldMarker = -1; nameField.setVisible (false); view.grabKeyboardFocus(); };
     addChildComponent (nameField);
 
     playButton.setButtonText ("Play");
@@ -937,7 +944,7 @@ void EditionPage::setVoiceEngine (int voice, maket::playing::VoiceEngine engine,
 void EditionPage::showVoiceMenu (int voice)
 {
     if (document == nullptr || voice < 0 || voice >= (int) document->voices.size()) return;
-    enum { inspect = 1, join, part, deleteIt, insertBefore, insertAfter, moveUp, moveDown, renameIt, lock, unlock, mute, unmute, solo, unsolo, noSolos, noMutes, engine,
+    enum { inspect = 1, join, part, deleteIt, insertBefore, insertAfter, moveUp, moveDown, renameIt, lock, unlock, mute, unmute, solo, unsolo, noSolos, noMutes, engine, joinSelected,
            clefAuto = 100, clefFirst = 101 };
     const auto& v = document->voices[(size_t) voice];
     int first = voice, last = voice;
@@ -950,7 +957,10 @@ void EditionPage::showVoiceMenu (int voice)
     menu.addItem (inspect, "Open Inspector");
     menu.addItem (renameIt, "Rename" + juce::String::fromUTF8 ("\xe2\x80\xa6"));
     menu.addSeparator();
-    menu.addItem (join, ensemble ? "Add The Voice Below To This Ensemble" : "Create Voice Ensemble With The Voice Below", last + 1 < count);
+    // Stage 4f.2 (Joost, 9 Dec): with several voices selected, as bach: an ensemble of those.
+    const auto chosenVoices = selection.hasVoice (voice) ? selection.allVoices() : std::vector<int> { voice };
+    if (chosenVoices.size() > 1) menu.addItem (joinSelected, "Create Voice Ensemble (the " + juce::String ((int) chosenVoices.size()) + " selected voices)");
+    else menu.addItem (join, ensemble ? "Add The Voice Below To This Ensemble" : "Create Voice Ensemble With The Voice Below", last + 1 < count);
     menu.addItem (part, "Break Voice Ensemble", ensemble);
     clefs.addItem (clefAuto, "Auto");
     clefs.addSeparator();
@@ -976,13 +986,19 @@ void EditionPage::showVoiceMenu (int voice)
     menu.addItem (noMutes, "No Mutes");
 
     juce::Component::SafePointer<EditionPage> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options(), [safe, voice] (int chosen)
+    menu.showMenuAsync (juce::PopupMenu::Options(), [safe, voice, chosenVoices] (int chosen)
     {
         if (safe == nullptr || chosen == 0) return;
         auto& page = *safe;
         if (page.document == nullptr || voice >= (int) page.document->voices.size()) return;
         namespace voices = maket::voices;
         juce::String whyNot;
+        if (chosen == joinSelected)
+        {
+            page.change ("Create Voice Ensemble", [&] (maket::Roll& roll, maket::RollSelection&) { const auto done = voices::joinVoices (roll, chosenVoices); whyNot = done.getErrorMessage(); return done.wasOk(); });
+            if (whyNot.isNotEmpty()) page.setNotice (whyNot, true);
+            return;
+        }
         auto flag = [&page, voice] (const char* what, int bit, bool on)
         {
             page.change (what, [voice, bit, on] (maket::Roll& roll, maket::RollSelection&)
@@ -1023,13 +1039,18 @@ void EditionPage::showVoiceMenu (int voice)
                 break;
             }
             case insertBefore: case insertAfter:
+            {
+                int at = -1;
                 page.change ("Insert Voice", [&] (maket::Roll& roll, maket::RollSelection& now)
                 {
                     now = {};
-                    now.voice = voices::insertBeside (roll, voice, chosen == insertAfter);
+                    now.voice = at = voices::insertBeside (roll, voice, chosen == insertAfter);
                     return true;
                 });
+                // Stage 4f.2 (Joost, 9 Dec): its name is asked at once.
+                if (at >= 0) juce::MessageManager::callAsync ([safe, at] { if (safe != nullptr) safe->editVoiceName (at); });
                 break;
+            }
             case moveUp: case moveDown:
                 page.change (chosen == moveUp ? "Move Voice Up" : "Move Voice Down", [&] (maket::Roll& roll, maket::RollSelection& now)
                 {
@@ -1067,11 +1088,65 @@ void EditionPage::showVoiceMenu (int voice)
     });
 }
 
+void EditionPage::addMarker (double ms)
+{
+    int at = -1;
+    change ("Add Marker", [&] (maket::Roll& roll, maket::RollSelection&) { at = maket::markers::add (roll, ms); return at >= 0; });
+    if (at >= 0 && document != nullptr) setNotice ("\"" + document->markers[(size_t) at].nameAsText() + "\" added; a double click on its name renames it");
+}
+
+void EditionPage::showMarkerMenu (int marker)
+{
+    if (document == nullptr || marker < 0 || marker >= (int) document->markers.size()) return;
+    enum { renameIt = 1, deleteIt, roleFirst = 10 };
+    const auto& m = document->markers[(size_t) marker];
+    const auto role = m.role.isEmpty() ? juce::String ("none") : m.role;
+    juce::PopupMenu menu, roles;
+    menu.addSectionHeader (m.nameAsText().isNotEmpty() ? m.nameAsText() : juce::String ("Marker"));
+    menu.addItem (renameIt, "Rename" + juce::String::fromUTF8 ("\xe2\x80\xa6"));
+    static const char* const words[] = { "None (a plain marker)", "Bar Line", "Measure Division", "Measure Subdivision" };
+    for (int i = 0; i < maket::markers::plainRoles().size(); ++i)
+        roles.addItem (roleFirst + i, words[i], true, role == maket::markers::plainRoles()[i]);
+    if (! maket::markers::plainRoles().contains (role))
+        roles.addItem (99, role + " (as the file has it; choosing another role takes away what it holds)", false, true);
+    menu.addSubMenu ("Role", roles);
+    menu.addSeparator();
+    menu.addItem (deleteIt, "Delete Marker");
+    juce::Component::SafePointer<EditionPage> safe (this);
+    menu.showMenuAsync (juce::PopupMenu::Options(), [safe, marker] (int chosen)
+    {
+        if (safe == nullptr || chosen == 0) return;
+        auto& page = *safe;
+        if (chosen == renameIt) page.editMarkerName (marker);
+        else if (chosen == deleteIt) page.change ("Delete Marker", [marker] (maket::Roll& roll, maket::RollSelection&) { return maket::markers::remove (roll, marker); });
+        else if (chosen >= roleFirst && chosen < roleFirst + maket::markers::plainRoles().size())
+            page.change ("Marker Role", [marker, chosen] (maket::Roll& roll, maket::RollSelection&)
+            {
+                return maket::markers::setRole (roll, marker, maket::markers::plainRoles()[chosen - roleFirst]).wasOk();
+            });
+    });
+}
+
+void EditionPage::editMarkerName (int marker)
+{
+    if (document == nullptr || marker < 0 || marker >= (int) document->markers.size()) return;
+    const auto bounds = view.markerNameBounds (marker);
+    if (bounds.isEmpty()) return;
+    nameFieldVoice = -1;
+    nameFieldMarker = marker;
+    nameField.setText (document->markers[(size_t) marker].nameAsText(), false);
+    nameField.setBounds (juce::Rectangle<int> (view.getX() + bounds.getX(), view.getY() + bounds.getY() - 2, juce::jmax (140, bounds.getWidth() + 30), 24));
+    nameField.setVisible (true);
+    nameField.toFront (false);
+    nameField.grabKeyboardFocus();
+}
+
 void EditionPage::editVoiceName (int voice)
 {
     if (document == nullptr || voice < 0 || voice >= (int) document->voices.size()) return;
     auto bounds = view.voiceNameBounds (voice);
     if (bounds.isEmpty()) return;
+    nameFieldMarker = -1;
     nameFieldVoice = voice;
     nameField.setText (document->voices[(size_t) voice].name, false);
     nameField.setBounds (bounds.translated (view.getX(), view.getY()).withSizeKeepingCentre (juce::jmax (120, bounds.getWidth()), 24).withX (juce::jmax (2, view.getX() + bounds.getX())));
@@ -1082,6 +1157,26 @@ void EditionPage::editVoiceName (int voice)
 
 void EditionPage::takeVoiceName()
 {
+    if (const int marker = nameFieldMarker; marker >= 0)
+    {
+        // Stage 4f.2: the field held a marker's name.
+        nameFieldMarker = -1;
+        nameField.setVisible (false);
+        const auto name = nameField.getText().trim();
+        if (document != nullptr && marker < (int) document->markers.size() && name != document->markers[(size_t) marker].nameAsText())
+        {
+            juce::String whyNot;
+            change ("Rename Marker", [&] (maket::Roll& roll, maket::RollSelection&)
+            {
+                const auto done = maket::markers::rename (roll, marker, name);
+                whyNot = done.getErrorMessage();
+                return done.wasOk();
+            });
+            if (whyNot.isNotEmpty()) setNotice (whyNot, true);
+        }
+        view.grabKeyboardFocus();
+        return;
+    }
     const int voice = nameFieldVoice;
     if (voice < 0) return;
     nameFieldVoice = -1;            // (hiding the field loses the focus, which would come here again)
@@ -1534,6 +1629,23 @@ void EditionPage::drag (const RollView::NoteDrag& how)
     const double grid = pitchGrid();
     bool any = false;
 
+    if (how.kind == Kind::marker)
+    {
+        // Stage 4f.2: a marker dragged, made anew from the roll as it was when the drag began.
+        double to = how.ms;
+        if (how.snapWithin > 0.0) to = maket::markers::snapTarget (next, to, how.snapWithin);
+        if (how.markerCopies)           maket::markers::duplicate (next, how.marker, to);
+        else if (how.markerMode == 2)   maket::markers::stretchBefore (next, how.marker, to);
+        else if (how.markerMode == 1)   maket::markers::moveWithAfter (next, how.marker, to);
+        else                            maket::markers::move (next, how.marker, to);
+        document = std::make_shared<const maket::Roll> (std::move (next));
+        auto fitted = dragSelection;
+        maket::edit::fit (*document, fitted);
+        selection = fitted;
+        view.updateRoll (*document);
+        view.setSelection (selection);
+        return;
+    }
     if (how.kind == Kind::voiceSpace)
     {
         // Stage 4f.1: the space before a voice or after it.
@@ -1546,7 +1658,7 @@ void EditionPage::drag (const RollView::NoteDrag& how)
 
     switch (how.kind)
     {
-        case Kind::voiceSpace: break;       // (done above)
+        case Kind::voiceSpace: case Kind::marker: break;       // (done above)
         case Kind::notes:
             if (how.copy) any |= maket::edit::copyNotes (next, chosen, how.copyIntoSameChords);
             if (how.trim) any |= maket::edit::trimStart (next, chosen, how.ms);
@@ -2763,7 +2875,7 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
 {
     enum { inspect = 1, lock, unlock, mute, unmute, solo, unsolo, noSolos, noMutes, sound, tillHere, fromHere, deleteThem, sliceNote,
            snapToGrid, retranscribe, rippleDeleteThem, copyThem, pasteReplace, alignThem, distributeThem, legatoThem, pasteHere, pasteOriginal,
-           alignMergeThem, groupThem, copyLineOfIt, pasteLineToThem,
+           alignMergeThem, groupThem, copyLineOfIt, pasteLineToThem, addMarkerHere,
            spellingFirst = 100, slotFirst = 300, copySlotFirst = 400, pasteSlotFirst = 500 };
     const auto clickedPlace = view.mousePlace();        // the menu opens under the mouse: the voice a "Paste" on empty paper goes to
     const bool onNote = where != 0;
@@ -2859,6 +2971,7 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
         menu.addSeparator();
         menu.addItem (noSolos, "No Solos");
         menu.addItem (noMutes, "No Mutes");
+        menu.addItem (addMarkerHere, "Add Marker");      // stage 4f.2 (P12)
         menu.addSeparator();
         menu.addItem (sound, "Dump Selection: let it sound at once");
     }
@@ -2867,6 +2980,7 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
         menu.addItem (noSolos, "No Solos");
         menu.addItem (noMutes, "No Mutes");
         menu.addSeparator();
+        menu.addItem (addMarkerHere, "Add Marker");      // stage 4f.2 (P33)
         menu.addItem (tillHere, "Select All Items Till Here");
         menu.addItem (fromHere, "Select All Items From Here");
         menu.addSeparator();
@@ -2934,6 +3048,7 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
                 if (! page.change ("Slice a note", [clicked, ms] (maket::Roll& roll, maket::RollSelection& chosenNotes) { return maket::edit::slice (roll, chosenNotes, clicked, ms); }))
                     page.setNotice ("The note is not cut: the click was too near one of its ends.");
                 break;
+            case addMarkerHere: page.addMarker (ms); break;
             case tillHere:
             case fromHere:
                 page.selection = chosen == tillHere ? maket::edit::until (*page.document, ms) : maket::edit::from (*page.document, ms);

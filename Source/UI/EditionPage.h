@@ -27,6 +27,7 @@
 #include "../Model/DynamicsApply.h"
 #include "../Model/RollExport.h"
 #include "../Model/VoiceEdit.h"
+#include "../Model/MarkerEdit.h"
 #include "SlotWindow.h"
 #include "ChordField.h"
 #include "../Model/Bindings.h"
@@ -274,6 +275,12 @@ private:
     void takeVoiceName();
     juce::TextEditor nameField;
     int nameFieldVoice = -1;
+
+    // --- Stage 4f.2: the markers (the same field serves for their names) ---
+    void addMarker (double ms);
+    void showMarkerMenu (int marker);
+    void editMarkerName (int marker);
+    int nameFieldMarker = -1;
     void chooseExportFile (const maket::transfer::ExportPlan&);     // stage 4e.8
     static maket::transfer::ExportPlan& lastExportPlan();           // for a roll outside any project
     // Stage 4c.1: a run of the same key is one step for undo.
