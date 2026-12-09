@@ -9,6 +9,7 @@
 
 MainComponent::MainComponent()
 {
+    synth.setSoundfontPlayer (&soundfonts);         // stage 4g.2: the soundfont voices sound along with the synth
     juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
     setOpaque (true);
 

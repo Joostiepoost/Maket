@@ -191,7 +191,8 @@ Unit unitOf (const Roll& roll, int voice, const Plan& plan, int number)
 
     const auto engines = enginesOf (roll);
     const auto engine = voice >= 0 && voice < (int) engines.size() ? engines[(size_t) voice] : VoiceEngine::open;
-    if (engine == VoiceEngine::conTimbre && number == 3)        { unit.low = -20.0; unit.high = 20.0; unit.suffix = "dB"; unit.step = 1.0; }
+    if ((engine == VoiceEngine::conTimbre || engine == VoiceEngine::soundfont) && number == 3)     // (the soundfont's volume, stage 4g.2)
+                                                                { unit.low = -20.0; unit.high = 20.0; unit.suffix = "dB"; unit.step = 1.0; }
     else if ((engine == VoiceEngine::conTimbre && number == 2) || engine == VoiceEngine::midi)
                                                                 { unit.low = 0.0; unit.high = 127.0; unit.step = 1.0; }
     return unit;

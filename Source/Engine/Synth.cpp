@@ -1,6 +1,7 @@
 // Synth.cpp — see Synth.h.
 
 #include "Synth.h"
+#include "Soundfont.h"
 #include "../Notation/Glides.h"
 
 #include <algorithm>
@@ -77,12 +78,29 @@ Synth::Synth()
 
 void Synth::prepare (double sampleRateToUse)
 {
+    if (fonts != nullptr) fonts->prepare (sampleRateToUse);
     const juce::ScopedLock sl (lock);
     sampleRate = sampleRateToUse > 0.0 ? sampleRateToUse : 48000.0;
 }
 
+void Synth::setStandardPitch (double hz)
+{
+    standardPitch.store (hz);
+    if (fonts != nullptr) fonts->setStandardPitch (hz);
+}
+
 void Synth::addNotes (std::vector<SynthNote> notes)
 {
+    // Stage 4g.2: the notes of soundfont voices go on to their player (without one they are silent).
+    if (std::any_of (notes.begin(), notes.end(), [] (const SynthNote& n) { return n.soundfont; }))
+    {
+        std::vector<SynthNote> mine, theirs;
+        for (auto& n : notes) (n.soundfont ? theirs : mine).push_back (std::move (n));
+        if (fonts != nullptr) fonts->addNotes (std::move (theirs));
+        notes = std::move (mine);
+        if (notes.empty()) return;
+    }
+
     // Memory is asked for and given back here, outside the lock: the audio thread never waits for that.
     // Only this thread adds notes, so between the two locks the list of waiting notes can only get shorter.
     std::vector<SynthNote> old, fresh, grown;
@@ -111,6 +129,7 @@ void Synth::addNotes (std::vector<SynthNote> notes)
 
 void Synth::allNotesOff()
 {
+    if (fonts != nullptr) fonts->allNotesOff();
     std::vector<SynthNote> old, were;
     {
         const juce::ScopedLock sl (lock);
@@ -124,8 +143,9 @@ void Synth::allNotesOff()
 
 int Synth::numNotes() const
 {
+    const int ofFonts = fonts != nullptr ? fonts->numNotes() : 0;
     const juce::ScopedLock sl (lock);
-    return (int) (waiting.size() + voices.size());
+    return (int) (waiting.size() + voices.size()) + ofFonts;
 }
 
 double Synth::glideAt (const SynthNote& note, double position)
@@ -168,6 +188,7 @@ double Synth::levelAt (const SynthNote& note, double ms)
 
 void Synth::render (float* left, float* right, int numSamples, double clock)
 {
+    if (fonts != nullptr) fonts->render (left, right, numSamples, clock);       // stage 4g.2: the soundfont voices
     const juce::ScopedLock sl (lock);
     if (numSamples <= 0) return;
 

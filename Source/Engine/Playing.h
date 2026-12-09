@@ -87,9 +87,20 @@ std::vector<contimbre::TimedMessage> messagesForPass (const Roll& roll, double f
 std::vector<contimbre::TimedMessage> messagesForPass (const Roll& roll, const std::vector<VoiceEngine>& engines,
                                                      double from, double to, int firstNumber, int& numbersUsed, double gainStep = 0.0);
 
-/** The notes of the synth's voices for one pass: `audible` and `excerpt` as for conTimbre, so muted and solo, a
+/** The notes of the synth's and (stage 4g.2, marked `soundfont`) the soundfont's voices for one pass: `audible` and `excerpt` as for conTimbre, so muted and solo, a
     note entered in its middle and the end of a loop are the same for both. `start` and `end` are times of the roll. */
 std::vector<SynthNote> synthNotesForPass (const Roll& roll, const std::vector<VoiceEngine>& engines, double from, double to);
+
+/** Stage 4g.2. A sound named in slot 1 lasts, as a program does on the ePlayer: on the synth's and the soundfont's
+    voices a note without slot 1 takes that of the note before it in its voice (by time; within a chord in the order
+    kept). On a soundfont voice its volume (slot 3) lasts too: a note without the curve stays where the last one
+    ended. For the whole audible roll, before a part is cut from it, so that what came before the part counts.
+    `fillFirst`: notes before any sound get one written out as well ("sine", "default", the volume's middle); for
+    the surface, where the notes of many snippets end up in one voice and must not take each other's sound. */
+void carrySounds (Roll&, const std::vector<VoiceEngine>& engines, bool fillFirst = false);
+
+/** `toEngineUnits` voice by voice: the level for all, the gain in dB for all but the synth's voices. */
+void toEngineUnits (Roll&, const std::vector<VoiceEngine>& engines);
 
 /** A roll made ready for playing: what is audible, split by engine. Made once when the roll or the engines
     change; every pass after that (a loop goes round many times) only looks at its own part of the roll. */
@@ -97,6 +108,7 @@ struct Prepared
 {
     Roll conTimbre;                                         // audible, the conTimbre voices only
     Roll synth;                                             // audible, the synth voices only
+    Roll soundfont;                                         // audible, the soundfont voices only (stage 4g.2)
     std::vector<contimbre::TimedMessage> programsAndGains;  // of a run from the start, in order: what `stateBefore` reads
 };
 

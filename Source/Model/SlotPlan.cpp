@@ -50,7 +50,7 @@ bool isEngineId (const juce::String& id)
 
 bool sounds (VoiceEngine e)
 {
-    return e == VoiceEngine::conTimbre || e == VoiceEngine::synth;
+    return e == VoiceEngine::conTimbre || e == VoiceEngine::synth || e == VoiceEngine::soundfont;      // (the soundfont from stage 4g.2)
 }
 
 VoiceEngine engineOfChannel (int channel, VoiceEngine fallback)
@@ -214,7 +214,8 @@ juce::String Plan::labelFor (int number, VoiceEngine engine) const
             return number == 1 ? "sound" : number == 2 ? "amplitude" : number == 3 ? "waveshape" : number == 4 ? "filter type"
                  : number == 5 ? "cutoff" : number == 6 ? "resonance" : "";
         case VoiceEngine::soundfont:
-            return number == 1 ? "program" : number == 2 ? "amplitude" : number == 3 ? "volume" : "";
+            return number == 1 ? "program" : number == 2 ? "amplitude" : number == 3 ? "volume" : number == 4 ? "filter type"
+                 : number == 5 ? "cutoff" : number == 6 ? "resonance" : "";      // (4 to 6: the filter, from stage 4g.2)
         case VoiceEngine::midi:
             return number == 1 ? juce::String ("CCs, preset") : number == 2 ? juce::String ("CC1") : number == 3 ? juce::String ("CC11")     // (Joost, 6 Dec: CC1 on M, CC11 on V)
                  : isLane (number) ? "lane " + juce::String (number) : juce::String();

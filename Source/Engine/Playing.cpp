@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <map>
 
@@ -197,29 +198,96 @@ std::vector<VoiceEngine> defaultEngines (const Roll& roll)
     return engines;
 }
 
+namespace
+{
+    /** `gainFor`: whether a voice's slot 3 is a gain, to be brought to dB. The table forgets slot 3 only when
+        every voice's was (`forgetGain`): what is left of it is read by the synth's range. */
+    void unitsOf (Roll& roll, const std::function<bool (size_t)>& gainFor, bool forgetGain)
+    {
+        double low2 = 0.0, high2 = 127.0, low3 = 0.0, high3 = 0.0;
+        const auto isCurve = [&roll] (int number) { const auto* info = roll.slot (number); return info != nullptr && info->type == "function"; };
+        const bool level = isCurve (2) && slots::rangeOf (roll, 2, low2, high2) && ! slots::isRange (low2, high2, 0.0, 127.0);
+        const bool gain = isCurve (3) && slots::rangeOf (roll, 3, low3, high3) && slots::isRange (low3, high3, 0.0, 1.0);
+        if (level || gain)
+            for (size_t v = 0; v < roll.voices.size(); ++v)
+            {
+                const bool gainHere = gain && gainFor (v);
+                if (! level && ! gainHere) continue;
+                for (auto& chord : roll.voices[v].chords)
+                    for (auto& note : chord.notes)
+                        for (auto& slot : note.slots)
+                        {
+                            if (! ((slot.number == 2 && level) || (slot.number == 3 && gainHere))) continue;
+                            for (auto& point : slot.content.items)
+                            {
+                                if (! point.isList() || point.size() < 2 || ! point.items[1].isNumber()) continue;
+                                const double y = point.items[1].value;
+                                point.items[1] = Llll::makeReal (slot.number == 2 ? (y - low2) / (high2 - low2) * 127.0 : -20.0 + 40.0 * y);
+                            }
+                        }
+            }
+        for (auto it = roll.slotInfo.begin(); it != roll.slotInfo.end();)
+            it = (it->number == 2 || (it->number == 3 && forgetGain)) ? roll.slotInfo.erase (it) : std::next (it);
+    }
+}
+
 void toEngineUnits (Roll& roll, bool gainInDecibels)
 {
-    double low2 = 0.0, high2 = 127.0, low3 = 0.0, high3 = 0.0;
-    const auto isCurve = [&roll] (int number) { const auto* info = roll.slot (number); return info != nullptr && info->type == "function"; };
-    const bool level = isCurve (2) && slots::rangeOf (roll, 2, low2, high2) && ! slots::isRange (low2, high2, 0.0, 127.0);
-    const bool gain = gainInDecibels && isCurve (3) && slots::rangeOf (roll, 3, low3, high3) && slots::isRange (low3, high3, 0.0, 1.0);
-    if (level || gain)
-        for (auto& voice : roll.voices)
-            for (auto& chord : voice.chords)
-                for (auto& note : chord.notes)
-                    for (auto& slot : note.slots)
-                    {
-                        if (! ((slot.number == 2 && level) || (slot.number == 3 && gain))) continue;
-                        for (auto& point : slot.content.items)
-                        {
-                            if (! point.isList() || point.size() < 2 || ! point.items[1].isNumber()) continue;
-                            const double y = point.items[1].value;
-                            point.items[1] = Llll::makeReal (slot.number == 2 ? (y - low2) / (high2 - low2) * 127.0 : -20.0 + 40.0 * y);
-                        }
-                    }
-    for (auto it = roll.slotInfo.begin(); it != roll.slotInfo.end();)
-        it = (it->number == 2 || (it->number == 3 && gainInDecibels)) ? roll.slotInfo.erase (it) : std::next (it);
+    unitsOf (roll, [gainInDecibels] (size_t) { return gainInDecibels; }, gainInDecibels);
 }
+
+void toEngineUnits (Roll& roll, const std::vector<VoiceEngine>& engines)
+{
+    bool anySynth = false;
+    for (size_t v = 0; v < roll.voices.size() && v < engines.size(); ++v) anySynth = anySynth || (engines[v] == VoiceEngine::synth && ! roll.voices[v].chords.empty());
+    unitsOf (roll, [&engines] (size_t v) { return v >= engines.size() || engines[v] != VoiceEngine::synth; }, ! anySynth);
+}
+
+void carrySounds (Roll& roll, const std::vector<VoiceEngine>& engines, bool fillFirst)
+{
+    auto put = [] (Note& note, int number, const Llll& content)
+    {
+        if (auto* own = slotOf (note, number)) { own->content = content; return; }
+        SlotValue fresh;
+        fresh.number = number;
+        fresh.content = content;
+        auto at = note.slots.begin();
+        while (at != note.slots.end() && at->number < number) ++at;
+        note.slots.insert (at, std::move (fresh));
+    };
+    double low3 = 0.0, high3 = 0.0;
+    const auto* info3 = roll.slot (3);
+    const double middle = info3 != nullptr && info3->type == "function" && slots::rangeOf (roll, 3, low3, high3) && slots::isRange (low3, high3, 0.0, 1.0) ? 0.5 : 0.0;
+
+    for (size_t v = 0; v < roll.voices.size(); ++v)
+    {
+        const auto engine = v < engines.size() ? engines[v] : VoiceEngine::conTimbre;
+        if (engine != VoiceEngine::synth && engine != VoiceEngine::soundfont) continue;
+        auto& chords = roll.voices[v].chords;
+        std::vector<size_t> order (chords.size());
+        for (size_t i = 0; i < order.size(); ++i) order[i] = i;
+        std::stable_sort (order.begin(), order.end(), [&chords] (size_t a, size_t b) { return chords[a].onset < chords[b].onset; });
+
+        Llll sound;
+        bool hasSound = fillFirst, hasVolume = fillFirst;
+        if (fillFirst) sound.items.push_back (Llll::makeSymbol (engine == VoiceEngine::synth ? "sine" : "default"));
+        double volume = middle;
+        for (size_t i : order)
+            for (auto& note : chords[i].notes)
+            {
+                const auto* own = slotOf (note, 1);
+                if (own != nullptr && own->content.size() > 0) { sound = own->content; hasSound = true; }
+                else if (hasSound) put (note, 1, sound);
+
+                if (engine != VoiceEngine::soundfont) continue;
+                const auto* gain = slotOf (note, 3);
+                const auto points = gain != nullptr ? pointsOf (gain->content) : std::vector<Point>();
+                if (! points.empty()) { volume = points.back().y; hasVolume = true; }
+                else if (hasVolume) put (note, 3, asContent ({ { 0.0, volume, 0.0 } }));
+            }
+    }
+}
+
 
 void gainInSteps (Roll& roll, double step)
 {
@@ -263,6 +331,7 @@ Roll forEngine (const Roll& roll, const std::vector<VoiceEngine>& engines, Voice
     for (size_t v = 0; v < roll.voices.size(); ++v)
         result.voices.push_back ((v < engines.size() ? engines[v] : VoiceEngine::conTimbre) == which ? roll.voices[v] : roll.voices[v].withoutChords());
     toEngineUnits (result, which != VoiceEngine::synth);       // (the synth reads slot 3 as its waveshape, from 0 to 1)
+    if (which == VoiceEngine::synth || which == VoiceEngine::soundfont) carrySounds (result, engines);     // stage 4g.2: a sound lasts
     return result;
 }
 
@@ -405,7 +474,7 @@ namespace
         return messages;
     }
 
-    std::vector<SynthNote> synthNotesOf (const Roll& part)
+    std::vector<SynthNote> synthNotesOf (const Roll& part, bool soundfont = false)
     {
         // Stage 4g.1: the sound. Slot 1 names the waveshape, slot 4 the filter; slots 3, 5 and 6 are curves, read
         // from 0 to 1 by the range the roll's table names for them.
@@ -444,9 +513,27 @@ namespace
                         for (const auto& b : note.breakpoints) n.glide.push_back ({ b.position, b.cents, b.slope });
                     if (const auto* slot = note.slot (2))
                         for (const auto& p : pointsOf (slot->content)) n.levels.push_back ({ p.x, p.y, p.slope });
-                    n.shape = SynthNote::shapeNamed (firstWord (note, 1));
                     n.filter = SynthNote::filterNamed (firstWord (note, 4));
-                    curve (note, 3, n.morph);
+                    if (soundfont)
+                    {
+                        // Stage 4g.2: the whole text of slot 1 names the soundfont and its preset; slot 3 is the voice's volume in dB.
+                        n.soundfont = true;
+                        if (const auto* slot = note.slot (1))
+                        {
+                            juce::StringArray words;
+                            for (const auto& item : slot->content.items)
+                                if (item.isSymbol()) words.add (item.text);
+                                else if (item.isNumber()) words.add (juce::String (item.value));
+                            n.sound = words.joinIntoString (" ").trim();
+                        }
+                        if (const auto* slot = note.slot (3))
+                            for (const auto& p : pointsOf (slot->content)) n.volume.push_back ({ p.x, juce::jlimit (-60.0, 20.0, p.y), p.slope });
+                    }
+                    else
+                    {
+                        n.shape = SynthNote::shapeNamed (firstWord (note, 1));
+                        curve (note, 3, n.morph);
+                    }
                     if (n.filter != SynthNote::noFilter) { curve (note, 5, n.cutoff); curve (note, 6, n.resonance); }
                     notes.push_back (std::move (n));
                 }
@@ -473,8 +560,19 @@ std::vector<contimbre::TimedMessage> messagesForPass (const Roll& roll, const st
 
 std::vector<SynthNote> synthNotesForPass (const Roll& roll, const std::vector<VoiceEngine>& engines, double from, double to)
 {
-    const auto mine = forEngine (audible (roll), engines, VoiceEngine::synth);
-    return wholeRoll (from, to) ? synthNotesOf (mine) : synthNotesOf (excerpt (mine, from, to));
+    const auto heard = audible (roll);
+    const auto mine = forEngine (heard, engines, VoiceEngine::synth);
+    auto notes = wholeRoll (from, to) ? synthNotesOf (mine) : synthNotesOf (excerpt (mine, from, to));
+    bool anyFont = false;
+    for (size_t v = 0; v < heard.voices.size() && v < engines.size(); ++v) anyFont = anyFont || (engines[v] == VoiceEngine::soundfont && ! heard.voices[v].chords.empty());
+    if (anyFont)
+    {
+        const auto fonts = forEngine (heard, engines, VoiceEngine::soundfont);
+        auto more = wholeRoll (from, to) ? synthNotesOf (fonts, true) : synthNotesOf (excerpt (fonts, from, to), true);
+        for (auto& n : more) notes.push_back (std::move (n));
+        std::stable_sort (notes.begin(), notes.end(), [] (const SynthNote& a, const SynthNote& b) { return a.start < b.start; });
+    }
+    return notes;
 }
 
 Prepared prepare (const Roll& roll, const std::vector<VoiceEngine>& engines, double gainStep)
@@ -483,10 +581,14 @@ Prepared prepare (const Roll& roll, const std::vector<VoiceEngine>& engines, dou
     auto playing = audible (roll);
     prepared.conTimbre = forEngine (playing, engines, VoiceEngine::conTimbre);
     gainInSteps (prepared.conTimbre, gainStep);
+    bool anyFont = false;
+    for (size_t v = 0; v < playing.voices.size() && v < engines.size(); ++v) anyFont = anyFont || (engines[v] == VoiceEngine::soundfont && ! playing.voices[v].chords.empty());
+    if (anyFont) prepared.soundfont = forEngine (playing, engines, VoiceEngine::soundfont);          // stage 4g.2
     for (size_t v = 0; v < playing.voices.size(); ++v)                      // what is left becomes the synth's roll, without another copy
         if ((v < engines.size() ? engines[v] : VoiceEngine::conTimbre) != VoiceEngine::synth)
             playing.voices[v].chords.clear();
     toEngineUnits (playing, false);         // stage 4g.1: the synth's level from 0 to 127, as on the unprepared way (it was left out here)
+    carrySounds (playing, engines);         // stage 4g.2: a sound lasts
     prepared.synth = std::move (playing);
     prepared.programsAndGains = programsAndGainsOf (prepared.conTimbre);
     return prepared;
@@ -499,7 +601,14 @@ std::vector<contimbre::TimedMessage> messagesForPass (const Prepared& prepared, 
 
 std::vector<SynthNote> synthNotesForPass (const Prepared& prepared, double from, double to)
 {
-    return wholeRoll (from, to) ? synthNotesOf (prepared.synth) : synthNotesOf (excerpt (prepared.synth, from, to));
+    auto notes = wholeRoll (from, to) ? synthNotesOf (prepared.synth) : synthNotesOf (excerpt (prepared.synth, from, to));
+    if (! prepared.soundfont.voices.empty())
+    {
+        auto more = wholeRoll (from, to) ? synthNotesOf (prepared.soundfont, true) : synthNotesOf (excerpt (prepared.soundfont, from, to), true);
+        for (auto& n : more) notes.push_back (std::move (n));
+        std::stable_sort (notes.begin(), notes.end(), [] (const SynthNote& a, const SynthNote& b) { return a.start < b.start; });
+    }
+    return notes;
 }
 
 std::vector<int> soundingAt (const std::vector<contimbre::TimedMessage>& pass, double time)

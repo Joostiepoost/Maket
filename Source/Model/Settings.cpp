@@ -72,6 +72,9 @@ const std::vector<SettingInfo>& Settings::all()
         { "synthRelease", "Sound from Maket", "Synth fade out (ms)", SettingKind::duration, "50", false,
           "How long a note of Maket's synth takes to die away after its end." },
 
+        { "soundfontLevel", "Sound from Maket", "Soundfont level (dB)", SettingKind::level, "-12", false,
+          "How loud the soundfonts play: 0 is as the file has it, where a few loud notes together already reach full scale." },
+
         { "newNoteLength", "Editing a roll", "Length of a new note (ms)", SettingKind::duration, "", true,
           "How long a note is that you add with a double click on empty paper. Not set: a twentieth of the time the paper shows "
           "at that moment, so that it reads well at any zoom (bach takes a tenth). Set, such as 500: always that long." },

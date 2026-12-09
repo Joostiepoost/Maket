@@ -1,5 +1,6 @@
 // EditionPage.cpp
 
+#include "../Engine/Soundfont.h"
 #include "../Engine/Synth.h"
 #include "EditionPage.h"
 #include "../Model/SlotClip.h"
@@ -522,6 +523,10 @@ void EditionPage::showSlot (int number, bool typing)
             for (const auto& name : programNames (voice.name)) content.names.addIfNotAlreadyThere (name);
         content.names.sortNatural();
     }
+    // Stage 4g.2: what the synth and the soundfonts can be told is offered in the same list.
+    if (engine == maket::playing::VoiceEngine::synth && number == 1) content.names = maket::SynthNote::shapeNames();
+    if (engine == maket::playing::VoiceEngine::soundfont && number == 1 && synth.soundfonts() != nullptr) content.names = synth.soundfonts()->soundNames();
+    if ((engine == maket::playing::VoiceEngine::synth || engine == maket::playing::VoiceEngine::soundfont) && number == 4) content.names = { "lp", "hp", "bp" };
 
     juce::Point<float> head;
     if (! view.headPlace (slotOwner, head)) { slotWindow.close(); return; }
@@ -881,7 +886,6 @@ void EditionPage::showEngineMenu (int voice)
         const bool possible = e != VoiceEngine::conTimbre || named;
         const auto label = maket::slots::engineLabel (e)
                            + (! possible ? "  (the voice needs a name)"
-                              : e == VoiceEngine::soundfont ? "  (silent until stage 4g)"
                               : e == VoiceEngine::midi ? "  (silent until step 8)"
                               : e == VoiceEngine::open ? "  (silent until its engine exists)" : "");
         menu.addItem (id++, label, possible, e == now);
@@ -1325,7 +1329,7 @@ void EditionPage::applyProjectTable()
 bool EditionPage::anyVoiceOnSynth() const
 {
     for (auto e : transport.getEngines())
-        if (e == maket::playing::VoiceEngine::synth) return true;
+        if (e == maket::playing::VoiceEngine::synth || e == maket::playing::VoiceEngine::soundfont) return true;      // (both sound from Maket itself)
     return false;
 }
 
@@ -1372,6 +1376,7 @@ void EditionPage::startPlaying (double from, bool follow, const maket::Roll* onl
     synth.setStandardPitch (standardPitch());
     synth.setLevel (settings.getDouble ("synthLevel"));
     synth.setEnvelope (settings.getDouble ("synthAttack"), settings.getDouble ("synthRelease"));
+    if (auto* fonts = synth.soundfonts()) fonts->setLevel (settings.getDouble ("soundfontLevel"));
     transport.setSynthOffset (settings.getDouble ("synthOffset"));
     transport.setGainStep (settings.getDouble ("gainStep"));
     transport.setVoiceTable (projectVoices ? projectVoices() : juce::StringArray());       // one project, one orchestra
@@ -1392,6 +1397,10 @@ void EditionPage::startPlaying (double from, bool follow, const maket::Roll* onl
     if (! transport.unknownVoices().isEmpty())
         setNotice ("Not in the project's list of ePlayer voices, so silent: " + transport.unknownVoices().joinIntoString (", ")
                    + juce::String::fromUTF8 ("  (File > Voices of the ePlayer\xe2\x80\xa6)"), true);
+    // Stage 4g.2: a voice on the soundfont engine without a soundfont in the project is silent; say so.
+    if (auto* fonts = synth.soundfonts())
+        if (fonts->fileNames().isEmpty() && std::find (transport.getEngines().begin(), transport.getEngines().end(), maket::playing::VoiceEngine::soundfont) != transport.getEngines().end())
+            setNotice (juce::String::fromUTF8 ("This project has no soundfont yet, so its soundfont voices are silent: bring a .sf2 file in with Importâ¦ in the library."), true);
     if (! follow) view.setPlayhead (cursor);        // prescheduled: the playhead stays where play began
     startTimer (follow ? 33 : 200);                 // prescheduled: only to keep a loop supplied and to notice the end
     updateBar();
@@ -3479,7 +3488,7 @@ void EditionPage::refreshInspector()
         fields.push_back ({ "Engine", maket::slots::engineLabel (maket::slots::enginesOf (roll)[(size_t) selection.voice]), nullptr });
         fields.push_back ({ "Holds", juce::String (sum.notes) + (sum.notes == 1 ? " note in " : " notes in ") + juce::String (sum.chords) + (sum.chords == 1 ? " chord" : " chords"), nullptr });
         fields.push_back ({ "Marks", marks (voice.flags), nullptr });
-        note = markKeys + " A click on a voice's name or clefs selects it. The engine is changed by a click on it under the name; a voice's name, clef and channel at stage 4f.";
+        note = markKeys + " A click on a voice's name or clefs selects it. The engine is changed by a click on it under the name; the right button on the name or the clefs opens the voice's menu (rename, clef, ensemble, insert, move, delete).";
     }
     else if (sum.chords == 1)
     {
@@ -3522,11 +3531,10 @@ void EditionPage::refreshInspector()
                 const auto kindOfSlot = shown.kind;
                 // Stage 4g.1: on a synth voice the waveshape (slot 1) and the filter (slot 4) are chosen from a list.
                 juce::StringArray choices;
-                if (maket::slots::enginesOf (roll)[(size_t) first.voice] == maket::slots::VoiceEngine::synth)
-                {
-                    if (number == 1) choices = maket::SynthNote::shapeNames();
-                    if (number == 4) choices = { "no filter", "lp  (low pass)", "hp  (high pass)", "bp  (band pass)" };
-                }
+                const auto engineOfVoice = maket::slots::enginesOf (roll)[(size_t) first.voice];
+                if (engineOfVoice == maket::slots::VoiceEngine::synth && number == 1) choices = maket::SynthNote::shapeNames();
+                if ((engineOfVoice == maket::slots::VoiceEngine::synth || engineOfVoice == maket::slots::VoiceEngine::soundfont) && number == 4)
+                    choices = { "no filter", "lp  (low pass)", "hp  (high pass)", "bp  (band pass)" };
                 fields.push_back ({ label, value, [this, first, number, kindOfSlot] (const juce::String& given)
                 {
                     // (A choice of the list is its first word; "no filter" empties the slot.)

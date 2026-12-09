@@ -117,3 +117,5 @@ void testRollImport (const juce::File& workFolder);
 void testVoiceEdit (const juce::File& workFolder);
 /** Stage 4f.2: the markers of a roll (Tests/MarkerEditTests.cpp). */
 void testMarkerEdit (const juce::File& workFolder);
+/** Stage 4g.2: the soundfont engine, and a sound that lasts from note to note (Tests/SoundfontTests.cpp). */
+void testSoundfont (const juce::File& workFolder, const juce::File& material);

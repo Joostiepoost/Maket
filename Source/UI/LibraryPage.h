@@ -38,6 +38,10 @@ public:
     void chooseProject();                   // the folder dialog
     bool openProject (const juce::File& folder);
     void closeProject();
+    /** Stage 4g.2: reads the project's soundfonts (its folder Soundfonts) into the soundfont player; returns what could not be read. */
+    juce::StringArray loadSoundfonts();
+    /** "piano.sf2 Grand Piano" for every preset of the project's soundfonts. */
+    juce::StringArray soundfontSounds() const;
     void chooseRollsToImport();
     void importFiles (const juce::Array<juce::File>&);
     /** Stage 4e.9: the import itself; the rolls come in by `choices` (nullptr: as they are). */

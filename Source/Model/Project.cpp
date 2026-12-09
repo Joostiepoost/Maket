@@ -44,7 +44,7 @@ juce::Result Project::create (const juce::File& f, double rate, double pitch, Pr
     result.folder = f;
     result.sampleRate = rate;
     result.standardPitch = pitch;
-    for (const char* sub : { "Snippets", "Sounds", "Orchestra" })
+    for (const char* sub : { "Snippets", "Sounds", "Orchestra", "Soundfonts" })
         if (! f.getChildFile (sub).createDirectory().wasOk())
             return juce::Result::fail ("A folder inside the project could not be made: " + juce::String (sub));
     return result.writeProjectFile();
@@ -466,6 +466,18 @@ juce::Result Project::newRoll (const juce::String& wantedName, const std::vector
         for (const auto& voice : roll.voices)
             if (voice.name.isNotEmpty() && ! voices.contains (voice.name)) voices.add (voice.name);
     return writeProjectFile();
+}
+
+juce::Result Project::importSoundfont (const juce::File& file)
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    if (! file.existsAsFile()) return juce::Result::fail (file.getFileName() + " is not there.");
+    const auto into = soundfontsFolder();
+    if (! into.createDirectory().wasOk()) return juce::Result::fail ("The project's folder Soundfonts could not be made.");
+    const auto target = into.getChildFile (file.getFileName());
+    if (target == file) return juce::Result::ok();                  // it is there already
+    if (! file.copyFileTo (target)) return juce::Result::fail (file.getFileName() + " could not be copied into the project's folder Soundfonts.");
+    return juce::Result::ok();
 }
 
 juce::Result Project::importSound (const juce::File& file, juce::String& idOut, juce::StringArray& remarks)

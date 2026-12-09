@@ -51,7 +51,7 @@ struct SurfaceRoll
     Roll roll;
     std::vector<playing::VoiceEngine> engines;      // one per voice of `roll`
     juce::StringArray unknownVoices;                // conTimbre voices whose name the project's list does not have: they do not play
-    int conTimbreNotes = 0, synthNotes = 0;
+    int conTimbreNotes = 0, synthNotes = 0;           // (synthNotes: those of Maket's own sound, the synth and the soundfonts)
 };
 
 /** The note blocks as one roll; `voiceTable` is the project's list of ePlayer voices. */

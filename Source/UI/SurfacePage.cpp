@@ -1,5 +1,6 @@
 // SurfacePage.cpp — see SurfacePage.h.
 
+#include "../Engine/Soundfont.h"
 #include "SurfacePage.h"
 #include "Keys.h"
 #include "LoopHandles.h"
@@ -719,6 +720,7 @@ void SurfacePage::showSelection()
                 plays.add (name + juce::String::fromUTF8 (" \xe2\x86\x92 ")
                            + (engines[v] == maket::playing::VoiceEngine::synth ? juce::String ("synth")
                               : engines[v] == maket::playing::VoiceEngine::silent ? juce::String ("silent")
+                              : engines[v] == maket::playing::VoiceEngine::soundfont ? juce::String ("soundfont")
                               : engines[v] != maket::playing::VoiceEngine::conTimbre ? maket::slots::engineLabel (engines[v]) + " (silent for now: that engine comes later)"
                               : number > 0 ? "the ePlayer's voice" + juce::String (number) : juce::String ("not in the project's list of voices: silent")));
             }
@@ -1081,6 +1083,7 @@ void SurfacePage::playOrStop()
         synth.setStandardPitch (project.getStandardPitch());
         synth.setLevel (settings.getDouble ("synthLevel"));
         synth.setEnvelope (settings.getDouble ("synthAttack"), settings.getDouble ("synthRelease"));
+        if (auto* fonts = synth.soundfonts()) fonts->setLevel (settings.getDouble ("soundfontLevel"));
         transport.setRoll (made.roll);
         transport.setEngines (made.engines);
         transport.setSynthOffset (settings.getDouble ("synthOffset"));

@@ -22,6 +22,10 @@ SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::
     synthVoice.name = "synth";
     result.roll.voices.push_back (std::move (synthVoice));
     result.engines.push_back (playing::VoiceEngine::synth);
+    Voice fontVoice;                                // stage 4g.2
+    fontVoice.name = "soundfont";
+    result.roll.voices.push_back (std::move (fontVoice));
+    result.engines.push_back (playing::VoiceEngine::soundfont);
 
     const int clearMask = ~(flagMuted | flagSolo);
     for (const auto& block : blocks)
@@ -30,8 +34,13 @@ SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::
         // Which engine each voice plays on is decided on the whole roll, not on the part.
         const auto engines = block.engines.size() == block.roll->voices.size() ? block.engines : playing::defaultEngines (*block.roll);
         // Mute and solo within the snippet; then its part.
-        auto part = playing::excerpt (playing::audible (*block.roll), block.offset, block.offset + block.length);
-        playing::toEngineUnits (part);      // stage 4e.1: every snippet has its own slot table; the surface's roll has none
+        // Stage 4e.1: every snippet has its own slot table; the surface's roll has none. Stage 4g.2: voice by voice
+        // (the synth's slot 3 is its waveshape, no gain), and every note of the synth and of a soundfont gets its
+        // sound written out here, within its snippet: on the surface they share one voice with other snippets' notes.
+        auto whole = playing::audible (*block.roll);
+        playing::toEngineUnits (whole, engines);
+        playing::carrySounds (whole, engines, true);
+        auto part = playing::excerpt (whole, block.offset, block.offset + block.length);
         const double shift = block.start - block.offset;
         for (auto marker : part.markers)
         {
@@ -43,7 +52,7 @@ SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::
         {
             const auto& voice = part.voices[v];
             if (voice.chords.empty() || ! slots::sounds (engines[v])) continue;     // (soundfont, VSTi/MIDI, open: no engine yet)
-            int target = tableSize;                                 // the synth's voice
+            int target = engines[v] == playing::VoiceEngine::soundfont ? tableSize + 1 : tableSize;     // the soundfont's voice, the synth's voice
             if (engines[v] == playing::VoiceEngine::conTimbre)
             {
                 target = voiceTable.indexOf (voice.name.trim());
@@ -55,7 +64,7 @@ SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::
                 chord.onset += shift;
                 chord.flags &= clearMask;       // what is left is what plays: no flag may silence another snippet's notes
                 for (auto& note : chord.notes) note.flags &= clearMask;
-                (target == tableSize ? result.synthNotes : result.conTimbreNotes) += (int) chord.notes.size();
+                (target >= tableSize ? result.synthNotes : result.conTimbreNotes) += (int) chord.notes.size();
                 out.push_back (std::move (chord));
             }
         }

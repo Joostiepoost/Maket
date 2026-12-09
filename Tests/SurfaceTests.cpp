@@ -390,7 +390,8 @@ void testSurface (const juce::File& work, const juce::File& temp)
         const juce::StringArray table { "Flute", "", "Cello" };
         const auto made = maket::rollOfNoteBlocks ({ { a, 10000.0, 0.0, 3000.0, {} }, { b, 11000.0, 0.0, 1000.0, {} }, { a, 20000.0, 500.0, 1000.0, {} } }, table);
         auto onsets = [&made] (size_t voice) { juce::String text; for (const auto& ch : made.roll.voices[voice].chords) text << juce::String (ch.onset, 0) << " "; return text.trim(); };
-        bool notes = made.roll.voices.size() == 4 && made.engines.size() == 4 && made.engines[3] == maket::playing::VoiceEngine::synth
+        bool notes = made.roll.voices.size() == 5 && made.engines.size() == 5 && made.engines[3] == maket::playing::VoiceEngine::synth
+                     && made.engines[4] == maket::playing::VoiceEngine::soundfont && made.roll.voices[4].chords.empty()      // (stage 4g.2: the soundfonts' voice)
                      && onsets (0) == "10000 12000 20000" && onsets (1).isEmpty() && onsets (2) == "11000" && onsets (3) == "10500 20000"
                      && made.conTimbreNotes == 4 && made.synthNotes == 2 && made.unknownVoices.isEmpty();
         // The note cut at the block's start plays its remainder (500 of its 1000 ms); B's flute note is not solo and does not play;

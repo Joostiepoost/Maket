@@ -104,6 +104,12 @@ public:
     juce::Result importSound (const juce::File& soundFile, juce::String& newId, juce::StringArray& remarks);
     juce::File soundFile (const juce::String& id) const     { return folder.getChildFile ("Sounds").getChildFile (id + ".flac"); }
 
+    /** Stage 4g.2: the project's soundfonts (.sf2), in its folder "Soundfonts". A file that is brought in is copied
+        there under its own name, in place of one of that name; the voices on the soundfont engine name it in slot 1. */
+    juce::File soundfontsFolder() const                     { return folder.getChildFile ("Soundfonts"); }
+    juce::Result importSoundfont (const juce::File& file);
+    static bool looksLikeSoundfont (const juce::File& file) { return file.hasFileExtension ("sf2"); }
+
     /** Reads the snippet's source file again and puts its notes, or its sound, in the snippet's place. */
     juce::Result updateFromFile (const juce::String& id, juce::StringArray& remarks);
     juce::Result rename (const juce::String& id, const juce::String& newName);

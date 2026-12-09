@@ -1,5 +1,6 @@
 // LibraryPage.cpp — see LibraryPage.h.
 
+#include "../Engine/Soundfont.h"
 #include "LibraryPage.h"
 #include "Theme.h"
 #include "ImportWindow.h"
@@ -610,9 +611,26 @@ bool LibraryPage::openProject (const juce::File& folder)
     for (const auto& s : project.getSnippets()) if (! s.isAudio()) refreshMiniature (s.id);
     windowState.addRecentProject (folder.getFullPathName());
     windowState.save();
+    remarks.addArray (loadSoundfonts());            // stage 4g.2
     setNotice (remarks.joinIntoString (" "), ! remarks.isEmpty());
     changed();
     return true;
+}
+
+juce::StringArray LibraryPage::loadSoundfonts()
+{
+    auto* fonts = synth.soundfonts();
+    if (fonts == nullptr) return {};
+    if (! project.isOpen()) { fonts->clear(); return {}; }
+    juce::MouseCursor::showWaitCursor();            // a large soundfont takes a moment
+    const auto problems = fonts->loadFolder (project.soundfontsFolder());
+    juce::MouseCursor::hideWaitCursor();
+    return problems;
+}
+
+juce::StringArray LibraryPage::soundfontSounds() const
+{
+    return synth.soundfonts() != nullptr ? synth.soundfonts()->soundNames() : juce::StringArray();
 }
 
 void LibraryPage::closeProject()
@@ -621,6 +639,7 @@ void LibraryPage::closeProject()
     for (int i = (int) open.size(); --i >= 0;)
         if (open[(size_t) i].id.isNotEmpty()) reallyCloseTab (i);
     project = maket::Project();
+    if (auto* fonts = synth.soundfonts()) fonts->clear();          // the soundfonts were the project's
     miniatures.clear();
     notice.clear();
     changed();
@@ -637,8 +656,8 @@ void LibraryPage::refreshMiniature (const juce::String& id)
 void LibraryPage::chooseRollsToImport()
 {
     if (! project.isOpen()) { setNotice ("Open or make a project first: a library belongs to a project.", true); return; }
-    chooser = std::make_unique<juce::FileChooser> ("Import bach.roll text files and sound files into the library", settings.getFolder ("importsFolder"),
-                                                   "*.txt;*.llll;" + maket::soundFilePattern());
+    chooser = std::make_unique<juce::FileChooser> ("Import bach.roll text files, sound files and soundfonts (.sf2) into the project", settings.getFolder ("importsFolder"),
+                                                   "*.txt;*.llll;*.sf2;" + maket::soundFilePattern());
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectMultipleItems,
                           [this] (const juce::FileChooser& fc) { importFiles (fc.getResults()); });
 }
@@ -646,6 +665,38 @@ void LibraryPage::chooseRollsToImport()
 void LibraryPage::importFiles (const juce::Array<juce::File>& files)
 {
     if (files.isEmpty() || ! project.isOpen()) return;
+
+    // Stage 4g.2: soundfonts (.sf2) among them go into the project's folder Soundfonts and are read at once.
+    {
+        juce::Array<juce::File> others;
+        juce::StringArray brought, problems;
+        for (const auto& file : files)
+        {
+            if (! maket::Project::looksLikeSoundfont (file)) { others.add (file); continue; }
+            if (const auto copied = project.importSoundfont (file); copied.failed()) problems.add (copied.getErrorMessage());
+            else brought.add (file.getFileName());
+        }
+        if (others.size() != files.size())
+        {
+            if (auto* fonts = synth.soundfonts())
+                for (const auto& name : brought)
+                {
+                    juce::MouseCursor::showWaitCursor();
+                    const auto loaded = fonts->load (project.soundfontsFolder().getChildFile (name));
+                    juce::MouseCursor::hideWaitCursor();
+                    if (loaded.failed()) { problems.add (loaded.getErrorMessage()); brought.removeString (name); project.soundfontsFolder().getChildFile (name).deleteFile(); }
+                }
+            juce::StringArray told;
+            if (auto* fonts = synth.soundfonts())
+                for (const auto& name : brought) told.add (name + " (" + juce::String (fonts->presetNames (name).size()) + " presets)");
+            setNotice ((told.isEmpty() ? juce::String() : "In the project's soundfonts: " + told.joinIntoString (", ") + ". A voice on the soundfont engine names its sound in slot 1 (T). ")
+                       + problems.joinIntoString (" "), ! problems.isEmpty());
+            changed();
+            if (others.isEmpty()) return;
+            importFiles (others);
+            return;
+        }
+    }
 
     // Stage 4e.9: the rolls among them come in by choices, asked once for all of them. Sounds have none to make.
     std::vector<ImportWindow::File> rolls;

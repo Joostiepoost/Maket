@@ -51,6 +51,12 @@ struct SynthNote
     std::vector<LevelPoint> cutoff;         // slot 5: 0 to 1, 20 Hz to 20 kHz in even steps per octave; empty: the middle (about 640 Hz)
     std::vector<LevelPoint> resonance;      // slot 6: 0 to 1; empty: none
 
+    // Stage 4g.2: a note of a soundfont voice. It travels the same way as a synth note and is sounded by the
+    // soundfont player (Soundfont.h): pitch, glide, level (slot 2) and filter (slots 4 to 6) as above.
+    bool soundfont = false;
+    juce::String sound;                     // slot 1: "piano.sf2 Grand Piano"; the player looks it up when the note is handed over
+    std::vector<LevelPoint> volume;         // slot 3: the voice's volume in dB along the note; empty: 0 dB
+
     /** "saw", "Sawtooth", "tri" … -> the shape; a word that names none is a sine. "lp", "lowpass" … -> the filter. */
     static int shapeNamed (const juce::String&);
     static int filterNamed (const juce::String&);
@@ -67,10 +73,18 @@ public:
     virtual void allNotesOff() = 0;
 };
 
+class SoundfontPlayer;
+
 class Synth : public NoteSink
 {
 public:
     Synth();
+
+    /** Stage 4g.2: the player of the soundfont voices' notes (Soundfont.h). The synth is where Maket's own sound
+        comes together: notes marked `soundfont` are passed on to it, it sounds in the same `render`, and it is
+        stopped, tuned and told the sample rate along with the synth. Set once, before sound runs. */
+    void setSoundfontPlayer (SoundfontPlayer* player)   { fonts = player; }
+    SoundfontPlayer* soundfonts() const                 { return fonts; }
 
     static constexpr double attackMs = 10.0, releaseMs = 50.0;
     static constexpr int maxVoices = 128;
@@ -79,7 +93,7 @@ public:
     double getSampleRate() const                    { return sampleRate; }
 
     /** The frequency of the A above middle C. */
-    void setStandardPitch (double hz)               { standardPitch.store (hz); }
+    void setStandardPitch (double hz);
     /** The level of one note at full velocity, in dB under full scale. */
     void setLevel (double dB)                       { gain.store (std::pow (10.0, dB / 20.0)); }
     /** Stage 4g.1: the fade at a note's start and at its end, in ms (1 or more). */
@@ -124,6 +138,7 @@ private:
     double sampleRate = 48000.0;
     std::atomic<double> standardPitch { 442.0 }, gain { 0.125 }, attackTime { attackMs }, releaseTime { releaseMs };
     std::atomic<bool> offWanted { false };
+    SoundfontPlayer* fonts = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE (Synth)
 };

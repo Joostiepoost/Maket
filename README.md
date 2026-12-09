@@ -80,7 +80,7 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 4d | Copy and paste, align, groups. In parts: **4d.1** what the test of 4c.2 left (settings kept after quitting; letters do nothing inside entry note by note); cut, copy, paste where the mouse is, at the original times and in place of the selection, also from one snippet to another; align and distribute in time; legato (with a key); ripple delete. **4d.2** bach's groups (⌘G), read from and written to bach's files, selected together and shown as beams; align in time and merge into one chord (⌥⌘Y) | 4d.1 tested by Joost on 1 Dec; 4d.2 tested by Joost on 2 Dec |
 | 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities and to the level curve; **4e.8** a roll that goes out (the numbers its curves are written in), and the gain of conTimbre in steps; **4e.9** a wizard for rolls that come in | 4e.1 and 4e.2 tested by Joost on 6 Dec, 4e.3, 4e.4 and 4e.5 on 7 Dec, 4e.6, 4e.7, 4e.8 and 4e.9 on 8 Dec |
 | 4f | Voices and markers, in parts: **4f.1** the voices (their menu, clefs, names, order, ensembles, the space between them); **4f.2** markers; **4f.3** markers selected, time signatures and tempi | 4f.1, 4f.2 and 4f.3 tested by Joost on 9 Dec |
-| 4g | The synth's sounds and the soundfont engine, in parts: **4g.1** the synth's sounds (waveshapes, the curve from sine to saw, the filter, fade in and out); **4g.2** the soundfont engine (.sf2) | 4g.1 built 9 Dec |
+| 4g | The synth's sounds and the soundfont engine, in parts: **4g.1** the synth's sounds (waveshapes, the curve from sine to saw, the filter, fade in and out); **4g.2** the soundfont engine (.sf2), and a sound that lasts from note to note | 4g.1 tested by Joost on 9 Dec; 4g.2 built 9 Dec |
 | 4h | The closing test of step 4: a passage written from scratch on several engines, reopened and exported to bach | |
 | 5 | Slot list and data: the project's slots, all built types, import mapping | |
 | 6 | Slot editing: slot window, slot layer, function editor, dynamics slot | |
@@ -1990,6 +1990,74 @@ Not in this stage: the soundfont engine (4g.2); a filter on conTimbre voices; dr
 
 Tried on the virtual screen here: a voice put on the synth, its note's sound chosen from the inspector's list (saw) and its filter (bp, then "no filter", which empties the slot); the Preferences page with every setting under its own heading and the two new ones. What the sounds are is checked by measuring them (the strength of each overtone of each wave, what each filter takes away), not by ear.
 
+### After the test of 4g.1 (9 Dec)
+
+All 386 checks passed on Joost's Mac and the checklist is OK but for one row. Two things came out of it, both built in 4g.2:
+
+- **A sound must last.** "Notes with no value in slot 1 should take the last indicated sound in slot 1 (or sine if no previous note carries a slot 1 value); the sound-choice should work as a program message in the ePlayer." It does now; see below.
+- **Row 14** (several notes take a typed slot value at once) did not work as the checklist said. The fault was in the checklist: since 4e.3 **Enter** gives what was typed to the note of the window, and **⌥Enter** to every selected note. With a sound that lasts, typing it into many notes is rarely needed anyway.
+- The four "Your call" rows stay as they are (resonance at 1, the fades of 10 and 50 ms, saw and square louder than a sine, a conTimbre voice's gain curve read as waveshape on the synth).
+
+## Using stage 4g.2
+
+### A sound lasts, as a program does on the ePlayer
+
+On a voice of the synth and on a voice of a soundfont, **slot 1 names the sound from that note on**. A note without slot 1 takes the sound of the note before it in its voice, until a note names another one.
+
+- On the synth: write `saw` on one note and all that follow in that voice are saws; write `sine` on a later note to go back. Before any sound is named a note is a sine, as it was.
+- It goes **by time** within the voice (in a chord: in the order of its notes), and it counts what came before the place play starts from: Play from the middle of a passage sounds as it would in a run from the start.
+- A **muted** note names nothing, as a muted note sends no program to the ePlayer.
+- The roll itself is not changed: the notes after the `saw` still have an empty slot 1. Only what is played takes it over.
+- The **waveshape curve** (slot 3) and the **filter** (slots 4 to 6) of the synth do not last: they belong to the one note, as before. (Say if the filter type should last too.)
+- On the **build surface** a snippet's sound stays inside it: the next snippet starts as a sine again unless it names a sound itself.
+- The slot window of slot 1 (T) on a synth voice now **lists the five waveshapes**, and that of slot 4 (O) lists lp, hp and bp: click one, or ⌥click to give it to every selected note.
+
+### The soundfont engine
+
+A voice whose engine is **soundfont** now sounds: it plays the presets of SoundFont 2 files (.sf2) inside Maket, like the synth, without Max and without the ePlayer.
+
+**Bringing a soundfont into a project.** A project has a folder **Soundfonts**. In the library, **Import…** takes .sf2 files as well (or drop the file on the library): the file is copied into that folder under its own name and read at once; the bar says how many presets it holds. A project can hold several. When a project opens, its soundfonts are read (a large one takes a moment). Compressed soundfonts (.sf3) are not read.
+
+**Which sound a note plays: slot 1 (T).** The text names the file and the preset, such as `GeneralUser-GS.sf2 Flute`. The slot window lists every preset of the project's soundfonts: type a few letters (`flu`) to narrow the list and click a name. As on the synth, the sound lasts from note to note.
+
+- The preset's name alone (`Flute`) is enough: it is then looked for in every soundfont of the project.
+- Capitals do not matter. A preset that is not found plays the file's first preset; a file that is not in the project plays the preset from another file that has it, or the first file's first preset. A voice without any slot 1 plays the first preset of the first soundfont (in a General MIDI file: the piano), so a new soundfont voice sounds at once.
+- Without a soundfont in the project the voice is silent, and the bar says so when you press Play.
+
+**What the slots do on a soundfont voice.**
+
+| Slot | Key | On a soundfont voice | What it takes |
+|---|---|---|---|
+| 1 | T | program | the soundfont and its preset; it lasts |
+| 2 | M | amplitude | the level along the note, as on the synth: the curve scales the note's loudness |
+| 3 | V | volume | the voice's volume in dB, -20 to +20, as conTimbre's gain. It stays where the last curve ended, for the notes after it, as the ePlayer's gain does |
+| 4 | O | filter type | `lp`, `hp` or `bp`: the synth's filter, after the soundfont's own sound. Empty: no filter |
+| 5 | P | cutoff | 0 to 1: 20 Hz to 20 kHz. Without a curve it stands at 0.5 (640 Hz) |
+| 6 | I | resonance | 0 to 1 |
+
+- **Velocity** is given to the soundfont: it chooses the layer and the loudness as the file defines them.
+- **Pitch.** Every note sounds at its exact pitch on the project's standard pitch, eighth tones and any other cents included, and a **glide** is followed. A soundfont player is made for twelve keys to the octave; Maket gives every sounding note a small player of its own and tunes it, so notes do not disturb each other's pitch.
+- **A note's end.** At its end the key is released and the soundfont's own release sounds (a piano dies away, an organ stops).
+- **Stop** silences all soundfont notes within a few hundredths of a second.
+- **Level.** Utilities > Preferences > Sound from Maket: "Soundfont level (dB)", -12 as standard. Soundfonts are loud: a few notes together reach full scale at 0.
+- **Timing.** The soundfont notes are on the same clock as the synth's, and "Synth timing (ms)" moves both.
+- On the **build surface** soundfont voices sound as well.
+- Up to 48 notes of one soundfont sound together; one more takes the place of the oldest note that is dying away.
+
+**What TinySoundFont does not do**, so that you know what to expect of a file: the soundfont's "modulators" (finer rules some files use, for instance for how velocity opens the sound), its reverb and chorus, and compressed files. A file's own filter and envelopes are played.
+
+**The test soundfont.** `Temp/Soundfont 4g2/GeneralUser-GS.sf2` (GeneralUser GS, 287 presets) is in the repository. Bring it into your test project with Import…, and FluidR3GM and merlin from your Mac as you like.
+
+Not in this stage: a list of the presets in the inspector (the slot window has it); showing on a note which sound it has taken over from an earlier one; the sound of a soundfont voice in an exported sound file.
+
+### Testing stage 4g.2
+
+1. **First the repository, once.** See the reply in the chat of 9 Dec: `git fetch origin`, then `git reset --hard origin/main`, and no `git pull` before it.
+2. `./build.sh tests` should end with "All 397 checks passed"; please push the report. Section 33 is new: the soundfont engine and the sound that lasts. It also says how long reading the soundfont took and what 32 notes cost.
+3. Then the checklist of stage 4g.2 in the Claude doc "Maket — step 4: sign-off checklists". Again one for the ears.
+
+Tried on the virtual screen here: a soundfont in the test project, a voice put on the soundfont engine, slot 1 opened with the list of presets, "flu" typed and Flute clicked (the note shows `GeneralUser-GS.sf2 Flute`), Play pressed without a problem. Not tried there: Import… of a .sf2 through the file window, and anything by ear. What sounds is checked by playing GeneralUser GS into memory and measuring it: pitch to the cent, the glide, level and volume, the filter on both sides, where a note begins and how it ends.
+
 ## The repository
 
 ```
@@ -2007,6 +2075,7 @@ Source/             the application
   Audio/              the audio output: the device, and the call in which the synth fills each block
   Notation/           no interface code: which note and accidental a pitch is drawn as, the staves of each clef, how voices are stacked, the heads and accidentals of a chord, glides, the lines of marker names
 Resources/Fonts/    the Bravura music font (Steinberg, SIL Open Font License), built into the app
+ThirdParty/         code of others that is built into the app: TinySoundFont (Bernhard Schelling, MIT licence), which plays the soundfonts
 Max/                patches for Max that belong to Maket (the OSC logging patch, the bach.roll reference)
 Tests/              the console test program
 Measurements/       its reports
@@ -2023,5 +2092,7 @@ Maket is published under the GNU Affero General Public License, version 3 (see `
 The music signs are drawn with the Bravura font by Steinberg, which is built into the app under the SIL Open Font License (`Resources/Fonts/Bravura OFL.txt`). How notes are spelled, staves laid out, heads and accidentals placed and glides drawn follows the source of bach (GPL, version 3), read as a reference.
 
 `Temp/Soundfont 4g2/GeneralUser-GS.sf2` is GeneralUser GS by S. Christian Collins, a soundfont for the tests, under its own licence (the text is beside it). It is not built into the app.
+
+`ThirdParty/TinySoundFont/tsf.h` is TinySoundFont by Bernhard Schelling, based on SFZero by Steve Folta, under the MIT licence (the text is beside it). It is built into the app and plays the soundfonts.
 
 Nothing of conTimbre is in this repository or in the app. Each user needs their own conTimbre and points Maket at it.

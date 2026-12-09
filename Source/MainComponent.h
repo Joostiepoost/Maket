@@ -25,6 +25,7 @@
 #include "UI/SurfacePage.h"
 #include "Engine/OscScheduler.h"
 #include "Engine/Synth.h"
+#include "Engine/Soundfont.h"
 #include "Audio/AudioOutput.h"
 #include "UI/KeepAwake.h"
 #include "Model/Bindings.h"
@@ -147,6 +148,7 @@ private:
     maket::OscScheduler oscScheduler;           // sends OSC messages at their time, on a thread of its own
     maket::SoundPlayer soundPlayer;     // plays one sound file at a time (stage 3c); before the pages
     maket::SurfaceEngine surfaceEngine; // plays the build surface (stage 3d); before the pages
+    maket::SoundfontPlayer soundfonts;  // plays the soundfont voices (stage 4g.2); before the synth, which passes their notes on
     maket::Synth synth;                 // Maket's own sound (stage 2e); before the pages, which use it
     AudioOutput audioOutput { synth };
     KeepAwake keepAwake { oscScheduler };       // tells macOS not to slow Maket down while messages wait

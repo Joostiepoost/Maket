@@ -349,17 +349,20 @@ void testSlots (const juce::File& work, const juce::File& temp)
         roll.voices[1].engine = slots::engineId (VoiceEngine::midi);
         const auto engines = slots::enginesOf (roll);
         const auto prepared = maket::playing::prepare (roll, engines);
-        bool ok = prepared.conTimbre.numNotes() == 0 && prepared.synth.numNotes() == 0;
+        // (Stage 4g.2: the soundfont engine exists; its voice's note is ready for its player.)
+        bool ok = prepared.conTimbre.numNotes() == 0 && prepared.synth.numNotes() == 0 && prepared.soundfont.numNotes() == 1;
         maket::NoteBlock block;
         block.roll = std::make_shared<const Roll> (roll);
         block.length = 5000.0;
         const auto made = maket::rollOfNoteBlocks ({ block }, { "Flute", "Pad" });
-        ok = ok && made.roll.numNotes() == 0 && made.unknownVoices.isEmpty();
+        ok = ok && made.roll.numNotes() == 1 && made.roll.voices.back().numNotes() == 1 && made.unknownVoices.isEmpty();
         roll.voices[1].engine = slots::engineId (VoiceEngine::synth);
         block.roll = std::make_shared<const Roll> (roll);
         const auto one = maket::rollOfNoteBlocks ({ block }, { "Flute", "Pad" });
-        ok = ok && one.roll.numNotes() == 1 && ! slots::sounds (VoiceEngine::open) && slots::sounds (VoiceEngine::synth);
-        checkRow (ok, "A voice on the soundfont player, on VSTi/MIDI or on the open type is kept and shown, and silent when played, in a snippet and on the build surface, until its engine exists");
+        ok = ok && one.roll.numNotes() == 2 && ! slots::sounds (VoiceEngine::open) && ! slots::sounds (VoiceEngine::midi) && slots::sounds (VoiceEngine::synth)
+                && slots::sounds (VoiceEngine::soundfont);
+        checkRow (ok, "A voice on VSTi/MIDI or on the open type is kept and shown, and silent when played, in a snippet and on the build surface, until its engine exists; "
+                      "a voice on the soundfont player sounds from stage 4g.2 on");
     }
 
     line();
