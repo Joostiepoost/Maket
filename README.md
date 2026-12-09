@@ -2022,7 +2022,7 @@ A voice whose engine is **soundfont** now sounds: it plays the presets of SoundF
 
 - The preset's name alone (`Flute`) is enough: it is then looked for in every soundfont of the project.
 - Capitals do not matter. A preset that is not found plays the file's first preset; a file that is not in the project plays the preset from another file that has it, or the first file's first preset. A voice without any slot 1 plays the first preset of the first soundfont (in a General MIDI file: the piano), so a new soundfont voice sounds at once.
-- Without a soundfont in the project the voice is silent, and the bar says so when you press Play.
+- Without a soundfont in the project the voice is silent, and the bar says so when you press Play ("No soundfont in this project: Import… a .sf2 file.").
 
 **What the slots do on a soundfont voice.**
 
