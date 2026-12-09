@@ -6,4 +6,4 @@
 - Its licence is beside it, in `GeneralUser-GS LICENSE.txt` (GeneralUser GS License v2.0). It allows use in software projects and changing the bank or its packaging.
 - More of the author's work: https://www.schristiancollins.com
 
-**Only soundfonts whose licence allows passing them on belong in this folder.** Other soundfonts (merlin.sf2, FluidR3GM) stay on the Mac, outside the repository. merlin.sf2 stood here for a few commits on 9 Dec 2026 and was taken out again: its own text does not allow making it available to the public without permission.
+**Only soundfonts whose licence allows passing them on belong in this folder.** Other soundfonts (merlin.sf2, FluidR3GM) stay on the Mac, outside the repository. merlin.sf2 was pushed here on 9 Dec 2026 and taken out again the same day, out of the history as well: its own text does not allow making it available to the public without permission.
