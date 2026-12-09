@@ -1400,7 +1400,7 @@ void EditionPage::startPlaying (double from, bool follow, const maket::Roll* onl
     // Stage 4g.2: a voice on the soundfont engine without a soundfont in the project is silent; say so.
     if (auto* fonts = synth.soundfonts())
         if (fonts->fileNames().isEmpty() && std::find (transport.getEngines().begin(), transport.getEngines().end(), maket::playing::VoiceEngine::soundfont) != transport.getEngines().end())
-            setNotice (juce::String::fromUTF8 ("This project has no soundfont yet, so its soundfont voices are silent: bring a .sf2 file in with Importâ¦ in the library."), true);
+            setNotice (juce::String::fromUTF8 ("No soundfont in this project: Import\xe2\x80\xa6 a .sf2 file."), true);
     if (! follow) view.setPlayhead (cursor);        // prescheduled: the playhead stays where play began
     startTimer (follow ? 33 : 200);                 // prescheduled: only to keep a loop supplied and to notice the end
     updateBar();
