@@ -2022,4 +2022,6 @@ Maket is published under the GNU Affero General Public License, version 3 (see `
 
 The music signs are drawn with the Bravura font by Steinberg, which is built into the app under the SIL Open Font License (`Resources/Fonts/Bravura OFL.txt`). How notes are spelled, staves laid out, heads and accidentals placed and glides drawn follows the source of bach (GPL, version 3), read as a reference.
 
+`Temp/Soundfont 4g2/GeneralUser-GS.sf2` is GeneralUser GS by S. Christian Collins, a soundfont for the tests, under its own licence (the text is beside it). It is not built into the app.
+
 Nothing of conTimbre is in this repository or in the app. Each user needs their own conTimbre and points Maket at it.
