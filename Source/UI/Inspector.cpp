@@ -134,7 +134,28 @@ void Inspector::mouseDown (const juce::MouseEvent& e)
         for (size_t i = 0; i < valueBounds.size(); ++i)
             if (valueBounds[i].contains (e.getPosition()) && fields[i].commit)
             {
-                beginEditing ((int) i);
+                if (fields[i].choices.isEmpty()) { beginEditing ((int) i); return; }
+                // Stage 4g.1: a list under the field.
+                if (editing >= 0) endEditing (true);
+                if (i >= fields.size()) return;
+                juce::PopupMenu menu;
+                for (int c = 0; c < fields[i].choices.size(); ++c) menu.addItem (c + 1, fields[i].choices[c], true, fields[i].choices[c] == fields[i].value
+                                                                      || (fields[i].value.isNotEmpty() && fields[i].choices[c].startsWith (fields[i].value + " ")));
+                const auto choices = fields[i].choices;
+                const auto commit = fields[i].commit;
+                juce::Component::SafePointer<Inspector> safe (this);
+                const int index = (int) i;
+                menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (valueBounds[i])),
+                                    [safe, choices, commit, index] (int chosen)
+                                    {
+                                        if (chosen <= 0 || safe == nullptr) return;
+                                        const auto wrong = commit (choices[chosen - 1]);        // (this fills the fields anew)
+                                        if (safe == nullptr || wrong.isEmpty()) return;
+                                        safe->problemField = index;
+                                        safe->problem = wrong;
+                                        safe->layoutFields();
+                                        safe->repaint();
+                                    });
                 return;
             }
     takeKeys();

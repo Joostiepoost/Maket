@@ -41,6 +41,12 @@ public:
         juce::String label, value;
         /** Set for a value that can be typed: takes the typed text and returns what is wrong with it, or nothing. */
         std::function<juce::String (const juce::String& typed)> commit;
+        /** Stage 4g.1: when given, the value is chosen from this list instead of typed; `commit` gets the chosen word. */
+        juce::StringArray choices;
+
+        Field() = default;
+        Field (juce::String labelToShow, juce::String valueToShow, std::function<juce::String (const juce::String&)> onCommit = nullptr, juce::StringArray list = {})
+            : label (std::move (labelToShow)), value (std::move (valueToShow)), commit (std::move (onCommit)), choices (std::move (list)) {}
     };
     /** Shows what is selected as fields. `owner` names who filled it (see `onKey`); `note`: a few lines under the fields. */
     void showFields (const void* owner, const juce::String& kind, const juce::String& name, std::vector<Field> fields, const juce::String& note = {});

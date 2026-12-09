@@ -46,7 +46,9 @@ std::vector<VoiceEngine> defaultEngines (const Roll&);
     dB), from whatever range the roll's own slot table gives them: a roll with the project's table has both from
     0 to 1 (slot 3 then stands for -20 to +20 dB), an older roll from ScAst has them in those units already.
     The roll's entries for the two slots are taken out, so that doing it twice changes nothing. */
-void toEngineUnits (Roll&);
+void toEngineUnits (Roll&, bool gainInDecibels = true);
+/** Stage 4g.1. `gainInDecibels` false, for the synth's voices: slot 3 is their waveshape and stays as the roll
+    keeps it; only the level (slot 2) is brought to 0 to 127. */
 
 /** Stage 4e.8: the gain of conTimbre (slot 3) laid out in steps. The ePlayer takes a gain at once and leads it
     nowhere, so a rising or falling piece of the curve gets points along it, evenly spread and at most `step` ms

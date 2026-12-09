@@ -12,6 +12,9 @@
 #include <vector>
 
 #include "TestReport.h"
+#include "../Source/Model/SlotPlan.h"
+#include "../Source/Model/CurveEdit.h"
+#include "../Source/Model/Settings.h"
 #include "../Source/Model/Roll.h"
 #include "../Source/Model/Settings.h"
 #include "../Source/Formats/BachRoll.h"
@@ -483,5 +486,170 @@ void testSynth (const juce::File& temp)
                   "Play hands the synth its note on the clock of the commands (120 ms ahead, as for the ePlayer) and Stop silences the synth; a roll with only synth voices "
                   "plays without a single note command to the ePlayer; with every voice silent, play says that nothing plays");
     }
+    // --- Stage 4g.1: the synth's sounds ---
+    {
+        // How strong one frequency is between two moments (Goertzel), as a share of full scale.
+        auto strength = [] (const std::vector<float>& x, double hz, double fromMs, double toMs)
+        {
+            const int a = (int) (fromMs * rate / 1000.0), b = std::min ((int) x.size(), (int) (toMs * rate / 1000.0));
+            const double w = 2.0 * juce::MathConstants<double>::pi * hz / rate, coefficient = 2.0 * std::cos (w);
+            double s1 = 0.0, s2 = 0.0;
+            for (int i = a; i < b; ++i) { const double s0 = x[(size_t) i] + coefficient * s1 - s2; s2 = s1; s1 = s0; }
+            return 2.0 * std::sqrt (std::max (0.0, s1 * s1 + s2 * s2 - coefficient * s1 * s2)) / std::max (1, b - a);
+        };
+        const double hz = maket::Synth::frequencyOf (5700.0, 442.0);       // the A under middle C: 221 Hz
+        auto shaped = [&] (int shape)
+        {
+            auto n = tone (0.0, 1000.0, 5700.0, 127);
+            n.shape = shape;
+            return rendered ({ n }, 1.0, 512, 442.0, -6.0);
+        };
+        const auto sine = shaped (SynthNote::sine), triangle = shaped (SynthNote::triangle), saw = shaped (SynthNote::saw), square = shaped (SynthNote::square),
+                   noise = shaped (SynthNote::noise);
+        auto part = [&] (const std::vector<float>& x, int harmonic) { return strength (x, hz * harmonic, 200.0, 900.0) / std::max (1.0e-9, strength (x, hz, 200.0, 900.0)); };
+        // A sine has no overtones; a saw has all of them (the n-th at 1/n); a square the odd ones at 1/n; a triangle the odd ones at 1/n².
+        bool ok = part (sine, 2) < 0.01 && part (sine, 3) < 0.01
+                  && std::abs (part (saw, 2) - 0.5) < 0.05 && std::abs (part (saw, 3) - 1.0 / 3.0) < 0.05 && std::abs (part (saw, 5) - 0.2) < 0.04
+                  && part (square, 2) < 0.03 && std::abs (part (square, 3) - 1.0 / 3.0) < 0.05
+                  && part (triangle, 2) < 0.02 && std::abs (part (triangle, 3) - 1.0 / 9.0) < 0.03;
+        double noiseEnergy = 0.0;
+        for (int i = 9600; i < 43200; ++i) noiseEnergy += noise[(size_t) i] * noise[(size_t) i];
+        ok = ok && noiseEnergy > 100.0 && strength (noise, hz, 200.0, 900.0) < 0.05;
+        ok = ok && SynthNote::shapeNamed ("Saw") == SynthNote::saw && SynthNote::shapeNamed ("sawtooth") == SynthNote::saw && SynthNote::shapeNamed ("tri") == SynthNote::triangle
+                && SynthNote::shapeNamed ("square") == SynthNote::square && SynthNote::shapeNamed ("noise") == SynthNote::noise && SynthNote::shapeNamed ("flute") == SynthNote::sine
+                && SynthNote::shapeNamed ("") == SynthNote::sine && SynthNote::shapeNames().size() == 5;
+        checkRow (ok, "Stage 4g.1: a note of the synth starts as a sine, a triangle, a saw, a square or noise; each has the overtones it should (a saw all of them, a square "
+                      "and a triangle the odd ones), without the false tones a sharp edge would give");
+
+        // Slot 3: from sine (0) to saw (1) along the note.
+        auto n = tone (0.0, 1000.0, 5700.0, 127);
+        n.shape = SynthNote::square;        // the curve wins over the starting shape
+        n.morph = { { 0.0, 0.0, 0.0 }, { 1000.0, 1.0, 0.0 } };
+        const auto morphing = rendered ({ n }, 1.0, 512, 442.0, -6.0);
+        auto second = [&] (double from, double to) { return strength (morphing, 2.0 * hz, from, to) / std::max (1.0e-9, strength (morphing, hz, from, to)); };
+        ok = second (20.0, 120.0) < 0.06 && second (450.0, 550.0) > 0.14 && second (450.0, 550.0) < 0.26 && second (880.0, 980.0) > 0.4;
+        // The first partial never dips on the way (a rising saw would cancel the sine near the middle).
+        for (double at = 50.0; at < 900.0; at += 50.0) ok = ok && strength (morphing, hz, at, at + 100.0) > 0.55 * strength (morphing, hz, 50.0, 150.0);
+        checkRow (ok, "The waveshape curve leads the note from a sine (0) to a saw (1): its overtones come in along the note");
+
+        // The filter: slot 4 names it, slot 5 is its cutoff (0 to 1 is 20 Hz to 20 kHz), slot 6 its resonance.
+        auto filtered = [&] (int filter, double cutoff, double resonance)
+        {
+            auto f = tone (0.0, 1000.0, 5700.0, 127);
+            f.shape = SynthNote::saw;
+            f.filter = filter;
+            f.cutoff = { { 0.0, cutoff, 0.0 } };
+            if (resonance > 0.0) f.resonance = { { 0.0, resonance, 0.0 } };
+            return rendered ({ f }, 1.0, 512, 442.0, -6.0);
+        };
+        const auto low = filtered (SynthNote::lowPass, 0.4, 0.0);         // 320 Hz
+        const auto high = filtered (SynthNote::highPass, 0.7, 0.0);       // 2560 Hz
+        const auto band = filtered (SynthNote::bandPass, std::log2 (3.0 * hz / 20.0) / 10.0, 0.9);     // at the third overtone, ringing
+        auto abs = [&] (const std::vector<float>& x, int harmonic) { return strength (x, hz * harmonic, 200.0, 900.0); };
+        ok = abs (low, 1) > 0.6 * abs (saw, 1) && abs (low, 8) < 0.1 * abs (saw, 8)
+             && abs (high, 1) < 0.05 * abs (saw, 1) && abs (high, 20) > 0.5 * abs (saw, 20)
+             && abs (band, 3) > 2.0 * abs (saw, 3) && abs (band, 1) < 0.6 * abs (saw, 1) && abs (band, 12) < 0.6 * abs (saw, 12)
+             && std::abs (maket::Synth::cutoffHz (0.0) - 20.0) < 1.0e-9 && std::abs (maket::Synth::cutoffHz (0.5) - 640.0) < 1.0e-6 && std::abs (maket::Synth::cutoffHz (1.0) - 20480.0) < 1.0e-6
+             && SynthNote::filterNamed ("lp") == SynthNote::lowPass && SynthNote::filterNamed ("HP") == SynthNote::highPass && SynthNote::filterNamed ("bandpass") == SynthNote::bandPass
+             && SynthNote::filterNamed ("") == SynthNote::noFilter;
+        // A cutoff that moves: the same note opens up.
+        auto sweep = tone (0.0, 1000.0, 5700.0, 127);
+        sweep.shape = SynthNote::saw;
+        sweep.filter = SynthNote::lowPass;
+        sweep.cutoff = { { 0.0, 0.3, 0.0 }, { 1000.0, 0.9, 0.0 } };
+        const auto opening = rendered ({ sweep }, 1.0, 512, 442.0, -6.0);
+        ok = ok && strength (opening, 8.0 * hz, 50.0, 250.0) < 0.3 * strength (opening, 8.0 * hz, 750.0, 950.0);
+        checkRow (ok, "The filter: low pass takes the high overtones away, high pass the low ones, band pass keeps what lies around its cutoff, and resonance lifts it; "
+                      "the cutoff runs from 20 Hz (0) to 20 kHz (1) in even steps per octave and can move along the note");
+
+        // Attack and release, as the preferences set them.
+        auto slow = [&] (double attack, double release)
+        {
+            maket::Synth synth;
+            synth.prepare (rate);
+            synth.setLevel (-6.0);
+            synth.setEnvelope (attack, release);
+            synth.addNotes ({ tone (0.0, 500.0, 5700.0, 127) });
+            std::vector<float> out ((size_t) rate, 0.0f);
+            for (int done = 0; done < (int) rate; done += 512) synth.render (out.data() + done, nullptr, std::min (512, (int) rate - done), done * 1000.0 / rate);
+            return out;
+        };
+        const auto standard = slow (maket::Synth::attackMs, maket::Synth::releaseMs), swelling = slow (200.0, 400.0);
+        auto peak = [] (const std::vector<float>& x, double fromMs, double toMs)
+        {
+            float most = 0.0f;
+            for (int i = (int) (fromMs * rate / 1000.0); i < (int) (toMs * rate / 1000.0); ++i) most = std::max (most, std::abs (x[(size_t) i]));
+            return (double) most;
+        };
+        ok = peak (standard, 30.0, 60.0) > 0.45 && peak (swelling, 30.0, 60.0) < 0.2 && peak (swelling, 300.0, 400.0) > 0.45
+             && peak (standard, 600.0, 700.0) < 0.001 && peak (swelling, 600.0, 700.0) > 0.1 && peak (swelling, 950.0, 1000.0) < 0.001;
+        checkRow (ok, "The fade at a note's start and at its end are preferences (10 and 50 ms as they were); longer ones make the note swell and die away");
+    }
+
+    // --- Stage 4g.1: from the roll's slots to the synth ---
+    {
+        maket::Roll roll;
+        maket::HeaderEntry table;
+        table.name = "slotinfo";
+        roll.header.push_back (table);
+        roll.slotInfo = maket::slots::Plan().slotInfo();
+        maket::Voice voice;
+        voice.name = "Lead";
+        voice.engine = "synth";
+        maket::Chord chord;
+        chord.onset = 1000.0;
+        maket::Note note;
+        note.cents = 6000.0;
+        note.duration = 2000.0;
+        note.velocity = 100;
+        auto word = [] (int number, const char* text)
+        {
+            maket::SlotValue slot;
+            slot.number = number;
+            slot.content.items.push_back (maket::Llll::makeSymbol (text));
+            return slot;
+        };
+        note.slots.push_back (word (1, "saw"));
+        maket::curves::setPoints (note, 2, { { 0.0, 0.5, 0.0 }, { 2000.0, 1.0, 0.0 } });
+        maket::curves::setPoints (note, 3, { { 0.0, 0.0, 0.0 }, { 2000.0, 1.0, 0.0 } });
+        note.slots.push_back (word (4, "lp"));
+        maket::curves::setPoints (note, 5, { { 0.0, 0.2, 0.0 }, { 2000.0, 0.8, 0.0 } });
+        maket::curves::setPoints (note, 6, { { 0.0, 0.25, 0.0 }, { 2000.0, 0.25, 0.0 } });
+        std::stable_sort (note.slots.begin(), note.slots.end(), [] (const maket::SlotValue& a, const maket::SlotValue& b) { return a.number < b.number; });
+        chord.notes.push_back (note);
+        voice.chords.push_back (chord);
+        roll.voices.push_back (voice);
+        const std::vector<VoiceEngine> engines { VoiceEngine::synth };
+
+        const auto direct = maket::playing::synthNotesForPass (roll, engines, 0.0, forever);
+        const auto prepared = maket::playing::synthNotesForPass (maket::playing::prepare (roll, engines), 0.0, forever);
+        auto right = [] (const std::vector<SynthNote>& notes)
+        {
+            if (notes.size() != 1) return false;
+            const auto& n = notes[0];
+            return n.shape == SynthNote::saw && n.filter == SynthNote::lowPass
+                   && n.levels.size() == 2 && std::abs (n.levels[0].value - 63.5) < 0.01 && std::abs (n.levels[1].value - 127.0) < 0.01      // the level from 0 to 127
+                   && n.morph.size() == 2 && std::abs (n.morph[1].value - 1.0) < 1.0e-9                                                       // the waveshape as kept, not in dB
+                   && n.cutoff.size() == 2 && std::abs (n.cutoff[0].value - 0.2) < 1.0e-9 && n.resonance.size() == 2 && std::abs (n.resonance[0].value - 0.25) < 1.0e-9;
+        };
+        bool ok = right (direct) && right (prepared);
+        // Entered in the middle of the note: cutoff and level go on from the value they have there.
+        const auto late = maket::playing::synthNotesForPass (maket::playing::prepare (roll, engines), 2000.0, forever);
+        ok = ok && late.size() == 1 && std::abs (late[0].start - 2000.0) < 1.0e-9 && std::abs (late[0].cutoff[0].value - 0.5) < 1.0e-9 && std::abs (late[0].cutoff[0].ms) < 1.0e-9
+                && std::abs (late[0].cutoff.back().ms - 1000.0) < 1.0e-9 && std::abs (late[0].levels[0].value - 95.25) < 0.01;
+        // A note without a filter named does not carry cutoff curves; one without slot 1 is a sine.
+        maket::Roll bare = roll;
+        bare.voices[0].chords[0].notes[0].slots.erase (std::remove_if (bare.voices[0].chords[0].notes[0].slots.begin(), bare.voices[0].chords[0].notes[0].slots.end(),
+                                                                       [] (const maket::SlotValue& slot) { return slot.number == 1 || slot.number == 4; }),
+                                                       bare.voices[0].chords[0].notes[0].slots.end());
+        const auto plainNote = maket::playing::synthNotesForPass (bare, engines, 0.0, forever);
+        maket::Settings settings (temp.getChildFile ("settings synth 4g1.json"));
+        ok = ok && plainNote.size() == 1 && plainNote[0].shape == SynthNote::sine && plainNote[0].filter == SynthNote::noFilter && plainNote[0].cutoff.empty()
+                && settings.getInt ("synthAttack") == 10 && settings.getInt ("synthRelease") == 50 && settings.set ("synthAttack", "0").failed() && settings.set ("synthRelease", "400").wasOk();
+        checkRow (ok, "A synth voice's note carries its sound from its slots: slot 1 the starting waveshape, slot 3 the curve from sine to saw, slot 4 the filter, slot 5 its "
+                      "cutoff, slot 6 its resonance; the level curve is read from 0 to 127 on both ways to the synth (on the way play takes it was read 127 times too "
+                      "soft until this stage); playing from the middle of a note goes on from the values of that moment");
+    }
+
     line();
 }

@@ -146,6 +146,19 @@ namespace
             }
         }
 
+        // Stage 4g.1: the synth's cutoff and resonance (slots 5 and 6) go on from the value they have at the new head.
+        if (cutStart)
+            for (int number : { 5, 6 })
+                if (auto* slot = slotOf (note, number))
+                {
+                    const auto points = pointsOf (slot->content);
+                    if (points.size() < 2 || points.front().x >= start) continue;
+                    std::vector<Point> cut { { 0.0, valueAt (points, start), 0.0 } };
+                    for (const auto& p : points)
+                        if (p.x > start) cut.push_back ({ p.x - start, p.y, p.slope });
+                    slot->content = asContent (cut);
+                }
+
         note.duration = newLength;
     }
 }
@@ -184,12 +197,12 @@ std::vector<VoiceEngine> defaultEngines (const Roll& roll)
     return engines;
 }
 
-void toEngineUnits (Roll& roll)
+void toEngineUnits (Roll& roll, bool gainInDecibels)
 {
     double low2 = 0.0, high2 = 127.0, low3 = 0.0, high3 = 0.0;
     const auto isCurve = [&roll] (int number) { const auto* info = roll.slot (number); return info != nullptr && info->type == "function"; };
     const bool level = isCurve (2) && slots::rangeOf (roll, 2, low2, high2) && ! slots::isRange (low2, high2, 0.0, 127.0);
-    const bool gain = isCurve (3) && slots::rangeOf (roll, 3, low3, high3) && slots::isRange (low3, high3, 0.0, 1.0);
+    const bool gain = gainInDecibels && isCurve (3) && slots::rangeOf (roll, 3, low3, high3) && slots::isRange (low3, high3, 0.0, 1.0);
     if (level || gain)
         for (auto& voice : roll.voices)
             for (auto& chord : voice.chords)
@@ -205,7 +218,7 @@ void toEngineUnits (Roll& roll)
                         }
                     }
     for (auto it = roll.slotInfo.begin(); it != roll.slotInfo.end();)
-        it = (it->number == 2 || it->number == 3) ? roll.slotInfo.erase (it) : std::next (it);
+        it = (it->number == 2 || (it->number == 3 && gainInDecibels)) ? roll.slotInfo.erase (it) : std::next (it);
 }
 
 void gainInSteps (Roll& roll, double step)
@@ -249,7 +262,7 @@ Roll forEngine (const Roll& roll, const std::vector<VoiceEngine>& engines, Voice
     result.voices.reserve (roll.voices.size());
     for (size_t v = 0; v < roll.voices.size(); ++v)
         result.voices.push_back ((v < engines.size() ? engines[v] : VoiceEngine::conTimbre) == which ? roll.voices[v] : roll.voices[v].withoutChords());
-    toEngineUnits (result);
+    toEngineUnits (result, which != VoiceEngine::synth);       // (the synth reads slot 3 as its waveshape, from 0 to 1)
     return result;
 }
 
@@ -394,6 +407,28 @@ namespace
 
     std::vector<SynthNote> synthNotesOf (const Roll& part)
     {
+        // Stage 4g.1: the sound. Slot 1 names the waveshape, slot 4 the filter; slots 3, 5 and 6 are curves, read
+        // from 0 to 1 by the range the roll's table names for them.
+        auto firstWord = [] (const Note& note, int number)
+        {
+            const auto* slot = note.slot (number);
+            if (slot == nullptr) return juce::String();
+            auto word = [] (const juce::String& text) { return text.trim().upToFirstOccurrenceOf (" ", false, false); };
+            for (const auto& item : slot->content.items)
+            {
+                if (item.isSymbol()) return word (item.text);
+                if (item.isList() && item.size() > 0 && item.items[0].isSymbol()) return word (item.items[0].text);
+            }
+            return juce::String();
+        };
+        auto curve = [&part] (const Note& note, int number, std::vector<SynthNote::LevelPoint>& into)
+        {
+            const auto* slot = note.slot (number);
+            if (slot == nullptr) return;
+            double low = 0.0, high = 1.0;
+            if (! slots::rangeOf (part, number, low, high) || high <= low) { low = 0.0; high = 1.0; }
+            for (const auto& p : pointsOf (slot->content)) into.push_back ({ p.x, juce::jlimit (0.0, 1.0, (p.y - low) / (high - low)), p.slope });
+        };
         std::vector<SynthNote> notes;
         for (const auto& voice : part.voices)
             for (const auto& chord : voice.chords)
@@ -409,6 +444,10 @@ namespace
                         for (const auto& b : note.breakpoints) n.glide.push_back ({ b.position, b.cents, b.slope });
                     if (const auto* slot = note.slot (2))
                         for (const auto& p : pointsOf (slot->content)) n.levels.push_back ({ p.x, p.y, p.slope });
+                    n.shape = SynthNote::shapeNamed (firstWord (note, 1));
+                    n.filter = SynthNote::filterNamed (firstWord (note, 4));
+                    curve (note, 3, n.morph);
+                    if (n.filter != SynthNote::noFilter) { curve (note, 5, n.cutoff); curve (note, 6, n.resonance); }
                     notes.push_back (std::move (n));
                 }
         std::stable_sort (notes.begin(), notes.end(), [] (const SynthNote& a, const SynthNote& b) { return a.start < b.start; });
@@ -447,6 +486,7 @@ Prepared prepare (const Roll& roll, const std::vector<VoiceEngine>& engines, dou
     for (size_t v = 0; v < playing.voices.size(); ++v)                      // what is left becomes the synth's roll, without another copy
         if ((v < engines.size() ? engines[v] : VoiceEngine::conTimbre) != VoiceEngine::synth)
             playing.voices[v].chords.clear();
+    toEngineUnits (playing, false);         // stage 4g.1: the synth's level from 0 to 127, as on the unprepared way (it was left out here)
     prepared.synth = std::move (playing);
     prepared.programsAndGains = programsAndGainsOf (prepared.conTimbre);
     return prepared;

@@ -292,6 +292,9 @@ PreferencesPage::Layout PreferencesPage::computeLayout (int width) const
     }
 
     const auto& all = maket::Settings::all();
+    // (A place for every setting first: a group's settings need not stand together in the list. Until stage 4g.1
+    //  a setting listed after another group's took that one's place, and the gain step stood under "Tuning".)
+    l.rowBounds.insertMultiple (0, juce::Rectangle<int>(), (int) all.size());
     for (const auto& group : groups)
     {
         y += 14;

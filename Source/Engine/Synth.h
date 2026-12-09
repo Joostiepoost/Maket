@@ -41,6 +41,20 @@ struct SynthNote
 
     struct LevelPoint { double ms = 0.0, value = 0.0, slope = 0.0; };           // ms after the start; 0 to 127
     std::vector<LevelPoint> levels;                                             // empty: the level is that of the velocity alone
+
+    // Stage 4g.1: the sound.
+    enum Shape { sine = 0, triangle, saw, square, noise };
+    int shape = sine;                       // what the note starts as (slot 1)
+    std::vector<LevelPoint> morph;          // slot 3: from sine (0) to saw (1) along the note; empty: the shape above
+    enum Filter { noFilter = 0, lowPass, highPass, bandPass };
+    int filter = noFilter;                  // slot 4
+    std::vector<LevelPoint> cutoff;         // slot 5: 0 to 1, 20 Hz to 20 kHz in even steps per octave; empty: the middle (about 640 Hz)
+    std::vector<LevelPoint> resonance;      // slot 6: 0 to 1; empty: none
+
+    /** "saw", "Sawtooth", "tri" … -> the shape; a word that names none is a sine. "lp", "lowpass" … -> the filter. */
+    static int shapeNamed (const juce::String&);
+    static int filterNamed (const juce::String&);
+    static const juce::StringArray& shapeNames();
 };
 
 /** Something that takes notes to sound them: the synth, or a stand-in for the console checks. */
@@ -68,6 +82,12 @@ public:
     void setStandardPitch (double hz)               { standardPitch.store (hz); }
     /** The level of one note at full velocity, in dB under full scale. */
     void setLevel (double dB)                       { gain.store (std::pow (10.0, dB / 20.0)); }
+    /** Stage 4g.1: the fade at a note's start and at its end, in ms (1 or more). */
+    void setEnvelope (double attack, double release)    { attackTime.store (std::max (1.0, attack)); releaseTime.store (std::max (1.0, release)); }
+    /** The value of a curve of points (0 when it has none) at a time after the note's start. */
+    static double curveAt (const std::vector<SynthNote::LevelPoint>&, double ms);
+    /** The frequency a cutoff from 0 to 1 stands for. */
+    static double cutoffHz (double zeroToOne)       { return 20.0 * std::pow (2.0, 10.0 * juce::jlimit (0.0, 1.0, zeroToOne)); }
 
     void addNotes (std::vector<SynthNote> notes) override;
     void allNotesOff() override;
@@ -93,6 +113,8 @@ private:
         double lastAmplitude = 0.0, lastIncrement = 0.0;
         bool started = false, cut = false;
         double cutAt = 0.0;
+        double ic1 = 0.0, ic2 = 0.0;        // the filter's memory (stage 4g.1)
+        juce::uint32 seed = 0x9e3779b9u;    // of the noise
     };
 
     juce::CriticalSection lock;
@@ -100,7 +122,7 @@ private:
     std::vector<Voice> voices;              // what sounds
     std::vector<SynthNote> finished;        // set aside in the audio thread, freed outside it
     double sampleRate = 48000.0;
-    std::atomic<double> standardPitch { 442.0 }, gain { 0.125 };
+    std::atomic<double> standardPitch { 442.0 }, gain { 0.125 }, attackTime { attackMs }, releaseTime { releaseMs };
     std::atomic<bool> offWanted { false };
 
     JUCE_DECLARE_NON_COPYABLE (Synth)

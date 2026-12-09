@@ -79,8 +79,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 4c | The keyboard and linear editing. In parts: **4c.1** the paper scrolls along with a drag; the arrows on notes (onset, duration, pitch, octave), ⌃A to ⌃G, the next spelling of a pitch, Snap Pitch To Grid, Retranscribe Pitches; the selection sounds on ⌥V and with ⌘-click on empty paper; **4c.2** what the test of 4c.1 found (keys on the Mac, the pointer of a trim, the larger signs), the time grid and its snapping, the View settings, entry note by note (linear editing) with the digit row of an azerty keyboard | 4c.1 tested by Joost on 1 Dec; 4c.2 tested by Joost on 1 Dec |
 | 4d | Copy and paste, align, groups. In parts: **4d.1** what the test of 4c.2 left (settings kept after quitting; letters do nothing inside entry note by note); cut, copy, paste where the mouse is, at the original times and in place of the selection, also from one snippet to another; align and distribute in time; legato (with a key); ripple delete. **4d.2** bach's groups (⌘G), read from and written to bach's files, selected together and shown as beams; align in time and merge into one chord (⌥⌘Y) | 4d.1 tested by Joost on 1 Dec; 4d.2 tested by Joost on 2 Dec |
 | 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities and to the level curve; **4e.8** a roll that goes out (the numbers its curves are written in), and the gain of conTimbre in steps; **4e.9** a wizard for rolls that come in | 4e.1 and 4e.2 tested by Joost on 6 Dec, 4e.3, 4e.4 and 4e.5 on 7 Dec, 4e.6, 4e.7, 4e.8 and 4e.9 on 8 Dec |
-| 4f | Voices and markers, in parts: **4f.1** the voices (their menu, clefs, names, order, ensembles, the space between them); **4f.2** markers; **4f.3** markers selected, time signatures and tempi | 4f.1 and 4f.2 tested by Joost on 9 Dec; 4f.3 built 9 Dec |
-| 4g | The soundfont engine (.sf2), and the synth's sounds | |
+| 4f | Voices and markers, in parts: **4f.1** the voices (their menu, clefs, names, order, ensembles, the space between them); **4f.2** markers; **4f.3** markers selected, time signatures and tempi | 4f.1, 4f.2 and 4f.3 tested by Joost on 9 Dec |
+| 4g | The synth's sounds and the soundfont engine, in parts: **4g.1** the synth's sounds (waveshapes, the curve from sine to saw, the filter, fade in and out); **4g.2** the soundfont engine (.sf2) | 4g.1 built 9 Dec |
 | 4h | The closing test of step 4: a passage written from scratch on several engines, reopened and exported to bach | |
 | 5 | Slot list and data: the project's slots, all built types, import mapping | |
 | 6 | Slot editing: slot window, slot layer, function editor, dynamics slot | |
@@ -1823,7 +1823,7 @@ All 363 checks passed on Joost's Mac and the checklist is OK. Three things chang
 - **A curve whose range the file does not name** gets a line of its own with a range filled in from what its numbers look like (0 to 1, -20 to 20, 0 to 127); type another if you know better.
 - **The box** under the choices tells, file by file, what they give: every voice with its engine, and with the project's table whether it fits or what would be lost ("slot 7 (remarks, text): 1 note loses it"). It changes as you choose. Nothing is done before you press Import.
 - **Keep as preset**: type a name and the choices are kept under it with the project; the list at the top offers the presets, "The choices made last", and "As before". Remove preset takes the chosen one away.
-- **The tick at the bottom** makes later imports go without asking, with these choices. Utilities > Preferences > Import and export > "Ask how a roll comes in at every import" switches the window on again.
+- **The tick at the bottom** makes later imports go without asking, with these choices. Utilities > Preferences > Import and export > "Ask at every import" switches the window on again.
 
 The choices a snippet came in with are kept with it. **Update from its file** (right button on a snippet in the library) brings a changed file in by the same choices, without asking.
 
@@ -1952,6 +1952,43 @@ Not in this stage: a rectangle dragged over the paper selects notes, not markers
 2. Then the checklist of stage 4f.3 in the Claude doc "Maket — step 4: sign-off checklists".
 
 Tried on the virtual screen here: a click selects a marker and the inspector shows it; Role ▸ Time Signature… opens its question; "7 8" typed in the inspector's field shows at the marker; a second marker selected and deleted with ⌫. Found there and corrected: the question's field did not have the keyboard, so typing went nowhere; it now has it, with the value selected. That correction itself was not tried on the screen again. Not tried: Tempo…, ⇧-click on a second marker, the name and the time typed in the inspector.
+
+### After the test of 4f.3 (9 Dec)
+
+All 381 checks passed on Joost's Mac and the checklist is OK. One answer changed something: the marker's role in the inspector is now **chosen from a list** instead of typed as a word. That an added marker is named after its place in time, and not after the last name, stays.
+
+## Using stage 4g.1
+
+**The synth has sounds.** Until now a voice on Maket's synth played a sine and nothing else. From this stage a note on a synth voice carries its sound in its slots, as the slot table of 3 December planned it:
+
+| Slot | Key | On a synth voice | What it takes |
+|---|---|---|---|
+| 1 | T | sound | the waveshape the note starts as: `sine`, `triangle`, `saw`, `square` or `noise`. Empty, or a word the synth does not know, is a sine. |
+| 2 | M | amplitude | the level along the note (as before) |
+| 3 | V | waveshape | a curve from 0 to 1 that leads the note **from a sine (0) to a saw (1)**. When a note has this curve, it decides the shape and slot 1 is not looked at. |
+| 4 | O | filter type | `lp` (low pass), `hp` (high pass) or `bp` (band pass). Empty: no filter. |
+| 5 | P | cutoff | a curve from 0 to 1: **0 is 20 Hz, 1 is 20 kHz**, in even steps per octave (0.5 is 640 Hz). Without a curve the cutoff stands at 0.5. |
+| 6 | I | resonance | a curve from 0 to 1: 0 is none, 1 rings at the cutoff. |
+
+- **In the inspector** the sound (slot 1) and the filter type (slot 4) of a selected note on a synth voice are **chosen from a list**: click the field. They can still be typed in their slot windows (T and O), and for several notes at once there.
+- Slots 5 and 6 only count when slot 4 names a filter.
+- The waves are made without the false tones a sharp edge gives at high pitches, so a high saw stays clean.
+- Playing from the middle of a note goes on from the values its curves have at that moment.
+- **Fade in and fade out.** Utilities > Preferences > Sound from Maket has two new settings: "Synth fade in (ms)" (10) and "Synth fade out (ms)" (50), the values the synth always had. Longer ones make every synth note swell and die away. They are preferences of the Mac, not of a note.
+
+**Two faults found on the way and corrected.**
+
+- On the way Play takes, a synth voice's **level curve** (slot 2) was read as 0 to 1 of 127 instead of 0 to 127: a synth note with a level curve played about 127 times too soft, as good as silent. It is read rightly now. (The checks only covered the other way to the synth; a check now covers both.)
+- On the Preferences page a setting that was added later took the place of another group's: since 4e.8 "Gain curve: a value every (ms)" stood under "Tuning" and "Standard pitch" under "Sound from Maket". Every setting stands under its own heading again. Two labels that were cut off are shorter: "Ask at every import".
+
+Not in this stage: the soundfont engine (4g.2); a filter on conTimbre voices; drawing the sound's name beside a synth note other than as the slot 1 text already shown.
+
+### Testing stage 4g.1
+
+1. `./build.sh tests` should end with "All 386 checks passed"; please push the report. Section 10 (Maket's own sound) has five new rows.
+2. Then the checklist of stage 4g.1 in the Claude doc "Maket — step 4: sign-off checklists". This stage is one for the ears: nothing of it could be listened to here.
+
+Tried on the virtual screen here: a voice put on the synth, its note's sound chosen from the inspector's list (saw) and its filter (bp, then "no filter", which empties the slot); the Preferences page with every setting under its own heading and the two new ones. What the sounds are is checked by measuring them (the strength of each overtone of each wave, what each filter takes away), not by ear.
 
 ## The repository
 

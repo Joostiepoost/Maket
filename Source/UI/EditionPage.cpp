@@ -1,5 +1,6 @@
 // EditionPage.cpp
 
+#include "../Engine/Synth.h"
 #include "EditionPage.h"
 #include "../Model/SlotClip.h"
 #include "Keys.h"
@@ -1370,6 +1371,7 @@ void EditionPage::startPlaying (double from, bool follow, const maket::Roll* onl
     scheduler.setPlayer (settings.get ("ePlayerHost"), settings.getInt ("ePlayerPort"));
     synth.setStandardPitch (standardPitch());
     synth.setLevel (settings.getDouble ("synthLevel"));
+    synth.setEnvelope (settings.getDouble ("synthAttack"), settings.getDouble ("synthRelease"));
     transport.setSynthOffset (settings.getDouble ("synthOffset"));
     transport.setGainStep (settings.getDouble ("gainStep"));
     transport.setVoiceTable (projectVoices ? projectVoices() : juce::StringArray());       // one project, one orchestra
@@ -3326,6 +3328,7 @@ void EditionPage::refreshInspector()
             const auto value = maket::markers::valueText (marker);
             fields.push_back ({ "Role", role, [set, value] (const juce::String& typed)
             {
+                // (stage 4g.1: chosen from a list; the words are bach's own)
                 const auto wanted = typed.trim().toLowerCase();
                 return set ("Marker Role", [&] (maket::Roll& r, int& at)
                 {
@@ -3334,13 +3337,13 @@ void EditionPage::refreshInspector()
                                     : wanted == "tempo"   ? (r.markers[(size_t) at].role == "tempo" && value.isNotEmpty() ? value : juce::String ("1/4 60")) : juce::String();
                     return maket::markers::setRole (r, at, wanted, with);
                 });
-            } });
+            }, maket::markers::allRoles() });
             if (role == "timesig" || role == "tempo")
                 fields.push_back ({ role == "timesig" ? "Time signature" : "Tempo", value, [set, role] (const juce::String& typed)
                 {
                     return set (role == "timesig" ? "Time Signature" : "Tempo", [&] (maket::Roll& r, int& at) { return maket::markers::setRole (r, at, role, typed); });
                 } });
-            note = juce::String::fromUTF8 ("Drag it to move it; \xe2\x8c\xab deletes it. Role: none, barline, division, subdivision, timesig or tempo. "
+            note = juce::String::fromUTF8 ("Drag it to move it; \xe2\x8c\xab deletes it. The role is chosen from a list. "
                                            "A time signature is typed as 3 4, a tempo as 60 (a quarter note) or 1/8 72.");
         }
         else
@@ -3517,8 +3520,17 @@ void EditionPage::refreshInspector()
                 }
                 const int number = shown.number;
                 const auto kindOfSlot = shown.kind;
-                fields.push_back ({ label, value, [this, first, number, kindOfSlot] (const juce::String& typedText)
+                // Stage 4g.1: on a synth voice the waveshape (slot 1) and the filter (slot 4) are chosen from a list.
+                juce::StringArray choices;
+                if (maket::slots::enginesOf (roll)[(size_t) first.voice] == maket::slots::VoiceEngine::synth)
                 {
+                    if (number == 1) choices = maket::SynthNote::shapeNames();
+                    if (number == 4) choices = { "no filter", "lp  (low pass)", "hp  (high pass)", "bp  (band pass)" };
+                }
+                fields.push_back ({ label, value, [this, first, number, kindOfSlot] (const juce::String& given)
+                {
+                    // (A choice of the list is its first word; "no filter" empties the slot.)
+                    const auto typedText = given.startsWith ("no filter") ? juce::String() : given.contains ("  (") ? given.upToFirstOccurrenceOf (" ", false, false) : given;
                     juce::String wrong;
                     change ("Slot " + juce::String (number), [&] (maket::Roll& r, maket::RollSelection&)
                     {
@@ -3528,7 +3540,7 @@ void EditionPage::refreshInspector()
                         return set.wasOk() && different;
                     });
                     return wrong;
-                } });
+                }, choices });
             }
         }
         else

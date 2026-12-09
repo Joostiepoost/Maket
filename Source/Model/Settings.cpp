@@ -43,7 +43,7 @@ const std::vector<SettingInfo>& Settings::all()
 
         { "ePlayerPort", "conTimbre ePlayer (OSC)", "Port", SettingKind::port, "46001", false,
           "The port on which the Max patch listens for the ePlayer's messages (its udpreceive object)." },
-        { "importAsk", "Import and export", "Ask how a roll comes in at every import", SettingKind::onOff, "on", false,
+        { "importAsk", "Import and export", "Ask at every import", SettingKind::onOff, "on", false,
           "On: Import shows a window with the choices for the rolls you bring in (the engine of every voice, conTimbre voice names, the slot table). "
           "Off: rolls come in at once with the choices made last. The window itself has a tick that switches this off; here you switch it on again." },
         { "gainStep", "conTimbre ePlayer (OSC)", "Gain curve: a value every (ms)", SettingKind::step, "100", false,
@@ -67,6 +67,10 @@ const std::vector<SettingInfo>& Settings::all()
         { "synthOffset", "Sound from Maket", "Synth timing (ms)", SettingKind::milliseconds, "0", false,
           "Moves the synth in time against the ePlayer: a positive number makes the synth later, a negative one earlier. "
           "At 0 a synth note sounds at the very moment its command would leave for the ePlayer, which then still needs a moment of its own." },
+        { "synthAttack", "Sound from Maket", "Synth fade in (ms)", SettingKind::duration, "10", false,
+          "How long a note of Maket's synth takes to come up to its level. 10 is a soft start without a click; 1 is as hard as it gets; long values make swells." },
+        { "synthRelease", "Sound from Maket", "Synth fade out (ms)", SettingKind::duration, "50", false,
+          "How long a note of Maket's synth takes to die away after its end." },
 
         { "newNoteLength", "Editing a roll", "Length of a new note (ms)", SettingKind::duration, "", true,
           "How long a note is that you add with a double click on empty paper. Not set: a twentieth of the time the paper shows "

@@ -1080,6 +1080,7 @@ void SurfacePage::playOrStop()
         scheduler.setPlayer (settings.get ("ePlayerHost"), settings.getInt ("ePlayerPort"));
         synth.setStandardPitch (project.getStandardPitch());
         synth.setLevel (settings.getDouble ("synthLevel"));
+        synth.setEnvelope (settings.getDouble ("synthAttack"), settings.getDouble ("synthRelease"));
         transport.setRoll (made.roll);
         transport.setEngines (made.engines);
         transport.setSynthOffset (settings.getDouble ("synthOffset"));
