@@ -42,6 +42,8 @@ void fit (const Roll& roll, RollSelection& selection)
     for (auto it = selection.notes.begin(); it != selection.notes.end();)
         it = noteAt (roll, *it) == nullptr ? selection.notes.erase (it) : std::next (it);
     if (selection.voice >= (int) roll.voices.size()) selection.voice = -1;
+    for (auto it = selection.voices.begin(); it != selection.voices.end();)
+        it = (selection.voice < 0 || *it < 0 || *it >= (int) roll.voices.size() || *it == selection.voice) ? selection.voices.erase (it) : std::next (it);
     if (selection.voice >= 0) selection.notes.clear();
 
     // Stage 4e.2: points of notes that are gone, or that their note no longer has; and never points and notes at once.

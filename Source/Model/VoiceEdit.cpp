@@ -270,6 +270,39 @@ juce::Result joinWithNext (Roll& roll, int voice)
     return juce::Result::ok();
 }
 
+juce::Result joinVoices (Roll& roll, const std::vector<int>& selected)
+{
+    if (selected.size() < 2) return juce::Result::fail ("Select two voices or more to join them.");
+    int low = (int) roll.voices.size(), high = -1;
+    for (int v : selected)
+    {
+        if (! valid (roll, v)) return juce::Result::fail ("There is no such voice.");
+        int first = v, last = v;
+        ensembleOf (roll, v, first, last);
+        low = std::min (low, first);
+        high = std::max (high, last);
+    }
+    // Every ensemble between the first and the last has to be among the selected ones.
+    for (int v = low; v <= high; ++v)
+    {
+        int first = v, last = v;
+        ensembleOf (roll, v, first, last);
+        bool among = false;
+        for (int chosen : selected) among = among || (chosen >= first && chosen <= last);
+        if (! among) return juce::Result::fail ("The voices of an ensemble stand next to each other: \"" + roll.voices[(size_t) v].name + "\" lies between them and is not selected.");
+    }
+    int first = low, last = low;
+    ensembleOf (roll, low, first, last);
+    if (last >= high) return juce::Result::fail ("These voices are one ensemble already.");
+    while (last < high)
+    {
+        const auto joined = joinWithNext (roll, low);
+        if (joined.failed()) return joined;
+        ensembleOf (roll, low, first, last);
+    }
+    return juce::Result::ok();
+}
+
 juce::Result breakEnsemble (Roll& roll, int voice)
 {
     if (! valid (roll, voice)) return juce::Result::fail ("There is no such voice.");

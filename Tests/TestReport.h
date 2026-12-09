@@ -115,3 +115,5 @@ void testRollExport (const juce::File& workFolder);
 void testRollImport (const juce::File& workFolder);
 /** Stage 4f.1: changing the voices of a roll (Tests/VoiceEditTests.cpp). */
 void testVoiceEdit (const juce::File& workFolder);
+/** Stage 4f.2: the markers of a roll (Tests/MarkerEditTests.cpp). */
+void testMarkerEdit (const juce::File& workFolder);

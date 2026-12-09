@@ -53,6 +53,9 @@ juce::Result deleteVoice (Roll&, int voice, int& removed);
 int moveVoice (Roll&, int voice, int direction);
 /** Joins the ensemble of `voice` with the one below it on one set of staves; all parts get the clef of the first. */
 juce::Result joinWithNext (Roll&, int voice);
+/** Stage 4f.2 (Joost, 9 Dec): joins the selected voices to one ensemble. They must stand next to each other;
+    ensembles among them join whole. */
+juce::Result joinVoices (Roll&, const std::vector<int>& selected);
 /** Parts the ensemble `voice` is in: every part stands on its own staves again. */
 juce::Result breakEnsemble (Roll&, int voice);
 

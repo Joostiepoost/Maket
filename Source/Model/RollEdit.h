@@ -79,6 +79,7 @@ struct RollSelection
 {
     std::set<NoteRef> notes;
     int voice = -1;             // a voice selected as such (reached by going out from a chord); then `notes` is empty
+    std::set<int> voices;       // stage 4f.2: further voices selected beside `voice` (a click on their clefs with the key that adds); empty when `voice` is -1
     std::set<PointRef> points;  // stage 4e.2: glide points and tails selected by themselves; then `notes` is empty and `voice` -1
     std::set<TextRef> texts;    // stage 4e.6: dynamics, lyrics, annotations selected by themselves; then all the others are empty
 
@@ -86,8 +87,10 @@ struct RollSelection
     bool has (const NoteRef& r) const           { return notes.find (r) != notes.end(); }
     bool hasPoint (const PointRef& r) const     { return points.find (r) != points.end(); }
     bool hasText (const TextRef& r) const       { return texts.find (r) != texts.end(); }
-    void clear()                                { notes.clear(); voice = -1; points.clear(); texts.clear(); }
-    bool operator== (const RollSelection& o) const  { return notes == o.notes && voice == o.voice && points == o.points && texts == o.texts; }
+    bool hasVoice (int v) const                 { return v >= 0 && (voice == v || voices.find (v) != voices.end()); }
+    std::vector<int> allVoices() const          { std::set<int> all = voices; if (voice >= 0) all.insert (voice); return { all.begin(), all.end() }; }
+    void clear()                                { notes.clear(); voice = -1; voices.clear(); points.clear(); texts.clear(); }
+    bool operator== (const RollSelection& o) const  { return notes == o.notes && voice == o.voice && voices == o.voices && points == o.points && texts == o.texts; }
     bool operator!= (const RollSelection& o) const  { return ! (*this == o); }
 };
 
