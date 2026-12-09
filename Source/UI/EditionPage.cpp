@@ -1091,7 +1091,13 @@ void EditionPage::showVoiceMenu (int voice)
 void EditionPage::addMarker (double ms)
 {
     int at = -1;
-    change ("Add Marker", [&] (maket::Roll& roll, maket::RollSelection&) { at = maket::markers::add (roll, ms); return at >= 0; });
+    change ("Add Marker", [&] (maket::Roll& roll, maket::RollSelection& now)
+    {
+        at = maket::markers::add (roll, ms);
+        now = {};
+        if (at >= 0) now.markers.insert (at);
+        return at >= 0;
+    });
     if (at >= 0 && document != nullptr) setNotice ("\"" + document->markers[(size_t) at].nameAsText() + "\" added; a double click on its name renames it");
 }
 
@@ -1104,11 +1110,13 @@ void EditionPage::showMarkerMenu (int marker)
     juce::PopupMenu menu, roles;
     menu.addSectionHeader (m.nameAsText().isNotEmpty() ? m.nameAsText() : juce::String ("Marker"));
     menu.addItem (renameIt, "Rename" + juce::String::fromUTF8 ("\xe2\x80\xa6"));
-    static const char* const words[] = { "None (a plain marker)", "Bar Line", "Measure Division", "Measure Subdivision" };
-    for (int i = 0; i < maket::markers::plainRoles().size(); ++i)
-        roles.addItem (roleFirst + i, words[i], true, role == maket::markers::plainRoles()[i]);
-    if (! maket::markers::plainRoles().contains (role))
-        roles.addItem (99, role + " (as the file has it; choosing another role takes away what it holds)", false, true);
+    for (int i = 0; i < maket::markers::allRoles().size(); ++i)
+    {
+        const auto each = maket::markers::allRoles()[i];
+        const bool valued = each == "timesig" || each == "tempo";
+        roles.addItem (roleFirst + i, maket::markers::roleTitle (each) + (valued ? juce::String::fromUTF8 ("\xe2\x80\xa6") : juce::String())
+                                          + (valued && role == each ? "  (" + maket::markers::valueText (m) + ")" : juce::String()), true, role == each);
+    }
     menu.addSubMenu ("Role", roles);
     menu.addSeparator();
     menu.addItem (deleteIt, "Delete Marker");
@@ -1119,11 +1127,44 @@ void EditionPage::showMarkerMenu (int marker)
         auto& page = *safe;
         if (chosen == renameIt) page.editMarkerName (marker);
         else if (chosen == deleteIt) page.change ("Delete Marker", [marker] (maket::Roll& roll, maket::RollSelection&) { return maket::markers::remove (roll, marker); });
-        else if (chosen >= roleFirst && chosen < roleFirst + maket::markers::plainRoles().size())
-            page.change ("Marker Role", [marker, chosen] (maket::Roll& roll, maket::RollSelection&)
+        else if (chosen >= roleFirst && chosen < roleFirst + maket::markers::allRoles().size())
+        {
+            const auto wanted = maket::markers::allRoles()[chosen - roleFirst];
+            if (wanted != "timesig" && wanted != "tempo")
             {
-                return maket::markers::setRole (roll, marker, maket::markers::plainRoles()[chosen - roleFirst]).wasOk();
-            });
+                page.change ("Marker Role", [marker, wanted] (maket::Roll& roll, maket::RollSelection&) { return maket::markers::setRole (roll, marker, wanted).wasOk(); });
+                return;
+            }
+            // Stage 4f.3: a time signature and a tempo hold a value, asked for here.
+            if (page.document == nullptr || marker >= (int) page.document->markers.size()) return;
+            const auto& now = page.document->markers[(size_t) marker];
+            const bool metre = wanted == "timesig";
+            auto* w = new juce::AlertWindow (metre ? "Time signature" : "Tempo",
+                                             metre ? "Two whole numbers, such as 3 4 (or 2+3 8)." : "Beats a minute for a quarter note, such as 60; or a note value before it: 1/8 72.",
+                                             juce::MessageBoxIconType::NoIcon);
+            w->addTextEditor ("value", now.role == wanted && maket::markers::valueText (now).isNotEmpty() ? maket::markers::valueText (now) : juce::String (metre ? "4 4" : "1/4 60"));
+            w->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
+            w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            juce::Component::SafePointer<juce::AlertWindow> window (w);
+            w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, window, marker, wanted] (int result)
+            {
+                if (result != 1 || safe == nullptr || window == nullptr) return;
+                const auto typed = window->getTextEditorContents ("value");
+                juce::String whyNot;
+                safe->change (wanted == "timesig" ? "Time Signature" : "Tempo", [&] (maket::Roll& roll, maket::RollSelection&)
+                {
+                    const auto done = maket::markers::setRole (roll, marker, wanted, typed);
+                    whyNot = done.getErrorMessage();
+                    return done.wasOk();
+                });
+                if (whyNot.isNotEmpty()) safe->setNotice (whyNot, true);
+            }), true);
+            if (auto* field = w->getTextEditor ("value"))       // ready to type over
+            {
+                field->grabKeyboardFocus();
+                field->selectAll();
+            }
+        }
     });
 }
 
@@ -1634,14 +1675,14 @@ void EditionPage::drag (const RollView::NoteDrag& how)
         // Stage 4f.2: a marker dragged, made anew from the roll as it was when the drag began.
         double to = how.ms;
         if (how.snapWithin > 0.0) to = maket::markers::snapTarget (next, to, how.snapWithin);
-        if (how.markerCopies)           maket::markers::duplicate (next, how.marker, to);
-        else if (how.markerMode == 2)   maket::markers::stretchBefore (next, how.marker, to);
-        else if (how.markerMode == 1)   maket::markers::moveWithAfter (next, how.marker, to);
-        else                            maket::markers::move (next, how.marker, to);
+        int at = -1;
+        if (how.markerCopies)           at = maket::markers::duplicate (next, how.marker, to);
+        else if (how.markerMode == 2)   at = maket::markers::stretchBefore (next, how.marker, to);
+        else if (how.markerMode == 1)   at = maket::markers::moveWithAfter (next, how.marker, to);
+        else                            at = maket::markers::move (next, how.marker, to);
         document = std::make_shared<const maket::Roll> (std::move (next));
-        auto fitted = dragSelection;
-        maket::edit::fit (*document, fitted);
-        selection = fitted;
+        selection = {};
+        if (at >= 0) selection.markers.insert (at);        // stage 4f.3: the dragged marker (or its copy) is what is selected
         view.updateRoll (*document);
         view.setSelection (selection);
         return;
@@ -1743,6 +1784,19 @@ void EditionPage::endDrag (const juce::String& what)
 void EditionPage::deleteSelection()
 {
     if (selection.isEmpty()) { setNotice ("Nothing is selected."); return; }
+    if (! selection.markers.empty())
+    {
+        // Stage 4f.3, as bach: the selected markers go.
+        const auto chosen = selection.markers;
+        change (chosen.size() == 1 ? "Delete Marker" : "Delete Markers", [&chosen] (maket::Roll& roll, maket::RollSelection& now)
+        {
+            bool any = false;
+            for (auto it = chosen.rbegin(); it != chosen.rend(); ++it) any = maket::markers::remove (roll, *it) || any;     // from the last one back
+            now = {};
+            return any;
+        });
+        return;
+    }
     if (! selection.texts.empty())
     {
         // Stage 4e.6, as bach: the selected dynamics, lyrics and annotations go.
@@ -3236,6 +3290,67 @@ void EditionPage::refreshInspector()
         return text;
     };
 
+    if (! selection.markers.empty())
+    {
+        // Stage 4f.3: markers selected.
+        const int index = *selection.markers.begin();
+        if (selection.markers.size() == 1 && index < (int) roll.markers.size())
+        {
+            const auto& marker = roll.markers[(size_t) index];
+            name = marker.nameAsText();
+            auto set = [this, index] (const char* what, const std::function<juce::Result (maket::Roll&, int&)>& how)
+            {
+                juce::String wrong;
+                change (what, [&] (maket::Roll& r, maket::RollSelection& now)
+                {
+                    int at = index;
+                    const auto done = how (r, at);
+                    if (done.failed()) { wrong = done.getErrorMessage(); return false; }
+                    now = {};
+                    now.markers.insert (at);
+                    return true;
+                });
+                return wrong;
+            };
+            fields.push_back ({ "Name", name, [set] (const juce::String& typed)
+            {
+                return set ("Rename Marker", [&typed] (maket::Roll& r, int& at) { return maket::markers::rename (r, at, typed); });
+            } });
+            fields.push_back ({ "At (ms)", numberText (marker.position), [set] (const juce::String& typed)
+            {
+                const auto text = typed.trim().replaceCharacter (',', '.');
+                if (text.isEmpty() || ! text.containsOnly ("0123456789.")) return juce::String ("A time is a number of milliseconds.");
+                return set ("Move Marker", [&text] (maket::Roll& r, int& at) { at = maket::markers::move (r, at, text.getDoubleValue()); return juce::Result::ok(); });
+            } });
+            const auto role = marker.role.isEmpty() ? juce::String ("none") : marker.role;
+            const auto value = maket::markers::valueText (marker);
+            fields.push_back ({ "Role", role, [set, value] (const juce::String& typed)
+            {
+                const auto wanted = typed.trim().toLowerCase();
+                return set ("Marker Role", [&] (maket::Roll& r, int& at)
+                {
+                    // A time signature or a tempo starts with a usual value, or keeps the one it had.
+                    const auto with = wanted == "timesig" ? (r.markers[(size_t) at].role == "timesig" && value.isNotEmpty() ? value : juce::String ("4 4"))
+                                    : wanted == "tempo"   ? (r.markers[(size_t) at].role == "tempo" && value.isNotEmpty() ? value : juce::String ("1/4 60")) : juce::String();
+                    return maket::markers::setRole (r, at, wanted, with);
+                });
+            } });
+            if (role == "timesig" || role == "tempo")
+                fields.push_back ({ role == "timesig" ? "Time signature" : "Tempo", value, [set, role] (const juce::String& typed)
+                {
+                    return set (role == "timesig" ? "Time Signature" : "Tempo", [&] (maket::Roll& r, int& at) { return maket::markers::setRole (r, at, role, typed); });
+                } });
+            note = juce::String::fromUTF8 ("Drag it to move it; \xe2\x8c\xab deletes it. Role: none, barline, division, subdivision, timesig or tempo. "
+                                           "A time signature is typed as 3 4, a tempo as 60 (a quarter note) or 1/8 72.");
+        }
+        else
+        {
+            name = juce::String ((int) selection.markers.size()) + " selected";
+            note = juce::String::fromUTF8 ("\xe2\x8c\xab deletes them.");
+        }
+        inspector->showFields (this, "Marker", name, std::move (fields), note);
+        return;
+    }
     if (! selection.texts.empty())
     {
         // Stage 4e.6: dynamics, lyrics or annotations selected by themselves.

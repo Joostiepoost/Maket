@@ -175,6 +175,94 @@ juce::Result setRole (Roll& roll, int index, const juce::String& role)
     return juce::Result::ok();
 }
 
+const juce::StringArray& allRoles()
+{
+    static const juce::StringArray roles { "none", "barline", "division", "subdivision", "timesig", "tempo" };
+    return roles;
+}
+
+juce::String roleTitle (const juce::String& role)
+{
+    return role == "barline" ? "Bar Line" : role == "division" ? "Measure Division" : role == "subdivision" ? "Measure Subdivision"
+         : role == "timesig" ? "Time Signature" : role == "tempo" ? "Tempo" : "None (a plain marker)";
+}
+
+juce::String valueText (const Marker& marker)
+{
+    if (! marker.hasContent || (marker.role != "timesig" && marker.role != "tempo")) return {};
+    juce::StringArray words;
+    if (marker.content.isList()) for (const auto& item : marker.content.items) words.add (item.toLine());
+    else words.add (marker.content.toLine());
+    return words.joinIntoString (" ");
+}
+
+juce::Result setRole (Roll& roll, int index, const juce::String& role, const juce::String& value)
+{
+    if (! valid (roll, index)) return juce::Result::fail ("There is no such marker.");
+    if (plainRoles().contains (role)) return setRole (roll, index, role);
+    if (! allRoles().contains (role)) return juce::Result::fail ("\"" + role + "\" is no role of a marker.");
+
+    auto whole = [] (juce::int64 n) { return Llll::makeInteger (n); };
+    auto fraction = [] (juce::int64 num, juce::int64 den)
+    {
+        Llll item;
+        item.kind = Llll::Kind::rational;
+        item.num = num;
+        item.den = den;
+        item.value = (double) num / (double) den;
+        return item;
+    };
+    juce::StringArray words;
+    words.addTokens (value.replaceCharacter ('=', ' ').trim(), " \t", "");
+    words.removeEmptyStrings();
+    Llll content;
+
+    if (role == "timesig")
+    {
+        // "3 4", "3/4", and "2+3 8" for a numerator in groups.
+        if (words.size() == 1 && words[0].containsChar ('/')) { const auto both = words[0]; words.clear(); words.add (both.upToFirstOccurrenceOf ("/", false, false)); words.add (both.fromFirstOccurrenceOf ("/", false, false)); }
+        if (words.size() != 2 || ! words[1].containsOnly ("0123456789") || words[1].getIntValue() < 1)
+            return juce::Result::fail ("A time signature is two whole numbers, such as 3 4.");
+        juce::StringArray groups;
+        groups.addTokens (words[0], "+", "");
+        Llll numerator;
+        for (const auto& group : groups)
+        {
+            if (group.isEmpty() || ! group.containsOnly ("0123456789") || group.getIntValue() < 1) return juce::Result::fail ("A time signature is two whole numbers, such as 3 4 (or 2+3 8).");
+            numerator.items.push_back (whole (group.getIntValue()));
+        }
+        const int lower = words[1].getIntValue();
+        if ((lower & (lower - 1)) != 0) return juce::Result::fail ("The lower number of a time signature is 1, 2, 4, 8, 16 and so on.");
+        content.items.push_back (numerator.items.size() == 1 ? numerator.items[0] : numerator);
+        content.items.push_back (whole (lower));
+    }
+    else
+    {
+        // "60": a quarter note at 60 a minute; "1/8 72": an eighth at 72.
+        juce::int64 num = 1, den = 4;
+        if (words.size() == 2)
+        {
+            const auto figure = words[0];
+            const auto upper = figure.upToFirstOccurrenceOf ("/", false, false), lower = figure.fromFirstOccurrenceOf ("/", false, false);
+            if (! figure.containsChar ('/') || ! upper.containsOnly ("0123456789") || ! lower.containsOnly ("0123456789") || upper.getIntValue() < 1 || lower.getIntValue() < 1)
+                return juce::Result::fail ("The note value of a tempo is a fraction of a whole note, such as 1/4 or 3/8.");
+            num = upper.getIntValue();
+            den = lower.getIntValue();
+            words.remove (0);
+        }
+        const auto beats = words.size() == 1 ? words[0].replaceCharacter (',', '.') : juce::String();
+        if (beats.isEmpty() || ! beats.containsOnly ("0123456789.") || beats.retainCharacters (".").length() > 1 || beats.getDoubleValue() <= 0.0)
+            return juce::Result::fail ("A tempo is the beats a minute, such as 60, with a note value before it if it is not a quarter: 1/8 72.");
+        content.items.push_back (fraction (num, den));
+        content.items.push_back (beats.containsChar ('.') ? Llll::makeReal (beats.getDoubleValue()) : whole (beats.getIntValue()));
+    }
+    auto& marker = roll.markers[(size_t) index];
+    marker.role = role;
+    marker.content = content;
+    marker.hasContent = true;
+    return juce::Result::ok();
+}
+
 double snapTarget (const Roll& roll, double ms, double within)
 {
     double best = ms, distance = within;

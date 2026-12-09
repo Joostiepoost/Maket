@@ -379,7 +379,7 @@ private:
     int voiceToggle = -1;           // stage 4f.2: a voice to add to the selection, or take out, if the press ends without a drag
     void toggleVoice (int voice);
     int dragMarker = -1;            // stage 4f.2: the marker being dragged
-    bool markerCopies = false;
+    bool markerCopies = false, markerAdds = false;
     double markerGrabMs = 0.0, markerPressMs = 0.0;
     int markerAt (juce::Point<float>, bool* onName = nullptr) const;
     int spaceVoice = -1;            // stage 4f.1: the voice whose clef is being dragged

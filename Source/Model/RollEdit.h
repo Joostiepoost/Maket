@@ -82,15 +82,16 @@ struct RollSelection
     std::set<int> voices;       // stage 4f.2: further voices selected beside `voice` (a click on their clefs with the key that adds); empty when `voice` is -1
     std::set<PointRef> points;  // stage 4e.2: glide points and tails selected by themselves; then `notes` is empty and `voice` -1
     std::set<TextRef> texts;    // stage 4e.6: dynamics, lyrics, annotations selected by themselves; then all the others are empty
+    std::set<int> markers;      // stage 4f.3: markers selected, by their place in the roll's list; then all the others are empty
 
-    bool isEmpty() const                        { return notes.empty() && voice < 0 && points.empty() && texts.empty(); }
+    bool isEmpty() const                        { return notes.empty() && voice < 0 && points.empty() && texts.empty() && markers.empty(); }
     bool has (const NoteRef& r) const           { return notes.find (r) != notes.end(); }
     bool hasPoint (const PointRef& r) const     { return points.find (r) != points.end(); }
     bool hasText (const TextRef& r) const       { return texts.find (r) != texts.end(); }
     bool hasVoice (int v) const                 { return v >= 0 && (voice == v || voices.find (v) != voices.end()); }
     std::vector<int> allVoices() const          { std::set<int> all = voices; if (voice >= 0) all.insert (voice); return { all.begin(), all.end() }; }
-    void clear()                                { notes.clear(); voice = -1; voices.clear(); points.clear(); texts.clear(); }
-    bool operator== (const RollSelection& o) const  { return notes == o.notes && voice == o.voice && voices == o.voices && points == o.points && texts == o.texts; }
+    void clear()                                { notes.clear(); voice = -1; voices.clear(); points.clear(); texts.clear(); markers.clear(); }
+    bool operator== (const RollSelection& o) const  { return notes == o.notes && voice == o.voice && voices == o.voices && points == o.points && texts == o.texts && markers == o.markers; }
     bool operator!= (const RollSelection& o) const  { return ! (*this == o); }
 };
 

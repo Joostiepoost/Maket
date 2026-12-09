@@ -1546,6 +1546,7 @@ void RollView::mouseDown (const juce::MouseEvent& e)
             gesture = Gesture::marker;
             dragMarker = marker;
             markerCopies = mouseIs ("mouse.marker.duplicate", e.mods);
+            markerAdds = mouseIs ("mouse.roll.add", e.mods);
             markerPressMs = timeAt (e.position.x);
             markerGrabMs = markers[(size_t) marker].ms - markerPressMs;
             dragBegun = false;
@@ -2306,6 +2307,24 @@ void RollView::mouseUp (const juce::MouseEvent& e)
     {
         setMouseCursor (juce::MouseCursor::NormalCursor);
         if (dragBegun && onDragEnd) onDragEnd (markerCopies ? "Duplicate Marker" : "Move Marker");
+        else if (! dragBegun && dragMarker >= 0)
+        {
+            // Stage 4f.3 (Joost, 9 Dec), as bach: a click selects the marker; with the key that adds, it joins the
+            // selected markers or leaves them.
+            maket::RollSelection next;
+            if (markerAdds)
+            {
+                next.markers = selected.markers;
+                if (next.markers.count (dragMarker) > 0) next.markers.erase (dragMarker);
+                else next.markers.insert (dragMarker);
+            }
+            else next.markers.insert (dragMarker);
+            if (next != selected)
+            {
+                setSelection (next);
+                if (onSelectionChanged) onSelectionChanged (selected);
+            }
+        }
         dragBegun = false;
         return;
     }
@@ -2905,8 +2924,9 @@ void RollView::paintMarkers (juce::Graphics& g, juce::Rectangle<int> area, bool 
         {
             const float x = (float) xOf (m.ms);
             if (x < (float) area.getX() - 2.0f || x > (float) area.getRight() + 2.0f) continue;
-            g.setColour (green);
-            g.fillRect (juce::Rectangle<float> (x - 0.75f, top, 1.5f, bottom - top));
+            const bool chosen = selected.markers.count ((int) (&m - markers.data())) > 0;       // stage 4f.3
+            g.setColour (chosen ? selectionColour : green);
+            g.fillRect (juce::Rectangle<float> (x - (chosen ? 1.25f : 0.75f), top, chosen ? 2.5f : 1.5f, bottom - top));
             if (m.role.isNotEmpty())
             {
                 g.setColour (roleColour (m.role));
@@ -2953,7 +2973,7 @@ void RollView::paintMarkers (juce::Graphics& g, juce::Rectangle<int> area, bool 
             markers[i].nameBox = box;       // for the mouse (stage 4f.2)
             g.setColour (paper.withAlpha (0.8f));
             g.fillRect (box.withTrimmedRight (0.4f * space));
-            g.setColour (green.withAlpha (1.0f).darker (0.25f));
+            g.setColour (selected.markers.count ((int) i) > 0 ? selectionColour : green.withAlpha (1.0f).darker (0.25f));
             g.setFont (nameFont);
             g.drawText (m.name, box, juce::Justification::centredLeft, false);
         }

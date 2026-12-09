@@ -36,6 +36,18 @@ juce::Result rename (Roll&, int index, const juce::String& name);
 /** Roles that need nothing more: "none", "barline", "division", "subdivision". */
 const juce::StringArray& plainRoles();
 juce::Result setRole (Roll&, int index, const juce::String& role);
+/** Stage 4f.3 (Joost, 9 Dec: tempo and time-signature markers are needed for quantisation and MusicXML later).
+    Every role bach has: "none", "barline", "division", "subdivision", "timesig", "tempo". */
+const juce::StringArray& allRoles();
+/** As a menu names it: "Time Signature", "Tempo" … */
+juce::String roleTitle (const juce::String& role);
+/** What a time signature or a tempo holds, as it is typed: "3 4", "1/4 60". Empty for the other roles. */
+juce::String valueText (const Marker&);
+/** A role with its value. A time signature: two whole numbers, "3 4" or "3/4" (or "2+3 8"). A tempo: beats a
+    minute, "60", for a quarter note, or a note value before it, "1/8 72" (also "3/8 = 60"). The other roles take
+    no value. Fails with a reason. */
+juce::Result setRole (Roll&, int index, const juce::String& role, const juce::String& value);
+
 /** The onset, tail or glide point nearest to `ms`, when one lies within `within` ms of it; else `ms` itself. */
 double snapTarget (const Roll&, double ms, double within);
 

@@ -137,5 +137,39 @@ void testMarkerEdit (const juce::File& work)
                       "between them are refused with a reason; a selection can hold several voices");
     }
 
+    {
+        // Stage 4f.3: markers selected; time signatures and tempi with their value.
+        Roll roll = fiveChords();
+        markers::add (roll, 0.0);
+        markers::add (roll, 2000.0);
+        bool ok = markers::setRole (roll, 0, "timesig", "3 4").wasOk() && roll.markers[0].role == "timesig" && markers::valueText (roll.markers[0]) == "3 4"
+                  && markers::setRole (roll, 0, "timesig", "7/8").wasOk() && markers::valueText (roll.markers[0]) == "7 8"
+                  && markers::setRole (roll, 0, "timesig", "2+3 8").wasOk() && roll.markers[0].content.items[0].isList() && roll.markers[0].content.items[0].size() == 2
+                  && markers::setRole (roll, 0, "timesig", "3").failed() && markers::setRole (roll, 0, "timesig", "3 5").failed() && markers::setRole (roll, 0, "timesig", "x 4").failed()
+                  && markers::setRole (roll, 0, "timesig", "5 4").wasOk();
+        ok = ok && markers::setRole (roll, 1, "tempo", "72").wasOk() && markers::valueText (roll.markers[1]) == "1/4 72" && markers::setRole (roll, 1, "tempo", "3/8 = 60").wasOk()
+                && markers::valueText (roll.markers[1]) == "3/8 60" && markers::setRole (roll, 1, "tempo", "1/8 66.5").wasOk() && markers::valueText (roll.markers[1]).startsWith ("1/8 66.5")
+                && markers::setRole (roll, 1, "tempo", "fast").failed() && markers::setRole (roll, 1, "tempo", "0").failed() && markers::setRole (roll, 1, "tempo", "4 60").failed()
+                && markers::setRole (roll, 1, "chorus", "").failed() && markers::allRoles().size() == 6 && markers::roleTitle ("timesig") == "Time Signature";
+        Roll back;
+        juce::StringArray remarks;
+        const auto file = work.getChildFile ("markers with roles 4f3.txt");
+        ok = ok && maket::writeBachRollFile (file, roll).wasOk() && maket::readBachRollFile (file, back, remarks).wasOk() && back.markers.size() == 2
+                && back.markers[0].role == "timesig" && markers::valueText (back.markers[0]) == "5 4" && back.markers[1].role == "tempo" && markers::valueText (back.markers[1]).startsWith ("1/8 66.5");
+        ok = ok && markers::setRole (roll, 0, "barline", "").wasOk() && ! roll.markers[0].hasContent && markers::valueText (roll.markers[0]).isEmpty();
+        checkRow (ok, "Stage 4f.3: a marker can be a time signature (3 4, 7/8, 2+3 8) or a tempo (60 for a quarter note, 1/8 72), with its value typed; what is typed "
+                      "wrongly is refused with a reason; written to a bach roll file and read back the role and its value are as they were");
+
+        maket::RollSelection selection;
+        selection.markers = { 1, 4 };
+        selection.notes.insert ({ 0, 0, 0 });
+        maket::edit::fit (roll, selection);
+        maket::RollSelection empty;
+        ok = selection.markers == std::set<int> ({ 1 }) && selection.notes.empty() && ! selection.isEmpty() && selection != empty;
+        selection.clear();
+        ok = ok && selection.isEmpty() && selection == empty;
+        checkRow (ok, "Markers can be selected, by themselves; a selected marker that is gone drops out of the selection");
+    }
+
     line();
 }

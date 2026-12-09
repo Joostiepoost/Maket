@@ -39,6 +39,11 @@ Note* noteAt (Roll& roll, const NoteRef& r)
 
 void fit (const Roll& roll, RollSelection& selection)
 {
+    // Stage 4f.3: markers that are gone; and markers are never selected together with anything else.
+    for (auto it = selection.markers.begin(); it != selection.markers.end();)
+        it = (*it < 0 || *it >= (int) roll.markers.size()) ? selection.markers.erase (it) : std::next (it);
+    if (! selection.markers.empty()) { const auto kept = selection.markers; selection.clear(); selection.markers = kept; return; }
+
     for (auto it = selection.notes.begin(); it != selection.notes.end();)
         it = noteAt (roll, *it) == nullptr ? selection.notes.erase (it) : std::next (it);
     if (selection.voice >= (int) roll.voices.size()) selection.voice = -1;

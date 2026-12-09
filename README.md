@@ -79,7 +79,7 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 4c | The keyboard and linear editing. In parts: **4c.1** the paper scrolls along with a drag; the arrows on notes (onset, duration, pitch, octave), ⌃A to ⌃G, the next spelling of a pitch, Snap Pitch To Grid, Retranscribe Pitches; the selection sounds on ⌥V and with ⌘-click on empty paper; **4c.2** what the test of 4c.1 found (keys on the Mac, the pointer of a trim, the larger signs), the time grid and its snapping, the View settings, entry note by note (linear editing) with the digit row of an azerty keyboard | 4c.1 tested by Joost on 1 Dec; 4c.2 tested by Joost on 1 Dec |
 | 4d | Copy and paste, align, groups. In parts: **4d.1** what the test of 4c.2 left (settings kept after quitting; letters do nothing inside entry note by note); cut, copy, paste where the mouse is, at the original times and in place of the selection, also from one snippet to another; align and distribute in time; legato (with a key); ripple delete. **4d.2** bach's groups (⌘G), read from and written to bach's files, selected together and shown as beams; align in time and merge into one chord (⌥⌘Y) | 4d.1 tested by Joost on 1 Dec; 4d.2 tested by Joost on 2 Dec |
 | 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities and to the level curve; **4e.8** a roll that goes out (the numbers its curves are written in), and the gain of conTimbre in steps; **4e.9** a wizard for rolls that come in | 4e.1 and 4e.2 tested by Joost on 6 Dec, 4e.3, 4e.4 and 4e.5 on 7 Dec, 4e.6, 4e.7, 4e.8 and 4e.9 on 8 Dec |
-| 4f | Voices and markers, in parts: **4f.1** the voices (their menu, clefs, names, order, ensembles, the space between them); **4f.2** markers and their roles | 4f.1 tested by Joost on 9 Dec; 4f.2 built 9 Dec |
+| 4f | Voices and markers, in parts: **4f.1** the voices (their menu, clefs, names, order, ensembles, the space between them); **4f.2** markers; **4f.3** markers selected, time signatures and tempi | 4f.1 and 4f.2 tested by Joost on 9 Dec; 4f.3 built 9 Dec |
 | 4g | The soundfont engine (.sf2), and the synth's sounds | |
 | 4h | The closing test of step 4: a passage written from scratch on several engines, reopened and exported to bach | |
 | 5 | Slot list and data: the project's slots, all built types, import mapping | |
@@ -1924,6 +1924,34 @@ Choices of mine that you may want otherwise:
 2. Then the checklist of stage 4f.2 in the Claude doc "Maket — step 4: sign-off checklists".
 
 Tried on the virtual screen here, in the snippet with five voices: two markers added with ⇧⌥-click; one dragged; a double click on a name and a new name typed; ⌥-drag gave "intro 2"; ⌘-click deleted it; the marker's menu; two voices selected with ⇧-click and joined from the menu (the file then says `numparts 1 2 1 1`). Not tried here: ⇧, ⇧⌘, ⌃ and ⌃⌘ while dragging (on the test machine ⌃ and ⌘ are one key; all four are in the automatic checks on the model), the Role list, Add Marker in the menus, the name field after Insert Voice, anything that sounds.
+
+### After the test of 4f.2 (9 Dec)
+
+All 379 checks passed on Joost's Mac and the checklist is OK. Two of his answers are stage 4f.3: markers are to be selectable, and tempo and time-signature markers are needed ("vital for the future quantisation and musicxml-export"). The others stand: with ⌃⌘ what comes after the marker goes along; a new marker's name field does not open by itself; markers are not part of a copy of notes.
+
+## Using stage 4f.3
+
+**A marker can be selected.** A click on its line or its name selects it: line and name turn to the selection's colour, the line a little thicker. **⇧-click** adds another marker, or takes one out. A click elsewhere lets go, as with notes. Markers are selected by themselves, not together with notes.
+
+- **⌫** deletes the selected markers.
+- **The inspector** shows a selected marker: its name, its time in milliseconds, its role, and for a time signature or a tempo its value. Each can be typed there.
+- A marker that was dragged, added or duplicated is the selected one afterwards.
+
+**Time signatures and tempi.** A marker's menu (right button) now lists every role of bach under Role ▸: None, Bar Line, Measure Division, Measure Subdivision, **Time Signature…** and **Tempo…**. The last two ask for their value:
+
+- a time signature as two whole numbers, `3 4` (also `7/8`, and `2+3 8` for a numerator in groups); the lower number is 1, 2, 4, 8, 16 …;
+- a tempo as the beats a minute, `60`, for a quarter note, or with a note value before it: `1/8 72`, `3/8 = 60`.
+
+What is typed wrongly is refused with a line in the bar. In the inspector the role is typed as a word (none, barline, division, subdivision, timesig, tempo) and the value in the field under it. Such markers are drawn as before (dashed, with TIME SIG or TEMPO along the line and the value at the top) and are written into the roll as bach keeps them, so they are there for quantisation and MusicXML later.
+
+Not in this stage: a rectangle dragged over the paper selects notes, not markers; the arrow keys do not move a selected marker.
+
+### Testing stage 4f.3
+
+1. `./build.sh tests` should end with "All 381 checks passed"; please push the report. Section 32 has two new rows.
+2. Then the checklist of stage 4f.3 in the Claude doc "Maket — step 4: sign-off checklists".
+
+Tried on the virtual screen here: a click selects a marker and the inspector shows it; Role ▸ Time Signature… opens its question; "7 8" typed in the inspector's field shows at the marker; a second marker selected and deleted with ⌫. Found there and corrected: the question's field did not have the keyboard, so typing went nowhere; it now has it, with the value selected. That correction itself was not tried on the screen again. Not tried: Tempo…, ⇧-click on a second marker, the name and the time typed in the inspector.
 
 ## The repository
 
