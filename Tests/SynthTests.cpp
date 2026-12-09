@@ -197,7 +197,7 @@ void testSynth (const juce::File& temp)
 {
     line ("## 10. Maket's own sound: the first synth (stage 2e)");
     line();
-    line ("A voice plays on conTimbre, on Maket's synth or not at all. The synth is one sine per note, timed on the clock of the ePlayer's commands. "
+    line ("A voice plays on conTimbre, on Maket's synth or not at all. The synth is one voice per note (a sine, and from stage 4g.1 the other waveshapes and a filter), timed on the clock of the ePlayer's commands. "
           "It is rendered into memory here and measured; how it sounds with the ePlayer is settled on the Mac.");
     line();
     line ("| Check | Passed |");
