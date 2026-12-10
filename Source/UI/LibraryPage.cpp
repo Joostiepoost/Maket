@@ -352,7 +352,7 @@ public:
         g.setFont (Theme::font (13.5f));
         g.drawFittedText (owner.project.isOpen()
                               ? juce::String ("Click a snippet in the library to open it; several can be open at once, each in a tab. "
-                                              "Import brings bach.roll text files and sound files into the library; the files themselves are not touched.")
+                                              "Import brings bach.roll text files, sound files and soundfonts (.sf2) into the project; the files themselves are not touched.")
                               : juce::String ("A project is a folder that holds a library of snippets. Make a new one, open one, "
                                               "or open a single bach.roll text file for a look outside any project."),
                           column.removeFromTop (44), juce::Justification::topLeft, 3);

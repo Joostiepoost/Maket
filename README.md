@@ -80,8 +80,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 4d | Copy and paste, align, groups. In parts: **4d.1** what the test of 4c.2 left (settings kept after quitting; letters do nothing inside entry note by note); cut, copy, paste where the mouse is, at the original times and in place of the selection, also from one snippet to another; align and distribute in time; legato (with a key); ripple delete. **4d.2** bach's groups (⌘G), read from and written to bach's files, selected together and shown as beams; align in time and merge into one chord (⌥⌘Y) | 4d.1 tested by Joost on 1 Dec; 4d.2 tested by Joost on 2 Dec |
 | 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities and to the level curve; **4e.8** a roll that goes out (the numbers its curves are written in), and the gain of conTimbre in steps; **4e.9** a wizard for rolls that come in | 4e.1 and 4e.2 tested by Joost on 6 Dec, 4e.3, 4e.4 and 4e.5 on 7 Dec, 4e.6, 4e.7, 4e.8 and 4e.9 on 8 Dec |
 | 4f | Voices and markers, in parts: **4f.1** the voices (their menu, clefs, names, order, ensembles, the space between them); **4f.2** markers; **4f.3** markers selected, time signatures and tempi | 4f.1, 4f.2 and 4f.3 tested by Joost on 9 Dec |
-| 4g | The synth's sounds and the soundfont engine, in parts: **4g.1** the synth's sounds (waveshapes, the curve from sine to saw, the filter, fade in and out); **4g.2** the soundfont engine (.sf2), and a sound that lasts from note to note | 4g.1 tested by Joost on 9 Dec; 4g.2 built 9 Dec |
-| 4h | The closing test of step 4: a passage written from scratch on several engines, reopened and exported to bach | |
+| 4g | The synth's sounds and the soundfont engine, in parts: **4g.1** the synth's sounds (waveshapes, the curve from sine to saw, the filter, fade in and out); **4g.2** the soundfont engine (.sf2), and a sound that lasts from note to note | 4g.1 tested by Joost on 9 Dec; 4g.2 on 10 Dec |
+| 4h | The closing test of step 4: a passage written from scratch on several engines, reopened and exported to bach | built 10 Dec |
 | 5 | Slot list and data: the project's slots, all built types, import mapping | |
 | 6 | Slot editing: slot window, slot layer, function editor, dynamics slot | |
 | 7 | Instruments: voice assignment, slot bindings, conTimbre settings, tuning, mixer | |
@@ -2048,7 +2048,7 @@ A voice whose engine is **soundfont** now sounds: it plays the presets of SoundF
 
 **The test soundfont.** `Temp/Soundfont 4g2/GeneralUser-GS.sf2` (GeneralUser GS, 287 presets) is in the repository. Bring it into your test project with Import…, and FluidR3GM and merlin from your Mac as you like.
 
-Not in this stage: a list of the presets in the inspector (the slot window has it); showing on a note which sound it has taken over from an earlier one; the sound of a soundfont voice in an exported sound file.
+Not in this stage: a list of the presets in the inspector (the slot window has it); showing on a note which sound it has taken over from an earlier one.
 
 ### Testing stage 4g.2
 
@@ -2057,6 +2057,29 @@ Not in this stage: a list of the presets in the inspector (the slot window has i
 3. Then the checklist of stage 4g.2 in the Claude doc "Maket — step 4: sign-off checklists". Again one for the ears.
 
 Tried on the virtual screen here: a soundfont in the test project, a voice put on the soundfont engine, slot 1 opened with the list of presets, "flu" typed and Flute clicked (the note shows `GeneralUser-GS.sf2 Flute`), Play pressed without a problem. Not tried there: Import… of a .sf2 through the file window, and anything by ear. What sounds is checked by playing GeneralUser GS into memory and measuring it: pitch to the cent, the glide, level and volume, the filter on both sides, where a note begins and how it ends.
+
+### After the test of 4g.2 (10 Dec)
+
+All 397 checks passed on Joost's Mac and every row of the checklist is OK. The six "Your call" rows stay as they are: a muted note names no sound for the notes after it; a soundfont voice's volume stays where the last curve ended; the soundfont level stands at -12 dB; a project waits for its soundfonts when it opens; the list of slot 1 keeps the soundfont's name in front of the preset; the filter type belongs to its one note.
+
+## Using stage 4h
+
+Stage 4h builds nothing new to use: it is **the closing test of step 4**. The proposal set it as: a passage is written from scratch, reopened and exported to bach.
+
+- **By hand**: that is yours to do in the app, on your own Mac, with the ePlayer and ScAst beside it. The checklist of stage 4h leads through it.
+- **By the code**: the test program now does the same walk at every run, through the functions under the gestures (section 34 of the report). It makes a new project with a soundfont, writes a passage for a cello on conTimbre, a voice on the synth and an organ from the soundfont (notes added, dragged, copied, pasted, joined, grouped, bent; slots typed and drawn; dynamics turned into velocities; a voice inserted and joined into an ensemble; markers with a time signature and a tempo), keeps it, opens the project anew and compares, writes it for ScAst, reads that file into a second project and compares again, and plays it.
+- What it leaves behind, to open and to listen to:
+  - `Temp/written by Maket/Closing project by Maket`: the project (File > Open project), with the snippet "Passage from scratch". Its cello is on `voice1` with the techniques `pizz` and `ordinario`, as the orchestra of stage 2e has them.
+  - `Temp/written by Maket/Closing passage by Maket (for ScAst).txt`: the same passage as exported for ScAst.
+
+Two small corrections on the way: the start panel now says that Import takes soundfonts too; and this README no longer speaks of "an exported sound file" in the notes on 4g.2 (Maket does not export sound yet; that was a slip).
+
+### Testing stage 4h: the closing test of step 4
+
+1. `git pull` (it works as usual again), then `./build.sh tests` should end with "All 404 checks passed"; please push the report. Section 34 is new.
+2. The checklist of stage 4h in the Claude doc "Maket — step 4: sign-off checklists". It has three parts: your own passage from scratch; the passage the tests wrote; and the list of what step 4 leaves open, for your word on each.
+
+Tried on the virtual screen here: the closing project opened and its passage shown (four voices, the organ's two staves as one ensemble, the dynamics under the cello, the markers at the start). Not tried there: anything by ear, the ePlayer, and ScAst in Max.
 
 ## The repository
 
