@@ -65,6 +65,13 @@ public:
         preparedValid = false;
     }
     const juce::StringArray& unknownVoices() const          { return unknown; }
+    /** Stage 7a: the levels of the project's instruments that sound inside Maket (SurfaceNotes.h). */
+    void setInstrumentLevels (const InstrumentLevels& levels)
+    {
+        if (levels == instrumentLevels) return;
+        instrumentLevels = levels;
+        preparedValid = false;
+    }
     const std::vector<playing::VoiceEngine>& getEngines() const        { return engines; }
 
     /** Where the synth's notes go (null: nowhere), and by how many ms they are moved against the ePlayer's
@@ -142,6 +149,7 @@ private:
     double gainStep = 0.0;
     mutable bool preparedValid = false;
     juce::StringArray voiceTable;
+    InstrumentLevels instrumentLevels;
     mutable juce::StringArray unknown;
     NoteSink* synth = nullptr;
     double synthOffset = 0.0;

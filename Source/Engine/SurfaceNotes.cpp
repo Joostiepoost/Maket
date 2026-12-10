@@ -7,7 +7,12 @@
 namespace maket
 {
 
-SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::StringArray& voiceTable)
+juce::String levelKey (playing::VoiceEngine engine, const juce::String& voiceName)
+{
+    return juce::String (engine == playing::VoiceEngine::soundfont ? "soundfont" : "synth") + "|" + voiceName.trim();
+}
+
+SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::StringArray& voiceTable, const InstrumentLevels& levels)
 {
     SurfaceRoll result;
     const int tableSize = voiceTable.size();
@@ -55,15 +60,19 @@ SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::
             int target = engines[v] == playing::VoiceEngine::soundfont ? tableSize + 1 : tableSize;     // the soundfont's voice, the synth's voice
             if (engines[v] == playing::VoiceEngine::conTimbre)
             {
-                target = voiceTable.indexOf (voice.name.trim());
+                target = voice.name.trim().isEmpty() ? -1 : voiceTable.indexOf (voice.name.trim());    // (an empty line of the list is a number passed over, not a voice without a name)
                 if (target < 0) { result.unknownVoices.addIfNotAlreadyThere (voice.name.trim()); continue; }
             }
+            // Stage 7a: the level of the voice's instrument, for Maket's own sound.
+            double level = Note::noPlayLevel;
+            if (target >= tableSize && ! levels.empty())
+                if (const auto found = levels.find (levelKey (engines[v], voice.name)); found != levels.end()) level = found->second;
             auto& out = result.roll.voices[(size_t) target].chords;
             for (auto chord : voice.chords)
             {
                 chord.onset += shift;
                 chord.flags &= clearMask;       // what is left is what plays: no flag may silence another snippet's notes
-                for (auto& note : chord.notes) note.flags &= clearMask;
+                for (auto& note : chord.notes) { note.flags &= clearMask; note.playLevel = level; }
                 (target >= tableSize ? result.synthNotes : result.conTimbreNotes) += (int) chord.notes.size();
                 out.push_back (std::move (chord));
             }

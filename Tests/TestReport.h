@@ -121,3 +121,5 @@ void testMarkerEdit (const juce::File& workFolder);
 void testSoundfont (const juce::File& workFolder, const juce::File& material);
 /** Stage 4h: the closing test of step 4, a passage written from scratch (Tests/ClosingTests.cpp). */
 void testClosing (const juce::File& tempFolder, const juce::File& material);
+/** Stage 7a: the project's instruments (Tests/InstrumentTests.cpp). */
+void testInstruments (const juce::File& workFolder);

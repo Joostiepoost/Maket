@@ -34,6 +34,7 @@ public:
     // --- The project ---
     bool hasProject() const                 { return project.isOpen(); }
     const maket::Project& getProject() const { return project; }
+    maket::Project& getProject()             { return project; }      // (stage 7a: the page "Instruments" changes its list)
     void newProject();                      // asks for a name and a sample rate
     void chooseProject();                   // the folder dialog
     bool openProject (const juce::File& folder);

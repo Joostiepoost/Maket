@@ -930,6 +930,7 @@ void LibraryPage::openSnippet (const juce::String& id)
     o.id = id;
     o.page->standardPitchNow = [this] { return project.isOpen() ? project.getStandardPitch() : settings.getDouble ("standardPitch"); };
     o.page->projectVoices = [this] { return project.isOpen() ? project.getVoices() : juce::StringArray(); };       // a snippet plays by the project's list of voices
+    o.page->projectInstrumentLevels = [this] { return project.isOpen() ? project.instrumentLevels() : maket::InstrumentLevels(); };
     o.page->onRollChanged = [this, id] (const maket::Roll& changedRoll) { keepRoll (id, changedRoll); };
     o.page->projectPlan = [this] { return project.getPlan(); };
     o.page->projectLevels = [this] { return project.getLevels(); };

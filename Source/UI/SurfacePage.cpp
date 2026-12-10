@@ -1075,7 +1075,7 @@ void SurfacePage::playOrStop()
     const auto blocks = noteBlocks();
     if (! blocks.empty())
     {
-        const auto made = maket::rollOfNoteBlocks (blocks, project.getVoices());
+        const auto made = maket::rollOfNoteBlocks (blocks, project.getVoices(), project.instrumentLevels());
         if (! made.unknownVoices.isEmpty())
             setNotice (juce::String::fromUTF8 ("Not in the project's list of ePlayer voices, so silent: ") + made.unknownVoices.joinIntoString (", ")
                        + juce::String::fromUTF8 ("  (File > Voices of the ePlayer\xe2\x80\xa6)"), true);

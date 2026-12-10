@@ -514,6 +514,7 @@ namespace
                     if (const auto* slot = note.slot (2))
                         for (const auto& p : pointsOf (slot->content)) n.levels.push_back ({ p.x, p.y, p.slope });
                     n.filter = SynthNote::filterNamed (firstWord (note, 4));
+                    if (note.playLevel > Note::noPlayLevel + 1.0) n.gain = std::pow (10.0, note.playLevel / 20.0);     // stage 7a: its instrument's level
                     if (soundfont)
                     {
                         // Stage 4g.2: the whole text of slot 1 names the soundfont and its preset; slot 3 is the voice's volume in dB.

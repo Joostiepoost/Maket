@@ -43,6 +43,7 @@ struct SnippetInfo
 
     // Read from the notes or the sound when the project is opened, not stored:
     int voices = 0, notes = 0;
+    juce::StringArray voiceNames, voiceEngines;     // stage 7a: each voice's name and its engine's id, to know which instruments are in use
     double length = 0.0;            // ms
     int channels = 0;               // audio: one or two
     double sourceRate = 0.0;        // audio: the rate of the file it came from (stored)
@@ -85,6 +86,35 @@ public:
     int voiceNumber (const juce::String& name) const;
     /** What `learnVoices` does to a list, apart from any project (for the checks). */
     static void addVoicesOf (const Roll&, juce::StringArray& list);
+    /** Stage 7a: the project's instruments, what its voices play on. One list of two kinds:
+          - on conTimbre: the names of `getVoices`, each with its number for the ePlayer ("voice" + number);
+          - sounding inside Maket (synth, soundfont) or not yet at all (VSTi/MIDI, open, silent): a name, the engine,
+            and for the synth and the soundfonts a level in dB (`noLevel`: the Mac's preference).
+        A voice finds its instrument by its name. The list makes itself: a voice with a name that has none yet gets
+        one when its roll comes into the project or is kept. (The engine is still the voice's own, in its snippet;
+        stage 7b gives it to the instrument.) Kept in project.json as "voices" and "instruments". */
+    struct Instrument
+    {
+        juce::String name;
+        slots::VoiceEngine engine = slots::VoiceEngine::conTimbre;
+        int number = 0;                     // conTimbre: the ePlayer's voice
+        double level = noLevel;             // synth and soundfont: dB
+        int usedBy = 0;                     // how many snippets have a voice of this name on this engine (told by `getInstruments`)
+    };
+    static constexpr double noLevel = Note::noPlayLevel;
+    /** Those on conTimbre by their number, then the others by name. */
+    std::vector<Instrument> getInstruments() const;
+    /** A new one: on conTimbre with the first free number, or with `number` when it is given and free. */
+    juce::Result addInstrument (const juce::String& name, slots::VoiceEngine engine, int number = 0);
+    juce::Result removeInstrument (const juce::String& name, slots::VoiceEngine engine);
+    juce::Result renameInstrument (const juce::String& name, slots::VoiceEngine engine, const juce::String& newName);
+    /** Another ePlayer voice for an instrument on conTimbre; refused when another instrument has that number. */
+    juce::Result setInstrumentNumber (const juce::String& name, int number);
+    /** The level of an instrument on the synth or on a soundfont; `noLevel` gives it back to the preference. */
+    juce::Result setInstrumentLevel (const juce::String& name, slots::VoiceEngine engine, double dB);
+    /** For playing (SurfaceNotes.h): the levels that are set. */
+    InstrumentLevels instrumentLevels() const;
+
     const SnippetInfo* find (const juce::String& id) const;
 
     /** Reads a bach.roll text file and puts it in the library as a note snippet; the file itself is not touched. */
@@ -170,7 +200,7 @@ public:
 
 private:
     juce::Result writeProjectFile() const;
-    void learnVoices (const Roll&);
+    void learnVoices (const Roll&, bool conTimbreToo = true);
     juce::Result writeInfo (const SnippetInfo&) const;
     SnippetInfo* findMutable (const juce::String& id);
     juce::String newId() const;
@@ -180,6 +210,9 @@ private:
     double sampleRate = defaultSampleRate, standardPitch = 442.0;
     std::vector<SnippetInfo> snippets;
     juce::StringArray voices;
+    struct OwnInstrument { juce::String name; slots::VoiceEngine engine = slots::VoiceEngine::synth; double level = noLevel; };
+    std::vector<OwnInstrument> ownInstruments;      // stage 7a: those that are not on conTimbre
+    OwnInstrument* ownInstrument (const juce::String& name, slots::VoiceEngine engine);
     slots::Plan plan;
     dynamics::Levels levels;
     transfer::ExportPlan exportPlan;

@@ -41,6 +41,15 @@ MainComponent::MainComponent()
             utilities->setSettingsNotice (settingsRead.getErrorMessage());
             utilities->setKeysNotice (keysRead.getErrorMessage());
             utilities->onKeysChanged = [this] { keysChanged(); };
+            // Stage 7a: the page "Instruments" shows and changes the list of the project that is open.
+            utilities->instruments().project = [this] () -> maket::Project*
+            {
+                return library != nullptr && library->hasProject() ? &library->getProject() : nullptr;
+            };
+            utilities->instruments().preferredLevel = [this] (maket::slots::VoiceEngine e)
+            {
+                return settings.getDouble (e == maket::slots::VoiceEngine::soundfont ? "soundfontLevel" : "synthLevel");
+            };
             // Stage 4e.1: the page "Slots" shows and changes the table of the project that is open.
             utilities->slots().projectPlan = [this] (maket::slots::Plan& plan)
             {
@@ -563,7 +572,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             info.setActive ((cameFromSurface && tabBar.getCurrent() == Tabs::library) || (rollInFront && editor() != nullptr && editor()->hasPointsSelected()));
             return;
         case cmdProjectVoices:
-            info.setInfo (juce::String::fromUTF8 ("Voices of the ePlayer\xe2\x80\xa6"), "The project's voices for the conTimbre ePlayer: which name plays on which of its voices", "File", 0);
+            info.setInfo (juce::String::fromUTF8 ("Instruments\xe2\x80\xa6"), "The project's instruments: what its voices play on, the ePlayer's voice of each, the level of the synth's and the soundfonts'", "File", 0);
             info.setActive (library != nullptr && library->hasProject());
             return;
         case cmdProjectPitch:
@@ -881,7 +890,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdImportRolls:    showTab (Tabs::library); library->chooseRollsToImport();    return true;
             case cmdNewSnippet:     showTab (Tabs::library); library->newSnippet();             return true;
             case cmdProjectPitch:   library->editStandardPitch();                               return true;
-            case cmdProjectVoices:  library->editVoices();                                      return true;
+            case cmdProjectVoices:  showTab (Tabs::utilities); if (utilities != nullptr) utilities->showInstruments();   return true;     // (stage 7a: the list is a page now)
             case cmdBackToSurface:
                 if (auto* edition = editor(); edition != nullptr && tabBar.getCurrent() == Tabs::library && edition->hasPointsSelected())
                     edition->resetSlopes();

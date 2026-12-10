@@ -1380,6 +1380,7 @@ void EditionPage::startPlaying (double from, bool follow, const maket::Roll* onl
     transport.setSynthOffset (settings.getDouble ("synthOffset"));
     transport.setGainStep (settings.getDouble ("gainStep"));
     transport.setVoiceTable (projectVoices ? projectVoices() : juce::StringArray());       // one project, one orchestra
+    transport.setInstrumentLevels (projectInstrumentLevels ? projectInstrumentLevels() : maket::InstrumentLevels());
     openAudioIfNeeded();
     const auto audioProblem = notice;
 

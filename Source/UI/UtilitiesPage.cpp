@@ -13,7 +13,7 @@ namespace
 
     const PageEntry pageList[] =
     {
-        { "Instruments",  "step 7"  },
+        { "Instruments",  ""        },
         { "Plugins",      "step 8"  },
         { "Orchestra",    "step 14" },
         { "Capture",      "step 12" },
@@ -27,6 +27,7 @@ namespace
         { "ePlayer study", ""       }
     };
 
+    constexpr int instrumentsIndex = 0;     // stage 7a
     constexpr int preferencesIndex = 5;
     constexpr int keysIndex = 6;
     constexpr int slotsIndex = 7;           // stage 4e.1
@@ -66,7 +67,8 @@ void UtilitiesPage::showPage (int index)
     preferences.commitPendingEdits();       // a value still being typed is taken over before the page goes
     currentPage = index;
 
-    if (index == keysIndex)             viewport.setViewedComponent (&keysPage, false);
+    if (index == instrumentsIndex)      { instrumentsPage.refresh(); viewport.setViewedComponent (&instrumentsPage, false); }
+    else if (index == keysIndex)        viewport.setViewedComponent (&keysPage, false);
     else if (index == slotsIndex)       { slotsPage.refresh(); viewport.setViewedComponent (&slotsPage, false); }
     else if (index == oscTestIndex)     viewport.setViewedComponent (&oscTest, false);
     else if (index == timingTestIndex)  viewport.setViewedComponent (&timingTest, false);
@@ -77,6 +79,8 @@ void UtilitiesPage::showPage (int index)
     resized();
     repaint();
 }
+
+void UtilitiesPage::showInstruments()      { showPage (instrumentsIndex); }
 
 void UtilitiesPage::mouseDown (const juce::MouseEvent& e)
 {
@@ -110,7 +114,9 @@ void UtilitiesPage::resized()
     // appears when that is more than the window has.
     const int width = viewport.getMaximumVisibleWidth();
     const int height = viewport.getMaximumVisibleHeight();
-    if (currentPage == keysIndex)
+    if (currentPage == instrumentsIndex)
+        instrumentsPage.setSize (width, juce::jmax (height, instrumentsPage.getHeightFor (width)));
+    else if (currentPage == keysIndex)
         keysPage.setSize (width, juce::jmax (height, keysPage.getHeightFor (width)));
     else if (currentPage == slotsIndex)
         slotsPage.setSize (width, juce::jmax (height, slotsPage.getHeightFor (width)));

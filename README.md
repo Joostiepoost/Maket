@@ -81,7 +81,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 4e | Slots and engines, as agreed on 3 Dec (Claude doc "Maket — slots and engines: final proposal for stage 4e"). In parts: **4e.1** the project's slot table, an engine for every voice, new snippets, "Apply the project's slot table", slots for the open type, ScAst's MIDI channels; **4e.2** glide points and tails; **4e.3** the slot window, text and message slots, hot keys, program names; **4e.4** curves; **4e.5** copy and paste of slots; **4e.6** dynamics, lyrics, annotation; **4e.7** dynamics to velocities and to the level curve; **4e.8** a roll that goes out (the numbers its curves are written in), and the gain of conTimbre in steps; **4e.9** a wizard for rolls that come in | 4e.1 and 4e.2 tested by Joost on 6 Dec, 4e.3, 4e.4 and 4e.5 on 7 Dec, 4e.6, 4e.7, 4e.8 and 4e.9 on 8 Dec |
 | 4f | Voices and markers, in parts: **4f.1** the voices (their menu, clefs, names, order, ensembles, the space between them); **4f.2** markers; **4f.3** markers selected, time signatures and tempi | 4f.1, 4f.2 and 4f.3 tested by Joost on 9 Dec |
 | 4g | The synth's sounds and the soundfont engine, in parts: **4g.1** the synth's sounds (waveshapes, the curve from sine to saw, the filter, fade in and out); **4g.2** the soundfont engine (.sf2), and a sound that lasts from note to note | 4g.1 tested by Joost on 9 Dec; 4g.2 on 10 Dec |
-| 4h | The closing test of step 4: a passage written from scratch on several engines, reopened and exported to bach | built 10 Dec |
+| 4h | The closing test of step 4: a passage written from scratch on several engines, reopened and exported to bach | tested by Joost on 10 Dec: **step 4 is closed**, and the plan's steps 5 and 6 (the slots) with it |
+| 7a | Step 7, the instruments. 7a: the project's list of instruments on its own page under Utilities, in place of the list "Voices of the ePlayer"; a level per instrument on the synth and on a soundfont | built 11 Dec |
 | 5 | Slot list and data: the project's slots, all built types, import mapping | |
 | 6 | Slot editing: slot window, slot layer, function editor, dynamics slot | |
 | 7 | Instruments: voice assignment, slot bindings, conTimbre settings, tuning, mixer | |
@@ -2080,6 +2081,45 @@ Two small corrections on the way: the start panel now says that Import takes sou
 2. The checklist of stage 4h in the Claude doc "Maket — step 4: sign-off checklists". It has three parts: your own passage from scratch; the passage the tests wrote; and the list of what step 4 leaves open, for your word on each.
 
 Tried on the virtual screen here: the closing project opened and its passage shown (four voices, the organ's two staves as one ensemble, the dynamics under the cello, the markers at the start). Not tried there: anything by ear, the ePlayer, and ScAst in Max.
+
+### After the test of 4h (10 Dec): step 4 is closed
+
+All 404 checks passed on Joost's Mac. He wrote his own passage from scratch, went through every row of the checklist (all OK), opened the passage the tests wrote, and opened its export in ScAst: "playback is practically identical". On the plan's step 6 test, writing slots against bach.roll: "only after early testing: Maket performs a lot smoother and is more flexible". Nothing in the flow was slower or clumsier than in bach "so far"; he keeps testing in daily use and reports what he finds.
+
+With this, **step 4 (roll editing) is closed, and the plan's steps 5 and 6 (the slots) with it**: they were built inside stage 4e. What step 4 left for later, by Joost's word of 10 Dec: velocities to dynamics (not expected to be needed); copy and paste of markers (with quantising); the build surface's open points (with its second part, after plugins and MIDI, to be discussed first); the start window's credits (at the very end). Not wanted: selecting markers by a rectangle, a note showing the sound it took over, a list of presets in the inspector.
+
+The proposal ("Maket — proposal") is brought up to date with all of this. Next by the plan: step 7, the instruments.
+
+## Step 7: the instruments
+
+Joost's words on the layout (10 Dec): the list of instruments and a voice finding its instrument by name are wanted (7a, 7b); mute and solo per instrument are **not** (the roll's and the surface's tracks have them); a level per instrument only for what sounds inside Maket (conTimbre's levels he sets in the ePlayer itself); the one "Synth timing" delay stays as it is; no tuning per instrument; stereo is enough; the ePlayer's address goes to the project and "by pitch" is a switch per instrument (7e); the synth's further timbres are welcome after a discussion (7f); then the closing test (7g).
+
+## Using stage 7a
+
+**Utilities > Instruments** is a real page now (File > Instruments… opens it too; it was "Voices of the ePlayer…"). It lists what the voices of the project play on:
+
+| Column | What it shows | A click on it |
+|---|---|---|
+| Name | the instrument's name: the voices of that name play on it, in every snippet and on the build surface | renames it |
+| Engine | conTimbre, synth, soundfont, VSTi/MIDI, open or silent | nothing yet: in this stage the engine is still the voice's own (the tag under its name); stage 7b gives it to the instrument |
+| Plays on | for conTimbre: the ePlayer's voice, such as "voice3 of the ePlayer" | asks for another number. A number that another instrument has is refused; the others keep theirs |
+| Level | for the synth and the soundfonts: the instrument's level in dB, or the level of the preferences | asks for a level, from -60 to +12 dB; empty gives it back to the preference |
+| Used by | how many snippets have a voice of that name on that engine; "no snippet" in red when none | |
+| × | | takes the instrument out of the list |
+
+- **The list makes itself.** A voice with a name gets its instrument when its snippet is kept: on conTimbre a line with the next number, as before; on the synth or a soundfont an instrument of that engine. "Add an instrument…" makes one by hand.
+- **The numbers of the ePlayer no longer depend on the order of a list**: each conTimbre instrument has its number, and can be given another. What was the list "Voices of the ePlayer" is read as it was: your projects keep their numbers.
+- **Levels.** An instrument on the synth or on a soundfont with a level of its own plays at that level, everywhere in the project. Without one it plays at "Synth level" or "Soundfont level" of the preferences, as until now. conTimbre has no level here: you set those in the ePlayer, and slot 3 does the fine balance.
+- **What you will see and may not expect.** A voice that began on conTimbre and was then put on the synth leaves its conTimbre line behind, marked "no snippet"; so does a voice that was renamed. The × clears them. Stage 7b ends this: there the engine belongs to the instrument, and a renamed voice keeps its instrument.
+
+Not in this stage: choosing a voice's instrument in its menu, and the engine on the instrument (7b); the ePlayer's address in the project and "by pitch" per instrument (7e).
+
+### Testing stage 7a
+
+1. `git pull`, then `./build.sh tests` should end with "All 407 checks passed"; please push the report. Section 35 is new.
+2. The checklist of stage 7a in the Claude doc "Maket — step 4: sign-off checklists" (it goes on there, under a heading for step 7).
+
+Tried on the virtual screen here: the page with the instruments of the closing project, a level typed for the synth's instrument (-24), another ePlayer voice typed for one on conTimbre. Not tried there: renaming, the ×, "Add an instrument…", and anything by ear.
 
 ## The repository
 

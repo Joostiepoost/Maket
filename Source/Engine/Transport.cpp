@@ -72,7 +72,7 @@ Transport::Pass Transport::nextPass (const Pass* previous, double from, double c
     if (! preparedValid)
     {
         unknown.clear();
-        if (voiceTable.isEmpty()) prepared = playing::prepare (roll, engines, gainStep);
+        if (voiceTable.isEmpty() && instrumentLevels.empty()) prepared = playing::prepare (roll, engines, gainStep);
         else
         {
             // By name: the roll written out on the list's voices, as the build surface does with its note blocks.
@@ -80,7 +80,7 @@ Transport::Pass Transport::nextPass (const Pass* previous, double from, double c
             whole.roll = std::make_shared<Roll> (roll);
             whole.length = 1.0e15;
             whole.engines = engines;
-            const auto made = rollOfNoteBlocks ({ whole }, voiceTable);
+            const auto made = rollOfNoteBlocks ({ whole }, voiceTable, instrumentLevels);
             prepared = playing::prepare (made.roll, made.engines, gainStep);
             unknown = made.unknownVoices;
         }

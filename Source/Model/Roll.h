@@ -49,6 +49,9 @@ struct Note
     std::vector<Breakpoint> breakpoints;    // empty when the note does not glide
     std::vector<SlotValue> slots;
     std::vector<Llll> others;               // name, graphic and whatever else the file gave; kept
+    double playLevel = noPlayLevel;         // for playing only, never written (stage 7a): the level in dB of the note's
+                                            // instrument, given on the way to Maket's own sound; noPlayLevel: none
+    static constexpr double noPlayLevel = -1000.0;
 
     bool isMuted() const        { return (flags & flagMuted) != 0; }
     const SlotValue* slot (int number) const;

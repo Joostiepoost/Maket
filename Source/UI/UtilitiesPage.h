@@ -12,6 +12,7 @@
 #include "PreferencesPage.h"
 #include "KeysPage.h"
 #include "SlotsPage.h"
+#include "InstrumentsPage.h"
 #include "OscTestPage.h"
 #include "TimingTestPage.h"
 #include "ConTimbreTestPage.h"
@@ -32,8 +33,11 @@ public:
 
     /** Stage 4e.1: the page "Slots" (the main window gives it the project's table). */
     SlotsPage& slots()                                   { return slotsPage; }
-    /** The project was opened, closed or changed: the page "Slots" reads its table again. */
-    void projectChanged()                                { slotsPage.refresh(); }
+    /** Stage 7a: the page "Instruments" (the main window gives it the project). */
+    InstrumentsPage& instruments()                       { return instrumentsPage; }
+    void showInstruments();
+    /** The project was opened, closed or changed: the pages "Slots" and "Instruments" read it again. */
+    void projectChanged()                                { slotsPage.refresh(); instrumentsPage.refresh(); }
 
     /** Called when a setting's field gets the keyboard. */
     std::function<void (const maket::SettingInfo&)> onSettingSelected;
@@ -64,6 +68,7 @@ private:
     PreferencesPage preferences;
     KeysPage keysPage;
     SlotsPage slotsPage;
+    InstrumentsPage instrumentsPage;
     OscTestPage oscTest;
     TimingTestPage timingTest;
     ConTimbreTestPage conTimbreTest;

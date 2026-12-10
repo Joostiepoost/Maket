@@ -60,6 +60,8 @@ public:
     /** Stage 3f: the project's voices for the ePlayer, for a roll that belongs to a project (empty or not set: the
         roll plays by the place of its voices, as a roll outside any project). */
     std::function<juce::StringArray()> projectVoices;
+    /** Stage 7a: the levels of the project's instruments that sound inside Maket. */
+    std::function<maket::InstrumentLevels()> projectInstrumentLevels;
     /** Called just before this page begins to play: only one roll sounds at a time, the others are stopped first. */
     std::function<void()> onWillPlay;
     /** Called whenever play begins or ends here. */

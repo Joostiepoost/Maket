@@ -1,0 +1,214 @@
+// InstrumentsPage.cpp — see InstrumentsPage.h.
+
+#include "InstrumentsPage.h"
+#include "Theme.h"
+
+namespace
+{
+    constexpr int margin = 28, rowHeight = 30, headHeight = 26, introHeight = 118;
+    const char* const heads[] = { "Name", "Engine", "Plays on", "Level", "Used by", "" };
+
+    using maket::slots::VoiceEngine;
+    bool hasLevel (VoiceEngine e)        { return e == VoiceEngine::synth || e == VoiceEngine::soundfont; }
+}
+
+InstrumentsPage::InstrumentsPage()
+{
+    setOpaque (true);
+    addButton.setButtonText (juce::String::fromUTF8 ("Add an instrument\xe2\x80\xa6"));
+    addButton.onClick = [this] { addInstrument(); };
+    addAndMakeVisible (addButton);
+}
+
+void InstrumentsPage::refresh()
+{
+    auto* p = project ? project() : nullptr;
+    inProject = p != nullptr && p->isOpen();
+    rows = inProject ? p->getInstruments() : std::vector<maket::Project::Instrument>();
+    addButton.setEnabled (inProject);
+    resized();
+    repaint();
+}
+
+int InstrumentsPage::tableTop() const                   { return margin + introHeight; }
+int InstrumentsPage::getHeightFor (int) const           { return tableTop() + headHeight + rowHeight * (int) rows.size() + 120; }
+
+juce::Rectangle<int> InstrumentsPage::cell (int row, int column) const
+{
+    const int width = juce::jmin (getWidth() - 2 * margin, 860);
+    const int widths[] = { width * 24 / 100, width * 12 / 100, width * 21 / 100, width * 25 / 100, width * 13 / 100, width * 5 / 100 };
+    int x = margin;
+    for (int c = 0; c < column; ++c) x += widths[c];
+    return { x, tableTop() + headHeight + row * rowHeight, widths[column], rowHeight };
+}
+
+bool InstrumentsPage::canChange (int row, int column) const
+{
+    if (row < 0 || row >= (int) rows.size()) return false;
+    const auto& r = rows[(size_t) row];
+    return column == name || column == takeAway || (column == playsOn && r.engine == VoiceEngine::conTimbre) || (column == level && hasLevel (r.engine));
+}
+
+void InstrumentsPage::resized()
+{
+    addButton.setBounds (margin, tableTop() + headHeight + rowHeight * (int) rows.size() + 14, 190, 28);
+}
+
+void InstrumentsPage::paint (juce::Graphics& g)
+{
+    g.fillAll (Theme::background);
+    auto area = getLocalBounds().reduced (margin, 0);
+
+    g.setColour (Theme::text);
+    g.setFont (Theme::font (20.0f));
+    g.drawText ("Instruments", area.withY (margin - 6).withHeight (28), juce::Justification::centredLeft);
+    g.setColour (Theme::textMuted);
+    g.setFont (Theme::font (13.0f));
+    const juce::String intro = inProject
+        ? juce::String::fromUTF8 ("What the voices of this project play on. A voice finds its instrument by its name, in every snippet and on the build surface. "
+                                  "An instrument on conTimbre plays on the voice that is NAMED voice + its number in the ePlayer's orchestra. An instrument on the synth or on a "
+                                  "soundfont can have a level of its own; without one it plays at the level of the preferences. The list makes itself: a voice with a new name "
+                                  "gets an instrument when its snippet is kept. Click a name, a number or a level to change it; the cross takes an instrument away "
+                                  "(its voices then get a new one at the next change, or are silent on conTimbre until they have a number).")
+        : juce::String ("Open a project: its instruments are listed here.");
+    g.drawFittedText (intro, area.withY (margin + 28).withHeight (introHeight - 36).withWidth (juce::jmin (area.getWidth(), 860)), juce::Justification::topLeft, 6, 1.0f);
+    if (! inProject) return;
+
+    // The head of the table.
+    g.setColour (Theme::panel);
+    g.fillRect (juce::Rectangle<int> (margin, tableTop(), cell (0, takeAway).getRight() - margin, headHeight));
+    g.setColour (Theme::textMuted);
+    g.setFont (Theme::font (12.0f));
+    for (int c = 0; c < numColumns; ++c)
+        g.drawText (heads[c], cell (0, c).withY (tableTop()).withHeight (headHeight).reduced (8, 0), juce::Justification::centredLeft);
+
+    g.setFont (Theme::font (13.0f));
+    for (int row = 0; row < (int) rows.size(); ++row)
+    {
+        const auto& r = rows[(size_t) row];
+        if (row % 2 == 1) { g.setColour (Theme::panel.withAlpha (0.45f)); g.fillRect (cell (row, name).withRight (cell (row, takeAway).getRight())); }
+        auto text = [&] (int column, const juce::String& words, juce::Colour colour)
+        {
+            g.setColour (colour);
+            g.drawText (words, cell (row, column).reduced (8, 0), juce::Justification::centredLeft);
+        };
+        text (name, r.name, Theme::text);
+        text (engine, maket::slots::engineLabel (r.engine), Theme::textMuted);
+        if (r.engine == VoiceEngine::conTimbre)             text (playsOn, "voice" + juce::String (r.number) + " of the ePlayer", Theme::text);
+        else if (hasLevel (r.engine))                       text (playsOn, "inside Maket", Theme::textMuted);
+        else if (r.engine == VoiceEngine::silent)           text (playsOn, "nothing: it is only shown", Theme::textMuted);
+        else                                                text (playsOn, juce::String ("a later step"), Theme::textMuted);
+        if (hasLevel (r.engine))
+        {
+            if (r.level > maket::Project::noLevel + 1.0) text (level, juce::String (r.level, 1) + " dB", Theme::accent);
+            else text (level, preferredLevel ? juce::String (preferredLevel (r.engine), 1) + " dB (preference)" : juce::String ("the preference"), Theme::textMuted);
+        }
+        text (usedBy, r.usedBy == 0 ? juce::String ("no snippet") : r.usedBy == 1 ? juce::String ("1 snippet") : juce::String (r.usedBy) + " snippets",
+              r.usedBy == 0 ? Theme::warning : Theme::textMuted);
+        text (takeAway, juce::String::fromUTF8 ("\xc3\x97"), Theme::textMuted);
+    }
+    if (rows.empty())
+    {
+        g.setColour (Theme::textMuted);
+        g.drawText ("No instruments yet: they come with the first voices that have a name.", cell (0, name).withWidth (600).reduced (8, 0), juce::Justification::centredLeft);
+    }
+
+    if (notice.isNotEmpty())
+    {
+        g.setColour (noticeIsProblem ? Theme::warning : Theme::textMuted);
+        g.setFont (Theme::font (13.0f));
+        g.drawFittedText (notice, juce::Rectangle<int> (margin + 204, addButton.getY(), juce::jmin (getWidth() - 2 * margin, 860) - 204, 28), juce::Justification::centredLeft, 2, 1.0f);
+    }
+}
+
+void InstrumentsPage::mouseMove (const juce::MouseEvent& e)
+{
+    bool over = false;
+    for (int row = 0; row < (int) rows.size() && ! over; ++row)
+        for (int c = 0; c < numColumns && ! over; ++c) over = canChange (row, c) && cell (row, c).contains (e.getPosition());
+    setMouseCursor (over ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+}
+
+void InstrumentsPage::done (const juce::Result& result, const juce::String& said)
+{
+    notice = result.wasOk() ? said : result.getErrorMessage();
+    noticeIsProblem = result.failed();
+    refresh();
+    if (result.wasOk() && onChanged) onChanged();
+}
+
+void InstrumentsPage::ask (const juce::String& title, const juce::String& text, const juce::String& value, std::function<juce::Result (const juce::String&)> take)
+{
+    auto* w = new juce::AlertWindow (title, text, juce::MessageBoxIconType::NoIcon);
+    w->addTextEditor ("value", value);
+    w->addButton ("Set", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<InstrumentsPage> safe (this);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, take] (int result)
+    {
+        if (result != 1 || safe == nullptr) return;
+        const auto typed = w->getTextEditorContents ("value").trim();
+        const auto taken = take (typed);
+        safe->done (taken, {});
+    }), true);
+    if (auto* field = w->getTextEditor ("value")) { field->grabKeyboardFocus(); field->selectAll(); }
+}
+
+void InstrumentsPage::mouseDown (const juce::MouseEvent& e)
+{
+    auto* p = project ? project() : nullptr;
+    if (p == nullptr || ! p->isOpen()) return;
+    for (int row = 0; row < (int) rows.size(); ++row)
+        for (int c = 0; c < numColumns; ++c)
+        {
+            if (! canChange (row, c) || ! cell (row, c).contains (e.getPosition())) continue;
+            const auto r = rows[(size_t) row];
+            if (c == name)
+                ask ("The instrument's name", "The voices of that name play on it. A voice that keeps the old name gets a new instrument.", r.name,
+                     [p, r] (const juce::String& typed) { return p->renameInstrument (r.name, r.engine, typed); });
+            else if (c == playsOn)
+                ask ("The ePlayer's voice of \"" + r.name + "\"", "The number in the name of the ePlayer's voice: 3 for the voice that is named voice3 in the orchestra.", juce::String (r.number),
+                     [p, r] (const juce::String& typed)
+                     {
+                         const auto digits = typed.startsWithIgnoreCase ("voice") ? typed.substring (5).trim() : typed;
+                         if (digits.isEmpty() || ! digits.containsOnly ("0123456789")) return juce::Result::fail ("The ePlayer's voice is a number from 1 to 999.");
+                         return p->setInstrumentNumber (r.name, digits.getIntValue());
+                     });
+            else if (c == level)
+                ask ("The level of \"" + r.name + "\"", "In dB, from -60 to +12. Empty: the level of the preferences.", r.level > maket::Project::noLevel + 1.0 ? juce::String (r.level, 1) : juce::String(),
+                     [p, r] (const juce::String& typed)
+                     {
+                         const auto number = typed.upToFirstOccurrenceOf ("dB", false, true).trim().replaceCharacter (',', '.');
+                         if (number.isEmpty()) return p->setInstrumentLevel (r.name, r.engine, maket::Project::noLevel);
+                         if (! number.containsOnly ("+-0123456789.") || number.retainCharacters ("0123456789").isEmpty()) return juce::Result::fail ("A level is a number in dB, such as -12.");
+                         return p->setInstrumentLevel (r.name, r.engine, number.getDoubleValue());
+                     });
+            else if (c == takeAway)
+                done (p->removeInstrument (r.name, r.engine), "\"" + r.name + "\" is taken from the list.");
+            return;
+        }
+}
+
+void InstrumentsPage::addInstrument()
+{
+    auto* p = project ? project() : nullptr;
+    if (p == nullptr || ! p->isOpen()) return;
+    auto* w = new juce::AlertWindow ("A new instrument", "Its name is the name of the voices that play on it. On conTimbre it gets the first free voice of the ePlayer; the number can be changed in the list.",
+                                     juce::MessageBoxIconType::NoIcon);
+    w->addTextEditor ("name", {}, "Name");
+    juce::StringArray engines;
+    for (auto e : maket::slots::allEngines()) engines.add (maket::slots::engineLabel (e));
+    w->addComboBox ("engine", engines, "Engine");
+    w->addButton ("Add", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<InstrumentsPage> safe (this);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, p] (int result)
+    {
+        if (result != 1 || safe == nullptr) return;
+        const auto typed = w->getTextEditorContents ("name").trim();
+        const int chosen = w->getComboBoxComponent ("engine") != nullptr ? w->getComboBoxComponent ("engine")->getSelectedItemIndex() : 0;
+        const auto& all = maket::slots::allEngines();
+        safe->done (p->addInstrument (typed, all[(size_t) juce::jlimit (0, (int) all.size() - 1, chosen)]), "\"" + typed + "\" is in the list.");
+    }), true);
+    if (auto* field = w->getTextEditor ("name")) field->grabKeyboardFocus();
+}

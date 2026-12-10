@@ -19,6 +19,7 @@
 
 #pragma once
 
+#include <map>
 #include <JuceHeader.h>
 #include <vector>
 
@@ -123,3 +124,11 @@ std::vector<SynthNote> synthNotesForPass (const Prepared&, double from, double t
 std::vector<int> soundingAt (const std::vector<contimbre::TimedMessage>& pass, double time);
 
 } // namespace maket::playing
+
+namespace maket
+{
+/** Stage 7a: the level in dB of the project's instruments that sound inside Maket (the synth's and the soundfonts'),
+    by `levelKey` of the instrument's engine and name. Used where a roll is made ready for playing (SurfaceNotes.h). */
+using InstrumentLevels = std::map<juce::String, double>;
+juce::String levelKey (playing::VoiceEngine engine, const juce::String& voiceName);
+}

@@ -1,0 +1,48 @@
+// InstrumentsPage.h — the page "Instruments" of the utilities tab (stage 7a).
+//
+// The project's list of instruments: what its voices play on. A row per instrument: its name, its engine, the
+// ePlayer's voice of an instrument on conTimbre, the level of one on the synth or on a soundfont. A click on a
+// name, a number or a level changes it; the cross at a row's end takes the instrument away. The list makes itself
+// from the project's rolls (Project.h).
+
+#pragma once
+
+#include <juce_gui_basics/juce_gui_basics.h>
+#include "../Model/Project.h"
+
+class InstrumentsPage : public juce::Component
+{
+public:
+    InstrumentsPage();
+
+    /** The project that is open, or null. */
+    std::function<maket::Project*()> project;
+    /** The list was changed: what plays reads it again. */
+    std::function<void()> onChanged;
+    /** The levels the Mac's preferences hold for the synth and for the soundfonts, shown where an instrument has none. */
+    std::function<double (maket::slots::VoiceEngine)> preferredLevel;
+
+    /** Reads the list again (the page was shown, a project was opened or closed, a roll was kept). */
+    void refresh();
+
+    int getHeightFor (int width) const;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+
+private:
+    enum Column { name = 0, engine, playsOn, level, usedBy, takeAway, numColumns };
+    juce::Rectangle<int> cell (int row, int column) const;
+    int tableTop() const;
+    bool canChange (int row, int column) const;
+    void ask (const juce::String& title, const juce::String& text, const juce::String& value, std::function<juce::Result (const juce::String&)> take);
+    void done (const juce::Result&, const juce::String& said);
+    void addInstrument();
+
+    std::vector<maket::Project::Instrument> rows;
+    bool inProject = false;
+    juce::String notice;
+    bool noticeIsProblem = false;
+    juce::TextButton addButton;
+};

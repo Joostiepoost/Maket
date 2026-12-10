@@ -417,7 +417,7 @@ void SoundfontPlayer::render (float* left, float* right, int numSamples, double 
         {
             const double held = juce::jlimit (0.0, length, t - n.start);
             const double volume = n.volume.empty() ? 1.0 : std::pow (10.0, Synth::curveAt (n.volume, held) / 20.0);
-            return level * (Synth::levelAt (n, held) / 127.0) * volume * v.cutGain;
+            return (n.gain >= 0.0 ? n.gain : level) * (Synth::levelAt (n, held) / 127.0) * volume * v.cutGain;
         };
 
         if (v.cut && ! v.started) { v.over = true; continue; }      // stopped before it began

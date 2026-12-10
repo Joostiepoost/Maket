@@ -51,6 +51,10 @@ struct SynthNote
     std::vector<LevelPoint> cutoff;         // slot 5: 0 to 1, 20 Hz to 20 kHz in even steps per octave; empty: the middle (about 640 Hz)
     std::vector<LevelPoint> resonance;      // slot 6: 0 to 1; empty: none
 
+    // Stage 7a: the level of the note's instrument, as a factor, in place of the player's own level (a preference);
+    // below 0: the player's.
+    double gain = -1.0;
+
     // Stage 4g.2: a note of a soundfont voice. It travels the same way as a synth note and is sounded by the
     // soundfont player (Soundfont.h): pitch, glide, level (slot 2) and filter (slots 4 to 6) as above.
     bool soundfont = false;

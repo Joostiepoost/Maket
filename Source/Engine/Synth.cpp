@@ -242,7 +242,7 @@ void Synth::render (float* left, float* right, int numSamples, double clock)
                 const double held = std::min (into, end - n.start);
                 double envelope = std::min (1.0, into / attackNow);
                 if (t > end) envelope *= std::max (0.0, 1.0 - (t - end) / releaseNow);
-                amplitude = envelope * velocity * (levelAt (n, held) / 127.0) * level;
+                amplitude = envelope * velocity * (levelAt (n, held) / 127.0) * (n.gain >= 0.0 ? n.gain : level);      // (stage 7a: the instrument's level, when it has one)
             }
             const double position = length > 0.0 ? juce::jlimit (0.0, 1.0, into / length) : 0.0;
             increment = frequencyOf (n.cents + glideAt (n, position), pitch) / sampleRate;

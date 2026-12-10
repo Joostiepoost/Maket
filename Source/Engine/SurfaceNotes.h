@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include <map>
 #include <JuceHeader.h>
 #include <memory>
 #include <vector>
@@ -54,7 +55,9 @@ struct SurfaceRoll
     int conTimbreNotes = 0, synthNotes = 0;           // (synthNotes: those of Maket's own sound, the synth and the soundfonts)
 };
 
-/** The note blocks as one roll; `voiceTable` is the project's list of ePlayer voices. */
-SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::StringArray& voiceTable);
+
+/** The note blocks as one roll; `voiceTable` is the project's list of ePlayer voices. A synth or soundfont voice
+    whose instrument has a level gets it on every note (`Note::playLevel`). */
+SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::StringArray& voiceTable, const InstrumentLevels& levels = {});
 
 } // namespace maket
