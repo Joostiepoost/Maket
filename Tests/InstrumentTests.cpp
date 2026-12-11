@@ -356,7 +356,8 @@ void testInstruments (const juce::File& temp)
         // (So does the conTimbre one now, whose number was set by hand just above.)
         ok = ok && p.saveRoll (c, changed).wasOk() && p.voiceNumber ("oboe") == oboe
                 && p.setInstrumentLevel ("oboe", VoiceEngine::synth, -9.0).wasOk() && p.saveRoll (c, rollC).wasOk();
-        const auto* kept = named (p.getInstruments(), "oboe", VoiceEngine::synth);
+        const auto listNow = p.getInstruments();        // (kept in a variable: `named` gives a pointer into the list)
+        const auto* kept = named (listNow, "oboe", VoiceEngine::synth);
         ok = ok && kept != nullptr && kept->usedBy == 0 && kept->byHand && std::abs (kept->level + 9.0) < 1.0e-9;
         // The horn was added by hand and never used: it is there still, on its number.
         ok = ok && p.voiceNumber ("horn") == 3 && named (p.getInstruments(), "horn", conTimbre)->usedBy == 0;
