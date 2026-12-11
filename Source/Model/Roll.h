@@ -91,11 +91,16 @@ struct Voice
     // the snippet.
     juce::String engine;
 
+    // Stage 7b: the instrument of the project this voice plays on, by its name. Empty: the instrument that has the
+    // voice's own name. Like the engine it is not part of the bach file: the project keeps it with the snippet.
+    juce::String instrument;
+    juce::String playsOn() const        { return instrument.trim().isNotEmpty() ? instrument.trim() : name.trim(); }
+
     bool isMuted() const        { return (flags & flagMuted) != 0; }
     int numNotes() const;
 
     /** This voice without its chords. A field added to Voice must be added here too. */
-    Voice withoutChords() const { Voice v; v.flags = flags; v.name = name; v.clef = clef; v.midiChannel = midiChannel; v.engine = engine; return v; }
+    Voice withoutChords() const { Voice v; v.flags = flags; v.name = name; v.clef = clef; v.midiChannel = midiChannel; v.engine = engine; v.instrument = instrument; return v; }
 };
 
 struct Marker

@@ -461,12 +461,20 @@ juce::StringArray LibraryPage::programsOf (const juce::String& voiceName)
             maket::Roll roll;
             juce::StringArray remarks;
             if (project.loadRoll (snippet.id, roll, remarks).failed()) continue;
-            for (const auto& voice : roll.voices)
-                if (voice.name.trim().isNotEmpty()) maket::slots::gatherPrograms (roll, voice.name, programs[voice.name.trim()]);
+            for (const auto& voice : roll.voices)       // (stage 7b: by the instrument a voice plays on)
+                if (voice.playsOn().isNotEmpty()) maket::slots::gatherPrograms (roll, voice.playsOn(), programs[voice.playsOn()]);
         }
     }
     const auto found = programs.find (voiceName.trim());
     return found != programs.end() ? found->second : juce::StringArray();
+}
+
+void LibraryPage::instrumentRenamed (const juce::String& was, maket::playing::VoiceEngine engine, const juce::String& now)
+{
+    for (auto& o : open)
+        if (o.page != nullptr) o.page->instrumentRenamed (was, engine, now);
+    programsOfFolder = juce::File();            // the programs seen are kept by instrument: read again when asked
+    if (list != nullptr) list->refresh();
 }
 
 void LibraryPage::keepRoll (const juce::String& id, const maket::Roll& roll)
@@ -479,7 +487,7 @@ void LibraryPage::keepRoll (const juce::String& id, const maket::Roll& roll)
     miniatures[id] = maket::notation::miniatureOf (roll);
     if (programsOfFolder == project.getFolder())        // stage 4e.3: the names of this roll join those already read
         for (const auto& voice : roll.voices)
-            if (voice.name.trim().isNotEmpty()) maket::slots::gatherPrograms (roll, voice.name, programs[voice.name.trim()]);
+            if (voice.playsOn().isNotEmpty()) maket::slots::gatherPrograms (roll, voice.playsOn(), programs[voice.playsOn()]);
     if (onSnippetChanged) onSnippetChanged (id);        // the build surface's blocks of this snippet play the new notes
     if (list != nullptr) list->refresh();
     if (onCommandsChanged) onCommandsChanged();
@@ -931,6 +939,11 @@ void LibraryPage::openSnippet (const juce::String& id)
     o.page->standardPitchNow = [this] { return project.isOpen() ? project.getStandardPitch() : settings.getDouble ("standardPitch"); };
     o.page->projectVoices = [this] { return project.isOpen() ? project.getVoices() : juce::StringArray(); };       // a snippet plays by the project's list of voices
     o.page->projectInstrumentLevels = [this] { return project.isOpen() ? project.instrumentLevels() : maket::InstrumentLevels(); };
+    o.page->projectInstruments = [this] { return project.isOpen() ? project.getInstruments() : std::vector<maket::Project::Instrument>(); };
+    o.page->instrumentAfterRename = [this] (const juce::String& playedOn, maket::playing::VoiceEngine engine, const juce::String& newName)
+    {
+        return project.isOpen() ? project.instrumentAfterRename (playedOn, engine, newName) : juce::String();
+    };
     o.page->onRollChanged = [this, id] (const maket::Roll& changedRoll) { keepRoll (id, changedRoll); };
     o.page->projectPlan = [this] { return project.getPlan(); };
     o.page->projectLevels = [this] { return project.getLevels(); };

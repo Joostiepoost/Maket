@@ -444,10 +444,15 @@ void EditionPage::setNotice (const juce::String& text, bool isProblem)
 
 void EditionPage::showEngines()
 {
-    juce::StringArray tags;
+    juce::StringArray tags, instruments;
     if (document != nullptr)
+    {
         for (auto e : maket::slots::enginesOf (*document)) tags.add (maket::slots::engineLabel (e));
-    view.setVoiceTags (tags);
+        // Stage 7b: the instrument's name, where the voice does not play on the one of its own name.
+        for (const auto& voice : document->voices)
+            instruments.add (voice.instrument.trim().isNotEmpty() && voice.instrument.trim() != voice.name.trim() ? voice.instrument.trim() : juce::String());
+    }
+    view.setVoiceTags (tags, instruments);
 }
 
 // --- Stage 4e.3: the slot window ---------------------------------------------------------
@@ -518,9 +523,10 @@ void EditionPage::showSlot (int number, bool typing)
     // The programs seen for this voice: those of this roll, and those the library knows of the project.
     if (number == 1 && engine == maket::playing::VoiceEngine::conTimbre)
     {
-        maket::slots::gatherPrograms (*document, voice.name, content.names);
+        // (Stage 7b: those of its instrument, whatever the voices that play on it are called.)
+        maket::slots::gatherPrograms (*document, voice.playsOn(), content.names);
         if (programNames)
-            for (const auto& name : programNames (voice.name)) content.names.addIfNotAlreadyThere (name);
+            for (const auto& name : programNames (voice.playsOn())) content.names.addIfNotAlreadyThere (name);
         content.names.sortNatural();
     }
     // Stage 4g.2: what the synth and the soundfonts can be told is offered in the same list.
@@ -875,10 +881,10 @@ void EditionPage::showEngineMenu (int voice)
     if (document == nullptr || voice < 0 || voice >= (int) document->voices.size()) return;
     using maket::playing::VoiceEngine;
     const auto now = maket::slots::enginesOf (*document)[(size_t) voice];
-    const bool named = document->voices[(size_t) voice].name.trim().isNotEmpty();
+    const bool named = document->voices[(size_t) voice].playsOn().isNotEmpty();
 
     juce::PopupMenu menu;
-    menu.addSectionHeader ("Voice " + juce::String (voice + 1) + (named ? ", " + document->voices[(size_t) voice].name.trim() : juce::String()) + ", plays on");
+    menu.addSectionHeader ("Voice " + juce::String (voice + 1) + (document->voices[(size_t) voice].name.trim().isNotEmpty() ? ", " + document->voices[(size_t) voice].name.trim() : juce::String()) + ", plays on");
     int id = 1;
     for (auto e : maket::slots::allEngines())
     {
@@ -890,6 +896,14 @@ void EditionPage::showEngineMenu (int voice)
                               : e == VoiceEngine::open ? "  (silent until its engine exists)" : "");
         menu.addItem (id++, label, possible, e == now);
     }
+    // Stage 7b: the project's instruments, to point the voice at one of them.
+    if (projectInstruments)
+    {
+        juce::PopupMenu instruments;
+        addInstrumentItems (instruments, voice, instrumentItems);
+        menu.addSeparator();
+        menu.addSubMenu ("Instrument", instruments);
+    }
     menu.addSeparator();
     menu.addItem (100, "Engines From The MIDI Channels");
     menu.addItem (101, juce::String::fromUTF8 ("Apply The Project's Slot Table\xe2\x80\xa6"));
@@ -898,6 +912,7 @@ void EditionPage::showEngineMenu (int voice)
     menu.showMenuAsync (juce::PopupMenu::Options(), [safe, voice, now] (int chosen)
     {
         if (safe == nullptr || chosen == 0) return;
+        if (chosen >= instrumentItems) { safe->takeInstrumentItem (voice, chosen - instrumentItems); return; }
         if (chosen == 100) { safe->enginesFromChannels(); return; }
         if (chosen == 101) { safe->applyProjectTable(); return; }
         const auto& all = maket::slots::allEngines();
@@ -905,27 +920,145 @@ void EditionPage::showEngineMenu (int voice)
         const auto wanted = all[(size_t) (chosen - 1)];
         if (wanted == now || safe->document == nullptr) return;
 
-        const int lost = maket::slots::slotsLostBy (*safe->document, voice, wanted);
-        if (lost == 0) { safe->setVoiceEngine (voice, wanted, false); return; }
-
-        // Its notes hold slots of the engine it leaves: empty them (the rule), or keep them (to listen on another engine for a while).
-        const auto from = maket::slots::engineLabel (now), to = maket::slots::engineLabel (wanted);
-        juce::AlertWindow::showAsync (juce::MessageBoxOptions()
-                .withIconType (juce::MessageBoxIconType::QuestionIcon)
-                .withTitle ("Voice " + juce::String (voice + 1) + ": from " + from + " to " + to)
-                .withMessage ("The notes of this voice hold " + juce::String (lost) + (lost == 1 ? " slot that belongs" : " slots that belong") + " to " + from
-                              + " (its sound, its curves from slot 3 on, its messages). On " + to + " the same numbers mean something else.\n\n"
-                              "Empty them: the voice starts clean on " + to + ". Slot 2 (the level), dynamics, lyrics, articulations, notehead and annotation stay.\n\n"
-                              "Keep them: nothing is taken away, for instance to hear the voice on another engine for a while.\n\n"
-                              "Either way one undo brings everything back as it was.")
-                .withButton ("Empty them").withButton ("Keep them").withButton ("Cancel")
-                .withAssociatedComponent (safe.getComponent()),
-            [safe, voice, wanted] (int answer)
-            {
-                // (JUCE numbers the buttons 1, 2 and, for the last, 0.)
-                if (safe != nullptr && (answer == 1 || answer == 2)) safe->setVoiceEngine (voice, wanted, answer == 1);
-            });
+        safe->askEngineThen (voice, wanted, [safe, voice, wanted] (bool emptySlots) { if (safe != nullptr) safe->setVoiceEngine (voice, wanted, emptySlots); });
     });
+}
+
+void EditionPage::askEngineThen (int voice, maket::playing::VoiceEngine wanted, std::function<void (bool emptySlots)> then)
+{
+    if (document == nullptr || voice < 0 || voice >= (int) document->voices.size()) return;
+    const auto now = maket::slots::enginesOf (*document)[(size_t) voice];
+    const int lost = wanted == now ? 0 : maket::slots::slotsLostBy (*document, voice, wanted);
+    if (lost == 0) { then (false); return; }
+
+    // Its notes hold slots of the engine it leaves: empty them (the rule), or keep them (to listen on another engine for a while).
+    const auto from = maket::slots::engineLabel (now), to = maket::slots::engineLabel (wanted);
+    juce::Component::SafePointer<EditionPage> safe (this);
+    juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+            .withIconType (juce::MessageBoxIconType::QuestionIcon)
+            .withTitle ("Voice " + juce::String (voice + 1) + ": from " + from + " to " + to)
+            .withMessage ("The notes of this voice hold " + juce::String (lost) + (lost == 1 ? " slot that belongs" : " slots that belong") + " to " + from
+                          + " (its sound, its curves from slot 3 on, its messages). On " + to + " the same numbers mean something else.\n\n"
+                          "Empty them: the voice starts clean on " + to + ". Slot 2 (the level), dynamics, lyrics, articulations, notehead and annotation stay.\n\n"
+                          "Keep them: nothing is taken away, for instance to hear the voice on another engine for a while.\n\n"
+                          "Either way one undo brings everything back as it was.")
+            .withButton ("Empty them").withButton ("Keep them").withButton ("Cancel")
+            .withAssociatedComponent (this),
+        [safe, then] (int answer)
+        {
+            // (JUCE numbers the buttons 1, 2 and, for the last, 0.)
+            if (safe != nullptr && (answer == 1 || answer == 2)) then (answer == 1);
+        });
+}
+
+// --- Stage 7b: a voice plays on an instrument of the project ---
+
+std::vector<maket::Project::Instrument> EditionPage::instrumentsForMenu() const
+{
+    auto list = projectInstruments ? projectInstruments() : std::vector<maket::Project::Instrument>();
+    const auto& order = maket::slots::allEngines();
+    auto place = [&order] (maket::playing::VoiceEngine e) { return std::find (order.begin(), order.end(), e) - order.begin(); };
+    std::stable_sort (list.begin(), list.end(), [&place] (const maket::Project::Instrument& a, const maket::Project::Instrument& b) { return place (a.engine) < place (b.engine); });
+    return list;
+}
+
+void EditionPage::addInstrumentItems (juce::PopupMenu& menu, int voice, int firstId) const
+{
+    if (document == nullptr || voice < 0 || voice >= (int) document->voices.size() || ! projectInstruments) return;
+    using maket::playing::VoiceEngine;
+    const auto& v = document->voices[(size_t) voice];
+    const auto engineNow = maket::slots::enginesOf (*document)[(size_t) voice];
+    const auto list = instrumentsForMenu();
+    bool onOne = false;
+    auto lastEngine = VoiceEngine::conTimbre;
+    for (int i = 0; i < (int) list.size(); ++i)
+    {
+        const auto& one = list[(size_t) i];
+        if (i == 0 || one.engine != lastEngine) menu.addSectionHeader (maket::slots::engineLabel (one.engine));
+        lastEngine = one.engine;
+        const bool ticked = one.name == v.playsOn() && one.engine == engineNow;
+        onOne = onOne || ticked;
+        menu.addItem (firstId + 1 + i, one.name + (one.engine == VoiceEngine::conTimbre ? "   (voice" + juce::String (one.number) + " of the ePlayer)" : juce::String()), true, ticked);
+    }
+    if (list.empty()) menu.addItem (firstId + 999, "(the project has no instruments yet)", false);
+    menu.addSeparator();
+    // Back to the instrument of its own name, for a voice that was pointed elsewhere.
+    const bool elsewhere = v.instrument.trim().isNotEmpty() && v.instrument.trim() != v.name.trim();
+    menu.addItem (firstId, v.name.trim().isNotEmpty() ? "The Instrument Of Its Own Name (\"" + v.name.trim() + "\")" : juce::String ("The Instrument Of Its Own Name"),
+                  elsewhere && v.name.trim().isNotEmpty(), ! elsewhere && onOne);
+}
+
+bool EditionPage::takeInstrumentItem (int voice, int item)
+{
+    if (document == nullptr || voice < 0 || voice >= (int) document->voices.size() || ! projectInstruments) return false;
+    const auto& v = document->voices[(size_t) voice];
+    const auto engineNow = maket::slots::enginesOf (*document)[(size_t) voice];
+    juce::String wantedName;
+    auto wantedEngine = engineNow;
+    if (item > 0)
+    {
+        const auto list = instrumentsForMenu();
+        if (item - 1 >= (int) list.size()) return false;
+        wantedName = list[(size_t) (item - 1)].name;
+        wantedEngine = list[(size_t) (item - 1)].engine;
+        if (wantedName == v.playsOn() && wantedEngine == engineNow) return false;       // it plays there already
+    }
+    // (item 0: the instrument of its own name, on the engine it is on.)
+    juce::Component::SafePointer<EditionPage> safe (this);
+    askEngineThen (voice, wantedEngine, [safe, voice, wantedName, wantedEngine] (bool emptySlots)
+    {
+        if (safe != nullptr) safe->setVoiceInstrument (voice, wantedName, wantedEngine, emptySlots);
+    });
+    return true;
+}
+
+void EditionPage::setVoiceInstrument (int voice, const juce::String& instrument, maket::playing::VoiceEngine engine, bool emptySlots)
+{
+    int lost = 0;
+    juce::String playsOn;
+    if (! change ("Instrument of voice " + juce::String (voice + 1), [&] (maket::Roll& roll, maket::RollSelection&)
+                  {
+                      if (voice >= (int) roll.voices.size()) return false;
+                      auto& v = roll.voices[(size_t) voice];
+                      if (maket::slots::enginesOf (roll)[(size_t) voice] != engine) lost = maket::slots::setEngine (roll, voice, engine, emptySlots);
+                      v.instrument = instrument.trim() == v.name.trim() ? juce::String() : instrument.trim();
+                      playsOn = v.playsOn();
+                      return true;
+                  }))
+        return;
+    setNotice ("Voice " + juce::String (voice + 1) + " plays on \"" + playsOn + "\" (" + maket::slots::engineLabel (engine) + ")"
+               + (lost > 0 ? ", " + juce::String (lost) + (lost == 1 ? " slot" : " slots") + " emptied" : juce::String()) + ".");
+    view.grabKeyboardFocus();
+}
+
+void EditionPage::instrumentRenamed (const juce::String& was, maket::playing::VoiceEngine engine, const juce::String& now)
+{
+    // No change of the roll's own: the instrument is the same one under another name. So nothing is recorded for
+    // undo; every roll this page holds is told instead.
+    auto told = [&] (const std::shared_ptr<const maket::Roll>& roll) -> std::shared_ptr<const maket::Roll>
+    {
+        if (roll == nullptr) return roll;
+        const auto engines = maket::slots::enginesOf (*roll);
+        bool any = false;
+        for (size_t v = 0; v < roll->voices.size() && ! any; ++v) any = engines[v] == engine && roll->voices[v].playsOn() == was.trim();
+        if (! any) return roll;
+        auto next = std::make_shared<maket::Roll> (*roll);
+        for (size_t v = 0; v < next->voices.size(); ++v)
+            if (engines[v] == engine && next->voices[v].playsOn() == was.trim())
+                next->voices[v].instrument = now.trim() == next->voices[v].name.trim() ? juce::String() : now.trim();
+        return next;
+    };
+    if (document == nullptr) return;
+    history.mapRolls (told);
+    const auto next = told (document);
+    runEndedWith = nullptr;
+    if (next == document) return;
+    document = next;
+    view.updateRoll (*document);
+    view.setSelection (selection);
+    showEngines();
+    transportBehind = true;
+    refreshInspector();
 }
 
 void EditionPage::setVoiceEngine (int voice, maket::playing::VoiceEngine engine, bool emptySlots)
@@ -950,7 +1083,7 @@ void EditionPage::showVoiceMenu (int voice)
 {
     if (document == nullptr || voice < 0 || voice >= (int) document->voices.size()) return;
     enum { inspect = 1, join, part, deleteIt, insertBefore, insertAfter, moveUp, moveDown, renameIt, lock, unlock, mute, unmute, solo, unsolo, noSolos, noMutes, engine, joinSelected,
-           clefAuto = 100, clefFirst = 101 };
+           clefAuto = 100, clefFirst = 101 };          // (stage 7b: from `instrumentItems` on, the instruments)
     const auto& v = document->voices[(size_t) voice];
     int first = voice, last = voice;
     maket::voices::ensembleOf (*document, voice, first, last);
@@ -972,6 +1105,12 @@ void EditionPage::showVoiceMenu (int voice)
     for (int i = 0; i < maket::voices::clefNames().size(); ++i)
         clefs.addItem (clefFirst + i, maket::voices::clefNames()[i], true, (v.clef.isEmpty() ? juce::String ("G") : v.clef) == maket::voices::clefNames()[i]);
     menu.addSubMenu ("Clef", clefs);
+    if (projectInstruments)
+    {
+        juce::PopupMenu instruments;
+        addInstrumentItems (instruments, voice, instrumentItems);
+        menu.addSubMenu ("Instrument", instruments);
+    }
     menu.addItem (engine, "Engine" + juce::String::fromUTF8 ("\xe2\x80\xa6"));
     menu.addSeparator();
     menu.addItem (deleteIt, ensemble ? "Delete Voice Ensemble" : "Delete Voice", last - first + 1 < count);
@@ -998,6 +1137,7 @@ void EditionPage::showVoiceMenu (int voice)
         if (page.document == nullptr || voice >= (int) page.document->voices.size()) return;
         namespace voices = maket::voices;
         juce::String whyNot;
+        if (chosen >= instrumentItems) { page.takeInstrumentItem (voice, chosen - instrumentItems); return; }
         if (chosen == joinSelected)
         {
             page.change ("Create Voice Ensemble", [&] (maket::Roll& roll, maket::RollSelection&) { const auto done = voices::joinVoices (roll, chosenVoices); whyNot = done.getErrorMessage(); return done.wasOk(); });
@@ -1230,13 +1370,32 @@ void EditionPage::takeVoiceName()
     const auto typed = nameField.getText().trim();
     if (document == nullptr || voice >= (int) document->voices.size() || typed == document->voices[(size_t) voice].name) { view.grabKeyboardFocus(); return; }
     juce::String whyNot;
-    change ("Rename Voice", [&] (maket::Roll& roll, maket::RollSelection&)
+    // Stage 7b: what it plays on afterwards. A name that is an instrument's: that instrument. Another name: it keeps
+    // its instrument when that is shared or was set by hand; an instrument of its own takes the new name with it.
+    const auto& before = document->voices[(size_t) voice];
+    const auto playedOn = before.playsOn();
+    const auto engineNow = maket::slots::enginesOf (*document)[(size_t) voice];
+    const auto keeps = instrumentAfterRename ? instrumentAfterRename (playedOn, engineNow, typed) : before.instrument.trim();
+    juce::String joins;             // the instrument of the new name, when the project has one already
+    if (projectInstruments && typed.isNotEmpty() && typed != playedOn)
+        for (const auto& one : projectInstruments())
+            if (one.name == typed && one.engine == engineNow)
+                joins = one.engine == maket::playing::VoiceEngine::conTimbre ? "voice" + juce::String (one.number) + " of the ePlayer" : maket::slots::engineLabel (one.engine);
+    const bool renamed = change ("Rename Voice", [&] (maket::Roll& roll, maket::RollSelection&)
     {
         const auto done = maket::voices::setName (roll, voice, typed);
         whyNot = done.getErrorMessage();
+        if (done.wasOk()) roll.voices[(size_t) voice].instrument = keeps == roll.voices[(size_t) voice].name.trim() ? juce::String() : keeps;
         return done.wasOk();
     });
     if (whyNot.isNotEmpty()) setNotice (whyNot, true);
+    else if (renamed && instrumentAfterRename && typed.isNotEmpty() && playedOn.isNotEmpty())
+    {
+        const auto label = maket::slots::engineLabel (engineNow);
+        // Told only where it is not plain: the voice keeps an instrument of another name, or joins one that was there.
+        if (keeps.isNotEmpty() && keeps != typed) setNotice ("\"" + typed + "\" still plays on \"" + keeps + "\" (" + label + ").");
+        else if (joins.isNotEmpty()) setNotice ("\"" + typed + "\" now plays on the instrument of that name (" + joins + ").");
+    }
     view.grabKeyboardFocus();
 }
 
@@ -3487,9 +3646,10 @@ void EditionPage::refreshInspector()
         fields.push_back ({ "Clef", voice.clef.isNotEmpty() ? voice.clef : juce::String ("not given"), nullptr });
         fields.push_back ({ "MIDI channel", juce::String (voice.midiChannel), nullptr });
         fields.push_back ({ "Engine", maket::slots::engineLabel (maket::slots::enginesOf (roll)[(size_t) selection.voice]), nullptr });
+        if (projectInstruments) fields.push_back ({ "Instrument", voice.playsOn().isNotEmpty() ? voice.playsOn() : juce::String ("none (the voice has no name)"), nullptr });      // stage 7b
         fields.push_back ({ "Holds", juce::String (sum.notes) + (sum.notes == 1 ? " note in " : " notes in ") + juce::String (sum.chords) + (sum.chords == 1 ? " chord" : " chords"), nullptr });
         fields.push_back ({ "Marks", marks (voice.flags), nullptr });
-        note = markKeys + " A click on a voice's name or clefs selects it. The engine is changed by a click on it under the name; the right button on the name or the clefs opens the voice's menu (rename, clef, ensemble, insert, move, delete).";
+        note = markKeys + " A click on a voice's name or clefs selects it. The engine is changed by a click on it under the name; the right button on the name or the clefs opens the voice's menu (rename, clef, instrument, ensemble, insert, move, delete).";
     }
     else if (sum.chords == 1)
     {

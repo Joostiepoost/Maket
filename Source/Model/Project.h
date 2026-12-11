@@ -16,6 +16,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <map>
 #include <vector>
 
 #include "Roll.h"
@@ -38,6 +39,7 @@ struct SnippetInfo
     juce::String added;             // ISO date and time
     bool edited = false;            // stage 4a: its notes were changed in Maket since they were read from its file (stored)
     juce::var importPlan;           // stage 4e.9: the choices it came in with (transfer::ImportPlan), applied again by "update from file" (stored)
+    juce::StringArray instruments;  // stage 7b: the instrument of each voice where it is not the one of the voice's own name (stored)
     juce::StringArray engines;      // stage 4e.1: the engine of each voice, by its id, in the order of the voices (stored);
                                     // empty, or of another length than the voices: not chosen yet, Maket's guess counts
 
@@ -91,15 +93,20 @@ public:
           - sounding inside Maket (synth, soundfont) or not yet at all (VSTi/MIDI, open, silent): a name, the engine,
             and for the synth and the soundfonts a level in dB (`noLevel`: the Mac's preference).
         A voice finds its instrument by its name. The list makes itself: a voice with a name that has none yet gets
-        one when its roll comes into the project or is kept. (The engine is still the voice's own, in its snippet;
-        stage 7b gives it to the instrument.) Kept in project.json as "voices" and "instruments". */
+        one when its roll comes into the project or is kept. Kept in project.json as "voices" and "instruments".
+        Stage 7b: a voice can name another instrument (`Voice::instrument`, kept with its snippet); an instrument is a
+        name on an engine, so a voice's engine is its instrument's. An instrument that Maket made goes when no voice
+        plays on it any more ("instrumentsByHand" marks the others); the number of a conTimbre instrument that went
+        is remembered ("formerVoices") and given back when its name comes again. */
     struct Instrument
     {
         juce::String name;
         slots::VoiceEngine engine = slots::VoiceEngine::conTimbre;
         int number = 0;                     // conTimbre: the ePlayer's voice
         double level = noLevel;             // synth and soundfont: dB
-        int usedBy = 0;                     // how many snippets have a voice of this name on this engine (told by `getInstruments`)
+        int usedBy = 0;                     // how many snippets have a voice that plays on it (told by `getInstruments`)
+        int voices = 0;                     // stage 7b: how many voices, in all snippets together
+        bool byHand = false;                // stage 7b: see `isByHand`
     };
     static constexpr double noLevel = Note::noPlayLevel;
     /** Those on conTimbre by their number, then the others by name. */
@@ -114,6 +121,22 @@ public:
     juce::Result setInstrumentLevel (const juce::String& name, slots::VoiceEngine engine, double dB);
     /** For playing (SurfaceNotes.h): the levels that are set. */
     InstrumentLevels instrumentLevels() const;
+
+    /** Stage 7b. A voice is renamed: what its `Voice::instrument` is to be afterwards. `playedOn` is its
+        `Voice::playsOn()` before the change.
+        - The new name is the name of an instrument on that engine: the voice plays on that one (empty is returned).
+        - No instrument has the new name, and the voice's instrument is shared with another voice of the project or
+          was set by hand: the voice keeps it (the instrument's name is returned).
+        - No instrument has the new name, and the instrument is the voice's own and Maket made it: the instrument
+          takes the new name when the snippet is kept, with its number on the ePlayer (empty is returned).
+        Nothing of the project changes here, so undo and redo of the renaming need nothing more. */
+    juce::String instrumentAfterRename (const juce::String& playedOn, slots::VoiceEngine engine, const juce::String& newName) const;
+    /** Whether the project has that instrument. */
+    bool hasInstrument (const juce::String& name, slots::VoiceEngine engine) const;
+    /** Whether something of an instrument was set by hand: it was added, renamed or given a number or a level on the
+        page. Such an instrument is never taken away by Maket; one that Maket made itself goes when no snippet uses it
+        any more (a voice was renamed or put on another engine). */
+    bool isByHand (const juce::String& name, slots::VoiceEngine engine) const;
 
     const SnippetInfo* find (const juce::String& id) const;
 
@@ -213,6 +236,14 @@ private:
     struct OwnInstrument { juce::String name; slots::VoiceEngine engine = slots::VoiceEngine::synth; double level = noLevel; };
     std::vector<OwnInstrument> ownInstruments;      // stage 7a: those that are not on conTimbre
     OwnInstrument* ownInstrument (const juce::String& name, slots::VoiceEngine engine);
+    juce::StringArray byHand;                       // stage 7b: `levelKey`-like marks of the instruments set by hand
+    static juce::String handKey (const juce::String& name, slots::VoiceEngine engine)   { return slots::engineId (engine) + "|" + name.trim(); }
+    void markByHand (const juce::String& name, slots::VoiceEngine engine)               { byHand.addIfNotAlreadyThere (handKey (name, engine)); }
+    int usesOf (const juce::String& name, slots::VoiceEngine engine) const;             // voices in all snippets
+    bool dropUnused();                              // takes away what Maket made itself and nothing uses; true when the list changed
+    bool someUnread = false;                        // a snippet's notes could not be read: its instruments are not known, nothing is dropped
+    void placeVoice (const juce::String& name);     // a conTimbre name that is new: at the end of the list, or on the number it had before
+    std::map<juce::String, int> formerNumbers;      // stage 7b: the numbers of the conTimbre instruments that went (kept with the project)
     slots::Plan plan;
     dynamics::Levels levels;
     transfer::ExportPlan exportPlan;

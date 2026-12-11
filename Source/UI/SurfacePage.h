@@ -41,6 +41,8 @@ public:
     void projectChanged();
     /** A snippet was updated from its file, renamed, or taken out of the library. */
     void snippetChanged (const juce::String& id);
+    /** Stage 7b: an instrument got another name: the rolls are read again, with what their voices play on now. */
+    void instrumentsRenamed();
     bool hasProject() const                 { return project.isOpen(); }
 
     /** The list on the left: the library's sounds, to be dragged onto the tracks (stage 3d.4). */

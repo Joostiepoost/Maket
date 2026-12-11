@@ -22,6 +22,7 @@
 #include "RollView.h"
 #include "../Audio/AudioOutput.h"
 #include "../Engine/Transport.h"
+#include "../Model/Project.h"
 #include "../Model/SlotPlan.h"
 #include "../Model/SlotEdit.h"
 #include "../Model/DynamicsApply.h"
@@ -62,6 +63,13 @@ public:
     std::function<juce::StringArray()> projectVoices;
     /** Stage 7a: the levels of the project's instruments that sound inside Maket. */
     std::function<maket::InstrumentLevels()> projectInstrumentLevels;
+    /** Stage 7b: the project's instruments, for the voice's menu "Instrument" (not set outside a project). */
+    std::function<std::vector<maket::Project::Instrument>()> projectInstruments;
+    /** Stage 7b: what a voice plays on once it is renamed (`Project::instrumentAfterRename`). */
+    std::function<juce::String (const juce::String& playedOn, maket::playing::VoiceEngine, const juce::String& newName)> instrumentAfterRename;
+    /** Stage 7b: an instrument of the project got another name: the voices here that play on it play on it still,
+        in what is shown and in everything undo and redo go back to. */
+    void instrumentRenamed (const juce::String& was, maket::playing::VoiceEngine, const juce::String& now);
     /** Called just before this page begins to play: only one roll sounds at a time, the others are stopped first. */
     std::function<void()> onWillPlay;
     /** Called whenever play begins or ends here. */
@@ -362,6 +370,13 @@ private:
     void pasteSlotClip (int into, bool keepBetween);
     void showEngineMenu (int voice);
     void setVoiceEngine (int voice, maket::playing::VoiceEngine, bool emptySlots);
+    // Stage 7b: the voice's instrument.
+    std::vector<maket::Project::Instrument> instrumentsForMenu() const;       // by engine, then as the project lists them
+    void addInstrumentItems (juce::PopupMenu&, int voice, int firstId) const;
+    bool takeInstrumentItem (int voice, int item);
+    void askEngineThen (int voice, maket::playing::VoiceEngine wanted, std::function<void (bool emptySlots)> then);
+    void setVoiceInstrument (int voice, const juce::String& instrument, maket::playing::VoiceEngine, bool emptySlots);
+    static constexpr int instrumentItems = 1000;
     bool anyVoiceOnSynth() const;
     void openAudioIfNeeded();
 

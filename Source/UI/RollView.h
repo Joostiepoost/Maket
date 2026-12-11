@@ -226,7 +226,9 @@ public:
     void setLoop (double startMs, double endMs, bool on);
 
     /** A small tag under each voice's name (stage 2e: what sounds the voice); a click on it is reported. */
-    void setVoiceTags (const juce::StringArray& tags);
+    /** `tags`: the engine of each voice. Stage 7b, `instruments`: the name of the instrument a voice plays on, where it
+        is not the instrument of the voice's own name (else empty): the tag then reads "synth: lead". */
+    void setVoiceTags (const juce::StringArray& tags, const juce::StringArray& instruments = {});
 
     /** Stage 2f: writes in the lower left corner how long the last drawing of the paper took, and the working out
         of the notation when the roll was opened. For judging speed with large rolls. */
@@ -344,6 +346,9 @@ private:
     int notesDrawn = 0;
 
     juce::StringArray voiceTags;
+    juce::StringArray voiceInstruments;             // stage 7b
+    juce::String tagText (int voice) const;
+    float widestTag = 0.0f;                         // of the tags that name an instrument
     juce::Rectangle<float> tagBounds (const VoiceItem&) const;
     juce::Rectangle<float> nameBounds (const VoiceItem&) const;
     float nameColumn() const;

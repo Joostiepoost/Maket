@@ -33,6 +33,8 @@ public:
 
     // --- The project ---
     bool hasProject() const                 { return project.isOpen(); }
+    /** Stage 7b: an instrument of the project got another name on the page Instruments: the open rolls are told. */
+    void instrumentRenamed (const juce::String& was, maket::playing::VoiceEngine, const juce::String& now);
     const maket::Project& getProject() const { return project; }
     maket::Project& getProject()             { return project; }      // (stage 7a: the page "Instruments" changes its list)
     void newProject();                      // asks for a name and a sample rate

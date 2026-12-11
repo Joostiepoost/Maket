@@ -15,6 +15,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <functional>
 #include <memory>
 #include <set>
 #include <vector>
@@ -435,6 +436,9 @@ public:
     /** One step forth: the step to go to the `after` of; null when there is none. */
     const Step* redo();
     int numUndos() const                { return position; }
+    /** Stage 7b: something the rolls name was renamed outside them (an instrument of the project). Every roll kept
+        here goes through `how`, which gives the roll back as it is or a changed copy; the steps stay as they are. */
+    void mapRolls (const std::function<std::shared_ptr<const Roll> (const std::shared_ptr<const Roll>&)>& how);
 
     /** How many steps are kept for a roll of that size: 200 for an ordinary roll, fewer for a very large one
         (each step keeps the whole roll), never fewer than 20. */

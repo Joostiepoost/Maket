@@ -81,6 +81,16 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
             if (one.name.isNotEmpty() && one.engine != slots::VoiceEngine::conTimbre && result.ownInstrument (one.name, one.engine) == nullptr)
                 result.ownInstruments.push_back (one);
         }
+    // Stage 7b: which instruments were set by hand. (A project from before does not say: see after its snippets are read.)
+    const bool hasByHand = object->hasProperty ("instrumentsByHand");
+    if (const auto* marked = object->getProperty ("instrumentsByHand").getArray())
+        for (const auto& mark : *marked) result.byHand.add (mark.toString());
+    if (const auto* former = object->getProperty ("formerVoices").getArray())
+        for (const auto& one : *former)
+            if (const auto name = one.getProperty ("name", "").toString().trim(); name.isNotEmpty() && (int) one.getProperty ("number", 0) > 0)
+                result.formerNumbers[name] = (int) one.getProperty ("number", 0);
+    juce::StringArray listedBefore = result.voices;
+    std::vector<OwnInstrument> ownBefore = result.ownInstruments;
     result.plan.fromVar (object->getProperty ("slots"));        // stage 4e.1: the slots added for the open type
     result.lastImportPlan.fromVar (object->getProperty ("importLast"));     // stage 4e.9
     if (const auto* presets = object->getProperty ("importPresets").getArray())
@@ -122,6 +132,8 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
         if (info->hasProperty ("import")) s.importPlan = info->getProperty ("import");      // stage 4e.9
         if (auto* listed = info->getProperty ("engines").getArray())
             for (const auto& e : *listed) s.engines.add (e.toString());
+        if (auto* listed = info->getProperty ("instruments").getArray())         // stage 7b
+            for (const auto& e : *listed) s.instruments.add (e.toString());
         if (auto* source = info->getProperty ("source").getDynamicObject())
         {
             s.sourcePath = source->getProperty ("path").toString();
@@ -146,11 +158,25 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
                 if (! hasVoices) result.learnVoices (roll);
                 else if (! hasInstruments) result.learnVoices (roll, false);
             }
-            else remarks.add ("The notes of \"" + s.name + "\" could not be read (" + result.rollFile (id).getFileName() + ").");
+            else
+            {
+                result.someUnread = true;       // (stage 7b: what it plays on is not known, so no instrument is taken away)
+                remarks.add ("The notes of \"" + s.name + "\" could not be read (" + result.rollFile (id).getFileName() + ").");
+            }
         }
         result.snippets.push_back (std::move (s));
     }
-    if (! hasVoices || ! hasInstruments) result.writeProjectFile();     // the lists just made are kept (should this fail, they are made again next time)
+    if (! hasByHand)
+    {
+        // Stage 7b, a project from before. What its lists held and no snippet uses was typed ahead or left over: Maket
+        // cannot tell which, so it stays until it is taken away by hand. A level that was set is set by hand as well.
+        // The instruments in use are Maket's to look after: they keep their numbers and follow their voices.
+        for (const auto& name : listedBefore)
+            if (name.isNotEmpty() && result.usesOf (name, slots::VoiceEngine::conTimbre) == 0) result.markByHand (name, slots::VoiceEngine::conTimbre);
+        for (const auto& one : ownBefore)
+            if (one.level > noLevel + 1.0 || result.usesOf (one.name, one.engine) == 0) result.markByHand (one.name, one.engine);
+    }
+    if (! hasVoices || ! hasInstruments || ! hasByHand) result.writeProjectFile();     // the lists just made are kept (should this fail, they are made again next time)
     return juce::Result::ok();
 }
 
@@ -163,24 +189,34 @@ void Project::addVoicesOf (const Roll& roll, juce::StringArray& list)
         while (list.size() > 0 && list[list.size() - 1].isEmpty()) list.remove (list.size() - 1);
         return;
     }
-    // A later roll: the names of its conTimbre voices that are not there yet, at the end. (A voice that plays on
+    // A later roll: the instruments of its conTimbre voices that are not there yet, at the end. (A voice that plays on
     // the synth or not at all needs no number on the ePlayer.)
     const auto engines = playing::defaultEngines (roll);
     for (size_t i = 0; i < roll.voices.size() && i < engines.size(); ++i)
     {
-        const auto name = roll.voices[i].name.trim();
+        const auto name = roll.voices[i].playsOn();
         if (engines[i] == playing::VoiceEngine::conTimbre && name.isNotEmpty() && ! list.contains (name)) list.add (name);
     }
 }
 
 void Project::learnVoices (const Roll& roll, bool conTimbreToo)
 {
-    if (conTimbreToo) addVoicesOf (roll, voices);
+    if (conTimbreToo)
+    {
+        if (voices.isEmpty()) addVoicesOf (roll, voices);
+        else
+        {
+            // (Stage 7b: as `addVoicesOf` for a later roll, but an instrument that was there before gets its number back.)
+            const auto guessed = playing::defaultEngines (roll);
+            for (size_t i = 0; i < roll.voices.size() && i < guessed.size(); ++i)
+                if (guessed[i] == playing::VoiceEngine::conTimbre) placeVoice (roll.voices[i].playsOn());
+        }
+    }
     // Stage 7a: the voices that sound inside Maket, or not yet at all, get an instrument of their own kind.
     const auto engines = slots::enginesOf (roll);
     for (size_t i = 0; i < roll.voices.size() && i < engines.size(); ++i)
     {
-        const auto name = roll.voices[i].name.trim();
+        const auto name = roll.voices[i].playsOn();
         if (engines[i] == slots::VoiceEngine::conTimbre || name.isEmpty() || ownInstrument (name, engines[i]) != nullptr) continue;
         OwnInstrument one;
         one.name = name;
@@ -200,18 +236,22 @@ std::vector<Project::Instrument> Project::getInstruments() const
 {
     std::vector<Instrument> list;
     for (int i = 0; i < voices.size(); ++i)
-        if (voices[i].isNotEmpty()) list.push_back ({ voices[i], slots::VoiceEngine::conTimbre, i + 1, noLevel, 0 });
+        if (voices[i].isNotEmpty()) list.push_back ({ voices[i], slots::VoiceEngine::conTimbre, i + 1, noLevel, 0, 0, false });
     auto others = ownInstruments;
     std::stable_sort (others.begin(), others.end(), [] (const OwnInstrument& a, const OwnInstrument& b) { return a.name.compareNatural (b.name) < 0; });
-    for (const auto& one : others) list.push_back ({ one.name, one.engine, 0, one.level, 0 });
+    for (const auto& one : others) list.push_back ({ one.name, one.engine, 0, one.level, 0, 0, false });
     for (auto& instrument : list)
+    {
         for (const auto& snippet : snippets)
         {
-            bool here = false;
-            for (int i = 0; i < snippet.voiceNames.size() && ! here; ++i)
-                here = snippet.voiceNames[i] == instrument.name && snippet.voiceEngines[i] == slots::engineId (instrument.engine);
-            instrument.usedBy += here ? 1 : 0;
+            int here = 0;
+            for (int i = 0; i < snippet.voiceNames.size(); ++i)
+                here += snippet.voiceNames[i] == instrument.name && snippet.voiceEngines[i] == slots::engineId (instrument.engine) ? 1 : 0;
+            instrument.usedBy += here > 0 ? 1 : 0;
+            instrument.voices += here;
         }
+        instrument.byHand = isByHand (instrument.name, instrument.engine);
+    }
     return list;
 }
 
@@ -242,6 +282,7 @@ juce::Result Project::addInstrument (const juce::String& given, slots::VoiceEngi
         one.engine = engine;
         ownInstruments.push_back (one);
     }
+    markByHand (name, engine);
     return writeProjectFile();
 }
 
@@ -252,6 +293,7 @@ juce::Result Project::removeInstrument (const juce::String& name, slots::VoiceEn
     {
         const int at = voices.indexOf (name.trim());
         if (at < 0 || name.trim().isEmpty()) return juce::Result::fail ("There is no such instrument.");
+        formerNumbers[name.trim()] = at + 1;    // (stage 7b: a voice that still names it gets this number again at its snippet's next change)
         voices.set (at, {});                    // its number is passed over; the others keep theirs
         while (voices.size() > 0 && voices[voices.size() - 1].isEmpty()) voices.remove (voices.size() - 1);
     }
@@ -261,6 +303,7 @@ juce::Result Project::removeInstrument (const juce::String& name, slots::VoiceEn
         if (one == nullptr) return juce::Result::fail ("There is no such instrument.");
         ownInstruments.erase (ownInstruments.begin() + (one - ownInstruments.data()));
     }
+    byHand.removeString (handKey (name, engine));
     return writeProjectFile();
 }
 
@@ -284,6 +327,25 @@ juce::Result Project::renameInstrument (const juce::String& name, slots::VoiceEn
         if (ownInstrument (newName, engine) != nullptr) return juce::Result::fail ("There is an instrument \"" + newName + "\" on that engine already.");
         one->name = newName;
     }
+    byHand.removeString (handKey (name, engine));
+    markByHand (newName, engine);
+    // Stage 7b: the voices that played on it play on it still. What a voice plays on is kept with its snippet, not
+    // in the snippet's notes, so no roll is written again.
+    const auto id = slots::engineId (engine);
+    for (auto& snippet : snippets)
+    {
+        bool any = false;
+        for (int i = 0; i < snippet.voiceNames.size(); ++i)
+            if (snippet.voiceNames[i] == name.trim() && snippet.voiceEngines[i] == id)
+            {
+                while (snippet.instruments.size() < snippet.voiceNames.size()) snippet.instruments.add ({});
+                snippet.instruments.set (i, newName);
+                snippet.voiceNames.set (i, newName);
+                any = true;
+            }
+        if (any)
+            if (const auto kept = writeInfo (snippet); kept.failed()) return kept;
+    }
     return writeProjectFile();
 }
 
@@ -300,6 +362,7 @@ juce::Result Project::setInstrumentNumber (const juce::String& name, int number)
     voices.set (number - 1, name.trim());
     voices.set (at, {});
     while (voices.size() > 0 && voices[voices.size() - 1].isEmpty()) voices.remove (voices.size() - 1);
+    markByHand (name, slots::VoiceEngine::conTimbre);
     return writeProjectFile();
 }
 
@@ -312,7 +375,80 @@ juce::Result Project::setInstrumentLevel (const juce::String& name, slots::Voice
     if (one == nullptr) return juce::Result::fail ("There is no such instrument.");
     if (dB > noLevel + 1.0 && (dB < -60.0 || dB > 12.0)) return juce::Result::fail ("A level lies between -60 and +12 dB.");
     one->level = dB > noLevel + 1.0 ? dB : noLevel;
+    markByHand (name, engine);
     return writeProjectFile();
+}
+
+bool Project::isByHand (const juce::String& name, slots::VoiceEngine engine) const     { return byHand.contains (handKey (name, engine)); }
+
+int Project::usesOf (const juce::String& name, slots::VoiceEngine engine) const
+{
+    int uses = 0;
+    const auto id = slots::engineId (engine);
+    for (const auto& snippet : snippets)
+        for (int i = 0; i < snippet.voiceNames.size(); ++i)
+            uses += snippet.voiceNames[i] == name.trim() && snippet.voiceEngines[i] == id ? 1 : 0;
+    return uses;
+}
+
+void Project::placeVoice (const juce::String& given)
+{
+    const auto name = given.trim();
+    if (name.isEmpty() || voices.contains (name)) return;
+    // An instrument that was in the list before, and went because nothing used it: its old number, when that is free
+    // still. The ePlayer's orchestra is set up by number, so a voice that comes back should find its sound.
+    if (const auto former = formerNumbers.find (name); former != formerNumbers.end())
+    {
+        const int at = former->second - 1;
+        formerNumbers.erase (former);
+        if (at >= 0 && at < 999 && (at >= voices.size() || voices[at].isEmpty()))
+        {
+            while (voices.size() <= at) voices.add ({});
+            voices.set (at, name);
+            return;
+        }
+    }
+    voices.add (name);                  // a new one: at the end, after every number that is or was in use
+}
+
+bool Project::dropUnused()
+{
+    if (someUnread) return false;
+    bool changed = false;
+    for (int i = 0; i < voices.size(); ++i)
+        if (voices[i].isNotEmpty() && ! isByHand (voices[i], slots::VoiceEngine::conTimbre) && usesOf (voices[i], slots::VoiceEngine::conTimbre) == 0)
+        {
+            formerNumbers[voices[i]] = i + 1;
+            voices.set (i, {});
+            changed = true;
+        }
+    while (voices.size() > 0 && voices[voices.size() - 1].isEmpty()) voices.remove (voices.size() - 1);
+    for (size_t i = ownInstruments.size(); i-- > 0;)
+        if (! isByHand (ownInstruments[i].name, ownInstruments[i].engine) && usesOf (ownInstruments[i].name, ownInstruments[i].engine) == 0)
+        {
+            ownInstruments.erase (ownInstruments.begin() + (std::ptrdiff_t) i);
+            changed = true;
+        }
+    return changed;
+}
+
+bool Project::hasInstrument (const juce::String& name, slots::VoiceEngine engine) const
+{
+    if (name.trim().isEmpty()) return false;
+    if (engine == slots::VoiceEngine::conTimbre) return voices.contains (name.trim());
+    for (const auto& one : ownInstruments)
+        if (one.name == name.trim() && one.engine == engine) return true;
+    return false;
+}
+
+juce::String Project::instrumentAfterRename (const juce::String& playedOn, slots::VoiceEngine engine, const juce::String& given) const
+{
+    const auto was = playedOn.trim(), newName = given.trim();
+    if (was.isEmpty() || newName.isEmpty() || was == newName) return {};
+    if (hasInstrument (newName, engine)) return {};                 // the name of an instrument: the voice plays on that one
+    if (! hasInstrument (was, engine)) return {};
+    if (isByHand (was, engine) || usesOf (was, engine) > 1) return was;      // shared, or set by hand: the voice keeps it
+    return {};                                                      // its own, made by Maket: it takes the new name when the snippet is kept
 }
 
 InstrumentLevels Project::instrumentLevels() const
@@ -363,6 +499,18 @@ juce::Result Project::writeProjectFile() const
         own.add (juce::var (kept));
     }
     object->setProperty ("instruments", own);
+    juce::Array<juce::var> marked;              // stage 7b
+    for (const auto& mark : byHand) marked.add (mark);
+    object->setProperty ("instrumentsByHand", marked);
+    juce::Array<juce::var> former;
+    for (const auto& [name, number] : formerNumbers)
+    {
+        auto* one = new juce::DynamicObject();
+        one->setProperty ("name", name);
+        one->setProperty ("number", number);
+        former.add (juce::var (one));
+    }
+    object->setProperty ("formerVoices", former);
     if (const auto added = plan.toVar(); added.size() > 0) object->setProperty ("slots", added);
     if (! levels.isStandard()) object->setProperty ("dynamicLevels", levels.toVar());
     if (exportPlan.preset != "maket") object->setProperty ("export", exportPlan.toVar());
@@ -393,6 +541,12 @@ juce::Result Project::writeInfo (const SnippetInfo& s) const
         juce::Array<juce::var> listed;
         for (const auto& e : s.engines) listed.add (e);
         object->setProperty ("engines", listed);
+    }
+    if (! s.instruments.isEmpty())
+    {
+        juce::Array<juce::var> listed;
+        for (const auto& e : s.instruments) listed.add (e);
+        object->setProperty ("instruments", listed);
     }
     auto* source = new juce::DynamicObject();
     source->setProperty ("path", s.sourcePath);
@@ -448,7 +602,9 @@ void Project::measure (SnippetInfo& s, const Roll& roll) const
     const auto guessed = playing::defaultEngines (roll);
     for (size_t i = 0; i < roll.voices.size(); ++i)
     {
-        s.voiceNames.add (roll.voices[i].name.trim());
+        s.voiceNames.add (roll.voices[i].instrument.trim().isNotEmpty() ? roll.voices[i].instrument.trim()
+                          : (s.instruments.size() == (int) roll.voices.size() && s.instruments[(int) i].trim().isNotEmpty()) ? s.instruments[(int) i].trim()
+                          : roll.voices[i].name.trim());                    // (stage 7b: the instrument's name, where the voice has one of another name)
         s.voiceEngines.add (roll.voices[i].engine.isNotEmpty() ? roll.voices[i].engine
                             : (s.engines.size() == (int) roll.voices.size() && s.engines[(int) i].isNotEmpty()) ? s.engines[(int) i]
                             : slots::engineId (i < guessed.size() ? guessed[i] : playing::VoiceEngine::conTimbre));
@@ -647,7 +803,7 @@ juce::Result Project::newRoll (const juce::String& wantedName, const std::vector
     snippets.push_back (std::move (s));
     if (engine == playing::VoiceEngine::conTimbre)
         for (const auto& voice : roll.voices)
-            if (voice.name.isNotEmpty() && ! voices.contains (voice.name)) voices.add (voice.name);
+            placeVoice (voice.name);        // (stage 7b: at the end, or on the number its instrument had before)
     return writeProjectFile();
 }
 
@@ -732,11 +888,13 @@ juce::Result Project::updateFromFile (const juce::String& id, juce::StringArray&
     if (wrote.failed()) return wrote;
     s->sourceModified = source.getLastModificationTime().toMilliseconds();
     s->edited = false;              // the notes are the file's again
+    s->instruments.clear();         // (stage 7b: and its voices play on the instruments of their names again)
     measure (*s, roll);
     const auto voicesBefore = voices;
     const auto ownBefore = ownInstruments.size();
     learnVoices (roll);
-    if (voices != voicesBefore || ownInstruments.size() != ownBefore) writeProjectFile();
+    const bool dropped = dropUnused();
+    if (voices != voicesBefore || ownInstruments.size() != ownBefore || dropped) writeProjectFile();
     return writeInfo (*s);
 }
 
@@ -761,6 +919,7 @@ juce::Result Project::remove (const juce::String& id)
             return juce::Result::fail ("A file of the snippet could not be moved to the Trash folder: " + file.getFileName());
 
     snippets.erase (std::remove_if (snippets.begin(), snippets.end(), [&id] (const SnippetInfo& x) { return x.id == id; }), snippets.end());
+    dropUnused();                   // stage 7b: the instruments Maket made for it alone go with it (a number is remembered)
     return writeProjectFile();
 }
 
@@ -801,6 +960,9 @@ juce::Result Project::loadRoll (const juce::String& id, Roll& roll, juce::String
     if (read.wasOk() && s->engines.size() == (int) roll.voices.size())          // stage 4e.1
         for (size_t v = 0; v < roll.voices.size(); ++v)
             if (slots::isEngineId (s->engines[(int) v])) roll.voices[v].engine = s->engines[(int) v];    // (a word that names no engine is left out)
+    if (read.wasOk() && s->instruments.size() == (int) roll.voices.size())      // stage 7b
+        for (size_t v = 0; v < roll.voices.size(); ++v)
+            roll.voices[v].instrument = s->instruments[(int) v].trim() == roll.voices[v].name.trim() ? juce::String() : s->instruments[(int) v].trim();
     return read;
 }
 
@@ -810,6 +972,7 @@ juce::Result Project::saveRoll (const juce::String& id, const Roll& roll)
     if (s == nullptr) return juce::Result::fail ("That snippet is not in the library.");
     const auto wrote = writeBachRollFile (rollFile (id), roll);
     if (wrote.failed()) return wrote;
+    const auto namesBefore = s->voiceNames, enginesBefore = s->voiceEngines;
     measure (*s, roll);
 
     // Stage 4e.1: the engines of its voices, when any is named.
@@ -817,16 +980,42 @@ juce::Result Project::saveRoll (const juce::String& id, const Roll& roll)
     bool named = false;
     for (const auto& voice : roll.voices) { engines.add (voice.engine); named = named || voice.engine.isNotEmpty(); }
     if (! named) engines.clear();
-    const bool enginesChanged = engines != s->engines;
+    // Stage 7b: the instrument of each voice that does not play on the one of its own name.
+    juce::StringArray chosen;
+    bool anyChosen = false;
+    for (const auto& voice : roll.voices) { chosen.add (voice.instrument.trim()); anyChosen = anyChosen || voice.instrument.trim().isNotEmpty(); }
+    if (! anyChosen) chosen.clear();
+    const bool enginesChanged = engines != s->engines || chosen != s->instruments;
     s->engines = engines;
-    if (named)
+    s->instruments = chosen;
+    measure (*s, roll);                         // (again, now that the snippet's engines and instruments are the roll's)
     {
-        const int before = voices.size();
-        for (const auto& voice : roll.voices)
-            if (voice.engine == slots::engineId (playing::VoiceEngine::conTimbre) && voice.name.trim().isNotEmpty()) voices.addIfNotAlreadyThere (voice.name.trim());
+        // Stage 7b: the project's instruments follow what the roll's voices play on.
+        const auto before = voices;
+        const auto formerBefore = formerNumbers;
         const auto ownBefore = ownInstruments.size();
+        const auto conTimbre = slots::engineId (playing::VoiceEngine::conTimbre);
+        // A voice that went from an instrument of its own, made by Maket, to a name no instrument has (it was renamed):
+        // the instrument takes that name where it stands, so the voice keeps its number on the ePlayer. Undo gives
+        // the old name the same number back in the same way.
+        if (namesBefore.size() == s->voiceNames.size())
+            for (int i = 0; i < namesBefore.size(); ++i)
+            {
+                const auto was = namesBefore[i], now = s->voiceNames[i];
+                if (enginesBefore[i] == conTimbre && s->voiceEngines[i] == conTimbre && was != now && was.isNotEmpty() && now.isNotEmpty()
+                    && voices.contains (was) && ! voices.contains (now) && ! isByHand (was, slots::VoiceEngine::conTimbre)
+                    && usesOf (was, slots::VoiceEngine::conTimbre) == 0)
+                {
+                    formerNumbers[was] = voices.indexOf (was) + 1;
+                    formerNumbers.erase (now);
+                    voices.set (voices.indexOf (was), now);
+                }
+            }
+        for (int i = 0; i < s->voiceNames.size(); ++i)
+            if (s->voiceEngines[i] == conTimbre) placeVoice (s->voiceNames[i]);       // a new name: the end of the list, or the number it had
         learnVoices (roll, false);              // stage 7a: a voice of Maket's own sound with a new name gets its instrument
-        if (voices.size() != before || ownInstruments.size() != ownBefore)
+        const bool dropped = dropUnused();      // what a renamed or moved voice left behind, if Maket made it
+        if (voices != before || ownInstruments.size() != ownBefore || dropped || formerNumbers != formerBefore)
             if (const auto listed = writeProjectFile(); listed.failed()) return listed;
     }
 

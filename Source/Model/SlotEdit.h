@@ -51,7 +51,7 @@ juce::Result setContent (Roll&, const std::vector<NoteRef>&, int number, const j
 
 /** The texts of slot 1 of the notes of the conTimbre voice of that name (every conTimbre voice when the name is
     empty), each once, added to `names`. */
-void gatherPrograms (const Roll&, const juce::String& voiceName, juce::StringArray& names);
+void gatherPrograms (const Roll&, const juce::String& voiceName, juce::StringArray& names);     // (stage 7b: `voiceName` is the name of the voices' instrument)
 
 // --- Stage 4e.4: the real values of a curve ---
 

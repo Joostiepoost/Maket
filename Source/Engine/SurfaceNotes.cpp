@@ -60,13 +60,13 @@ SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::
             int target = engines[v] == playing::VoiceEngine::soundfont ? tableSize + 1 : tableSize;     // the soundfont's voice, the synth's voice
             if (engines[v] == playing::VoiceEngine::conTimbre)
             {
-                target = voice.name.trim().isEmpty() ? -1 : voiceTable.indexOf (voice.name.trim());    // (an empty line of the list is a number passed over, not a voice without a name)
+                target = voice.playsOn().isEmpty() ? -1 : voiceTable.indexOf (voice.playsOn());            // (stage 7b: by its instrument)    // (an empty line of the list is a number passed over, not a voice without a name)
                 if (target < 0) { result.unknownVoices.addIfNotAlreadyThere (voice.name.trim()); continue; }
             }
             // Stage 7a: the level of the voice's instrument, for Maket's own sound.
             double level = Note::noPlayLevel;
             if (target >= tableSize && ! levels.empty())
-                if (const auto found = levels.find (levelKey (engines[v], voice.name)); found != levels.end()) level = found->second;
+                if (const auto found = levels.find (levelKey (engines[v], voice.playsOn())); found != levels.end()) level = found->second;
             auto& out = result.roll.voices[(size_t) target].chords;
             for (auto chord : voice.chords)
             {

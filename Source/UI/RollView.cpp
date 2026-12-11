@@ -755,7 +755,14 @@ float RollView::nameColumn() const
 {
     // Room for the names, and for the tags (2e) when there are tags: under the name, or small beside it when the
     // staves stand close (3a). The column is as wide either way, so that it does not jump with the zoom.
-    return voiceTags.isEmpty() ? juce::jmax (36.0f, nameWidth + 20.0f) : juce::jmax (72.0f, nameWidth + 20.0f + smallTag + 2.0f);
+    // (Stage 7b: and for a tag that names its instrument.)
+    return voiceTags.isEmpty() ? juce::jmax (36.0f, nameWidth + 20.0f) : juce::jmax (72.0f, nameWidth + 20.0f + smallTag + 2.0f, widestTag + 12.0f);
+}
+
+juce::String RollView::tagText (int voice) const
+{
+    const auto tag = voiceTags[voice];
+    return voice < voiceInstruments.size() && voiceInstruments[voice].isNotEmpty() ? tag + ": " + voiceInstruments[voice] : tag;
 }
 
 void RollView::updateTagLayout()
@@ -1165,11 +1172,18 @@ void RollView::setLoop (double startMs, double endMs, bool on)
     paperLayer.repaint();
 }
 
-void RollView::setVoiceTags (const juce::StringArray& tags)
+void RollView::setVoiceTags (const juce::StringArray& tags, const juce::StringArray& instruments)
 {
-    if (tags == voiceTags) return;
-    const bool widthChanges = tags.isEmpty() != voiceTags.isEmpty();
+    if (tags == voiceTags && instruments == voiceInstruments) return;
+    const float widestBefore = widestTag;
+    const bool hadTags = ! voiceTags.isEmpty();
     voiceTags = tags;
+    voiceInstruments = instruments;
+    widestTag = 0.0f;
+    for (int i = 0; i < voiceInstruments.size() && i < voiceTags.size(); ++i)
+        if (voiceInstruments[i].isNotEmpty())
+            widestTag = juce::jmax (widestTag, juce::jmin (150.0f, juce::GlyphArrangement::getStringWidth (Theme::font (10.5f), tagText (i)) + 12.0f));
+    const bool widthChanges = hadTags == voiceTags.isEmpty() || std::abs (widestTag - widestBefore) > 0.5f;
     updateTagLayout();
     if (widthChanges) viewChanged();        // the names' column gets room for the tags
     paperLayer.repaint();
@@ -1181,8 +1195,10 @@ juce::Rectangle<float> RollView::tagBounds (const VoiceItem& v) const
     // Staves close together: a small tag with one letter, left of the name.
     if (compactTags) return { 4.0f, name.getCentreY() - 6.5f, smallTag, 13.0f };
 
-    // Under the name, in the middle of the names' column.
-    const float width = juce::jmin (64.0f, name.getWidth());
+    // Under the name, in the middle of the names' column. (Stage 7b: wider when it names its instrument.)
+    const bool namesIt = v.place.voice < voiceInstruments.size() && voiceInstruments[v.place.voice].isNotEmpty();
+    const float width = namesIt ? juce::jmin (150.0f, name.getWidth(), juce::GlyphArrangement::getStringWidth (Theme::font (10.5f), tagText (v.place.voice)) + 12.0f)
+                                : juce::jmin (64.0f, name.getWidth());
     const bool shared = v.place.numParts > 1;
     return { name.getCentreX() - 0.5f * width, name.getBottom() + (shared ? -1.0f : 1.0f), width, shared ? 13.0f : 15.0f };
 }
@@ -3017,7 +3033,16 @@ void RollView::paintHeader (juce::Graphics& g, juce::Rectangle<int> area)
             g.setColour (tint.withAlpha (silent ? 0.6f : 0.85f));
             g.drawRoundedRectangle (box.reduced (0.5f), 4.0f, 1.0f);
             g.setFont (Theme::font (10.5f));
-            g.drawText (compactTags ? (silent ? juce::String::fromUTF8 ("\xe2\x80\x93") : letter) : tag, box, juce::Justification::centred, false);
+            g.drawText (compactTags ? (silent ? juce::String::fromUTF8 ("\xe2\x80\x93") : letter) : tagText (v.place.voice), box.reduced (compactTags ? 0.0f : 3.0f, 0.0f),
+                        juce::Justification::centred, true);
+            // Stage 7b: a small tag has no room for the instrument's name: a corner tells that the voice plays on another one.
+            if (compactTags && v.place.voice < voiceInstruments.size() && voiceInstruments[v.place.voice].isNotEmpty())
+            {
+                juce::Path corner;
+                corner.addTriangle (box.getRight() - 6.0f, box.getY(), box.getRight(), box.getY(), box.getRight(), box.getY() + 6.0f);
+                g.setColour (tint);
+                g.fillPath (corner);
+            }
         }
 
         // The name: in the middle of its column, in the colour of a locked, muted or solo voice, as in ScAst's roll.

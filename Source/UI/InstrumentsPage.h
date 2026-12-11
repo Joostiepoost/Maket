@@ -19,6 +19,8 @@ public:
     std::function<maket::Project*()> project;
     /** The list was changed: what plays reads it again. */
     std::function<void()> onChanged;
+    /** Stage 7b: an instrument got another name (its voices follow: the open rolls and the surface are to be told). */
+    std::function<void (const juce::String& was, maket::slots::VoiceEngine, const juce::String& now)> onRenamed;
     /** The levels the Mac's preferences hold for the synth and for the soundfonts, shown where an instrument has none. */
     std::function<double (maket::slots::VoiceEngine)> preferredLevel;
 

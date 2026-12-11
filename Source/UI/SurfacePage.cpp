@@ -579,6 +579,14 @@ void SurfacePage::snippetChanged (const juce::String& id)
     viewChanged();
 }
 
+void SurfacePage::instrumentsRenamed()
+{
+    if (! project.isOpen()) return;
+    rolls.clear();
+    rebuild();
+    viewChanged();
+}
+
 void SurfacePage::beginGesture()
 {
     if (gestureOpen) return;
@@ -716,7 +724,7 @@ void SurfacePage::showSelection()
             for (size_t v = 0; v < roll.voices.size() && v < engines.size(); ++v)
             {
                 const auto name = roll.voices[v].name.trim().isNotEmpty() ? roll.voices[v].name.trim() : "voice " + juce::String ((int) v + 1);
-                const int number = project.voiceNumber (roll.voices[v].name);
+                const int number = project.voiceNumber (roll.voices[v].playsOn());         // (stage 7b: of its instrument)
                 plays.add (name + juce::String::fromUTF8 (" \xe2\x86\x92 ")
                            + (engines[v] == maket::playing::VoiceEngine::synth ? juce::String ("synth")
                               : engines[v] == maket::playing::VoiceEngine::silent ? juce::String ("silent")

@@ -82,7 +82,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 4f | Voices and markers, in parts: **4f.1** the voices (their menu, clefs, names, order, ensembles, the space between them); **4f.2** markers; **4f.3** markers selected, time signatures and tempi | 4f.1, 4f.2 and 4f.3 tested by Joost on 9 Dec |
 | 4g | The synth's sounds and the soundfont engine, in parts: **4g.1** the synth's sounds (waveshapes, the curve from sine to saw, the filter, fade in and out); **4g.2** the soundfont engine (.sf2), and a sound that lasts from note to note | 4g.1 tested by Joost on 9 Dec; 4g.2 on 10 Dec |
 | 4h | The closing test of step 4: a passage written from scratch on several engines, reopened and exported to bach | tested by Joost on 10 Dec: **step 4 is closed**, and the plan's steps 5 and 6 (the slots) with it |
-| 7a | Step 7, the instruments. 7a: the project's list of instruments on its own page under Utilities, in place of the list "Voices of the ePlayer"; a level per instrument on the synth and on a soundfont | built 11 Dec |
+| 7a | Step 7, the instruments. 7a: the project's list of instruments on its own page under Utilities, in place of the list "Voices of the ePlayer"; a level per instrument on the synth and on a soundfont | tested 11 Dec |
+| 7b | A voice plays on an instrument: "Instrument" in the voice's menu, a renamed voice keeps its instrument, the tag names the instrument when it is not the voice's own name, and an instrument that Maket made goes when nothing uses it | built 11 Dec |
 | 5 | Slot list and data: the project's slots, all built types, import mapping | |
 | 6 | Slot editing: slot window, slot layer, function editor, dynamics slot | |
 | 7 | Instruments: voice assignment, slot bindings, conTimbre settings, tuning, mixer | |
@@ -2120,6 +2121,50 @@ Not in this stage: choosing a voice's instrument in its menu, and the engine on 
 2. The checklist of stage 7a in the Claude doc "Maket — step 4: sign-off checklists" (it goes on there, under a heading for step 7).
 
 Tried on the virtual screen here: the page with the instruments of the closing project, a level typed for the synth's instrument (-24), another ePlayer voice typed for one on conTimbre. Not tried there: renaming, the ×, "Add an instrument…", and anything by ear.
+
+### After the test of 7a (11 Dec)
+
+All of the checklist came back "OK", with no remark. So 7a stands as built, and its three questions stay as they were answered by the build: the level's range is -60 to +12 dB, the × does not ask first, and the leftover lines marked "no snippet" were bearable until this stage, which ends them.
+
+## Using stage 7b
+
+Until now a voice found its instrument by its name and by nothing else. So a voice that was renamed, or put on another engine, got a new instrument and left the old one behind, marked "no snippet". From this stage on **a voice plays on an instrument**, and Maket keeps the two together.
+
+**The rule in four lines**
+
+1. A voice plays on the instrument that has its name. Nothing changes there: "cello" plays on "cello", in every snippet.
+2. **The voice's menu has "Instrument"** (the right button on the voice's name or clefs; it is also in the menu of the tag under the name). It lists the project's instruments by engine, with a tick at the one the voice plays on. Choose one, and the voice plays on that instrument, whatever the voice is called. If the instrument is on another engine, the voice goes to that engine with it, and Maket asks the same question as when you change the engine by hand (empty the slots of the old engine, or keep them). "The Instrument Of Its Own Name" brings it back.
+3. **A renamed voice keeps its instrument.** What happens exactly depends on whose instrument it was:
+   - the new name is the name of an instrument that is there (on the same engine): the voice plays on that one. Renaming "viola" to "horn" in a project that has a horn means: play on the horn;
+   - no instrument has the new name, and the old instrument is shared with another voice anywhere in the project, or you set something of it by hand: the voice keeps it. "violin" renamed to "solo" still plays on "violin";
+   - no instrument has the new name, and the instrument was this voice's alone and Maket made it: the instrument takes the new name, and keeps its number on the ePlayer.
+4. **The list looks after itself.** An instrument that Maket made goes when no voice plays on it any more. An instrument you added, renamed, or gave a number or a level by hand stays until you take it away with the ×; unused, it is marked "no snippet" as before.
+
+**What you see**
+
+- **The tag under a voice's name** shows the engine, as before. When the voice plays on an instrument of another name, the tag names it: "soundfont: organ" under a voice called "pedal". When the staves stand close and the tags are small, a small corner on the tag tells the same; the inspector of the voice has a line "Instrument".
+- **The bar above the roll** says so when a renamed voice keeps an instrument of another name, or joins one that was there. An ordinary renaming says nothing.
+- **Utilities > Instruments.** "Used by" counts the voices too when several share an instrument ("2 voices in 1 snippet"). Renaming an instrument there no longer loses its voices: they keep playing on it, in every snippet, under their own names. The page follows the rolls while it is open.
+
+**Numbers on the ePlayer**
+
+- A new conTimbre instrument gets the number after the last one, as before.
+- An instrument that went and comes back gets **the number it had**, when that is free still: a voice put on the synth and back on conTimbre, an undo, or an instrument taken away with the × while a voice still plays on it. The orchestra in the ePlayer is set up by number, so a voice that comes back should find its sound.
+
+**Where it is kept.** What a voice plays on is kept with the snippet in the project, like its engine; bach's file holds the voice's name only. A roll written out for ScAst therefore says nothing about instruments: there a voice is what its name says.
+
+**Your projects from before this stage.** The instruments that your snippets use are looked after from now on: they follow their voices and keep their numbers. What stood in a list unused (typed ahead, or left over from 7a) stays where it is, because Maket cannot tell which of the two it is: the × clears what you do not want.
+
+**The engine.** An instrument is a name on an engine: "lead" on the synth and "lead" on conTimbre are two instruments. A voice that changes engine by its tag goes to the instrument of the same name on the new engine (made if it is not there), and the one it leaves goes if Maket made it and nothing else uses it. The Engine column of the page is not changed by a click: moving an instrument, with all its voices in all snippets, to another engine at once is asked in the checklist, not built.
+
+Not in this stage: the ePlayer's address in the project and "by pitch" per instrument (7e).
+
+### Testing stage 7b
+
+1. `git pull`, then `./build.sh tests` should end with "All 414 checks passed"; please push the report. Section 35 has seven new rows.
+2. The checklist of stage 7b in the Claude doc "Maket — step 4: sign-off checklists", under "Step 7: the instruments".
+
+Tried on the virtual screen here, with the closing project: "Instrument" in a voice's menu (the lower organ staff pointed at "organ": the tag read "soundfont: organ", the instrument "organ low" went from the list); that voice renamed to "pedal" (it kept "organ"); the synth's voice renamed (its instrument took the new name; undo and redo took it back and forth); the instrument "cello" renamed on the page (the open roll's tag read "conTimbre: violoncello" at once); the small tags with their corner; the project closed and opened again (the choices were there); and, from the menu of a tag, the synth's voice pointed at "organ" on the soundfont (the question about the slots came, "Keep them" was answered, undo put the voice and its instrument back). Not tried there: the build surface, a project from before this stage, and anything by ear.
 
 ## The repository
 

@@ -2000,6 +2000,24 @@ bool RollHistory::extendLast (std::shared_ptr<const Roll> after, const RollSelec
     return true;
 }
 
+void RollHistory::mapRolls (const std::function<std::shared_ptr<const Roll> (const std::shared_ptr<const Roll>&)>& how)
+{
+    // A step's `after` is the next step's `before`: each roll is passed once, so that they stay one roll.
+    std::map<const Roll*, std::shared_ptr<const Roll>> done;
+    auto mapped = [&] (std::shared_ptr<const Roll>& roll)
+    {
+        if (roll == nullptr) return;
+        const auto found = done.find (roll.get());
+        if (found != done.end()) { roll = found->second; return; }
+        const auto* key = roll.get();
+        auto next = how (roll);
+        if (next == nullptr) next = roll;
+        done[key] = next;
+        roll = next;
+    };
+    for (auto& step : steps) { mapped (step.before); mapped (step.after); }
+}
+
 const RollHistory::Step* RollHistory::undo()
 {
     if (! canUndo()) return nullptr;

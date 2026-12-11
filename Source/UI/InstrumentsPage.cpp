@@ -5,7 +5,7 @@
 
 namespace
 {
-    constexpr int margin = 28, rowHeight = 30, headHeight = 26, introHeight = 118;
+    constexpr int margin = 28, rowHeight = 30, headHeight = 26, introHeight = 152;
     const char* const heads[] = { "Name", "Engine", "Plays on", "Level", "Used by", "" };
 
     using maket::slots::VoiceEngine;
@@ -36,7 +36,7 @@ int InstrumentsPage::getHeightFor (int) const           { return tableTop() + he
 juce::Rectangle<int> InstrumentsPage::cell (int row, int column) const
 {
     const int width = juce::jmin (getWidth() - 2 * margin, 860);
-    const int widths[] = { width * 24 / 100, width * 12 / 100, width * 21 / 100, width * 25 / 100, width * 13 / 100, width * 5 / 100 };
+    const int widths[] = { width * 22 / 100, width * 11 / 100, width * 20 / 100, width * 22 / 100, width * 20 / 100, width * 5 / 100 };
     int x = margin;
     for (int c = 0; c < column; ++c) x += widths[c];
     return { x, tableTop() + headHeight + row * rowHeight, widths[column], rowHeight };
@@ -65,13 +65,14 @@ void InstrumentsPage::paint (juce::Graphics& g)
     g.setColour (Theme::textMuted);
     g.setFont (Theme::font (13.0f));
     const juce::String intro = inProject
-        ? juce::String::fromUTF8 ("What the voices of this project play on. A voice finds its instrument by its name, in every snippet and on the build surface. "
-                                  "An instrument on conTimbre plays on the voice that is NAMED voice + its number in the ePlayer's orchestra. An instrument on the synth or on a "
-                                  "soundfont can have a level of its own; without one it plays at the level of the preferences. The list makes itself: a voice with a new name "
-                                  "gets an instrument when its snippet is kept. Click a name, a number or a level to change it; the cross takes an instrument away "
-                                  "(its voices then get a new one at the next change, or are silent on conTimbre until they have a number).")
+        ? juce::String::fromUTF8 ("What the voices of this project play on. A voice plays on the instrument that has its name, in every snippet and on the build surface, "
+                                  "unless its menu (the right button on its name: Instrument) points it at another one. An instrument on conTimbre plays on the voice that is "
+                                  "NAMED voice + its number in the ePlayer's orchestra. An instrument on the synth or on a soundfont can have a level of its own; without one "
+                                  "it plays at the level of the preferences. The list looks after itself: a voice with a new name gets an instrument when its snippet is kept, "
+                                  "and an instrument that Maket made goes when no voice plays on it any more. What is added or changed here stays until it is taken away. "
+                                  "Click a name, a number or a level to change it (the voices follow a new name); the cross takes an instrument away.")
         : juce::String ("Open a project: its instruments are listed here.");
-    g.drawFittedText (intro, area.withY (margin + 28).withHeight (introHeight - 36).withWidth (juce::jmin (area.getWidth(), 860)), juce::Justification::topLeft, 6, 1.0f);
+    g.drawFittedText (intro, area.withY (margin + 28).withHeight (introHeight - 36).withWidth (juce::jmin (area.getWidth(), 860)), juce::Justification::topLeft, 7, 1.0f);
     if (! inProject) return;
 
     // The head of the table.
@@ -103,7 +104,9 @@ void InstrumentsPage::paint (juce::Graphics& g)
             if (r.level > maket::Project::noLevel + 1.0) text (level, juce::String (r.level, 1) + " dB", Theme::accent);
             else text (level, preferredLevel ? juce::String (preferredLevel (r.engine), 1) + " dB (preference)" : juce::String ("the preference"), Theme::textMuted);
         }
-        text (usedBy, r.usedBy == 0 ? juce::String ("no snippet") : r.usedBy == 1 ? juce::String ("1 snippet") : juce::String (r.usedBy) + " snippets",
+        // (Stage 7b: the voices too, when several of a snippet share it.)
+        text (usedBy, (r.voices > r.usedBy ? juce::String (r.voices) + " voices in " : juce::String())
+                      + (r.usedBy == 0 ? juce::String ("no snippet") : r.usedBy == 1 ? juce::String ("1 snippet") : juce::String (r.usedBy) + " snippets"),
               r.usedBy == 0 ? Theme::warning : Theme::textMuted);
         text (takeAway, juce::String::fromUTF8 ("\xc3\x97"), Theme::textMuted);
     }
@@ -164,8 +167,13 @@ void InstrumentsPage::mouseDown (const juce::MouseEvent& e)
             if (! canChange (row, c) || ! cell (row, c).contains (e.getPosition())) continue;
             const auto r = rows[(size_t) row];
             if (c == name)
-                ask ("The instrument's name", "The voices of that name play on it. A voice that keeps the old name gets a new instrument.", r.name,
-                     [p, r] (const juce::String& typed) { return p->renameInstrument (r.name, r.engine, typed); });
+                ask ("The instrument's name", "The voices that play on it keep playing on it, in every snippet; their own names stay as they are.", r.name,
+                     [this, p, r] (const juce::String& typed)
+                     {
+                         const auto renamed = p->renameInstrument (r.name, r.engine, typed);
+                         if (renamed.wasOk() && typed.trim() != r.name && onRenamed) onRenamed (r.name, r.engine, typed.trim());
+                         return renamed;
+                     });
             else if (c == playsOn)
                 ask ("The ePlayer's voice of \"" + r.name + "\"", "The number in the name of the ePlayer's voice: 3 for the voice that is named voice3 in the orchestra.", juce::String (r.number),
                      [p, r] (const juce::String& typed)

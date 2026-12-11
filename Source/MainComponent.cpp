@@ -46,6 +46,11 @@ MainComponent::MainComponent()
             {
                 return library != nullptr && library->hasProject() ? &library->getProject() : nullptr;
             };
+            utilities->instruments().onRenamed = [this] (const juce::String& was, maket::slots::VoiceEngine engine, const juce::String& now)
+            {
+                if (library != nullptr) library->instrumentRenamed (was, engine, now);
+                if (surface != nullptr) surface->instrumentsRenamed();
+            };
             utilities->instruments().preferredLevel = [this] (maket::slots::VoiceEngine e)
             {
                 return settings.getDouble (e == maket::slots::VoiceEngine::soundfont ? "soundfontLevel" : "synthLevel");
@@ -131,7 +136,11 @@ MainComponent::MainComponent()
                 updatePanelButtons();
                 commandManager.commandStatusChanged();
             };
-            library->onSnippetChanged = [this] (const juce::String& id) { if (surface != nullptr) surface->snippetChanged (id); };
+            library->onSnippetChanged = [this] (const juce::String& id)
+            {
+                if (surface != nullptr) surface->snippetChanged (id);
+                if (utilities != nullptr) utilities->projectChanged();      // stage 7b: the list of instruments follows the rolls
+            };
             library->onWillPlay = [this] { if (surface != nullptr) surface->stopPlaying(); };
             pages[(size_t) i] = std::move (page);
         }

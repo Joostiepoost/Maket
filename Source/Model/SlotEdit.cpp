@@ -146,7 +146,7 @@ void gatherPrograms (const Roll& roll, const juce::String& voiceName, juce::Stri
     for (size_t v = 0; v < roll.voices.size(); ++v)
     {
         const auto& voice = roll.voices[v];
-        if (engines[v] != VoiceEngine::conTimbre || (voiceName.isNotEmpty() && voice.name.trim() != voiceName.trim())) continue;
+        if (engines[v] != VoiceEngine::conTimbre || (voiceName.isNotEmpty() && voice.playsOn() != voiceName.trim())) continue;     // (stage 7b: by its instrument)
         for (const auto& chord : voice.chords)
             for (const auto& note : chord.notes)
                 if (const auto text = contentText (note, 1, "text"); text.isNotEmpty()) names.addIfNotAlreadyThere (text);
