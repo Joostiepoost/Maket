@@ -85,7 +85,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 7a | Step 7, the instruments. 7a: the project's list of instruments on its own page under Utilities, in place of the list "Voices of the ePlayer"; a level per instrument on the synth and on a soundfont | tested 11 Dec |
 | 7b | A voice plays on an instrument: "Instrument" in the voice's menu, a renamed voice keeps its instrument, the tag names the instrument when it is not the voice's own name, and an instrument that Maket made goes when nothing uses it | tested 12 Dec |
 | 7e | conTimbre's settings with the project: the ePlayer's address (host and port) is the project's own; a conTimbre instrument can have its notes addressed by pitch in place of by number | tested 12 Dec |
-| 7f | The synth's further timbres: five sounds beside the five waves (bell, reed, pluck, organ, pad), named in slot 1, with slot 3 as their colour | built 12 Dec |
+| 7f | The synth's further timbres: five sounds beside the five waves (bell, reed, pluck, organ, pad), named in slot 1, with slot 3 as their colour | tested 12 Dec |
+| 7g | The closing test of step 7: ScAst's mixed roll on its instruments, with conTimbre and the synth, a sound alongside on the build surface, solo and mute | built 12 Dec |
 | 5 | Slot list and data: the project's slots, all built types, import mapping | |
 | 6 | Slot editing: slot window, slot layer, function editor, dynamics slot | |
 | 7 | Instruments: voice assignment, slot bindings, conTimbre settings, tuning, mixer | |
@@ -2245,6 +2246,26 @@ The synth had five waves (sine, triangle, saw, square, noise). It now has **five
 2. The checklist of stage 7f in the Claude doc "Maket — step 4: sign-off checklists", under the talk on the timbres. It is mostly a matter of listening.
 
 What could be measured is in the checks: the bell's partials, the ringing out, the reed's and the organ's partials, the pad's swell and its slow movement, each sound in tune and gliding, the colour, the velocity, the level, a high note without false tones. Tried on the virtual screen: the project to listen to opens, the inspector's list offers the ten names, both snippets play. **Nothing was listened to**: whether the five sounds are pleasant and useful is yours to tell, and I expect to adjust them after your ears.
+
+### After the test of 7f (12 Dec)
+
+All 18 rows came back "OK", by ear too, and the four questions as built: what the colour does on organ and pad, the recipes made anew, the sounds' own fades, and how long bell and pluck ring. "All OK so far" for the rest. So the five sounds stand as they are until use says otherwise.
+
+## Stage 7g: the closing test of step 7
+
+The plan's closing test for step 7 reads: "`mixed roll example 01h` plays with conTimbre and synth, audio alongside; solo and mute act in the ePlayer." Nothing new is built for it. It is the moment to try the whole of step 7 on a roll of ScAst's, with the ePlayer.
+
+- **In code** the walk is section 36 of the checks: the mixed roll (18 voices) comes into a new project with the engines its MIDI channels stand for; its voices get their instruments; it is played (what goes to the ePlayer, what sounds inside Maket); the things of step 7 are used on it (numbers by hand, a level, one instrument for two voices, by pitch, a bell); voices are muted and soloed; a sound stands beside it on the build surface.
+- **A project to open** is left by every run of the checks: `Temp/written by Maket/Closing project of step 7 by Maket`. It holds the mixed roll as it came in, a drone of eight seconds made by the checks, and a build surface with the drone on one track and the roll, one second in, on another.
+
+**One small change came with it.** The first roll of a project lists every voice by its place, so that each conTimbre voice keeps the number of its place; the lines of the voices that do not play on conTimbre used to stay until the roll's first change, marked "no snippet". They are now left out at once when the roll comes in. In the mixed roll the three conTimbre voices L1a, L1b and L2a therefore come in on the ePlayer's voices 12, 13 and 16 (their places among the 18), and nothing else is listed for conTimbre. Whether they should rather count 1, 2, 3 is asked in the checklist.
+
+### Testing stage 7g
+
+1. `git pull`, then `./build.sh tests` should end with "All 432 checks passed"; please push the report. Section 36 is new, with five rows.
+2. The checklist of stage 7g in the Claude doc "Maket — step 4: sign-off checklists": the plan's test with your ePlayer, and four questions that close step 7.
+
+Tried on the virtual screen here: the project opens; the page Instruments shows the three conTimbre instruments on voices 12, 13 and 16, the four of the synth, the two of the soundfont and the voices of later steps, none unused; the build surface shows the two tracks with their blocks. With a listener program in the place of Max, playing the roll from the library sent its six notes as `ctnote` on the voices 12, 13 and 16, with their programs and level curves. **Not tried: playing the build surface.** The virtual machine's sound output has no clock of its own, so the surface, which goes by the sound's clock, stops at once there; what the surface plays is checked in code only. And nothing was listened to.
 
 ## The repository
 

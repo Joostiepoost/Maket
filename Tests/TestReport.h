@@ -123,3 +123,5 @@ void testSoundfont (const juce::File& workFolder, const juce::File& material);
 void testClosing (const juce::File& tempFolder, const juce::File& material);
 /** Stage 7a: the project's instruments (Tests/InstrumentTests.cpp). */
 void testInstruments (const juce::File& workFolder);
+/** Stage 7g: the closing test of step 7 (ScAst's mixed roll on its instruments); leaves a project in `tempFolder`/written by Maket. */
+void testClosingStep7 (const juce::File& tempFolder);

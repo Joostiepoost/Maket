@@ -492,7 +492,8 @@ void testSurface (const juce::File& work, const juce::File& temp)
             s.tracks[1].name = "Notes";
             s.addPlacement (clickId, t1, 0.0, project.find (clickId)->length);
             s.addPlacement (rollId, t2, 0.0, project.find (rollId)->length);
-            ok = project.saveSurface (s).wasOk() && project.getVoices().size() == 3 && project.voiceNumber ("cello") == 1;
+            // (Stage 7g: of the roll's three voices only the cello plays on conTimbre, so only it has a line in the ePlayer's list.)
+            ok = project.saveSurface (s).wasOk() && project.getVoices().size() == 1 && project.voiceNumber ("cello") == 1;
         }
 
         // 2. A large surface: 24 tracks, ten minutes, a thousand blocks of six sounds, and the roll ten times.

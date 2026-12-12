@@ -692,6 +692,8 @@ juce::Result Project::importRoll (const juce::File& bachFile, juce::String& idOu
     idOut = s.id;
     snippets.push_back (std::move (s));
     learnVoices (roll);
+    dropUnused();                   // stage 7g: the first roll lists every voice by its place; the lines of the voices that
+                                    // do not play on conTimbre are left out at once, not at the roll's first change
     return writeProjectFile();
 }
 
