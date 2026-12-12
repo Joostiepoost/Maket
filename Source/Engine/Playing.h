@@ -123,6 +123,9 @@ std::vector<SynthNote> synthNotesForPass (const Prepared&, double from, double t
 /** The numbers of the notes that sound at `time` (after their `ctnote`, before their `ctnoteoff`) in a pass. */
 std::vector<int> soundingAt (const std::vector<contimbre::TimedMessage>& pass, double time);
 
+/** Stage 7e: the same for the notes addressed by pitch: the `noteoff` of each that sounds at `time`. */
+std::vector<OscMessage> noteOffsAt (const std::vector<contimbre::TimedMessage>& pass, double time);
+
 } // namespace maket::playing
 
 namespace maket

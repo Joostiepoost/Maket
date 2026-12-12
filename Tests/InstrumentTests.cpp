@@ -1,7 +1,10 @@
-// InstrumentTests.cpp — stage 7a: the project's list of instruments; stage 7b: a voice plays on an instrument.
+// InstrumentTests.cpp — stage 7a: the project's list of instruments; stage 7b: a voice plays on an instrument;
+// stage 7e: the ePlayer's address in the project, and conTimbre instruments addressed by pitch.
 
 #include "TestReport.h"
+#include "../Source/Engine/ConTimbreMapping.h"
 #include "../Source/Engine/Playing.h"
+#include "../Source/Formats/LlllText.h"
 #include "../Source/Engine/SurfaceNotes.h"
 #include "../Source/Engine/Synth.h"
 #include "../Source/Model/Project.h"
@@ -31,12 +34,13 @@ namespace
 
 void testInstruments (const juce::File& temp)
 {
-    line ("## 35. The project's instruments (stages 7a and 7b)");
+    line ("## 35. The project's instruments (stages 7a, 7b and 7e)");
     line();
     line ("A project has one list of instruments: what its voices play on. An instrument on conTimbre has the number of its voice in the ePlayer; "
           "one on the synth or on a soundfont can have a level of its own. A voice finds its instrument by its name, and the list makes itself from the rolls. "
           "From stage 7b on a voice can be pointed at another instrument, a renamed voice keeps its instrument, and an instrument that Maket made and that "
-          "nothing uses any more goes by itself.");
+          "nothing uses any more goes by itself. From stage 7e on the project keeps the address of its ePlayer, and a conTimbre instrument can have "
+          "its notes addressed by pitch in place of by number.");
     line();
     line ("| Check | Result |");
     line ("|---|---|");
@@ -432,5 +436,178 @@ void testInstruments (const juce::File& temp)
     }
 
     folderB.deleteRecursively();
+
+    // ================= Stage 7e =================
+    const auto folderE = temp.getChildFile ("Project with its own ePlayer");
+    folderE.deleteRecursively();
+    maket::Project e;
+    const bool madeE = maket::Project::create (folderE, 48000.0, 442.0, e).wasOk();
+
+    // --- The ePlayer's address is the project's ---
+    {
+        bool ok = madeE && ! e.hasPlayerAddress() && e.getPlayerPort() == 0
+                  && ! juce::JSON::parse (folderE.getChildFile ("project.json").loadFileAsString()).hasProperty ("ePlayer");
+        ok = ok && e.setPlayerAddress ("", 46001).failed() && e.setPlayerAddress ("my mac", 46001).failed() && e.setPlayerAddress ("127.0.0.1", 0).failed()
+                && e.setPlayerAddress ("127.0.0.1", 70000).failed() && ! e.hasPlayerAddress();
+        ok = ok && e.setPlayerAddress (" 127.0.0.1 ", 46001).wasOk() && e.hasPlayerAddress() && e.getPlayerHost() == "127.0.0.1" && e.getPlayerPort() == 46001;
+        ok = ok && e.setPlayerAddress ("192.168.1.20", 3000).wasOk();
+        maket::Project again;
+        juce::StringArray said;
+        ok = ok && maket::Project::open (folderE, again, said).wasOk() && again.hasPlayerAddress() && again.getPlayerHost() == "192.168.1.20" && again.getPlayerPort() == 3000;
+        // A file with an address that cannot be: the project has none, and the library gives it the preference again.
+        const auto file = folderE.getChildFile ("project.json");
+        const auto text = file.loadFileAsString();
+        auto parsed = juce::JSON::parse (text);
+        if (auto* player = parsed.getProperty ("ePlayer", {}).getDynamicObject()) player->setProperty ("port", 0);
+        maket::Project odd;
+        ok = ok && file.replaceWithText (juce::JSON::toString (parsed)) && maket::Project::open (folderE, odd, said).wasOk() && ! odd.hasPlayerAddress()
+                && file.replaceWithText (text);
+        checkRow (ok, "The address of the conTimbre ePlayer is the project's own: a host and a port, kept in the project's file and read again, "
+                      "so that a project carries it to another Mac. A new project has none until it is given one (the library gives it the Mac's preference when it opens it); "
+                      "an empty host, a host with a space and a port outside 1 to 65535 are refused");
+    }
+
+    // --- A conTimbre instrument addressed by pitch ---
+    juce::String f;
+    Roll rollF;
+    {
+        bool ok = madeE && e.newRoll ("F", { { "flute", "G" }, { "cello", "F" }, { "pad", "G" } }, conTimbre, f).wasOk() && e.loadRoll (f, rollF, remarks).wasOk();
+        maket::slots::setEngine (rollF, 2, VoiceEngine::synth, true);
+        maket::edit::insertChord (rollF, 0, 0.0, 7200.0, 1000.0, 90);
+        maket::edit::insertChord (rollF, 0, 500.0, 7400.0, 1000.0, 90);
+        maket::edit::insertChord (rollF, 1, 0.0, 4800.0, 2000.0, 80);
+        maket::edit::insertChord (rollF, 2, 0.0, 6000.0, 500.0, 80);
+        ok = ok && e.saveRoll (f, rollF).wasOk();
+        auto list = e.getInstruments();
+        ok = ok && e.voicesByPitch().isEmpty() && ! named (list, "cello", conTimbre)->byPitch && ! named (list, "cello", conTimbre)->byHand;
+        ok = ok && e.setInstrumentByPitch ("nobody", true).failed() && e.setInstrumentByPitch ("pad", true).failed()       // (the pad is on the synth)
+                && e.setInstrumentByPitch ("cello", true).wasOk();
+        list = e.getInstruments();
+        ok = ok && e.voicesByPitch().size() == 1 && e.voicesByPitch()[0] == "cello" && named (list, "cello", conTimbre)->byPitch && named (list, "cello", conTimbre)->byHand
+                && ! named (list, "flute", conTimbre)->byPitch && named (list, "cello", conTimbre)->number == 2;
+        // Kept; it goes with the instrument's name; it ends with the instrument.
+        maket::Project again;
+        juce::StringArray said;
+        ok = ok && maket::Project::open (folderE, again, said).wasOk() && again.voicesByPitch().size() == 1 && again.voicesByPitch()[0] == "cello";
+        ok = ok && e.renameInstrument ("cello", conTimbre, "violoncello").wasOk() && e.voicesByPitch().size() == 1 && e.voicesByPitch()[0] == "violoncello"
+                && e.renameInstrument ("violoncello", conTimbre, "cello").wasOk();
+        ok = ok && e.addInstrument ("tuba", conTimbre).wasOk() && e.setInstrumentByPitch ("tuba", true).wasOk() && e.voicesByPitch().size() == 2
+                && e.removeInstrument ("tuba", conTimbre).wasOk() && e.voicesByPitch().size() == 1;
+        ok = ok && e.setInstrumentByPitch ("cello", false).wasOk() && e.voicesByPitch().isEmpty() && e.setInstrumentByPitch ("cello", true).wasOk();
+        checkRow (ok, "A conTimbre instrument can be set to \"by pitch\": kept with the project, told with the list, carried along when the instrument is renamed "
+                      "and gone when it is taken away. An instrument on another engine, or one that is not there, is refused. By number stays the standard");
+    }
+
+    // --- What is sent ---
+    {
+        auto playedE = [&e] (const Roll& its)
+        {
+            maket::NoteBlock whole;
+            whole.roll = std::make_shared<const Roll> (its);
+            whole.engines = maket::slots::enginesOf (its);
+            whole.length = 1.0e9;
+            const auto surfaceRoll = maket::rollOfNoteBlocks ({ whole }, e.getVoices(), e.instrumentLevels(), e.voicesByPitch());
+            return maket::playing::prepare (surfaceRoll.roll, surfaceRoll.engines);
+        };
+        auto count = [] (const std::vector<maket::contimbre::TimedMessage>& all, const juce::String& address, const juce::String& voiceText = {}, int voiceNumber = 0)
+        {
+            int n = 0;
+            for (const auto& m : all)
+                if (m.message.address == address
+                    && (voiceText.isEmpty() || (! m.message.arguments.empty() && m.message.arguments[0].text == voiceText))
+                    && (voiceNumber == 0 || (! m.message.arguments.empty() && m.message.arguments[0].integer == voiceNumber)))
+                    ++n;
+            return n;
+        };
+        int used = 0;
+        const auto prepared = playedE (rollF);
+        const auto sent = maket::playing::messagesForPass (prepared, 0.0, forever, 1, used);
+        // The flute by number, on voice 1 with the numbers 1 and 2; the cello by pitch, on the same voice of the ePlayer as before: voice2.
+        bool ok = count (sent, "ctnote") == 2 && count (sent, "ctnote", {}, 1) == 2 && count (sent, "ctnoteoff") == 2 && used == 2
+                  && count (sent, "noteon") == 1 && count (sent, "noteon", "voice2") == 1 && count (sent, "noteoff", "voice2") == 1;
+        for (const auto& m : sent)
+            if (m.message.address == "noteon")
+                ok = ok && m.message.arguments.size() >= 3 && std::abs (m.message.arguments[1].real - 48.0) < 1.0e-6 && m.message.arguments[2].integer == 80 && std::abs (m.time) < 1.0e-9;
+        // What sounds when playing stops in the middle: the flute's notes by their numbers, the cello's by its voice and pitch.
+        const auto numbers = maket::playing::soundingAt (sent, 700.0);
+        const auto offs = maket::playing::noteOffsAt (sent, 700.0);
+        ok = ok && numbers.size() == 2 && offs.size() == 1 && offs[0].address == "noteoff" && offs[0].arguments[0].text == "voice2"
+                && std::abs (offs[0].arguments[1].real - 48.0) < 1.0e-6 && maket::playing::noteOffsAt (sent, 2500.0).empty() && maket::playing::soundingAt (sent, 2500.0).empty();
+        // A voice of another name that plays on the cello goes the same way; and by number again, everything is numbered.
+        Roll renamed = rollF;
+        renamed.voices[1].name = "bass line";
+        renamed.voices[1].instrument = "cello";
+        const auto sentRenamed = maket::playing::messagesForPass (playedE (renamed), 0.0, forever, 1, used);
+        ok = ok && count (sentRenamed, "noteon", "voice2") == 1 && count (sentRenamed, "ctnote") == 2;
+        ok = ok && e.setInstrumentByPitch ("cello", false).wasOk();
+        const auto sentByNumber = maket::playing::messagesForPass (playedE (rollF), 0.0, forever, 1, used);
+        ok = ok && count (sentByNumber, "noteon") == 0 && count (sentByNumber, "ctnote") == 3 && count (sentByNumber, "ctnote", {}, 2) == 1 && used == 3;
+        checkRow (ok, "A roll with a flute by number and a cello by pitch: the flute's notes go out as `ctnote` on voice 1 with numbers of their own, the cello's as "
+                      "`noteon voice2 <pitch> <velocity>` and `noteoff voice2 <pitch>`, on the voice of the ePlayer it had; the cello's notes take no numbers. "
+                      "When playing stops, the sounding notes are ended each in its own way. A voice of another name that plays on the cello goes by pitch too");
+    }
+
+    // --- The commands by pitch, one by one ---
+    {
+        // In the units of the engine, as the mapping gets them: a level curve from 0 to 127 in ms, a glide of two semitones, a program, a gain.
+        auto slot = [] (maket::Note& note, int number, const juce::String& content)
+        {
+            maket::SlotValue value;
+            value.number = number;
+            maket::readLlllText (content, value.content);
+            note.slots.push_back (std::move (value));
+        };
+        Roll plain;
+        for (const char* name : { "one", "two" })
+        {
+            maket::Voice v;
+            v.name = name;
+            maket::Chord chord;
+            chord.onset = 0.0;
+            maket::Note note;
+            note.cents = 6000.0; note.duration = 1000.0; note.velocity = 100;
+            slot (note, 1, "pizz");
+            slot (note, 2, "[ 0. 20. 0. ] [ 1000. 127. 0. ]");
+            slot (note, 3, "[ 0. -6. 0. ]");
+            note.breakpoints = { { 0.0, 0.0, 0.0, false, 0 }, { 1.0, 200.0, 0.0, false, 0 } };
+            chord.notes.push_back (note);
+            v.chords.push_back (chord);
+            plain.voices.push_back (v);
+        }
+        plain.voices[1].playByPitch = true;
+        maket::contimbre::MappingOptions options;
+        options.byNumber = true;
+        const auto sent = maket::contimbre::messagesForRoll (plain, {}, options);
+        auto find = [&sent] (const juce::String& address, int voice) -> const maket::OscMessage*
+        {
+            for (const auto& m : sent)
+                if (m.message.address == address && m.voice == voice) return &m.message;
+            return nullptr;
+        };
+        const auto* dynamicTwo = find ("dynamic", 1);
+        const auto* glideTwo = find ("glissando", 1);
+        const auto* dynamicOne = find ("ctdynamic", 0);
+        bool ok = find ("ctnote", 0) != nullptr && dynamicOne != nullptr && find ("ctglissando", 0) != nullptr && find ("ctnoteoff", 0) != nullptr
+                  && find ("noteon", 0) == nullptr && find ("dynamic", 0) == nullptr;
+        ok = ok && find ("noteon", 1) != nullptr && dynamicTwo != nullptr && glideTwo != nullptr && find ("noteoff", 1) != nullptr
+                && find ("ctnote", 1) == nullptr && find ("ctdynamic", 1) == nullptr && find ("ctglissando", 1) == nullptr && find ("ctnoteoff", 1) == nullptr;
+        // The target by pitch is the roll's own (0 to 127); by number it is from 0 to 1. Program and gain go to the voice's name either way.
+        ok = ok && dynamicTwo != nullptr && dynamicTwo->arguments.size() >= 4 && dynamicTwo->arguments[0].text == "voice2"
+                && std::abs (dynamicTwo->arguments[1].real - 60.0) < 1.0e-6 && std::abs (dynamicTwo->arguments[2].real - 127.0) < 1.0e-6;
+        ok = ok && dynamicOne != nullptr && dynamicOne->arguments.size() >= 2 && std::abs (dynamicOne->arguments[1].real - 1.0) < 1.0e-6;
+        ok = ok && glideTwo != nullptr && glideTwo->arguments.size() >= 4 && glideTwo->arguments[0].text == "voice2" && std::abs (glideTwo->arguments[2].real - 2.0) < 1.0e-6;
+        const auto* programOne = find ("program", 0);
+        const auto* programTwo = find ("program", 1);
+        const auto* gainTwo = find ("gain", 1);
+        ok = ok && programOne != nullptr && programOne->arguments[0].text == "voice1" && programTwo != nullptr && programTwo->arguments[0].text == "voice2"
+                && programTwo->arguments[1].text == "pizz" && gainTwo != nullptr && gainTwo->arguments[0].text == "voice2";
+        // An excerpt keeps the mark (a pass from the middle of a roll is made of one).
+        ok = ok && maket::playing::excerpt (plain, 0.0, 500.0).voices[1].playByPitch && ! maket::playing::excerpt (plain, 0.0, 500.0).voices[0].playByPitch;
+        checkRow (ok, "The same note with a program, a level curve, a gain and a glide on two voices, the second by pitch: the first sends `ctnote`, `ctdynamic` (target from 0 to 1), "
+                      "`ctglissando`, `ctnoteoff`; the second `noteon`, `dynamic` (target from 0 to 127, as ScAst sends it), `glissando`, `noteoff`, all with `voice2` and the pitch. "
+                      "`program` and `gain` go to the voice's name either way");
+    }
+
+    folderE.deleteRecursively();
     line();
 }

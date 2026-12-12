@@ -12,7 +12,8 @@ juce::String levelKey (playing::VoiceEngine engine, const juce::String& voiceNam
     return juce::String (engine == playing::VoiceEngine::soundfont ? "soundfont" : "synth") + "|" + voiceName.trim();
 }
 
-SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::StringArray& voiceTable, const InstrumentLevels& levels)
+SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::StringArray& voiceTable, const InstrumentLevels& levels,
+                              const juce::StringArray& byPitch)
 {
     SurfaceRoll result;
     const int tableSize = voiceTable.size();
@@ -20,6 +21,7 @@ SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::
     {
         Voice v;
         v.name = name;
+        v.playByPitch = name.isNotEmpty() && byPitch.contains (name);      // stage 7e
         result.roll.voices.push_back (std::move (v));
         result.engines.push_back (playing::VoiceEngine::conTimbre);
     }

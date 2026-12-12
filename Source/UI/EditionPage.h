@@ -63,6 +63,10 @@ public:
     std::function<juce::StringArray()> projectVoices;
     /** Stage 7a: the levels of the project's instruments that sound inside Maket. */
     std::function<maket::InstrumentLevels()> projectInstrumentLevels;
+    /** Stage 7e: the conTimbre instruments of the project that are addressed by pitch, and the ePlayer's address
+        of the project (host, port). Not set for a roll outside a project: by number, at the Mac's preference. */
+    std::function<juce::StringArray()> projectVoicesByPitch;
+    std::function<std::pair<juce::String, int>()> projectPlayerAddress;
     /** Stage 7b: the project's instruments, for the voice's menu "Instrument" (not set outside a project). */
     std::function<std::vector<maket::Project::Instrument>()> projectInstruments;
     /** Stage 7b: what a voice plays on once it is renamed (`Project::instrumentAfterRename`). */

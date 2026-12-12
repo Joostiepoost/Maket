@@ -39,10 +39,13 @@ const std::vector<SettingInfo>& Settings::all()
           "Needed from step 14." },
 
         { "ePlayerHost", "conTimbre ePlayer (OSC)", "Host", SettingKind::host, "127.0.0.1", false,
-          "The computer on which Max runs with the conTimbre ePlayer. 127.0.0.1 is this Mac itself." },
+          "The computer on which Max runs with the conTimbre ePlayer. 127.0.0.1 is this Mac itself. "
+          "From stage 7e a project keeps its own address (Utilities > Instruments): this one is what a new project starts with, "
+          "and what a roll outside a project and the test pages use." },
 
         { "ePlayerPort", "conTimbre ePlayer (OSC)", "Port", SettingKind::port, "46001", false,
-          "The port on which the Max patch listens for the ePlayer's messages (its udpreceive object)." },
+          "The port on which the Max patch listens for the ePlayer's messages (its udpreceive object). "
+          "As the host: the start for a new project; a project keeps its own." },
         { "importAsk", "Import and export", "Ask at every import", SettingKind::onOff, "on", false,
           "On: Import shows a window with the choices for the rolls you bring in (the engine of every voice, conTimbre voice names, the slot table). "
           "Off: rolls come in at once with the choices made last. The window itself has a tick that switches this off; here you switch it on again." },

@@ -4,6 +4,8 @@
 // ePlayer's voice of an instrument on conTimbre, the level of one on the synth or on a soundfont. A click on a
 // name, a number or a level changes it; the cross at a row's end takes the instrument away. The list makes itself
 // from the project's rolls (Project.h).
+// Stage 7e: above the list the address of the project's ePlayer; per conTimbre instrument how its notes are
+// addressed (by number, the standard, or by pitch).
 
 #pragma once
 
@@ -34,7 +36,9 @@ public:
     void mouseMove (const juce::MouseEvent&) override;
 
 private:
-    enum Column { name = 0, engine, playsOn, level, usedBy, takeAway, numColumns };
+    enum Column { name = 0, engine, playsOn, level, usedBy, takeAway, numColumns };     // (level: for a conTimbre instrument, how its notes are addressed)
+    juce::Rectangle<int> playerLine() const;        // stage 7e: the ePlayer's address, above the table
+    void askPlayerAddress();
     juce::Rectangle<int> cell (int row, int column) const;
     int tableTop() const;
     bool canChange (int row, int column) const;

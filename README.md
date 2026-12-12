@@ -83,7 +83,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 4g | The synth's sounds and the soundfont engine, in parts: **4g.1** the synth's sounds (waveshapes, the curve from sine to saw, the filter, fade in and out); **4g.2** the soundfont engine (.sf2), and a sound that lasts from note to note | 4g.1 tested by Joost on 9 Dec; 4g.2 on 10 Dec |
 | 4h | The closing test of step 4: a passage written from scratch on several engines, reopened and exported to bach | tested by Joost on 10 Dec: **step 4 is closed**, and the plan's steps 5 and 6 (the slots) with it |
 | 7a | Step 7, the instruments. 7a: the project's list of instruments on its own page under Utilities, in place of the list "Voices of the ePlayer"; a level per instrument on the synth and on a soundfont | tested 11 Dec |
-| 7b | A voice plays on an instrument: "Instrument" in the voice's menu, a renamed voice keeps its instrument, the tag names the instrument when it is not the voice's own name, and an instrument that Maket made goes when nothing uses it | built 11 Dec |
+| 7b | A voice plays on an instrument: "Instrument" in the voice's menu, a renamed voice keeps its instrument, the tag names the instrument when it is not the voice's own name, and an instrument that Maket made goes when nothing uses it | tested 12 Dec |
+| 7e | conTimbre's settings with the project: the ePlayer's address (host and port) is the project's own; a conTimbre instrument can have its notes addressed by pitch in place of by number | built 12 Dec |
 | 5 | Slot list and data: the project's slots, all built types, import mapping | |
 | 6 | Slot editing: slot window, slot layer, function editor, dynamics slot | |
 | 7 | Instruments: voice assignment, slot bindings, conTimbre settings, tuning, mixer | |
@@ -2165,6 +2166,41 @@ Not in this stage: the ePlayer's address in the project and "by pitch" per instr
 2. The checklist of stage 7b in the Claude doc "Maket — step 4: sign-off checklists", under "Step 7: the instruments".
 
 Tried on the virtual screen here, with the closing project: "Instrument" in a voice's menu (the lower organ staff pointed at "organ": the tag read "soundfont: organ", the instrument "organ low" went from the list); that voice renamed to "pedal" (it kept "organ"); the synth's voice renamed (its instrument took the new name; undo and redo took it back and forth); the instrument "cello" renamed on the page (the open roll's tag read "conTimbre: violoncello" at once); the small tags with their corner; the project closed and opened again (the choices were there); and, from the menu of a tag, the synth's voice pointed at "organ" on the soundfont (the question about the slots came, "Keep them" was answered, undo put the voice and its instrument back). Not tried there: the build surface, a project from before this stage, and anything by ear.
+
+### After the test of 7b (12 Dec)
+
+All 17 rows came back "OK". The five questions: the rule for a renamed voice, the tag's wording and the numbers of new and returning conTimbre instruments stay as built ("Your suggestion"); a roll written out for ScAst keeps naming voices only, to be looked at again with the export of step 15. **Moving an instrument with all its voices to another engine from the list is "not needed and not preferred"**: it is not built, and a click on an instrument's Engine keeps doing nothing. With this, point B of the step-7 layout (a voice plays on an instrument) has been seen in action and stands.
+
+One fault showed on the Mac and not here: a check of 7b read a list after the list was gone (a fault of the check, not of Maket). It was corrected the same morning, and since then every stage's checks are also run once here under a memory checker (AddressSanitizer on Maket's own code and the checks), which catches this kind of fault on Linux too.
+
+## Using stage 7e
+
+Two settings of conTimbre move to where they belong. (Stages 7c and 7d were dropped on 10 Dec, so 7e follows 7b.)
+
+**The ePlayer's address is the project's own**
+
+- Until now the host and the port of the ePlayer were preferences of the Mac. From this stage a project keeps them itself, in its `project.json`, so that a project carries its address to another Mac.
+- **Utilities > Instruments** shows it above the list: "The conTimbre ePlayer of this project listens at 127.0.0.1, port 46001". A click on it asks for a host and a port; they count from the next Play, in the snippets and on the build surface.
+- A project that has no address yet gets the Mac's preference when it is opened: a new project, and each of your projects from before, the first time you open it in this stage. The library says so once, in the bar under the snippets. Nothing changes in what you hear.
+- The two preferences under "conTimbre ePlayer (OSC)" stay. They are what a new project starts with, and what a roll outside a project and the test pages use. Changing them no longer changes a project that has its own address.
+
+**By number or by pitch, per instrument**
+
+- By number stays the standard, as decided on 23 Nov: every note goes to the ePlayer with a number of its own (`ctnote`, `ctdynamic`, `ctglissando`, `ctnoteoff`), so two sounding notes of one pitch are two notes.
+- A conTimbre instrument can be set to **by pitch**, the way ScAst plays: `noteon`, `dynamic`, `glissando` and `noteoff` with the voice and the pitch. In the list the column "Notes / level" shows "by number" or "by pitch" for an instrument on conTimbre (for one on the synth or on a soundfont the same column shows its level). A click opens a menu with the two.
+- The voice of the ePlayer is the same either way: an instrument on number 3 plays on the voice named `voice3`, and `program` and `gain` go there as before. So the orchestra in the ePlayer needs no change when you switch.
+- What differs by pitch: the target of a level curve is sent from 0 to 127 (by number it is from 0 to 1); and two sounding notes of one pitch on one instrument are one note to the ePlayer, so the second note-off ends both and a curve reaches both. That is the reason by number is the standard.
+- The choice is the instrument's: every voice that plays on it, in every snippet and on the build surface, goes that way. It counts from the next Play. An instrument set to by pitch counts as set by hand, so it stays in the list when unused.
+- When playing stops, the notes that sound are ended each in its own way (by number, or by voice and pitch), and `all_notes_off` follows as before.
+
+Not in this stage: the orchestra file with the instrument (step 14), and the synth's further timbres (7f, after a talk).
+
+### Testing stage 7e
+
+1. `git pull`, then `./build.sh tests` should end with "All 418 checks passed"; please push the report. Section 35 has four new rows.
+2. The checklist of stage 7e in the Claude doc "Maket — step 4: sign-off checklists", under "Step 7: the instruments".
+
+Tried on the virtual screen here, with the closing project: the project got the preference's address when it was opened, and the library said so; the address line and its window; "by pitch" from the menu of the list. Then, with a small listener program in the place of Max: the project's port set to 3000, the snippet played, and the messages arrived on port 3000 and none on 46001, the cello's notes as `noteon voice1 <pitch> <velocity>`, `dynamic voice1 <pitch> 127. 750.`, `glissando voice1 …` and `noteoff voice1 <pitch>`; stopped in the middle, `all_notes_off` came. Not tried here: the ePlayer itself (what by pitch sounds like, and that it takes the commands as the listener did), the build surface on screen, and a project on a second Mac.
 
 ## The repository
 

@@ -1083,11 +1083,13 @@ void SurfacePage::playOrStop()
     const auto blocks = noteBlocks();
     if (! blocks.empty())
     {
-        const auto made = maket::rollOfNoteBlocks (blocks, project.getVoices(), project.instrumentLevels());
+        const auto made = maket::rollOfNoteBlocks (blocks, project.getVoices(), project.instrumentLevels(), project.voicesByPitch());
         if (! made.unknownVoices.isEmpty())
-            setNotice (juce::String::fromUTF8 ("Not in the project's list of ePlayer voices, so silent: ") + made.unknownVoices.joinIntoString (", ")
-                       + juce::String::fromUTF8 ("  (File > Voices of the ePlayer\xe2\x80\xa6)"), true);
-        scheduler.setPlayer (settings.get ("ePlayerHost"), settings.getInt ("ePlayerPort"));
+            setNotice (juce::String::fromUTF8 ("Not in the project's list of instruments on conTimbre, so silent: ") + made.unknownVoices.joinIntoString (", ")
+                       + juce::String::fromUTF8 ("  (File > Instruments\xe2\x80\xa6)"), true);
+        // Stage 7e: the ePlayer of the project.
+        if (project.hasPlayerAddress()) scheduler.setPlayer (project.getPlayerHost(), project.getPlayerPort());
+        else scheduler.setPlayer (settings.get ("ePlayerHost"), settings.getInt ("ePlayerPort"));
         synth.setStandardPitch (project.getStandardPitch());
         synth.setLevel (settings.getDouble ("synthLevel"));
         synth.setEnvelope (settings.getDouble ("synthAttack"), settings.getDouble ("synthRelease"));

@@ -5,8 +5,8 @@
 
 namespace
 {
-    constexpr int margin = 28, rowHeight = 30, headHeight = 26, introHeight = 152;
-    const char* const heads[] = { "Name", "Engine", "Plays on", "Level", "Used by", "" };
+    constexpr int margin = 28, rowHeight = 30, headHeight = 26, introHeight = 212, playerHeight = 30;
+    const char* const heads[] = { "Name", "Engine", "Plays on", "Notes / level", "Used by", "" };      // (one column for both: an instrument has the one or the other)
 
     using maket::slots::VoiceEngine;
     bool hasLevel (VoiceEngine e)        { return e == VoiceEngine::synth || e == VoiceEngine::soundfont; }
@@ -36,7 +36,7 @@ int InstrumentsPage::getHeightFor (int) const           { return tableTop() + he
 juce::Rectangle<int> InstrumentsPage::cell (int row, int column) const
 {
     const int width = juce::jmin (getWidth() - 2 * margin, 860);
-    const int widths[] = { width * 22 / 100, width * 11 / 100, width * 20 / 100, width * 22 / 100, width * 20 / 100, width * 5 / 100 };
+    const int widths[] = { width * 20 / 100, width * 12 / 100, width * 21 / 100, width * 22 / 100, width * 21 / 100, width * 4 / 100 };
     int x = margin;
     for (int c = 0; c < column; ++c) x += widths[c];
     return { x, tableTop() + headHeight + row * rowHeight, widths[column], rowHeight };
@@ -46,7 +46,13 @@ bool InstrumentsPage::canChange (int row, int column) const
 {
     if (row < 0 || row >= (int) rows.size()) return false;
     const auto& r = rows[(size_t) row];
-    return column == name || column == takeAway || (column == playsOn && r.engine == VoiceEngine::conTimbre) || (column == level && hasLevel (r.engine));
+    return column == name || column == takeAway || (column == playsOn && r.engine == VoiceEngine::conTimbre)
+           || (column == level && (hasLevel (r.engine) || r.engine == VoiceEngine::conTimbre));
+}
+
+juce::Rectangle<int> InstrumentsPage::playerLine() const
+{
+    return { margin, tableTop() - playerHeight - 6, juce::jmin (getWidth() - 2 * margin, 860), playerHeight };
 }
 
 void InstrumentsPage::resized()
@@ -67,13 +73,31 @@ void InstrumentsPage::paint (juce::Graphics& g)
     const juce::String intro = inProject
         ? juce::String::fromUTF8 ("What the voices of this project play on. A voice plays on the instrument that has its name, in every snippet and on the build surface, "
                                   "unless its menu (the right button on its name: Instrument) points it at another one. An instrument on conTimbre plays on the voice that is "
-                                  "NAMED voice + its number in the ePlayer's orchestra. An instrument on the synth or on a soundfont can have a level of its own; without one "
+                                  "NAMED voice + its number in the ePlayer's orchestra; its notes go there by number (each note a number of its own, the standard) or by pitch "
+                                  "(the older way, in which two sounding notes of one pitch on one voice are one note to the ePlayer). "
+                                  "An instrument on the synth or on a soundfont can have a level of its own; without one "
                                   "it plays at the level of the preferences. The list looks after itself: a voice with a new name gets an instrument when its snippet is kept, "
                                   "and an instrument that Maket made goes when no voice plays on it any more. What is added or changed here stays until it is taken away. "
-                                  "Click a name, a number or a level to change it (the voices follow a new name); the cross takes an instrument away.")
+                                  "Click a name, a number, \"by number\" or a level to change it (the voices follow a new name); the cross takes an instrument away.")
         : juce::String ("Open a project: its instruments are listed here.");
-    g.drawFittedText (intro, area.withY (margin + 28).withHeight (introHeight - 36).withWidth (juce::jmin (area.getWidth(), 860)), juce::Justification::topLeft, 7, 1.0f);
+    g.drawFittedText (intro, area.withY (margin + 28).withHeight (introHeight - 36 - playerHeight - 6).withWidth (juce::jmin (area.getWidth(), 860)), juce::Justification::topLeft, 9, 1.0f);
     if (! inProject) return;
+
+    // Stage 7e: the ePlayer of this project.
+    if (auto* p = project ? project() : nullptr)
+    {
+        const auto line = playerLine();
+        g.setColour (Theme::panel.withAlpha (0.45f));
+        g.fillRect (line);
+        g.setColour (Theme::textMuted);
+        g.setFont (Theme::font (13.0f));
+        const juce::String label ("The conTimbre ePlayer of this project listens at");
+        g.drawText (label, line.reduced (8, 0), juce::Justification::centredLeft);
+        const int labelWidth = juce::roundToInt (juce::GlyphArrangement::getStringWidth (Theme::font (13.0f), label)) + 8;
+        g.setColour (Theme::accent);
+        g.drawText (p->hasPlayerAddress() ? p->getPlayerHost() + ", port " + juce::String (p->getPlayerPort()) : juce::String ("the address of the preferences"),
+                    line.reduced (8, 0).withTrimmedLeft (labelWidth), juce::Justification::centredLeft);
+    }
 
     // The head of the table.
     g.setColour (Theme::panel);
@@ -99,6 +123,7 @@ void InstrumentsPage::paint (juce::Graphics& g)
         else if (hasLevel (r.engine))                       text (playsOn, "inside Maket", Theme::textMuted);
         else if (r.engine == VoiceEngine::silent)           text (playsOn, "nothing: it is only shown", Theme::textMuted);
         else                                                text (playsOn, juce::String ("a later step"), Theme::textMuted);
+        if (r.engine == VoiceEngine::conTimbre) text (level, r.byPitch ? "by pitch" : "by number", r.byPitch ? Theme::accent : Theme::textMuted);     // stage 7e
         if (hasLevel (r.engine))
         {
             if (r.level > maket::Project::noLevel + 1.0) text (level, juce::String (r.level, 1) + " dB", Theme::accent);
@@ -126,7 +151,7 @@ void InstrumentsPage::paint (juce::Graphics& g)
 
 void InstrumentsPage::mouseMove (const juce::MouseEvent& e)
 {
-    bool over = false;
+    bool over = inProject && playerLine().contains (e.getPosition());
     for (int row = 0; row < (int) rows.size() && ! over; ++row)
         for (int c = 0; c < numColumns && ! over; ++c) over = canChange (row, c) && cell (row, c).contains (e.getPosition());
     setMouseCursor (over ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
@@ -161,6 +186,7 @@ void InstrumentsPage::mouseDown (const juce::MouseEvent& e)
 {
     auto* p = project ? project() : nullptr;
     if (p == nullptr || ! p->isOpen()) return;
+    if (playerLine().contains (e.getPosition())) { askPlayerAddress(); return; }
     for (int row = 0; row < (int) rows.size(); ++row)
         for (int c = 0; c < numColumns; ++c)
         {
@@ -182,6 +208,22 @@ void InstrumentsPage::mouseDown (const juce::MouseEvent& e)
                          if (digits.isEmpty() || ! digits.containsOnly ("0123456789")) return juce::Result::fail ("The ePlayer's voice is a number from 1 to 999.");
                          return p->setInstrumentNumber (r.name, digits.getIntValue());
                      });
+            else if (c == level && r.engine == VoiceEngine::conTimbre)
+            {
+                // Stage 7e: by number (the standard) or by pitch.
+                juce::PopupMenu menu;
+                menu.addSectionHeader ("The notes of \"" + r.name + "\" go to the ePlayer");
+                menu.addItem (1, "By Number (each note a number of its own)", true, ! r.byPitch);
+                menu.addItem (2, "By Pitch (the voice and the pitch)", true, r.byPitch);
+                juce::Component::SafePointer<InstrumentsPage> safe (this);
+                menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (cell (row, c))), [safe, p, r] (int chosen)
+                {
+                    if (safe == nullptr || chosen == 0 || (chosen == 2) == r.byPitch) return;
+                    safe->done (p->setInstrumentByPitch (r.name, chosen == 2),
+                                chosen == 2 ? "\"" + r.name + "\" is addressed by pitch from the next Play: two sounding notes of one pitch on it are one note to the ePlayer."
+                                            : "\"" + r.name + "\" is addressed by number again from the next Play.");
+                });
+            }
             else if (c == level)
                 ask ("The level of \"" + r.name + "\"", "In dB, from -60 to +12. Empty: the level of the preferences.", r.level > maket::Project::noLevel + 1.0 ? juce::String (r.level, 1) : juce::String(),
                      [p, r] (const juce::String& typed)
@@ -195,6 +237,30 @@ void InstrumentsPage::mouseDown (const juce::MouseEvent& e)
                 done (p->removeInstrument (r.name, r.engine), "\"" + r.name + "\" is taken from the list.");
             return;
         }
+}
+
+void InstrumentsPage::askPlayerAddress()
+{
+    auto* p = project ? project() : nullptr;
+    if (p == nullptr || ! p->isOpen()) return;
+    auto* w = new juce::AlertWindow ("The conTimbre ePlayer of this project",
+                                     "Where Max listens with the ePlayer: the computer (127.0.0.1 is this Mac itself) and the port of the patch's udpreceive object. "
+                                     "The address is kept in the project and goes with it to another Mac; the preferences hold the one a new project starts with.",
+                                     juce::MessageBoxIconType::NoIcon);
+    w->addTextEditor ("host", p->getPlayerHost(), "Host");
+    w->addTextEditor ("port", p->getPlayerPort() > 0 ? juce::String (p->getPlayerPort()) : juce::String(), "Port");
+    w->addButton ("Set", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<InstrumentsPage> safe (this);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, p] (int result)
+    {
+        if (result != 1 || safe == nullptr) return;
+        const auto host = w->getTextEditorContents ("host").trim();
+        const auto port = w->getTextEditorContents ("port").trim();
+        if (port.isEmpty() || ! port.containsOnly ("0123456789")) { safe->done (juce::Result::fail ("The port is a number from 1 to 65535."), {}); return; }
+        safe->done (p->setPlayerAddress (host, port.getIntValue()), "The ePlayer of this project: " + host + ", port " + port + ", from the next Play.");
+    }), true);
+    if (auto* field = w->getTextEditor ("port")) { field->grabKeyboardFocus(); field->selectAll(); }
 }
 
 void InstrumentsPage::addInstrument()

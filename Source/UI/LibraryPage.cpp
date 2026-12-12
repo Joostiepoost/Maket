@@ -620,7 +620,17 @@ bool LibraryPage::openProject (const juce::File& folder)
     windowState.addRecentProject (folder.getFullPathName());
     windowState.save();
     remarks.addArray (loadSoundfonts());            // stage 4g.2
-    setNotice (remarks.joinIntoString (" "), ! remarks.isEmpty());
+    // Stage 7e: the ePlayer's address is the project's own. A project without one (a new one, or one from before)
+    // starts with the Mac's preference.
+    juce::String told;
+    if (! project.hasPlayerAddress())
+    {
+        const auto given = project.setPlayerAddress (settings.get ("ePlayerHost"), settings.getInt ("ePlayerPort"));
+        if (given.wasOk() && ! project.getSnippets().empty())
+            told = "This project now keeps the ePlayer's address itself: " + project.getPlayerHost() + ", port " + juce::String (project.getPlayerPort())
+                 + " (from the preferences; Utilities > Instruments changes it).";
+    }
+    setNotice (remarks.isEmpty() ? told : remarks.joinIntoString (" "), ! remarks.isEmpty());
     changed();
     return true;
 }
@@ -939,6 +949,12 @@ void LibraryPage::openSnippet (const juce::String& id)
     o.page->standardPitchNow = [this] { return project.isOpen() ? project.getStandardPitch() : settings.getDouble ("standardPitch"); };
     o.page->projectVoices = [this] { return project.isOpen() ? project.getVoices() : juce::StringArray(); };       // a snippet plays by the project's list of voices
     o.page->projectInstrumentLevels = [this] { return project.isOpen() ? project.instrumentLevels() : maket::InstrumentLevels(); };
+    o.page->projectVoicesByPitch = [this] { return project.isOpen() ? project.voicesByPitch() : juce::StringArray(); };
+    o.page->projectPlayerAddress = [this]
+    {
+        return project.isOpen() && project.hasPlayerAddress() ? std::pair<juce::String, int> (project.getPlayerHost(), project.getPlayerPort())
+                                                              : std::pair<juce::String, int> (juce::String(), 0);
+    };
     o.page->projectInstruments = [this] { return project.isOpen() ? project.getInstruments() : std::vector<maket::Project::Instrument>(); };
     o.page->instrumentAfterRename = [this] (const juce::String& playedOn, maket::playing::VoiceEngine engine, const juce::String& newName)
     {

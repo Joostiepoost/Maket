@@ -66,6 +66,13 @@ public:
     }
     const juce::StringArray& unknownVoices() const          { return unknown; }
     /** Stage 7a: the levels of the project's instruments that sound inside Maket (SurfaceNotes.h). */
+    /** Stage 7e: the conTimbre instruments of the project whose notes are addressed by pitch (their names in the list). */
+    void setVoicesByPitch (const juce::StringArray& names)
+    {
+        if (names == voicesByPitch) return;
+        voicesByPitch = names;
+        preparedValid = false;
+    }
     void setInstrumentLevels (const InstrumentLevels& levels)
     {
         if (levels == instrumentLevels) return;
@@ -150,6 +157,7 @@ private:
     mutable bool preparedValid = false;
     juce::StringArray voiceTable;
     InstrumentLevels instrumentLevels;
+    juce::StringArray voicesByPitch;
     mutable juce::StringArray unknown;
     NoteSink* synth = nullptr;
     double synthOffset = 0.0;

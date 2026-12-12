@@ -1,6 +1,7 @@
 // Playing.cpp — see Playing.h.
 
 #include "Playing.h"
+#include "ConTimbre.h"
 #include "../Model/SlotPlan.h"
 #include "../Notation/Glides.h"
 
@@ -625,6 +626,24 @@ std::vector<int> soundingAt (const std::vector<contimbre::TimedMessage>& pass, d
     for (const auto& [number, sounding] : on)
         if (sounding) numbers.push_back (number);
     return numbers;
+}
+
+std::vector<OscMessage> noteOffsAt (const std::vector<contimbre::TimedMessage>& pass, double time)
+{
+    // By voice and pitch, as the ePlayer tells them apart: a second note-on of one pitch on one voice is the same note to it.
+    std::map<std::pair<juce::String, float>, bool> on;
+    for (const auto& m : pass)
+    {
+        if (m.time > time) break;
+        if ((m.message.address != "noteon" && m.message.address != "noteoff") || m.message.arguments.size() < 2) continue;
+        const std::pair<juce::String, float> key (m.message.arguments[0].text, (float) m.message.arguments[1].real);
+        if (m.message.address == "noteon") on[key] = true;
+        else on.erase (key);
+    }
+    std::vector<OscMessage> offs;
+    for (const auto& [key, sounding] : on)
+        if (sounding) offs.push_back (contimbre::noteOff (key.first, (double) key.second));
+    return offs;
 }
 
 } // namespace maket::playing

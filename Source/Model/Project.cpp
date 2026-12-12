@@ -85,6 +85,16 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
     const bool hasByHand = object->hasProperty ("instrumentsByHand");
     if (const auto* marked = object->getProperty ("instrumentsByHand").getArray())
         for (const auto& mark : *marked) result.byHand.add (mark.toString());
+    // Stage 7e: the conTimbre instruments addressed by pitch, and the ePlayer's address.
+    if (const auto* listed = object->getProperty ("voicesByPitch").getArray())
+        for (const auto& name : *listed)
+            if (name.toString().trim().isNotEmpty()) result.byPitchNames.addIfNotAlreadyThere (name.toString().trim());
+    if (const auto player = object->getProperty ("ePlayer"); player.getDynamicObject() != nullptr)
+    {
+        result.playerHost = player.getProperty ("host", "").toString().trim();
+        result.playerPort = (int) player.getProperty ("port", 0);
+        if (result.playerHost.isEmpty() || result.playerPort < 1 || result.playerPort > 65535) { result.playerHost.clear(); result.playerPort = 0; }
+    }
     if (const auto* former = object->getProperty ("formerVoices").getArray())
         for (const auto& one : *former)
             if (const auto name = one.getProperty ("name", "").toString().trim(); name.isNotEmpty() && (int) one.getProperty ("number", 0) > 0)
@@ -236,10 +246,10 @@ std::vector<Project::Instrument> Project::getInstruments() const
 {
     std::vector<Instrument> list;
     for (int i = 0; i < voices.size(); ++i)
-        if (voices[i].isNotEmpty()) list.push_back ({ voices[i], slots::VoiceEngine::conTimbre, i + 1, noLevel, 0, 0, false });
+        if (voices[i].isNotEmpty()) list.push_back ({ voices[i], slots::VoiceEngine::conTimbre, i + 1, noLevel, 0, 0, false, byPitchNames.contains (voices[i]) });
     auto others = ownInstruments;
     std::stable_sort (others.begin(), others.end(), [] (const OwnInstrument& a, const OwnInstrument& b) { return a.name.compareNatural (b.name) < 0; });
-    for (const auto& one : others) list.push_back ({ one.name, one.engine, 0, one.level, 0, 0, false });
+    for (const auto& one : others) list.push_back ({ one.name, one.engine, 0, one.level, 0, 0, false, false });
     for (auto& instrument : list)
     {
         for (const auto& snippet : snippets)
@@ -294,6 +304,7 @@ juce::Result Project::removeInstrument (const juce::String& name, slots::VoiceEn
         const int at = voices.indexOf (name.trim());
         if (at < 0 || name.trim().isEmpty()) return juce::Result::fail ("There is no such instrument.");
         formerNumbers[name.trim()] = at + 1;    // (stage 7b: a voice that still names it gets this number again at its snippet's next change)
+        byPitchNames.removeString (name.trim());
         voices.set (at, {});                    // its number is passed over; the others keep theirs
         while (voices.size() > 0 && voices[voices.size() - 1].isEmpty()) voices.remove (voices.size() - 1);
     }
@@ -329,6 +340,11 @@ juce::Result Project::renameInstrument (const juce::String& name, slots::VoiceEn
     }
     byHand.removeString (handKey (name, engine));
     markByHand (newName, engine);
+    if (engine == slots::VoiceEngine::conTimbre && byPitchNames.contains (name.trim()))        // stage 7e: its way of addressing goes with it
+    {
+        byPitchNames.removeString (name.trim());
+        byPitchNames.addIfNotAlreadyThere (newName);
+    }
     // Stage 7b: the voices that played on it play on it still. What a voice plays on is kept with its snippet, not
     // in the snippet's notes, so no roll is written again.
     const auto id = slots::engineId (engine);
@@ -376,6 +392,26 @@ juce::Result Project::setInstrumentLevel (const juce::String& name, slots::Voice
     if (dB > noLevel + 1.0 && (dB < -60.0 || dB > 12.0)) return juce::Result::fail ("A level lies between -60 and +12 dB.");
     one->level = dB > noLevel + 1.0 ? dB : noLevel;
     markByHand (name, engine);
+    return writeProjectFile();
+}
+
+juce::Result Project::setInstrumentByPitch (const juce::String& given, bool byPitch)
+{
+    const auto name = given.trim();
+    if (name.isEmpty() || ! voices.contains (name)) return juce::Result::fail ("There is no such instrument on conTimbre.");
+    if (byPitch) byPitchNames.addIfNotAlreadyThere (name);
+    else byPitchNames.removeString (name);
+    markByHand (name, slots::VoiceEngine::conTimbre);
+    return writeProjectFile();
+}
+
+juce::Result Project::setPlayerAddress (const juce::String& givenHost, int port)
+{
+    const auto host = givenHost.trim();
+    if (host.isEmpty() || host.containsAnyOf (" \t/\\\"")) return juce::Result::fail ("The host is a name or an address without spaces, such as 127.0.0.1.");
+    if (port < 1 || port > 65535) return juce::Result::fail ("The port is a number from 1 to 65535.");
+    playerHost = host;
+    playerPort = port;
     return writeProjectFile();
 }
 
@@ -511,6 +547,17 @@ juce::Result Project::writeProjectFile() const
         former.add (juce::var (one));
     }
     object->setProperty ("formerVoices", former);
+    juce::Array<juce::var> pitched;             // stage 7e
+    for (const auto& name : byPitchNames)
+        if (voices.contains (name)) pitched.add (name);
+    object->setProperty ("voicesByPitch", pitched);
+    if (hasPlayerAddress())
+    {
+        auto* player = new juce::DynamicObject();
+        player->setProperty ("host", playerHost);
+        player->setProperty ("port", playerPort);
+        object->setProperty ("ePlayer", juce::var (player));
+    }
     if (const auto added = plan.toVar(); added.size() > 0) object->setProperty ("slots", added);
     if (! levels.isStandard()) object->setProperty ("dynamicLevels", levels.toVar());
     if (exportPlan.preset != "maket") object->setProperty ("export", exportPlan.toVar());

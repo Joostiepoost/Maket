@@ -77,7 +77,10 @@ struct MappingOptions
         sounding notes of one pitch can then be told apart. The voice at
         place k of the roll (from 1) is played on the ePlayer's voice named
         "voice" + k, whatever its name in the roll; program and gain go to
-        that name. The notes are numbered from 1 in the order of the roll. */
+        that name. The notes are numbered from 1 in the order of the roll.
+        Stage 7e: a voice marked `Voice::playByPitch` is the exception. Its notes are addressed by pitch on the same
+        voice of the ePlayer ("voice" + k), with the commands and the targets (0 to 127) of the way by pitch; its
+        program and gain are the same either way. Its notes take no numbers. */
     bool byNumber = false;
 
     /** By number: the target of a dynamic ramp on the ePlayer's own scale

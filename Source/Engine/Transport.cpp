@@ -72,7 +72,7 @@ Transport::Pass Transport::nextPass (const Pass* previous, double from, double c
     if (! preparedValid)
     {
         unknown.clear();
-        if (voiceTable.isEmpty() && instrumentLevels.empty()) prepared = playing::prepare (roll, engines, gainStep);
+        if (voiceTable.isEmpty() && instrumentLevels.empty() && voicesByPitch.isEmpty()) prepared = playing::prepare (roll, engines, gainStep);
         else
         {
             // By name: the roll written out on the list's voices, as the build surface does with its note blocks.
@@ -80,7 +80,7 @@ Transport::Pass Transport::nextPass (const Pass* previous, double from, double c
             whole.roll = std::make_shared<Roll> (roll);
             whole.length = 1.0e15;
             whole.engines = engines;
-            const auto made = rollOfNoteBlocks ({ whole }, voiceTable, instrumentLevels);
+            const auto made = rollOfNoteBlocks ({ whole }, voiceTable, instrumentLevels, voicesByPitch);
             prepared = playing::prepare (made.roll, made.engines, gainStep);
             unknown = made.unknownVoices;
         }
@@ -222,6 +222,8 @@ void Transport::stop()
         if (now >= end) continue;
         for (int number : playing::soundingAt (pass.messages, pass.rollFrom + (now - pass.clockStart)))
             scheduler.sendImmediately (contimbre::ctNoteOff (number), OscScheduler::toPlayer, tag);
+        for (const auto& off : playing::noteOffsAt (pass.messages, pass.rollFrom + (now - pass.clockStart)))       // stage 7e: those by pitch
+            scheduler.sendImmediately (off, OscScheduler::toPlayer, tag);
     }
     scheduler.sendImmediately (contimbre::allNotesOff(), OscScheduler::toPlayer, tag);
     if (synth != nullptr) synth->allNotesOff();

@@ -96,11 +96,16 @@ struct Voice
     juce::String instrument;
     juce::String playsOn() const        { return instrument.trim().isNotEmpty() ? instrument.trim() : name.trim(); }
 
+    // Stage 7e, for playing only (never written, as `Note::playLevel`): the notes of this voice go to the ePlayer by
+    // the voice and their pitch (`noteon`, `dynamic`, `glissando`, `noteoff`) where the roll is played by number.
+    // Set on the voices of the roll that is played, from the project's instruments.
+    bool playByPitch = false;
+
     bool isMuted() const        { return (flags & flagMuted) != 0; }
     int numNotes() const;
 
     /** This voice without its chords. A field added to Voice must be added here too. */
-    Voice withoutChords() const { Voice v; v.flags = flags; v.name = name; v.clef = clef; v.midiChannel = midiChannel; v.engine = engine; v.instrument = instrument; return v; }
+    Voice withoutChords() const { Voice v; v.flags = flags; v.name = name; v.clef = clef; v.midiChannel = midiChannel; v.engine = engine; v.instrument = instrument; v.playByPitch = playByPitch; return v; }
 };
 
 struct Marker

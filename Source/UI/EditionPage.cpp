@@ -1531,7 +1531,10 @@ void EditionPage::startPlaying (double from, bool follow, const maket::Roll* onl
         transportBehind = false;
     }
 
-    scheduler.setPlayer (settings.get ("ePlayerHost"), settings.getInt ("ePlayerPort"));
+    // Stage 7e: the ePlayer of the project; for a roll outside a project the Mac's preference.
+    const auto player = projectPlayerAddress ? projectPlayerAddress() : std::pair<juce::String, int> (juce::String(), 0);
+    if (player.first.isNotEmpty() && player.second > 0) scheduler.setPlayer (player.first, player.second);
+    else scheduler.setPlayer (settings.get ("ePlayerHost"), settings.getInt ("ePlayerPort"));
     synth.setStandardPitch (standardPitch());
     synth.setLevel (settings.getDouble ("synthLevel"));
     synth.setEnvelope (settings.getDouble ("synthAttack"), settings.getDouble ("synthRelease"));
@@ -1540,6 +1543,7 @@ void EditionPage::startPlaying (double from, bool follow, const maket::Roll* onl
     transport.setGainStep (settings.getDouble ("gainStep"));
     transport.setVoiceTable (projectVoices ? projectVoices() : juce::StringArray());       // one project, one orchestra
     transport.setInstrumentLevels (projectInstrumentLevels ? projectInstrumentLevels() : maket::InstrumentLevels());
+    transport.setVoicesByPitch (projectVoicesByPitch ? projectVoicesByPitch() : juce::StringArray());
     openAudioIfNeeded();
     const auto audioProblem = notice;
 

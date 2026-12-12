@@ -138,9 +138,10 @@ std::vector<TimedMessage> messagesForRoll (const Roll& roll, const std::vector<i
             // By number: every note of the chord gets its number first, so that both halves of the patch's order use the same.
             const int voiceNumber = (int) v + 1;
             const auto voiceLabel = options.byNumber ? "voice" + juce::String (voiceNumber) : voice.name;
+            const bool numbered = options.byNumber && ! voice.playByPitch;      // (stage 7e: an instrument can ask for the way by pitch)
             std::vector<int> numbers;
             for (const auto& note : chord.notes)
-                numbers.push_back (options.byNumber && ! note.isMuted() ? nextNumber++ : 0);
+                numbers.push_back (numbered && ! note.isMuted() ? nextNumber++ : 0);
 
             auto each = [&] (Part part)
             {

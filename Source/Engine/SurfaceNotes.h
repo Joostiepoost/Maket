@@ -57,7 +57,9 @@ struct SurfaceRoll
 
 
 /** The note blocks as one roll; `voiceTable` is the project's list of ePlayer voices. A synth or soundfont voice
-    whose instrument has a level gets it on every note (`Note::playLevel`). */
-SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::StringArray& voiceTable, const InstrumentLevels& levels = {});
+    whose instrument has a level gets it on every note (`Note::playLevel`). Stage 7e, `byPitch`: the names in the
+    list whose notes go to the ePlayer by pitch (`Voice::playByPitch` on the roll that is made). */
+SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::StringArray& voiceTable, const InstrumentLevels& levels = {},
+                              const juce::StringArray& byPitch = {});
 
 } // namespace maket

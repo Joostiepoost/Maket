@@ -107,6 +107,7 @@ public:
         int usedBy = 0;                     // how many snippets have a voice that plays on it (told by `getInstruments`)
         int voices = 0;                     // stage 7b: how many voices, in all snippets together
         bool byHand = false;                // stage 7b: see `isByHand`
+        bool byPitch = false;               // stage 7e, conTimbre: its notes are addressed by pitch, not by number
     };
     static constexpr double noLevel = Note::noPlayLevel;
     /** Those on conTimbre by their number, then the others by name. */
@@ -133,6 +134,22 @@ public:
     juce::String instrumentAfterRename (const juce::String& playedOn, slots::VoiceEngine engine, const juce::String& newName) const;
     /** Whether the project has that instrument. */
     bool hasInstrument (const juce::String& name, slots::VoiceEngine engine) const;
+
+    /** Stage 7e. How the notes of a conTimbre instrument are addressed. By number is the standard (each note a
+        number of its own: `ctnote`, `ctdynamic`, `ctglissando`, `ctnoteoff`); by pitch is the older way (`noteon`,
+        `dynamic`, `glissando`, `noteoff` with the voice and the pitch), where two sounding notes of one pitch on
+        one voice cannot be told apart. The voice of the ePlayer is the same either way: "voice" + number. */
+    juce::Result setInstrumentByPitch (const juce::String& name, bool byPitch);
+    /** For playing: the names of the conTimbre instruments that are addressed by pitch. */
+    const juce::StringArray& voicesByPitch() const      { return byPitchNames; }
+
+    /** Stage 7e. Where the conTimbre ePlayer of this project listens: the project's own, so that it goes with the
+        project to another Mac. A project that has none yet (a new one, or one from before) is given the Mac's
+        preference by the library when it is opened. */
+    bool hasPlayerAddress() const                       { return playerHost.isNotEmpty() && playerPort > 0; }
+    const juce::String& getPlayerHost() const           { return playerHost; }
+    int getPlayerPort() const                           { return playerPort; }
+    juce::Result setPlayerAddress (const juce::String& host, int port);
     /** Whether something of an instrument was set by hand: it was added, renamed or given a number or a level on the
         page. Such an instrument is never taken away by Maket; one that Maket made itself goes when no snippet uses it
         any more (a voice was renamed or put on another engine). */
@@ -236,6 +253,9 @@ private:
     struct OwnInstrument { juce::String name; slots::VoiceEngine engine = slots::VoiceEngine::synth; double level = noLevel; };
     std::vector<OwnInstrument> ownInstruments;      // stage 7a: those that are not on conTimbre
     OwnInstrument* ownInstrument (const juce::String& name, slots::VoiceEngine engine);
+    juce::StringArray byPitchNames;                 // stage 7e: the conTimbre instruments addressed by pitch
+    juce::String playerHost;                        // stage 7e: the ePlayer's address (empty and 0: none yet)
+    int playerPort = 0;
     juce::StringArray byHand;                       // stage 7b: `levelKey`-like marks of the instruments set by hand
     static juce::String handKey (const juce::String& name, slots::VoiceEngine engine)   { return slots::engineId (engine) + "|" + name.trim(); }
     void markByHand (const juce::String& name, slots::VoiceEngine engine)               { byHand.addIfNotAlreadyThere (handKey (name, engine)); }
