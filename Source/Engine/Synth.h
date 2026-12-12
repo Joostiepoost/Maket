@@ -11,9 +11,10 @@
 //   loudness    velocity / 127, times the modulation slot (slot 2, 0 to 127)
 //               along its curve where the note has one; 10 ms attack and
 //               50 ms release
-//   timbre      a sine. The waveshape slot and the other timbres of the
-//               proposal come with the discussion on the synth (before
-//               step 7).
+//   timbre      slot 1 names it: one of five waves (stage 4g.1) or one of
+//               five sounds with a life of their own (stage 7f): bell,
+//               reed, pluck, organ, pad. Slot 3 is the way from a sine to
+//               the wave, or the colour of the sound.
 //
 // Notes are handed over ahead of time from any thread; `render` runs in the
 // audio thread. No audio device is known here: the console test program
@@ -43,9 +44,24 @@ struct SynthNote
     std::vector<LevelPoint> levels;                                             // empty: the level is that of the velocity alone
 
     // Stage 4g.1: the sound.
-    enum Shape { sine = 0, triangle, saw, square, noise };
+    // Stage 7f: after the five waves, five sounds (Joost's words of 12 Dec on the talk in the sign-off doc).
+    //   bell    struck; two sines of which one bends the other (FM), at a ratio that is no harmonic, so its partials
+    //           are a bell's; it rings out by itself, low notes longer than high ones
+    //   reed    held; hollow like a clarinet (odd partials) to buzzy like a harmonium (all of them)
+    //   pluck   struck; bright at the start and darker as it rings; round to metallic
+    //   organ   held; a soft hum of a few harmonics, like flue pipes: from one stop to a fuller chorus
+    //   pad     held; three voices a few cents apart that swell in and die away slowly
+    // Their pitch is the note's to the cent, with its glide: none of them is a delay line.
+    enum Shape { sine = 0, triangle, saw, square, noise, bell, reed, pluck, organ, pad };
+    static bool isSound (int shape)         { return shape >= bell; }
     int shape = sine;                       // what the note starts as (slot 1)
-    std::vector<LevelPoint> morph;          // slot 3: from sine (0) to saw (1) along the note; empty: the shape above
+    std::vector<LevelPoint> morph;          // slot 3: for a wave, from sine (0) to saw (1) along the note; empty: the shape above.
+                                            // For a sound, its colour from 0 to 1 (bell: the depth of the bending; reed: hollow
+                                            // to buzzy; pluck: round to metallic; organ: one stop to many; pad: dark and still to
+                                            // bright and wide); empty: `defaultColour`
+    static constexpr double defaultColour = 0.25;
+    double elapsed = 0.0;                   // ms of the note that went before `start` (a pass from the middle): a bell or a pluck
+                                            // rings on from there
     enum Filter { noFilter = 0, lowPass, highPass, bandPass };
     int filter = noFilter;                  // slot 4
     std::vector<LevelPoint> cutoff;         // slot 5: 0 to 1, 20 Hz to 20 kHz in even steps per octave; empty: the middle (about 640 Hz)
@@ -119,6 +135,14 @@ public:
 
     static double frequencyOf (double cents, double standardPitchHz)    { return standardPitchHz * std::pow (2.0, (cents - 6900.0) / 1200.0); }
 
+    /** Stage 7f. The time in seconds in which a bell or a pluck of that frequency falls to about a third of its
+        level (0 for the sounds and waves that hold). */
+    static double ringTime (int shape, double hz);
+    /** The fade at the start and at the end of a note of that sound, from the preferences' two (in ms): a struck
+        sound begins at once, an organ pipe speaks softly, a pad swells and dies away. `length`: the note's, in ms. */
+    static double attackFor (int shape, double preferred, double length);
+    static double releaseFor (int shape, double preferred);
+
     /** The pitch offset of a note's glide at a place along it (0 to 1), and the level of its curve at a time. */
     static double glideAt (const SynthNote&, double position);
     static double levelAt (const SynthNote&, double ms);
@@ -133,6 +157,11 @@ private:
         double cutAt = 0.0;
         double ic1 = 0.0, ic2 = 0.0;        // the filter's memory (stage 4g.1)
         juce::uint32 seed = 0x9e3779b9u;    // of the noise
+        // Stage 7f, the sounds: two more phases (a bell's second sine, a pad's other voices), and what is read
+        // every few samples: the depths of the bending, or the strengths of the harmonics.
+        double phaseB = 0.0, phaseC = 0.0;
+        double depthA = 0.0, depthB = 0.0, ratio = 1.0, scale = 1.0;
+        double harmonic[6] = { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
     };
 
     juce::CriticalSection lock;

@@ -5,6 +5,7 @@
 #include "../Notation/Glides.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace maket
@@ -23,11 +24,35 @@ namespace
         if (t > 1.0 - dt)   { t = (t - 1.0) / dt;   return t * t + t + t + 1.0; }
         return 0.0;
     }
+
+    // Stage 7f: the sounds take several sines a sample, so the sine is read from a table (a straight line between
+    // two of its 4096 places: wrong by less than a millionth).
+    constexpr int tableSize = 4096;
+    const std::array<double, tableSize + 1>& sineTable()
+    {
+        static const auto table = []
+        {
+            std::array<double, tableSize + 1> t {};
+            for (int i = 0; i <= tableSize; ++i) t[(size_t) i] = std::sin (juce::MathConstants<double>::twoPi * i / tableSize);
+            return t;
+        }();
+        return table;
+    }
+    /** The sine of a phase counted in turns (1 = a whole period); any value, also negative. */
+    inline double turnSine (const std::array<double, tableSize + 1>& table, double turns)
+    {
+        const double at = (turns - std::floor (turns)) * tableSize;
+        const int i = (int) at;
+        return table[(size_t) i] + (at - i) * (table[(size_t) i + 1] - table[(size_t) i]);
+    }
+    constexpr double perTurn = 1.0 / juce::MathConstants<double>::twoPi;       // a bending in radians, as turns
+    constexpr double bellRatio = 1.4, pluckRatio = 3.011;                      // the second sine of a bell; the one that makes a pluck metallic
+    constexpr double padSide = 0.4;                                            // a pad's two side voices beside its middle one
 }
 
 const juce::StringArray& SynthNote::shapeNames()
 {
-    static const juce::StringArray names { "sine", "triangle", "saw", "square", "noise" };
+    static const juce::StringArray names { "sine", "triangle", "saw", "square", "noise", "bell", "reed", "pluck", "organ", "pad" };
     return names;
 }
 
@@ -38,6 +63,11 @@ int SynthNote::shapeNamed (const juce::String& word)
     if (w.startsWith ("saw")) return saw;
     if (w.startsWith ("squ") || w.startsWith ("pulse") || w == "rect") return square;
     if (w.startsWith ("noi")) return noise;
+    if (w.startsWith ("bel")) return bell;              // stage 7f
+    if (w.startsWith ("ree")) return reed;
+    if (w.startsWith ("plu")) return pluck;
+    if (w.startsWith ("org")) return organ;
+    if (w == "pad") return pad;
     return sine;
 }
 
@@ -69,8 +99,41 @@ double Synth::curveAt (const std::vector<SynthNote::LevelPoint>& points, double 
     return points.back().value;
 }
 
+double Synth::ringTime (int shape, double hz)
+{
+    const double low = 261.63 / std::max (20.0, hz);        // 1 at middle C; more for lower notes
+    if (shape == SynthNote::bell)  return juce::jlimit (0.5, 7.0, 2.8 * std::pow (low, 0.5));
+    if (shape == SynthNote::pluck) return juce::jlimit (0.25, 5.0, 1.5 * std::pow (low, 0.6));
+    return 0.0;
+}
+
+double Synth::attackFor (int shape, double preferred, double length)
+{
+    switch (shape)
+    {
+        case SynthNote::bell:
+        case SynthNote::pluck:  return std::min (preferred, 3.0);
+        case SynthNote::organ:  return std::max (preferred, 20.0);
+        case SynthNote::pad:    return std::max (preferred, std::min (300.0, 0.4 * std::max (0.0, length)));
+        default:                return preferred;
+    }
+}
+
+double Synth::releaseFor (int shape, double preferred)
+{
+    switch (shape)
+    {
+        case SynthNote::bell:   return std::max (preferred, 150.0);
+        case SynthNote::pluck:
+        case SynthNote::organ:  return std::max (preferred, 80.0);
+        case SynthNote::pad:    return std::max (preferred, 450.0);
+        default:                return preferred;
+    }
+}
+
 Synth::Synth()
 {
+    sineTable();                            // (made here, never in the audio thread)
     waiting.reserve (mostWaiting);
     voices.reserve ((size_t) maxVoices);
     finished.reserve (mostFinished);
@@ -210,7 +273,7 @@ void Synth::render (float* left, float* right, int numSamples, double clock)
             auto& n = waiting[i];
             if (n.start < blockEnd)
             {
-                if (n.end + releaseNow > clock && (int) voices.size() < maxVoices)
+                if (n.end + releaseFor (n.shape, releaseNow) > clock && (int) voices.size() < maxVoices)
                 {
                     voices.emplace_back();
                     voices.back().note = std::move (n);
@@ -232,16 +295,21 @@ void Synth::render (float* left, float* right, int numSamples, double clock)
         const double end = v.cut ? std::min (n.end, std::max (v.cutAt, n.start)) : n.end;
         const double length = n.end - n.start;
         const double velocity = juce::jlimit (0, 127, n.velocity) / 127.0;
+        // Stage 7f: a sound has its own fades, and a bell or a pluck rings out by itself.
+        const bool isSound = SynthNote::isSound (n.shape);
+        const double attackOfNote = attackFor (n.shape, attackNow, length), releaseOfNote = releaseFor (n.shape, releaseNow);
+        const double ring = isSound ? ringTime (n.shape, frequencyOf (n.cents, pitch)) : 0.0;
 
         auto readAt = [&] (double t, double& amplitude, double& increment)
         {
             const double into = t - n.start;
-            if (into < 0.0 || t >= end + releaseNow) { amplitude = 0.0; }
+            if (into < 0.0 || t >= end + releaseOfNote) { amplitude = 0.0; }
             else
             {
                 const double held = std::min (into, end - n.start);
-                double envelope = std::min (1.0, into / attackNow);
-                if (t > end) envelope *= std::max (0.0, 1.0 - (t - end) / releaseNow);
+                double envelope = std::min (1.0, into / attackOfNote);
+                if (t > end) envelope *= std::max (0.0, 1.0 - (t - end) / releaseOfNote);
+                if (ring > 0.0) envelope *= std::exp (-(into + n.elapsed) / (1000.0 * ring));
                 amplitude = envelope * velocity * (levelAt (n, held) / 127.0) * (n.gain >= 0.0 ? n.gain : level);      // (stage 7a: the instrument's level, when it has one)
             }
             const double position = length > 0.0 ? juce::jlimit (0.0, 1.0, into / length) : 0.0;
@@ -251,10 +319,73 @@ void Synth::render (float* left, float* right, int numSamples, double clock)
         // Stage 4g.1: the sound. A plain sine without a filter takes the short way it always took.
         const bool plain = n.shape == SynthNote::sine && n.morph.empty() && n.filter == SynthNote::noFilter;
         double morph = -1.0, a1 = 0.0, a2 = 0.0, a3 = 0.0, damping = 2.0;
+        const auto& sines = sineTable();
         auto readSound = [&] (double t)
         {
             const double held = juce::jlimit (0.0, std::max (0.0, end - n.start), t - n.start);
             morph = n.morph.empty() ? -1.0 : juce::jlimit (0.0, 1.0, curveAt (n.morph, held));
+            if (isSound)
+            {
+                // The colour (slot 3; a quarter without a curve). On bell, reed and pluck a louder note is also brighter.
+                const double colour = morph < 0.0 ? SynthNote::defaultColour : morph;
+                const double bright = juce::jlimit (0.0, 1.0, colour * (0.55 + 0.9 * velocity));
+                const double seconds = std::max (0.0, t - n.start + n.elapsed) / 1000.0;
+                // How many partials fit under half the sample rate at the pitch of this moment: the bending is held
+                // back for high notes, so that nothing folds back as false tones.
+                const double room = 0.45 / std::max (1.0e-6, std::abs (v.lastIncrement));
+                morph = -1.0;
+                switch (n.shape)
+                {
+                    case SynthNote::bell:
+                        v.depthA = (0.3 + 1.5 * bright + 4.2 * bright * bright) * std::exp (-seconds / (0.55 * ring));
+                        v.depthA = std::min (v.depthA, std::max (0.0, (room - 1.0) / bellRatio - 1.0));
+                        break;
+                    case SynthNote::pluck:
+                        v.depthA = (0.7 + 2.8 * bright) * std::exp (-seconds / (ring * (0.10 + 0.30 * bright)));
+                        v.depthB = 2.0 * bright * bright * std::exp (-seconds / (ring * (0.06 + 0.20 * bright)));
+                        v.depthA = std::min (v.depthA, std::max (0.0, room - 2.0));
+                        v.depthB = std::min (v.depthB, std::max (0.0, (room - 1.0) / pluckRatio - 1.0));
+                        break;
+                    case SynthNote::reed:
+                    {
+                        const double fits = std::min (1.0, room / 12.0);
+                        v.depthA = 2.6 * std::pow (bright, 1.3) * fits;         // the same sine bending itself: every partial (buzzy)
+                        v.depthB = (0.95 - 0.35 * bright) * fits;               // a sine an octave up: the odd partials (hollow)
+                        // A bent sine is not as loud as a plain one (hollow it is louder, buzzy softer): brought level, as measured.
+                        v.scale = 1.0 / (1.0 + (0.257 - 0.391 * bright) * fits);
+                        break;
+                    }
+                    case SynthNote::organ:
+                    {
+                        // The harmonics 1, 2, 3, 4, 6 and 8: from one soft stop to a fuller chorus.
+                        const double c = colour;
+                        const double wanted[6] = { 1.0, 0.22 + 0.5 * c, 0.6 * c, 0.08 + 0.4 * c, 0.35 * c * c, 0.3 * c * c };
+                        const int number[6] = { 1, 2, 3, 4, 6, 8 };
+                        double power = 0.0;
+                        for (int k = 0; k < 6; ++k)
+                        {
+                            v.harmonic[k] = number[k] < room ? wanted[k] : 0.0;
+                            power += v.harmonic[k] * v.harmonic[k];
+                        }
+                        v.scale = power > 0.0 ? 1.0 / std::sqrt (power) : 0.0;         // as loud as a sine of the same level
+                        break;
+                    }
+                    case SynthNote::pad:
+                    {
+                        const double c = colour;
+                        v.ratio = std::pow (2.0, (3.0 + 11.0 * c) / 1200.0);           // the second voice: 3 to 14 cents up; the third goes down by less (see below)
+                        v.harmonic[0] = 1.0;
+                        v.harmonic[1] = 2.0 < room ? 0.15 + 0.45 * c : 0.0;
+                        v.harmonic[2] = 3.0 < room ? 0.35 * c : 0.0;
+                        v.harmonic[3] = 4.0 < room ? 0.25 * c * c : 0.0;
+                        double power = 0.0;
+                        for (int k = 0; k < 4; ++k) power += v.harmonic[k] * v.harmonic[k];
+                        v.scale = 1.0 / std::sqrt ((1.0 + 2.0 * padSide * padSide) * power);       // on the long run as loud as a sine
+                        break;
+                    }
+                    default: break;
+                }
+            }
             if (n.filter == SynthNote::noFilter) return;
             const double hz = std::min (cutoffHz (n.cutoff.empty() ? 0.5 : curveAt (n.cutoff, held)), 0.45 * sampleRate);
             const double g = std::tan (juce::MathConstants<double>::pi * hz / sampleRate);
@@ -269,8 +400,51 @@ void Synth::render (float* left, float* right, int numSamples, double clock)
             const double p = v.phase - std::floor (v.phase), dt = std::min (std::abs (increment), 0.25);
             const double sineNow = std::sin (juce::MathConstants<double>::twoPi * p);
             double x = sineNow;
+            if (isSound)
+            {
+                // Stage 7f. A sine whose phase is bent by another sine (FM) for bell, pluck and reed; sums of harmonics for organ and pad.
+                switch (n.shape)
+                {
+                    case SynthNote::bell:
+                        v.phaseB += bellRatio * increment;
+                        v.phaseB -= std::floor (v.phaseB);
+                        // (A quarter of it is the plain pitch, so that the note is heard for what it is while the partials clang:
+                        // a quarter turn ahead of the bent sine, so that the two never cancel whatever the depth.)
+                        x = 0.75 * turnSine (sines, p + v.depthA * perTurn * turnSine (sines, v.phaseB)) + 0.25 * turnSine (sines, p + 0.25);
+                        break;
+                    case SynthNote::pluck:
+                        v.phaseB += pluckRatio * increment;
+                        v.phaseB -= std::floor (v.phaseB);
+                        x = turnSine (sines, p + perTurn * (v.depthA * sineNow + v.depthB * turnSine (sines, v.phaseB)));
+                        break;
+                    case SynthNote::reed:
+                        x = v.scale * turnSine (sines, p + perTurn * (v.depthA * sineNow + v.depthB * turnSine (sines, 2.0 * p)));
+                        break;
+                    case SynthNote::organ:
+                        x = v.scale * (v.harmonic[0] * sineNow + v.harmonic[1] * turnSine (sines, 2.0 * p) + v.harmonic[2] * turnSine (sines, 3.0 * p)
+                                       + v.harmonic[3] * turnSine (sines, 4.0 * p) + v.harmonic[4] * turnSine (sines, 6.0 * p) + v.harmonic[5] * turnSine (sines, 8.0 * p));
+                        break;
+                    case SynthNote::pad:
+                    {
+                        v.phaseB += increment * v.ratio;
+                        v.phaseB -= std::floor (v.phaseB);
+                        // The two side voices are softer than the middle one and do not go apart at the same rate, so that
+                        // the three never cancel for long and the level only breathes.
+                        v.phaseC += increment * (1.0 - 0.63 * (v.ratio - 1.0));
+                        v.phaseC -= std::floor (v.phaseC);
+                        auto voiceAt = [&] (double q)
+                        {
+                            return v.harmonic[0] * turnSine (sines, q) + v.harmonic[1] * turnSine (sines, 2.0 * q)
+                                 + v.harmonic[2] * turnSine (sines, 3.0 * q) + v.harmonic[3] * turnSine (sines, 4.0 * q);
+                        };
+                        x = v.scale * (voiceAt (p) + padSide * (voiceAt (v.phaseB) + voiceAt (v.phaseC)));
+                        break;
+                    }
+                    default: break;
+                }
+            }
             // (The saw falls, 1 down to -1: its first partial then moves with the sine, and the two blend without a dip.)
-            if (morph >= 0.0) x = sineNow + ((1.0 - 2.0 * p + roundedJump (p, dt)) - sineNow) * morph;
+            else if (morph >= 0.0) x = sineNow + ((1.0 - 2.0 * p + roundedJump (p, dt)) - sineNow) * morph;
             else switch (n.shape)
             {
                 case SynthNote::triangle:   x = 1.0 - 4.0 * std::abs (p - 0.5); break;
@@ -293,6 +467,9 @@ void Synth::render (float* left, float* right, int numSamples, double clock)
             v.started = true;
             v.seed ^= (juce::uint32) (n.cents * 131.0) + (juce::uint32) (n.start * 7.0);
             if (v.seed == 0) v.seed = 0x9e3779b9u;
+            v.phaseB = 0.10;                // (a pad's three voices do not begin as one, nor against each other)
+            v.phaseC = 0.93;
+            if (n.shape != SynthNote::pad) v.phaseB = v.phaseC = 0.0;
         }
         while (done < numSamples)
         {
@@ -344,7 +521,7 @@ void Synth::render (float* left, float* right, int numSamples, double clock)
         {
             auto& v = voices[i];
             const double end = v.cut ? std::min (v.note.end, std::max (v.cutAt, v.note.start)) : v.note.end;
-            if (blockEnd >= end + releaseNow)        // (the preference read above)
+            if (blockEnd >= end + releaseFor (v.note.shape, releaseNow))        // (the preference read above, or the sound's own)
             {
                 if (finished.size() < mostFinished) finished.push_back (std::move (v.note));
             }

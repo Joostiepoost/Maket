@@ -84,7 +84,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 4h | The closing test of step 4: a passage written from scratch on several engines, reopened and exported to bach | tested by Joost on 10 Dec: **step 4 is closed**, and the plan's steps 5 and 6 (the slots) with it |
 | 7a | Step 7, the instruments. 7a: the project's list of instruments on its own page under Utilities, in place of the list "Voices of the ePlayer"; a level per instrument on the synth and on a soundfont | tested 11 Dec |
 | 7b | A voice plays on an instrument: "Instrument" in the voice's menu, a renamed voice keeps its instrument, the tag names the instrument when it is not the voice's own name, and an instrument that Maket made goes when nothing uses it | tested 12 Dec |
-| 7e | conTimbre's settings with the project: the ePlayer's address (host and port) is the project's own; a conTimbre instrument can have its notes addressed by pitch in place of by number | built 12 Dec |
+| 7e | conTimbre's settings with the project: the ePlayer's address (host and port) is the project's own; a conTimbre instrument can have its notes addressed by pitch in place of by number | tested 12 Dec |
+| 7f | The synth's further timbres: five sounds beside the five waves (bell, reed, pluck, organ, pad), named in slot 1, with slot 3 as their colour | built 12 Dec |
 | 5 | Slot list and data: the project's slots, all built types, import mapping | |
 | 6 | Slot editing: slot window, slot layer, function editor, dynamics slot | |
 | 7 | Instruments: voice assignment, slot bindings, conTimbre settings, tuning, mixer | |
@@ -2201,6 +2202,49 @@ Not in this stage: the orchestra file with the instrument (step 14), and the syn
 2. The checklist of stage 7e in the Claude doc "Maket — step 4: sign-off checklists", under "Step 7: the instruments".
 
 Tried on the virtual screen here, with the closing project: the project got the preference's address when it was opened, and the library said so; the address line and its window; "by pitch" from the menu of the list. Then, with a small listener program in the place of Max: the project's port set to 3000, the snippet played, and the messages arrived on port 3000 and none on 46001, the cello's notes as `noteon voice1 <pitch> <velocity>`, `dynamic voice1 <pitch> 127. 750.`, `glissando voice1 …` and `noteoff voice1 <pitch>`; stopped in the middle, `all_notes_off` came. Not tried here: the ePlayer itself (what by pitch sounds like, and that it takes the commands as the listener did), the build surface on screen, and a project on a second Mac.
+
+### After the test of 7e (12 Dec)
+
+All 13 rows came back "OK", and the three questions "As built": one column "Notes / level", a project from before gets the preferences' address at its first opening, and the address is set on the page Instruments only.
+
+The talk on the synth's further timbres was answered the same day (the table "Stage 7f" in the sign-off doc):
+
+- **Which:** Mikrolab's three (bell, reed, pluck) "plus add indeed an organ-like soft hum and a soft pad". So five.
+- **How a note asks for one:** by its name in slot 1, as suggested.
+- **Whose recipe:** "Pick which one you see fit the best, starting from Mikrolab seems fine."
+- **Slot 3:** "Bell: FM depth. Reed: hollow to buzzy. Pluck: round to metallic. Without a curve: 0.25 default."
+- **Velocity makes the three brighter:** OK. **How long bell and pluck ring:** as suggested (no control of its own at first). **Exact pitch and glides:** OK. **The filter, and how it is tested:** as suggested.
+
+## Using stage 7f
+
+The synth had five waves (sine, triangle, saw, square, noise). It now has **five sounds** beside them. A sound is named in slot 1 exactly like a wave, lasts from note to note like a wave, and the inspector and the slot window offer all ten names.
+
+| Name in slot 1 | What it is | Its colour (slot 3), from 0 to 1 |
+|---|---|---|
+| `bell` | Struck. Two sines of which one bends the other (FM) at a ratio that is no harmonic, so the partials are a bell's. It rings out by itself, low notes longer than high ones | The depth of the bending: from soft and round to hard and clangorous |
+| `reed` | Held as long as the note | From hollow (the odd partials only, like a clarinet) to buzzy (every partial, like a harmonium) |
+| `pluck` | Struck. All its harmonics at the start, darker as it rings out | From round (it darkens fast) to metallic (a partial off the harmonics comes in, and it stays bright for longer) |
+| `organ` | Held. A soft hum of the harmonics 1, 2, 3, 4, 6 and 8, like flue pipes | From one soft stop to a fuller chorus |
+| `pad` | Held. Three voices a few cents apart, so the sound breathes slowly | From dark and still to bright and wide (3 to 14 cents apart) |
+
+- **The colour.** Slot 3 keeps its name "waveshape". On a wave it still leads from a sine to a saw; on a sound it is the colour of the table. **Without a curve the colour is 0.25.** A curve moves it along the note.
+- **The velocity.** On bell, reed and pluck a louder note is also brighter, as on real instruments. On organ and pad, and on the five waves, the velocity is the level alone.
+- **Pitch.** Every sound stands on the note's pitch to the cent, on the project's standard pitch, and follows its glide. None of them is made with a delay line. A quarter of the bell is always the plain pitch of the note, so that the note is heard for what it is while its partials clang.
+- **How long they last.** Bell and pluck ring out by themselves: at middle C the bell falls to about a third in 2.8 s and the pluck in 1.5 s, lower notes longer, higher ones shorter. They stop at the note's end. Slot 2 (the level) still shapes them on top. A bell or a pluck that is played from its middle (Play from there) rings on from that moment; it is not struck again.
+- **Their own fades.** The two preferences "Synth fade in" and "Synth fade out" stay what they are for the waves and the reed. A struck sound begins at once (3 ms at most). The organ speaks in 20 ms and ends in 80 ms at least. The pad swells in over 300 ms (less than half the note for a short one) and dies away over 450 ms. The bell fades over 150 ms when its note ends. A longer preference still counts.
+- **The filter** (slots 4 to 6) works on the sounds as on the waves.
+- **Level.** Reed and organ are as loud as a sine of the same note, and the pad is on the long run; bell and pluck begin a little under it and ring out.
+
+**The recipes are made anew, not taken from Mikrolab.** I said I would read Mikrolab's code first. Its page can be read here only in slices of some 5,200 lines, without a way to search it; after two slices that held other parts of it I stopped, and since you had left the choice to me, I built the five sounds from what each is meant to be. They are of the same kinds as Mikrolab's but will not sound the same. If you want one of them closer to Mikrolab's, paste me its `INSTRUMENTS` part and I adjust it.
+
+**To listen.** Every run of `./build.sh tests` leaves a small project in `Temp/written by Maket/Synth sounds by Maket`, with two snippets: "The ten sounds" (each wave and each sound on two notes, the name on the first only) and "Their colours" (reed, organ and pad on one long note each with the colour going from 0 to 1; bell and pluck on three notes at 0, 0.5 and 1).
+
+### Testing stage 7f
+
+1. `git pull`, then `./build.sh tests` should end with "All 427 checks passed"; please push the report. Section 10 has nine new rows.
+2. The checklist of stage 7f in the Claude doc "Maket — step 4: sign-off checklists", under the talk on the timbres. It is mostly a matter of listening.
+
+What could be measured is in the checks: the bell's partials, the ringing out, the reed's and the organ's partials, the pad's swell and its slow movement, each sound in tune and gliding, the colour, the velocity, the level, a high note without false tones. Tried on the virtual screen: the project to listen to opens, the inspector's list offers the ten names, both snippets play. **Nothing was listened to**: whether the five sounds are pleasant and useful is yours to tell, and I expect to adjust them after your ears.
 
 ## The repository
 

@@ -14,6 +14,7 @@
 #include "TestReport.h"
 #include "../Source/Model/SlotPlan.h"
 #include "../Source/Model/CurveEdit.h"
+#include "../Source/Model/Project.h"
 #include "../Source/Model/Settings.h"
 #include "../Source/Model/Roll.h"
 #include "../Source/Model/Settings.h"
@@ -517,7 +518,7 @@ void testSynth (const juce::File& temp)
         ok = ok && noiseEnergy > 100.0 && strength (noise, hz, 200.0, 900.0) < 0.05;
         ok = ok && SynthNote::shapeNamed ("Saw") == SynthNote::saw && SynthNote::shapeNamed ("sawtooth") == SynthNote::saw && SynthNote::shapeNamed ("tri") == SynthNote::triangle
                 && SynthNote::shapeNamed ("square") == SynthNote::square && SynthNote::shapeNamed ("noise") == SynthNote::noise && SynthNote::shapeNamed ("flute") == SynthNote::sine
-                && SynthNote::shapeNamed ("") == SynthNote::sine && SynthNote::shapeNames().size() == 5;
+                && SynthNote::shapeNamed ("") == SynthNote::sine && SynthNote::shapeNames().size() == 10 && SynthNote::shapeNames()[4] == "noise";
         checkRow (ok, "Stage 4g.1: a note of the synth starts as a sine, a triangle, a saw, a square or noise; each has the overtones it should (a saw all of them, a square "
                       "and a triangle the odd ones), without the false tones a sharp edge would give");
 
@@ -649,6 +650,301 @@ void testSynth (const juce::File& temp)
         checkRow (ok, "A synth voice's note carries its sound from its slots: slot 1 the starting waveshape, slot 3 the curve from sine to saw, slot 4 the filter, slot 5 its "
                       "cutoff, slot 6 its resonance; the level curve is read from 0 to 127 on both ways to the synth (on the way play takes it was read 127 times too "
                       "soft until this stage); playing from the middle of a note goes on from the values of that moment");
+    }
+
+    // --- Stage 7f: five sounds beside the five waves ---
+    {
+        auto strength = [] (const std::vector<float>& x, double hz, double fromMs, double toMs)
+        {
+            const int a = (int) (fromMs * rate / 1000.0), b = std::min ((int) x.size(), (int) (toMs * rate / 1000.0));
+            const double w = 2.0 * juce::MathConstants<double>::pi * hz / rate, coefficient = 2.0 * std::cos (w);
+            double s1 = 0.0, s2 = 0.0;
+            for (int i = a; i < b; ++i) { const double s0 = x[(size_t) i] + coefficient * s1 - s2; s2 = s1; s1 = s0; }
+            return 2.0 * std::sqrt (std::max (0.0, s1 * s1 + s2 * s2 - coefficient * s1 * s2)) / std::max (1, b - a);
+        };
+        auto loudness = [] (const std::vector<float>& x, double fromMs, double toMs)      // the root of the mean square
+        {
+            const int a = std::max (0, (int) (fromMs * rate / 1000.0)), b = std::min ((int) x.size(), (int) (toMs * rate / 1000.0));
+            double sum = 0.0;
+            for (int i = a; i < b; ++i) sum += (double) x[(size_t) i] * (double) x[(size_t) i];
+            return std::sqrt (sum / std::max (1, b - a));
+        };
+        // A note of a sound: `colour` below 0 leaves slot 3 empty.
+        auto sounding = [] (int shape, double cents, double ms, double colour = -1.0, int velocity = 100)
+        {
+            auto n = tone (0.0, ms, cents, velocity);
+            n.shape = shape;
+            if (colour >= 0.0) n.morph = { { 0.0, colour, 0.0 } };
+            return n;
+        };
+        auto heard = [] (const SynthNote& n, double seconds) { return rendered ({ n }, seconds, 512, 442.0, -6.0); };
+        const double hz = maket::Synth::frequencyOf (5700.0, 442.0);       // 221 Hz
+        const int sounds[] = { SynthNote::bell, SynthNote::reed, SynthNote::pluck, SynthNote::organ, SynthNote::pad };
+
+        // --- Their names ---
+        {
+            bool ok = SynthNote::shapeNamed ("bell") == SynthNote::bell && SynthNote::shapeNamed ("Bells") == SynthNote::bell && SynthNote::shapeNamed ("reed") == SynthNote::reed
+                      && SynthNote::shapeNamed ("pluck") == SynthNote::pluck && SynthNote::shapeNamed ("plucked") == SynthNote::pluck && SynthNote::shapeNamed ("organ") == SynthNote::organ
+                      && SynthNote::shapeNamed ("pad") == SynthNote::pad && SynthNote::shapeNamed ("paddle") == SynthNote::sine;
+            const auto& names = SynthNote::shapeNames();
+            ok = ok && names.size() == 10 && names[5] == "bell" && names[6] == "reed" && names[7] == "pluck" && names[8] == "organ" && names[9] == "pad";
+            for (int shape = 0; shape < names.size(); ++shape) ok = ok && SynthNote::shapeNamed (names[shape]) == shape && SynthNote::isSound (shape) == (shape >= SynthNote::bell);
+            checkRow (ok, "Stage 7f: beside the five waves the synth has five sounds, named in slot 1 like the waves: bell, reed, pluck, organ, pad");
+        }
+
+        // --- The bell: partials that are no harmonics; it rings out, a low one longer than a high one ---
+        {
+            const auto bell = heard (sounding (SynthNote::bell, 5700.0, 4000.0, 0.6), 4.0);
+            // Its second sine stands at 1.4 times the pitch: partials at 2.4 and 0.4 times it (and further), none at twice or three times.
+            const double first = strength (bell, hz, 20.0, 520.0);
+            bool ok = strength (bell, 2.4 * hz, 20.0, 520.0) > 0.25 * first && strength (bell, 0.4 * hz, 20.0, 520.0) > 0.15 * first
+                      && strength (bell, 2.0 * hz, 20.0, 520.0) < 0.05 * first && strength (bell, 3.0 * hz, 20.0, 520.0) < 0.05 * first;
+            // The note's own pitch is there from the first moment, whatever the colour: a quarter of the sound is the plain pitch.
+            for (double colour : { 0.0, 0.3, 0.6, 1.0 })
+            {
+                const auto x = heard (sounding (SynthNote::bell, 5700.0, 600.0, colour), 0.6);
+                ok = ok && strength (x, hz, 10.0, 310.0) > 0.2 * loudness (x, 10.0, 310.0);
+            }
+            // It dies away by itself, and its upper partials faster than its pitch.
+            ok = ok && loudness (bell, 3000.0, 3500.0) < 0.5 * loudness (bell, 100.0, 600.0) && loudness (bell, 3000.0, 3500.0) > 0.02 * loudness (bell, 100.0, 600.0)
+                    && strength (bell, 2.4 * hz, 3000.0, 3500.0) / strength (bell, hz, 3000.0, 3500.0) < 0.6 * strength (bell, 2.4 * hz, 20.0, 520.0) / first;
+            // Two octaves higher it rings shorter; two octaves lower, longer.
+            const auto high = heard (sounding (SynthNote::bell, 8100.0, 3000.0, 0.6), 3.0), low = heard (sounding (SynthNote::bell, 3300.0, 3000.0, 0.6), 3.0);
+            const double keptHigh = loudness (high, 2000.0, 2500.0) / loudness (high, 100.0, 600.0), keptLow = loudness (low, 2000.0, 2500.0) / loudness (low, 100.0, 600.0);
+            ok = ok && keptHigh < 0.5 * keptLow && maket::Synth::ringTime (SynthNote::bell, 880.0) < maket::Synth::ringTime (SynthNote::bell, 110.0)
+                    && maket::Synth::ringTime (SynthNote::sine, 220.0) < 1.0e-12 && maket::Synth::ringTime (SynthNote::reed, 220.0) < 1.0e-12;
+            checkRow (ok, "The bell: its partials are not harmonics (at 0.4 and 2.4 times the pitch, none at 2 or 3 times), so it sounds struck metal, with the note's own pitch "
+                          "always in it; it rings out by itself, the upper partials first, and a low bell rings longer than a high one");
+        }
+
+        // --- The pluck: harmonics, bright at the start and darker as it rings ---
+        {
+            const auto pluck = heard (sounding (SynthNote::pluck, 5700.0, 3000.0, 0.3), 3.0);
+            auto share = [&] (int harmonic, double from, double to) { return strength (pluck, harmonic * hz, from, to) / std::max (1.0e-12, strength (pluck, hz, from, to)); };
+            bool ok = share (2, 5.0, 105.0) > 0.25 && share (3, 5.0, 105.0) > 0.08          // all the harmonics at the start
+                      && share (2, 1200.0, 1500.0) < 0.3 * share (2, 5.0, 105.0) && share (3, 1200.0, 1500.0) < 0.3 * share (3, 5.0, 105.0)     // and darker later
+                      && loudness (pluck, 2000.0, 2500.0) < 0.4 * loudness (pluck, 20.0, 520.0);
+            // No slow swell: it is there within a few ms.
+            ok = ok && peakBetween (pluck, 0.0, 8.0) > 0.5 * peakBetween (pluck, 0.0, 200.0);
+            // Round to metallic: the colour brings in a partial that is no harmonic, and keeps the sound bright for longer.
+            const auto round = heard (sounding (SynthNote::pluck, 5700.0, 2000.0, 0.0), 2.0), metallic = heard (sounding (SynthNote::pluck, 5700.0, 2000.0, 1.0), 2.0);
+            auto odd = [&] (const std::vector<float>& x) { return strength (x, (1.0 + 3.011) * hz, 5.0, 205.0) / std::max (1.0e-12, strength (x, hz, 5.0, 205.0)); };
+            ok = ok && odd (metallic) > 0.1 && odd (round) < 0.02
+                    && strength (metallic, 2.0 * hz, 500.0, 800.0) / strength (metallic, hz, 500.0, 800.0) > 2.0 * strength (round, 2.0 * hz, 500.0, 800.0) / strength (round, hz, 500.0, 800.0);
+            checkRow (ok, "The pluck: there at once, with all its harmonics, and darker as it rings out; its colour goes from round (it darkens fast) to metallic "
+                          "(a partial off the harmonics comes in, and it stays bright for longer)");
+        }
+
+        // --- The reed: it holds; hollow to buzzy ---
+        {
+            const auto hollow = heard (sounding (SynthNote::reed, 5700.0, 2000.0, 0.0), 2.0), buzzy = heard (sounding (SynthNote::reed, 5700.0, 2000.0, 1.0), 2.0);
+            auto share = [&] (const std::vector<float>& x, int harmonic) { return strength (x, harmonic * hz, 300.0, 1300.0) / std::max (1.0e-12, strength (x, hz, 300.0, 1300.0)); };
+            bool ok = std::abs (loudness (hollow, 300.0, 600.0) / loudness (hollow, 1500.0, 1800.0) - 1.0) < 0.03          // held: as loud late as early
+                      && share (hollow, 3) > 0.25 && share (hollow, 2) < 0.03 && share (hollow, 4) < 0.03                       // the odd partials only
+                      && share (buzzy, 2) > 0.3 && share (buzzy, 4) > 0.1 && share (buzzy, 5) > 2.0 * share (hollow, 5);        // every partial, and more of the high ones
+            checkRow (ok, "The reed: it holds as long as the note. Hollow, it has the odd partials only, like a clarinet; buzzy, every partial, and more of the high ones");
+        }
+
+        // --- The organ and the pad ---
+        {
+            const auto soft = heard (sounding (SynthNote::organ, 5700.0, 2000.0, 0.0), 2.0), full = heard (sounding (SynthNote::organ, 5700.0, 2000.0, 1.0), 2.0);
+            auto share = [&] (const std::vector<float>& x, double harmonic) { return strength (x, harmonic * hz, 300.0, 1300.0) / std::max (1.0e-12, strength (x, hz, 300.0, 1300.0)); };
+            bool ok = std::abs (share (soft, 2) - 0.22) < 0.02 && share (soft, 3) < 0.01 && share (soft, 6) < 0.01
+                      && std::abs (share (full, 2) - 0.72) < 0.03 && std::abs (share (full, 3) - 0.6) < 0.03 && std::abs (share (full, 6) - 0.35) < 0.03
+                      && std::abs (share (full, 8) - 0.3) < 0.03 && share (full, 5) < 0.01 && share (full, 7) < 0.01
+                      && std::abs (loudness (soft, 300.0, 600.0) / loudness (soft, 1500.0, 1800.0) - 1.0) < 0.03;
+            // As loud as a sine of the same note, whatever the colour (the power of its harmonics is brought to one).
+            const double sineLoud = loudness (heard (sounding (SynthNote::sine, 5700.0, 2000.0), 2.0), 300.0, 1300.0);
+            ok = ok && std::abs (loudness (soft, 300.0, 1300.0) / sineLoud - 1.0) < 0.05 && std::abs (loudness (full, 300.0, 1300.0) / sineLoud - 1.0) < 0.05;
+
+            // The pad: it swells in over 300 ms and dies away over 450 ms after the note; three voices a few cents apart, so it moves slowly.
+            const auto padSound = heard (sounding (SynthNote::pad, 5700.0, 3000.0, 0.5), 4.0);
+            ok = ok && loudness (padSound, 0.0, 60.0) < 0.25 * loudness (padSound, 400.0, 2900.0) && loudness (padSound, 3200.0, 3300.0) > 0.05 * loudness (padSound, 400.0, 2900.0)
+                    && lastSound (padSound) > (int) (3.4 * rate) && lastSound (padSound) < (int) (3.46 * rate);
+            // (A short note swells for less than half its length, so that it sounds at all.)
+            ok = ok && std::abs (maket::Synth::attackFor (SynthNote::pad, 10.0, 200.0) - 80.0) < 1.0e-9 && std::abs (maket::Synth::attackFor (SynthNote::pad, 10.0, 5000.0) - 300.0) < 1.0e-9
+                    && std::abs (maket::Synth::releaseFor (SynthNote::pad, 50.0) - 450.0) < 1.0e-9 && std::abs (maket::Synth::releaseFor (SynthNote::pad, 800.0) - 800.0) < 1.0e-9
+                    && std::abs (maket::Synth::attackFor (SynthNote::saw, 10.0, 200.0) - 10.0) < 1.0e-9 && std::abs (maket::Synth::releaseFor (SynthNote::saw, 50.0) - 50.0) < 1.0e-9;
+            // Its level rises and falls slowly as the three voices drift past each other; a still sine does not.
+            double lowest = 1.0e9, highest = 0.0;
+            for (double at = 500.0; at < 2800.0; at += 100.0) { const double l = loudness (padSound, at, at + 100.0); lowest = std::min (lowest, l); highest = std::max (highest, l); }
+            ok = ok && highest > 1.25 * lowest;
+            checkRow (ok, "The organ: the harmonics 1, 2, 3, 4, 6 and 8 and no others, from one soft stop to a fuller chorus, held, and as loud as a sine whatever its colour. "
+                          "The pad: it swells in (300 ms, less for a short note) and dies away (450 ms), and its three voices a few cents apart make it move slowly");
+        }
+
+        // --- In tune, to the cent, with their glides ---
+        {
+            // An eighth tone above the A, on 442 Hz and on 440 Hz; then a glide of two semitones.
+            bool ok = true;
+            for (int shape : sounds)
+            {
+                const double wanted = maket::Synth::frequencyOf (5725.0, 442.0), beside = maket::Synth::frequencyOf (5700.0, 442.0);
+                const auto x = heard (sounding (shape, 5725.0, 2000.0, 0.25), 2.0);
+                // (Late in the note: a bell's and a pluck's bending has calmed down by then, and the pitch stands clear.)
+                ok = ok && strength (x, wanted, 1000.0, 1900.0) > 3.0 * strength (x, beside, 1000.0, 1900.0);
+                const auto other = rendered ({ sounding (shape, 5725.0, 2000.0, 0.25) }, 2.0, 512, 440.0, -6.0);
+                ok = ok && strength (other, maket::Synth::frequencyOf (5725.0, 440.0), 1000.0, 1900.0) > 3.0 * strength (other, maket::Synth::frequencyOf (5700.0, 440.0), 1000.0, 1900.0)
+                        && strength (other, maket::Synth::frequencyOf (5725.0, 440.0), 1000.0, 1900.0) > 1.5 * strength (other, wanted, 1000.0, 1900.0);
+                auto gliding = sounding (shape, 5700.0, 2000.0, 0.25);
+                gliding.glide = { { 0.0, 0.0, 0.0 }, { 0.5, 200.0, 0.0 }, { 1.0, 200.0, 0.0 } };
+                const auto g = heard (gliding, 2.0);
+                ok = ok && strength (g, maket::Synth::frequencyOf (5900.0, 442.0), 1200.0, 1900.0) > 5.0 * strength (g, hz, 1200.0, 1900.0);
+            }
+            checkRow (ok, "Each of the five sounds stands on the note's pitch to the cent (an eighth tone above the A, on a standard pitch of 442 and of 440 Hz) "
+                          "and follows its glide: none of them is made with a delay line");
+        }
+
+        // --- The colour, and what the velocity does ---
+        {
+            bool ok = true;
+            for (int shape : sounds)
+            {
+                // Without a curve in slot 3 the colour is a quarter: the same sound, sample for sample, as with a curve that says 0.25.
+                const auto bare = heard (sounding (shape, 5700.0, 600.0), 0.8), quarter = heard (sounding (shape, 5700.0, 600.0, 0.25), 0.8),
+                           more = heard (sounding (shape, 5700.0, 600.0, 0.9), 0.8);
+                float apart = 0.0f, other = 0.0f;
+                for (size_t i = 0; i < bare.size(); ++i) { apart = std::max (apart, std::abs (bare[i] - quarter[i])); other = std::max (other, std::abs (bare[i] - more[i])); }
+                ok = ok && apart < 1.0e-12f && other > 0.01f;
+            }
+            // A curve in slot 3 moves the colour along the note: the reed goes from hollow to buzzy.
+            auto opening = sounding (SynthNote::reed, 5700.0, 2000.0);
+            opening.morph = { { 0.0, 0.0, 0.0 }, { 2000.0, 1.0, 0.0 } };
+            const auto x = heard (opening, 2.0);
+            ok = ok && strength (x, 2.0 * hz, 100.0, 400.0) / strength (x, hz, 100.0, 400.0) < 0.1 && strength (x, 2.0 * hz, 1600.0, 1900.0) / strength (x, hz, 1600.0, 1900.0) > 0.3;
+            // Louder is brighter on bell, reed and pluck; on organ and pad the velocity is level alone.
+            auto upper = [&] (int shape, int velocity, double harmonic)
+            {
+                const auto y = heard (sounding (shape, 5700.0, 600.0, 0.5, velocity), 0.6);
+                return strength (y, harmonic * hz, 5.0, 305.0) / std::max (1.0e-12, strength (y, hz, 5.0, 305.0));
+            };
+            // (The bell's partials come and go with the depth of the bending, so its far ones are weighed against its near ones.)
+            auto farBell = [&] (int velocity)
+            {
+                const auto y = heard (sounding (SynthNote::bell, 5700.0, 600.0, 0.5, velocity), 0.6);
+                return (strength (y, 3.8 * hz, 5.0, 305.0) + strength (y, 5.2 * hz, 5.0, 305.0) + strength (y, 6.6 * hz, 5.0, 305.0))
+                       / std::max (1.0e-12, strength (y, hz, 5.0, 305.0) + strength (y, 2.4 * hz, 5.0, 305.0));
+            };
+            ok = ok && farBell (120) > 1.3 * farBell (40) && upper (SynthNote::reed, 120, 2.0) > 1.3 * upper (SynthNote::reed, 40, 2.0)
+                    && upper (SynthNote::pluck, 120, 3.0) > 1.3 * upper (SynthNote::pluck, 40, 3.0)
+                    && std::abs (upper (SynthNote::organ, 120, 2.0) / upper (SynthNote::organ, 40, 2.0) - 1.0) < 0.02;
+            checkRow (ok, "Slot 3 is the colour of a sound, from 0 to 1: without a curve it is 0.25 (the same sound, sample for sample), and a curve moves it along the note. "
+                          "On bell, reed and pluck a louder note is also brighter; on organ and pad the velocity is the level alone, as on the waves");
+        }
+
+        // --- Level, the high notes, and a sound entered in the middle ---
+        {
+            // No sound is louder than the sine at its loudest, and none is much softer when it holds.
+            const double sineLoud = loudness (heard (sounding (SynthNote::sine, 5700.0, 1000.0), 1.0), 400.0, 900.0);
+            const float sinePeak = peakBetween (heard (sounding (SynthNote::sine, 5700.0, 1000.0), 1.0), 0.0, 1000.0);
+            bool ok = true;
+            for (int shape : sounds)
+                for (double colour : { 0.0, 0.25, 1.0 })
+                {
+                    const auto x = heard (sounding (shape, 5700.0, 1000.0, colour), 1.0);
+                    ok = ok && peakBetween (x, 0.0, 1000.0) < 2.2f * sinePeak && loudness (x, 0.0, 400.0) < 1.25 * sineLoud;
+                    if (shape == SynthNote::reed || shape == SynthNote::organ) ok = ok && std::abs (loudness (x, 400.0, 900.0) / sineLoud - 1.0) < 0.06;
+                }
+            // A very high note: the bending is held back, so nothing lies between the partials (no false tones folded back).
+            const double top = maket::Synth::frequencyOf (10500.0, 442.0);         // about 3.5 kHz
+            for (int shape : { (int) SynthNote::reed, (int) SynthNote::organ, (int) SynthNote::pluck })
+            {
+                const auto x = heard (sounding (shape, 10500.0, 600.0, 1.0, 127), 0.6);
+                ok = ok && strength (x, 1.37 * top, 100.0, 500.0) < 0.004 * strength (x, top, 100.0, 500.0) && strength (x, 0.61 * top, 100.0, 500.0) < 0.004 * strength (x, top, 100.0, 500.0);
+            }
+            // Entered one second into a bell: it rings on from there, softer than a bell that is struck, and is not struck again.
+            auto late = sounding (SynthNote::bell, 5700.0, 1000.0, 0.6);
+            late.elapsed = 1000.0;
+            const auto struck = heard (sounding (SynthNote::bell, 5700.0, 2000.0, 0.6), 2.0), entered = heard (late, 1.0);
+            ok = ok && std::abs (loudness (entered, 100.0, 600.0) / loudness (struck, 1100.0, 1600.0) - 1.0) < 0.05 && loudness (entered, 100.0, 600.0) < 0.8 * loudness (struck, 100.0, 600.0);
+            checkRow (ok, "No sound peaks much over the sine or is louder than it, and reed and organ are as loud as the sine while they hold. A very high note keeps clean: "
+                          "the bending is held back so that no partial folds back as a false tone. A bell entered in its middle (play from there) rings on from that moment "
+                          "and is not struck again");
+        }
+
+        // --- From the roll: slot 1 names the sound and lasts, slot 3 is its colour; and a project to listen to ---
+        {
+            const auto folder = temp.getChildFile ("written by Maket");
+            const auto projectFolder = folder.getChildFile ("Synth sounds by Maket");
+            projectFolder.deleteRecursively();
+            folder.createDirectory();
+            maket::Project project;
+            juce::String first, second;
+            maket::Roll one, two;
+            juce::StringArray remarks;
+            const auto& names = SynthNote::shapeNames();
+            bool ok = maket::Project::create (projectFolder, 48000.0, 442.0, project).wasOk()
+                      && project.newRoll ("The ten sounds", { { "synth", "G" } }, VoiceEngine::synth, first).wasOk() && project.loadRoll (first, one, remarks).wasOk()
+                      && project.newRoll ("Their colours", { { "synth", "G" } }, VoiceEngine::synth, second).wasOk() && project.loadRoll (second, two, remarks).wasOk();
+            auto word = [] (maket::Note& note, const juce::String& text)
+            {
+                maket::SlotValue slot;
+                slot.number = 1;
+                slot.content.items.push_back (maket::Llll::makeSymbol (text));
+                note.slots.insert (note.slots.begin(), slot);
+            };
+            if (ok)
+            {
+                // "The ten sounds": each sound twice, the name on the first note only (a sound lasts until another is named).
+                for (int i = 0; i < names.size(); ++i)
+                    for (int k = 0; k < 2; ++k)
+                    {
+                        maket::Chord chord;
+                        chord.onset = i * 3000.0 + k * 1400.0;
+                        maket::Note note;
+                        note.cents = k == 0 ? 6000.0 : 6700.0;
+                        note.duration = 1200.0;
+                        note.velocity = 100;
+                        if (k == 0) word (note, names[i]);
+                        chord.notes.push_back (note);
+                        one.voices[0].chords.push_back (chord);
+                    }
+                // "Their colours": each of the five sounds on one long note, its colour going from 0 to 1 (bell and pluck: three notes, at 0, 0.5 and 1).
+                double onset = 0.0;
+                for (int shape = SynthNote::bell; shape <= SynthNote::pad; ++shape)
+                {
+                    const bool rings = shape == SynthNote::bell || shape == SynthNote::pluck;
+                    for (int k = 0; k < (rings ? 3 : 1); ++k)
+                    {
+                        maket::Chord chord;
+                        chord.onset = onset;
+                        maket::Note note;
+                        note.cents = 5700.0;
+                        note.duration = rings ? 2500.0 : 6000.0;
+                        note.velocity = 100;
+                        if (k == 0) word (note, names[shape]);
+                        if (rings) maket::curves::setPoints (note, 3, { { 0.0, 0.5 * k, 0.0 } });
+                        else maket::curves::setPoints (note, 3, { { 0.0, 0.0, 0.0 }, { 5500.0, 1.0, 0.0 } });
+                        chord.notes.push_back (note);
+                        two.voices[0].chords.push_back (chord);
+                        onset += note.duration + 500.0;
+                    }
+                }
+                ok = project.saveRoll (first, one).wasOk() && project.saveRoll (second, two).wasOk();
+            }
+            // Read again from the project and made into the synth's notes, as Play does.
+            maket::Roll again, colours;
+            ok = ok && project.loadRoll (first, again, remarks).wasOk() && project.loadRoll (second, colours, remarks).wasOk();
+            const std::vector<VoiceEngine> engines { VoiceEngine::synth };
+            const auto notes = ok ? maket::playing::synthNotesForPass (maket::playing::prepare (again, engines), 0.0, forever) : std::vector<SynthNote>();
+            ok = ok && (int) notes.size() == 2 * names.size();
+            for (int i = 0; ok && i < names.size(); ++i)
+                ok = notes[(size_t) (2 * i)].shape == i && notes[(size_t) (2 * i + 1)].shape == i && notes[(size_t) (2 * i)].morph.empty();        // the second note has the sound of the first
+            const auto coloured = ok ? maket::playing::synthNotesForPass (maket::playing::prepare (colours, engines), 0.0, forever) : std::vector<SynthNote>();
+            ok = ok && coloured.size() == 9 && coloured[0].shape == SynthNote::bell && coloured[2].shape == SynthNote::bell && std::abs (coloured[2].morph[0].value - 1.0) < 1.0e-9
+                    && coloured[3].shape == SynthNote::reed && coloured[3].morph.size() == 2 && std::abs (coloured[3].morph[1].value - 1.0) < 1.0e-9
+                    && coloured[8].shape == SynthNote::pad;
+            // A pass from the middle of a bell: the note says how much of it went before.
+            const auto middle = ok ? maket::playing::synthNotesForPass (maket::playing::prepare (colours, engines), 1000.0, forever) : std::vector<SynthNote>();
+            ok = ok && ! middle.empty() && middle[0].shape == SynthNote::bell && std::abs (middle[0].elapsed - 1000.0) < 1.0e-9 && std::abs (middle[0].start - 1000.0) < 1.0e-9
+                    && std::abs (coloured[0].elapsed) < 1.0e-9;
+            // The names a synth voice offers for slot 1 are these ten; and the whole project renders without passing full scale.
+            const auto all = rendered (notes, 31.0, 512, 442.0, -18.0);
+            ok = ok && peakBetween (all, 0.0, 31000.0) < 0.5f && peakBetween (all, 15000.0, 16000.0) > 0.01f && peakBetween (all, 27000.0, 28500.0) > 0.01f;
+            checkRow (ok, "From the roll: slot 1 names a sound and it lasts until another is named, slot 3 is its colour, and a pass from the middle of a note tells the synth "
+                          "how much of it went before. Two snippets to listen to are left in `Temp/written by Maket/Synth sounds by Maket`: \"The ten sounds\" "
+                          "(each wave and sound on two notes) and \"Their colours\" (each sound with its colour from 0 to 1)");
+        }
     }
 
     line();

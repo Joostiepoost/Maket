@@ -72,6 +72,7 @@ namespace
         const bool cutStart = start > 0.0, cutEnd = end < length;
         if (! cutStart && ! cutEnd) return;
         const double newLength = end - start;
+        if (cutStart) note.playElapsed += start;        // stage 7f: a bell or a pluck rings on from here
 
         // The glide: the pitch at the new head becomes the note's pitch; the points go on from there.
         if (note.breakpoints.size() >= 2)
@@ -515,6 +516,7 @@ namespace
                     if (const auto* slot = note.slot (2))
                         for (const auto& p : pointsOf (slot->content)) n.levels.push_back ({ p.x, p.y, p.slope });
                     n.filter = SynthNote::filterNamed (firstWord (note, 4));
+                    n.elapsed = note.playElapsed;
                     if (note.playLevel > Note::noPlayLevel + 1.0) n.gain = std::pow (10.0, note.playLevel / 20.0);     // stage 7a: its instrument's level
                     if (soundfont)
                     {

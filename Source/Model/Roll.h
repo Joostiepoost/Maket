@@ -52,6 +52,9 @@ struct Note
     double playLevel = noPlayLevel;         // for playing only, never written (stage 7a): the level in dB of the note's
                                             // instrument, given on the way to Maket's own sound; noPlayLevel: none
     static constexpr double noPlayLevel = -1000.0;
+    double playElapsed = 0.0;               // for playing only, never written (stage 7f): how many ms of the note went
+                                            // before the part that is played (a pass from the middle of a roll), so
+                                            // that a sound that rings out goes on from there and is not struck again
 
     bool isMuted() const        { return (flags & flagMuted) != 0; }
     const SlotValue* slot (int number) const;
