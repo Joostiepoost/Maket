@@ -340,14 +340,20 @@ void testSurface (const juce::File& work, const juce::File& temp)
         header (*a, "[ clefs G G ]", "[ voicenames Flute [ ] ]");
         header (*b, "[ clefs F G ]", "[ voicenames Cello Flute ]");
 
-        // The list of voices: the first roll gives its voices in their order (the nameless one keeps its number), a later roll adds new names.
+        // The list of voices: a roll's conTimbre voices in their order, counted 1, 2, 3; a later roll adds new names at the end.
+        // (Stage 7h: a project's first roll counts its conTimbre voices only. Before, its voices were listed by their place,
+        // so a nameless voice in front left an empty line and the flute played on voice 2.)
         juce::StringArray list;
         maket::Project::addVoicesOf (*a, list);
-        bool ok = list.size() == 1 && list[0] == "Flute";       // (the nameless voice was the last: no line is kept for it)
+        bool ok = list.size() == 1 && list[0] == "Flute";
         list.clear();
         maket::Roll c = *a;
         std::swap (c.voices[0], c.voices[1]);
         maket::Project::addVoicesOf (c, list);
+        ok = ok && list.size() == 1 && list[0] == "Flute";      // (the nameless voice in front takes no number)
+        list.clear();
+        list.add ({});                                          // a list from before with an empty first line stays as it is
+        list.add ("Flute");
         maket::Project::addVoicesOf (*b, list);
         ok = ok && list.size() == 3 && list[0].isEmpty() && list[1] == "Flute" && list[2] == "Cello";
         // A later roll's voice that plays on the synth (a name, but no technique) gets no number.
@@ -382,7 +388,8 @@ void testSurface (const juce::File& work, const juce::File& temp)
         }
         folder.deleteRecursively();
         fileA.deleteFile(); fileB.deleteFile();
-        checkRow (ok, "The project's voices for the ePlayer: the first roll gives its voices in their order, a later roll adds the names of its conTimbre voices that are new; "
+        checkRow (ok, "The project's voices for the ePlayer: every roll adds the names of its conTimbre voices that are new, so the first roll's conTimbre voices count 1, 2, 3 "
+                      "(stage 7h; a list from before, with its numbers by place, stays as it is); "
                       "learnt at import, kept in project.json, changed by hand, and made from its rolls for a project that has no list yet");
 
         // --- Stage 3e: note blocks as one roll ---

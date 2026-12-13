@@ -32,7 +32,7 @@ namespace maket
 struct SnippetInfo
 {
     juce::String id;                // eight hex digits, never changed
-    juce::String kind = "notes";    // notes; audio from 3c; curve from step 11
+    juce::String kind = "notes";    // notes; audio from 3c; curve from step 9
     juce::String name;
     juce::String sourcePath;        // the file it was imported from, for "update from file"; may be empty
     juce::int64 sourceModified = 0; // that file's time of change when it was read, ms
@@ -79,9 +79,10 @@ public:
         NAMED "voice" + k in the ePlayer's orchestra (the ePlayer goes by that name, not by the order of the voices
         in the orchestra; found at stage 1f.3). An empty line is a number that is passed over. Every roll of the
         project, in the library and on the build surface, plays by this list ("one project, one orchestra",
-        decided by Joost on 29 Nov 2026). The list grows by itself: the first roll that comes into the project
-        gives its voices in their order (so they keep the numbers they have in that roll), every later roll
-        adds the names of its conTimbre voices that are not there yet at the end. */
+        decided by Joost on 29 Nov 2026). The list grows by itself: every roll that comes into the project adds
+        the names of its conTimbre voices that are not there yet at the end, so a project's first roll counts its
+        conTimbre voices 1, 2, 3 (stage 7h; until then a first roll's voices were listed by their place among all
+        its voices, and a project made before keeps the list it has). */
     const juce::StringArray& getVoices() const              { return voices; }
     juce::Result setVoices (const juce::StringArray& names);
     /** The ePlayer's number of the voice of that name (from 1), or 0 when the list does not have it. */

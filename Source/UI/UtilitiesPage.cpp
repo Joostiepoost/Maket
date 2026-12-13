@@ -15,9 +15,9 @@ namespace
     {
         { "Instruments",  ""        },
         { "Plugins",      "step 8"  },
-        { "Orchestra",    "step 14" },
-        { "Capture",      "step 12" },
-        { "Quantize",     "step 13" },
+        { "Orchestra",    "step 15" },
+        { "Capture",      "step 14" },
+        { "Quantize",     "step 11" },
         { "Preferences",  ""        },
         { "Keys and mouse", ""      },
         { "Slots",        ""        },

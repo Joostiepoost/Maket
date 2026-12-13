@@ -34,7 +34,7 @@ namespace maket::playing
 constexpr double catchUpTime = 20.0;
 
 /** What sounds a voice. Stage 4e.1: every voice of a snippet has its engine, kept with the snippet. The soundfont
-    player (4g), plugins and MIDI (step 8) and the custom engine (step 12) do not sound yet: their voices are
+    player (4g), plugins and MIDI (step 8) and the custom engine (step 14) do not sound yet: their voices are
     kept and shown, and stay silent when played. */
 enum class VoiceEngine { conTimbre, synth, silent, soundfont, midi, open };
 

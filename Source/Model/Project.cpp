@@ -192,15 +192,10 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
 
 void Project::addVoicesOf (const Roll& roll, juce::StringArray& list)
 {
-    if (list.isEmpty())
-    {
-        // The first roll: its voices in their order, so that each keeps the number it has in that roll.
-        for (const auto& v : roll.voices) list.add (v.name.trim());
-        while (list.size() > 0 && list[list.size() - 1].isEmpty()) list.remove (list.size() - 1);
-        return;
-    }
-    // A later roll: the instruments of its conTimbre voices that are not there yet, at the end. (A voice that plays on
-    // the synth or not at all needs no number on the ePlayer.)
+    // The instruments of the roll's conTimbre voices that are not there yet, at the end. (A voice that plays on the
+    // synth or not at all needs no number on the ePlayer.) Since stage 7h this holds for a project's first roll too:
+    // its conTimbre voices count 1, 2, 3 in their order. Before, a first roll's voices were listed by their place
+    // among all its voices (Joost, 13 Dec 2026: counted for new projects; a project that has its list keeps it).
     const auto engines = playing::defaultEngines (roll);
     for (size_t i = 0; i < roll.voices.size() && i < engines.size(); ++i)
     {
@@ -213,14 +208,10 @@ void Project::learnVoices (const Roll& roll, bool conTimbreToo)
 {
     if (conTimbreToo)
     {
-        if (voices.isEmpty()) addVoicesOf (roll, voices);
-        else
-        {
-            // (Stage 7b: as `addVoicesOf` for a later roll, but an instrument that was there before gets its number back.)
-            const auto guessed = playing::defaultEngines (roll);
-            for (size_t i = 0; i < roll.voices.size() && i < guessed.size(); ++i)
-                if (guessed[i] == playing::VoiceEngine::conTimbre) placeVoice (roll.voices[i].playsOn());
-        }
+        // (Stage 7b: as `addVoicesOf`, but an instrument that was there before gets its number back.)
+        const auto guessed = playing::defaultEngines (roll);
+        for (size_t i = 0; i < roll.voices.size() && i < guessed.size(); ++i)
+            if (guessed[i] == playing::VoiceEngine::conTimbre) placeVoice (roll.voices[i].playsOn());
     }
     // Stage 7a: the voices that sound inside Maket, or not yet at all, get an instrument of their own kind.
     const auto engines = slots::enginesOf (roll);
@@ -692,8 +683,7 @@ juce::Result Project::importRoll (const juce::File& bachFile, juce::String& idOu
     idOut = s.id;
     snippets.push_back (std::move (s));
     learnVoices (roll);
-    dropUnused();                   // stage 7g: the first roll lists every voice by its place; the lines of the voices that
-                                    // do not play on conTimbre are left out at once, not at the roll's first change
+    dropUnused();                   // stage 7g: no line is left behind that nothing plays on
     return writeProjectFile();
 }
 

@@ -86,20 +86,18 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 7b | A voice plays on an instrument: "Instrument" in the voice's menu, a renamed voice keeps its instrument, the tag names the instrument when it is not the voice's own name, and an instrument that Maket made goes when nothing uses it | tested 12 Dec |
 | 7e | conTimbre's settings with the project: the ePlayer's address (host and port) is the project's own; a conTimbre instrument can have its notes addressed by pitch in place of by number | tested 12 Dec |
 | 7f | The synth's further timbres: five sounds beside the five waves (bell, reed, pluck, organ, pad), named in slot 1, with slot 3 as their colour | tested 12 Dec |
-| 7g | The closing test of step 7: ScAst's mixed roll on its instruments, with conTimbre and the synth, a sound alongside on the build surface, solo and mute | built 12 Dec |
-| 5 | Slot list and data: the project's slots, all built types, import mapping | |
-| 6 | Slot editing: slot window, slot layer, function editor, dynamics slot | |
-| 7 | Instruments: voice assignment, slot bindings, conTimbre settings, tuning, mixer | |
-| 8 | Plugins and MIDI: hosting, MIDI ports, routing table, microtones | |
-| 9 | Build surface, second part: containers and nesting, stretch, window, warp, transposition, voice map | |
-| 10 | Render and freeze | |
-| 11 | BPF snippets: curve editor, curves on the surface, baking into slots | |
-| 12 | Custom engine and capture | |
-| 13 | Quantize and musical time: quantizer, engraved preview, MusicXML | |
-| 14 | Orchestra generator for conTimbre | |
-| 15 | Interchange: bach shelf, OpenMusic instances, SPEAR, MIDI files | |
-| 16 | Editing commands and scripting | |
-| 17 | Sharing | |
+| 7g | The closing test of step 7: ScAst's mixed roll on its instruments, with conTimbre and the synth, a sound alongside on the build surface, solo and mute | tested by Joost on 13 Dec: **step 7 is closed** |
+| 7h | Closing step 7: the first roll of a project counts its conTimbre voices only, so they play on the ePlayer's voices 1, 2, 3 | built 13 Dec |
+| 8 | Plugins and MIDI: hosting, MIDI ports, routing table, microtones | next; its layout waits for Joost's word |
+| 9 | BPF snippets: curve editor, curves on the surface, baking into slots | |
+| 10 | Edition: editing commands and scripting | |
+| 11 | Quantize, musical time and MusicXML export: quantizer, engraved preview | |
+| 12 | Build surface, second part: containers and nesting, stretch, window, warp, transposition, voice map; a proportional ruler beside the time ruler, as in Projet | |
+| 13 | Render and freeze | |
+| 14 | Custom engine, interchange and sharing: playout over OSC, bach shelf, OpenMusic instances, SPEAR, MIDI files, a build for colleagues | |
+| 15 | Orchestra generator for conTimbre | |
+
+The plan's steps 5 and 6 (the slots) were built inside step 4 and closed with it. The steps from 8 on are in the order Joost set on 13 Dec 2026; their numbers are new (see "The order of the steps from 13 Dec" below).
 
 ## Using stage 0a
 
@@ -2263,9 +2261,47 @@ The plan's closing test for step 7 reads: "`mixed roll example 01h` plays with c
 ### Testing stage 7g
 
 1. `git pull`, then `./build.sh tests` should end with "All 432 checks passed"; please push the report. Section 36 is new, with five rows.
-2. The checklist of stage 7g in the Claude doc "Maket — step 4: sign-off checklists": the plan's test with your ePlayer, and four questions that close step 7.
+2. The checklist of stage 7g in the Claude doc "Maket — steps 4 to 7: sign-off checklists" (its title until 13 Dec: "Maket — step 4: sign-off checklists"): the plan's test with your ePlayer, and four questions that close step 7.
 
 Tried on the virtual screen here: the project opens; the page Instruments shows the three conTimbre instruments on voices 12, 13 and 16, the four of the synth, the two of the soundfont and the voices of later steps, none unused; the build surface shows the two tracks with their blocks. With a listener program in the place of Max, playing the roll from the library sent its six notes as `ctnote` on the voices 12, 13 and 16, with their programs and level curves. **Not tried: playing the build surface.** The virtual machine's sound output has no clock of its own, so the surface, which goes by the sound's clock, stops at once there; what the surface plays is checked in code only. And nothing was listened to.
+
+### After the test of 7g (13 Dec): step 7 is closed
+
+Joost ran the plan's closing test with his ePlayer: every row OK, with the note that he tests further in daily use and reports what he finds. His four words on the questions: a first roll should count its conTimbre voices 1, 2, 3 (stage 7h, below); the sign-off doc is now titled "Maket — steps 4 to 7: sign-off checklists"; step 7 closes as it stands; step 8 begins with a layout for his review before anything is built.
+
+**What step 7 built** (11 to 13 Dec, stages 7a, 7b, 7e, 7f, 7g, 7h): the project's list of instruments on its own page; a level per instrument on the synth and a soundfont; a voice plays on an instrument, which can be another than its own name, and several voices can share one; the ePlayer's address is the project's own; a conTimbre instrument can be addressed by pitch; ten sounds on the synth. **Named in the plan for step 7 and not built**, each by Joost's word or because it was not missed: moving an instrument with all its voices to another engine ("not needed and not preferred", 12 Dec); solo and mute per instrument (the roll's own and those of the surface's tracks are enough); a level for conTimbre or the open engine (set in the ePlayer and in Max); a delay and a tuning offset per instrument (the one "Synth timing" delay stays, and the project's standard pitch); more outputs than one stereo pair.
+
+## Stage 7h: a first roll counts its conTimbre voices
+
+Until now the first roll of a project listed every voice by its place, so a conTimbre voice kept the number of its place in the roll: in ScAst's mixed roll L1a, L1b and L2a played on the ePlayer's voices 12, 13 and 16. From this stage a first roll is treated as every later one: only its conTimbre voices get a number, in their order, so the three play on voices 1, 2 and 3.
+
+- **New projects only.** A project that exists keeps the numbers it has; nothing is renumbered behind your back. A number can always be changed by hand on the page Instruments.
+- **The step numbers in the interface follow the new order** (see below): on the Utilities tab Orchestra now says step 15, Capture step 14 and Quantize step 11; the empty Render tab says step 13.
+- **Your orchestra file must agree.** The ePlayer's voice 1 has to hold the instrument that Maket's first conTimbre voice plays. For a roll that comes from ScAst with its conTimbre voices in front (the usual case) nothing changes; for a mixed roll with other voices in front, either the orchestra counts the conTimbre voices only, or you give them their old numbers by hand.
+
+### Testing stage 7h
+
+1. `git pull`, then `./build.sh tests` should end with "All 432 checks passed"; please push the report. No check is new: the row on the project's voices in section 15 (the build surface) and the note under the first row of section 36 changed with the rule.
+2. The two rows of stage 7h at the end of the Claude doc "Maket — steps 4 to 7: sign-off checklists".
+
+Tried here: the checks with both compilers, and the closing project of step 7 made anew, where the page Instruments shows L1a, L1b and L2a on voices 1, 2 and 3. Not listened to.
+
+## The order of the steps from 13 Dec
+
+Joost uses Maket for his running composition work from 13 Dec 2026 and set the order of what is left by its use to him. The steps are numbered anew; older notes, sign-off docs and the build logs up to step 7 use the old numbers.
+
+| New | Step | Old number |
+|---|---|---|
+| 8 | Plugins and MIDI | 8 |
+| 9 | BPF snippets | 11 |
+| 10 | Edition: editing commands and scripting | 16 |
+| 11 | Quantize, musical time and MusicXML export | 13 |
+| 12 | Build surface, second part, with a proportional ruler beside the time ruler, as in Projet | 9 |
+| 13 | Render and freeze | 10 |
+| 14 | Custom engine, interchange and sharing | 12, 15 and 17 |
+| 15 | The conTimbre orchestra generator | 14 |
+
+Each step has its own sign-off doc from step 8 on.
 
 ## The repository
 
