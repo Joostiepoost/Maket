@@ -2383,6 +2383,10 @@ Not in this stage: pitch bend (8b); the routing table, slot 1 and the lanes (8c)
 
 Tried here, on the virtual screen, with a small test instrument of our own (a VST3 built outside the repository, the only plugin that machine has): the helper found it; it was chosen for an instrument, loaded, and showed its window; a dial was turned, Maket quit, and at the next start the dial stood where it was left; Maket was ended abruptly with the window open, and the next start asked first and named the window; the test instrument was made to crash while being loaded, Maket went down, and the next start named it and kept it switched off until it was asked for again; it was made to crash while being looked at, and was left out with the reason while Maket carried on. **Not tried:** any Audio Unit (they exist on a Mac only), any plugin of yours, and nothing was listened to.
 
+### After the first build of 8a on the Mac (13 Dec)
+
+The tests built and passed, but the app did not link: `Undefined symbols … _OBJC_CLASS_$_AUGenericView`. That is the plain panel macOS gives an Audio Unit without a window of its own; it lives in the Mac's CoreAudioKit framework, which the build did not name. (Trajet gets it through another JUCE module that Maket does not use; the cloud machine builds no Audio Unit code, so it could not show there.) The framework is now linked by name. Nothing else changed: `git pull`, then `./build.sh`.
+
 ## The repository
 
 ```

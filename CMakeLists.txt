@@ -161,8 +161,12 @@ target_compile_definitions(Maket PRIVATE
     ${MAKET_DEFINITIONS})
 
 # Stage 8a: instrument plugins inside Maket. Audio Units exist on a Mac only; VST3 everywhere.
+# CoreAudioKit holds the plain panel macOS gives an Audio Unit that has no window of its own (AUGenericView). JUCE's
+# hosting code uses it but names the framework only in its module juce_audio_utils, which Maket does not use, so it
+# is linked here by name. (Without it the app does not link on a Mac: found on Joost's Mac, 13 Dec 2026.)
 if(APPLE)
     target_compile_definitions(Maket PRIVATE JUCE_PLUGINHOST_AU=1)
+    target_link_libraries(Maket PRIVATE "-framework CoreAudioKit")
 endif()
 
 # Files built into the app: the Bravura music font (SIL Open Font License, see Resources/Fonts).
