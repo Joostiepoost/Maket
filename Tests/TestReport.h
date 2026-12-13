@@ -127,3 +127,5 @@ void testInstruments (const juce::File& workFolder);
 void testClosingStep7 (const juce::File& tempFolder);
 /** Stage 8d: an instrument on VSTi/MIDI goes to a MIDI port (Tests/MidiTests.cpp). */
 void testMidi (const juce::File& workFolder);
+/** Stage 8a: plugins inside Maket, what lies around them (Tests/PluginTests.cpp). */
+void testPlugins (const juce::File& workFolder);

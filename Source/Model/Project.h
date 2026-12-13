@@ -112,6 +112,9 @@ public:
         bool byPitch = false;               // stage 7e, conTimbre: its notes are addressed by pitch, not by number
         juce::String port;                  // stage 8d, VSTi/MIDI: the MIDI port it goes to (empty: none yet)
         int channel = 1;                    //                      and the channel, 1 to 16
+        juce::String plugin;                // stage 8a, VSTi/MIDI: the name of its plugin inside Maket (empty: none)
+        juce::String pluginFormat;          //                      "AudioUnit", "VST3"
+        juce::String pluginDescription;     //                      what the plugin's format needs to find it again (XML text)
     };
     static constexpr double noLevel = Note::noPlayLevel;
     /** Those on conTimbre by their number, then the others by name. */
@@ -131,8 +134,22 @@ public:
         "Maket 4", or a port of the Mac) and a channel from 1 to 16. An empty port: none, the instrument is silent.
         Kept in project.json with the instrument ("port", "channel"). */
     juce::Result setInstrumentPort (const juce::String& name, const juce::String& port, int channel);
-    /** For playing: the instruments on VSTi/MIDI that have a port, by name. */
+    /** For playing: the instruments on VSTi/MIDI that have a port or (stage 8a) a plugin, by name. An instrument
+        with a plugin has the plugin port of its name (`midi::pluginPort`) on channel 1. */
     midi::Destinations midiDestinations() const;
+
+    /** Stage 8a. An instrument on VSTi/MIDI plays through a plugin that runs inside Maket, in place of a MIDI port
+        (it has the one or the other). `plugin` is the plugin's name as it is shown, `format` its kind, `description`
+        the text its format needs to find it again on this or another Mac. Kept in project.json with the instrument.
+        The plugin's own settings are not in project.json: they are a file per instrument in the project's folder
+        Plugins (`pluginStateFile`), written by the app. */
+    juce::Result setInstrumentPlugin (const juce::String& name, const juce::String& plugin, const juce::String& format, const juce::String& description);
+    /** Takes the plugin from the instrument, and its settings file with it. */
+    juce::Result clearInstrumentPlugin (const juce::String& name);
+    juce::File pluginsFolder() const                        { return folder.getChildFile ("Plugins"); }
+    juce::File pluginStateFile (const juce::String& instrumentName) const;
+    /** For playing: the levels in dB that are set for instruments with a plugin, by name. */
+    std::map<juce::String, double> pluginLevels() const;
 
     /** Stage 7b. A voice is renamed: what its `Voice::instrument` is to be afterwards. `playedOn` is its
         `Voice::playsOn()` before the change.
@@ -268,6 +285,7 @@ private:
         double level = noLevel;
         juce::String port;      // stage 8d, VSTi/MIDI
         int channel = 1;
+        juce::String plugin, pluginFormat, pluginDescription;       // stage 8a, VSTi/MIDI
     };
     std::vector<OwnInstrument> ownInstruments;      // stage 7a: those that are not on conTimbre
     OwnInstrument* ownInstrument (const juce::String& name, slots::VoiceEngine engine);

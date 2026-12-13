@@ -952,6 +952,7 @@ void LibraryPage::openSnippet (const juce::String& id)
     o.page->projectVoicesByPitch = [this] { return project.isOpen() ? project.voicesByPitch() : juce::StringArray(); };
     o.page->projectMidiDestinations = [this] { return project.isOpen() ? project.midiDestinations() : maket::midi::Destinations(); };      // stage 8d
     o.page->midiOut = [this] { return midiScheduler; };
+    o.page->plugins = [this] { return pluginRack; };       // stage 8a
     o.page->midiPortProblem = [this] (const juce::String& port) { return midiPortProblem ? midiPortProblem (port) : juce::String(); };
     o.page->projectPlayerAddress = [this]
     {

@@ -94,6 +94,7 @@ void AudioOutput::audioDeviceAboutToStart (juce::AudioIODevice* device)
     sampleRate = device->getCurrentSampleRate() > 0.0 ? device->getCurrentSampleRate() : 48000.0;
     latencyMs = device->getOutputLatencyInSamples() * 1000.0 / sampleRate;
     synth.prepare (sampleRate);
+    if (pluginRack != nullptr) pluginRack->prepare (sampleRate, device->getCurrentBufferSizeSamples());        // stage 8a
     clock.reset();
 }
 
@@ -110,6 +111,8 @@ void AudioOutput::audioDeviceIOCallbackWithContext (const float* const*, int, fl
 
     const double heardAt = clock.blockTime (maket::OscScheduler::now(), numSamples, sampleRate, context.hostTimeNs, latencyMs);
     synth.render (numOutputs > 0 ? outputs[0] : nullptr, numOutputs > 1 ? outputs[1] : nullptr, numSamples, heardAt);
+    if (pluginRack != nullptr)          // stage 8a: on the same clock as the synth
+        pluginRack->render (numOutputs > 0 ? outputs[0] : nullptr, numOutputs > 1 ? outputs[1] : nullptr, numSamples, heardAt);
     if (soundPlayer != nullptr)
         soundPlayer->render (numOutputs > 0 ? outputs[0] : nullptr, numOutputs > 1 ? outputs[1] : nullptr, numSamples, sampleRate);
     if (surfaceEngine != nullptr)

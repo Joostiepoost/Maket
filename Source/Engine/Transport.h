@@ -35,6 +35,7 @@
 #include "MidiScheduler.h"
 #include "OscScheduler.h"
 #include "Playing.h"
+#include "PluginRack.h"
 #include "Synth.h"
 
 namespace maket
@@ -90,6 +91,9 @@ public:
     /** Stage 8d. Where MIDI messages go (null: nowhere), and the port and channel of the project's instruments on
         VSTi/MIDI by name. A roll whose voices carry their destination already (the build surface's) needs no list. */
     void setMidiOut (MidiScheduler* out)    { midiOut = out; }
+    /** Stage 8a. The rack of plugins inside Maket (null: none). A destination that is a plugin port
+        (`midi::pluginPort`) goes there, with the delay of Maket's own sound (`setSynthOffset`), in place of a MIDI port. */
+    void setPlugins (PluginRack* rack)      { plugins = rack; }
     void setMidiDestinations (const midi::Destinations& destinations)
     {
         if (destinations == midiDestinations) return;
@@ -183,6 +187,8 @@ private:
     juce::StringArray voicesByPitch;
     mutable juce::StringArray unknown;
     MidiScheduler* midiOut = nullptr;                   // stage 8d
+    PluginRack* plugins = nullptr;                      // stage 8a
+    void sendMidiNow (const midi::TimedMidi&);          // to its port, or to the rack
     midi::Destinations midiDestinations;
     mutable std::vector<midi::PlayNote> midiNotes;      // the roll's MIDI notes, made with `prepared`
     mutable juce::StringArray withoutPort;

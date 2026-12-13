@@ -84,6 +84,8 @@ public:
     std::function<void()> onWillPlay;
     /** Stage 8d: the thread that sends MIDI; the pages of the project's rolls play their VSTi/MIDI voices through it. */
     void setMidiOut (maket::MidiScheduler* out)     { midiScheduler = out; }
+    /** Stage 8a: the rack of plugins inside Maket. */
+    void setPlugins (maket::PluginRack* rack)       { pluginRack = rack; }
     /** Why a MIDI port is not open (empty: it is). */
     std::function<juce::String (const juce::String& port)> midiPortProblem;
     void stopEverything()                   { stopAllBut (nullptr); }
@@ -165,6 +167,7 @@ private:
     maket::WindowState& windowState;
     maket::OscScheduler& scheduler;
     maket::MidiScheduler* midiScheduler = nullptr;
+    maket::PluginRack* pluginRack = nullptr;
     maket::Synth& synth;
     AudioOutput& audio;
     maket::SoundPlayer& soundPlayer;

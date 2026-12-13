@@ -118,13 +118,20 @@ void Transport::schedule (const Pass& pass)
     // The synth first: that is quick, and its audio device asks for its notes a little ahead of their time.
     if (synth != nullptr && ! pass.synthNotes.empty()) synth->addNotes (onClock (pass, synthOffset));
 
-    // Stage 8d: the MIDI messages, at the moments the ePlayer's commands have (no delay of Maket's own sound).
-    if (midiOut != nullptr && ! pass.midi.empty())
+    // Stage 8d: the MIDI messages for the ports, at the moments the ePlayer's commands have (no delay of Maket's own
+    // sound). Stage 8a: those for a plugin inside Maket go to the rack, with that delay, as the synth's notes do.
+    if (! pass.midi.empty())
     {
-        auto timed = pass.midi;
-        for (auto& m : timed) m.time = pass.clockStart + (m.time - pass.rollFrom);
-        midiOut->sendAt (timed, tag);
-        midiMessages += (int) timed.size();
+        std::vector<midi::TimedMidi> toPorts, toPlugins;
+        for (const auto& m : pass.midi)
+        {
+            auto timed = m;
+            const bool inside = midi::isPluginPort (m.port);
+            timed.time = pass.clockStart + (m.time - pass.rollFrom) + (inside ? synthOffset : 0.0);
+            (inside ? toPlugins : toPorts).push_back (std::move (timed));
+        }
+        if (midiOut != nullptr && ! toPorts.empty())    { midiOut->sendAt (toPorts, tag); midiMessages += (int) toPorts.size(); }
+        if (plugins != nullptr && ! toPlugins.empty())  { plugins->addMidi (toPlugins, tag); midiMessages += (int) toPlugins.size(); }
     }
 
     // In order of time and a few thousand at once: the send thread has the first commands while the later ones
@@ -173,7 +180,7 @@ bool Transport::play (double from, double standardPitch, juce::String& problem)
     endClock = first.clockStart;
     for (const auto& m : first.messages) endClock = std::max (endClock, first.clockStart + (m.time - first.rollFrom));
     for (const auto& n : first.synthNotes) endClock = std::max (endClock, first.clockStart + (n.end - first.rollFrom));
-    for (const auto& m : first.midi) endClock = std::max (endClock, first.clockStart + (m.time - first.rollFrom));
+    for (const auto& m : first.midi) endClock = std::max (endClock, first.clockStart + (m.time - first.rollFrom) + (midi::isPluginPort (m.port) ? std::max (0.0, synthOffset) : 0.0));
     schedule (first);
     passes.push_back (std::move (first));
     service();
@@ -228,6 +235,12 @@ double Transport::position() const
     return std::min (length, positionAt (passes, OscScheduler::now()));
 }
 
+void Transport::sendMidiNow (const midi::TimedMidi& message)
+{
+    if (midi::isPluginPort (message.port))  { if (plugins != nullptr) plugins->sendNow (message); }
+    else if (midiOut != nullptr)            midiOut->sendImmediately (message);
+}
+
 void Transport::stop()
 {
     if (! playing) return;
@@ -236,6 +249,8 @@ void Transport::stop()
 
     scheduler.clear (tag);
     if (midiOut != nullptr) midiOut->clear (tag);
+    if (plugins != nullptr) plugins->clearWaiting (tag);
+
 
     // Every note that sounds is ended by its number; `all_notes_off` after them for whatever else rings.
     for (const auto& pass : passes)
@@ -247,13 +262,13 @@ void Transport::stop()
             scheduler.sendImmediately (contimbre::ctNoteOff (number), OscScheduler::toPlayer, tag);
         for (const auto& off : playing::noteOffsAt (pass.messages, pass.rollFrom + (now - pass.clockStart)))       // stage 7e: those by pitch
             scheduler.sendImmediately (off, OscScheduler::toPlayer, tag);
-        if (midiOut != nullptr)                                                                                     // stage 8d: the keys that are down
-            for (const auto& off : midi::noteOffsAt (midiNotes, pass.rollFrom, pass.rollTo, pass.rollFrom + (now - pass.clockStart)))
-                midiOut->sendImmediately (off);
+        // Stage 8d: the keys that are down. (For a plugin the sound runs `synthOffset` behind: a key that is not down
+        // yet in the sound gets its note-off all the same, and "all notes off" after it.)
+        for (const auto& off : midi::noteOffsAt (midiNotes, pass.rollFrom, pass.rollTo, pass.rollFrom + (now - pass.clockStart)))
+            sendMidiNow (off);
     }
-    if (midiOut != nullptr)
-        for (const auto& off : midi::allNotesOff (midiNotes))
-            midiOut->sendImmediately (off);
+    for (const auto& off : midi::allNotesOff (midiNotes))
+        sendMidiNow (off);
     scheduler.sendImmediately (contimbre::allNotesOff(), OscScheduler::toPlayer, tag);
     if (synth != nullptr) synth->allNotesOff();
 

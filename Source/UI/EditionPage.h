@@ -71,6 +71,8 @@ public:
         Not set for a roll outside a project: its VSTi/MIDI voices are silent. */
     std::function<maket::midi::Destinations()> projectMidiDestinations;
     std::function<maket::MidiScheduler*()> midiOut;
+    /** Stage 8a: the rack of plugins inside Maket. */
+    std::function<maket::PluginRack*()> plugins;
     /** Why a MIDI port is not open (empty: it is). */
     std::function<juce::String (const juce::String& port)> midiPortProblem;
     /** Stage 7b: the project's instruments, for the voice's menu "Instrument" (not set outside a project). */

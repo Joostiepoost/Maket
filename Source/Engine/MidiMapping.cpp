@@ -20,6 +20,12 @@ bool isOwnPort (const juce::String& name)
     return false;
 }
 
+namespace { const char* const pluginPrefix = "plugin|"; }
+
+juce::String pluginPort (const juce::String& instrument)        { return pluginPrefix + instrument.trim(); }
+bool isPluginPort (const juce::String& port)                    { return port.startsWith (pluginPrefix); }
+juce::String instrumentOfPluginPort (const juce::String& port)  { return isPluginPort (port) ? port.fromFirstOccurrenceOf (pluginPrefix, false, false) : juce::String(); }
+
 int keyOf (double cents)
 {
     return juce::jlimit (0, 127, (int) std::floor (cents / 100.0 + 0.5));

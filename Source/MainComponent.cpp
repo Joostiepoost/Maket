@@ -11,6 +11,7 @@ MainComponent::MainComponent()
 {
     synth.setSoundfontPlayer (&soundfonts);         // stage 4g.2: the soundfont voices sound along with the synth
     midiScheduler.setSink (&midiPorts);             // stage 8d: MIDI messages leave by the ports
+    audioOutput.setPluginRack (&pluginRack);        // stage 8a: the plugins sound through Maket's own output
     juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
     setOpaque (true);
 
@@ -49,6 +50,7 @@ MainComponent::MainComponent()
             };
             utilities->instruments().onRenamed = [this] (const juce::String& was, maket::slots::VoiceEngine engine, const juce::String& now)
             {
+                if (engine == maket::slots::VoiceEngine::midi) pluginHost.instrumentRenamed (was, now);       // stage 8a: its plugin stays as it is
                 if (library != nullptr) library->instrumentRenamed (was, engine, now);
                 if (surface != nullptr) surface->instrumentsRenamed();
             };
@@ -59,7 +61,41 @@ MainComponent::MainComponent()
             // Stage 8d: the MIDI ports an instrument on VSTi/MIDI can go to.
             utilities->instruments().midiPorts = [this] { return midiPorts.existingPorts(); };
             utilities->instruments().midiPortProblem = [this] (const juce::String& port) { return midiPorts.problemOf (port); };
-            utilities->instruments().onChanged = [this] { refreshMidiPorts(); };
+            utilities->instruments().onChanged = [this] { refreshMidiPorts(); refreshPlugins(); };
+            // Stage 8a: the plugins this computer has, and those of the open project.
+            utilities->instruments().pluginChoices = [this]
+            {
+                std::vector<InstrumentsPage::PluginChoice> choices;
+                for (const auto& found : pluginCatalogue.instruments())
+                    choices.push_back ({ found.name, found.manufacturerName, found.pluginFormatName == "AudioUnit" ? juce::String ("AU") : found.pluginFormatName, PluginCatalogue::describe (found) });
+                return choices;
+            };
+            utilities->instruments().pluginStatus = [this] (const juce::String& instrument)
+            {
+                const auto status = pluginHost.statusOf (instrument);
+                InstrumentsPage::PluginStatus told;
+                told.words = status.words;
+                told.loaded = status.state == PluginHost::State::loaded;
+                told.canTryAgain = status.state == PluginHost::State::switchedOff || status.state == PluginHost::State::failed || status.state == PluginHost::State::notThere;
+                return told;
+            };
+            utilities->instruments().showPluginWindow = [this] (const juce::String& instrument) { pluginHost.showWindow (instrument); };
+            utilities->instruments().tryPluginAgain = [this] (const juce::String& instrument)
+            {
+                if (library != nullptr && library->hasProject()) pluginHost.tryAgain (&library->getProject(), instrument);
+            };
+            utilities->instruments().lookForPlugins = [this] (bool alsoLeftOut) { pluginCatalogue.startLooking (alsoLeftOut); };
+            utilities->instruments().stopLooking = [this] { pluginCatalogue.stopLooking(); };
+            utilities->instruments().lookingProgress = [this] { return pluginCatalogue.progress(); };
+            utilities->instruments().pluginsLeftOut = [this] { return pluginCatalogue.leftOut(); };
+            utilities->instruments().pluginsHeld = [this] { return pluginHost.isHeld(); };
+            utilities->instruments().loadHeldPlugins = [this]
+            {
+                if (library != nullptr && library->hasProject()) pluginHost.release (&library->getProject());
+            };
+            utilities->instruments().pluginsLoading = [this] { return pluginHost.anyLoading(); };
+            pluginHost.onChanged = [this] { if (utilities != nullptr) utilities->instruments().refresh(); };
+            pluginCatalogue.onChanged = [this] { if (utilities != nullptr) utilities->instruments().refresh(); };
             // Stage 4e.1: the page "Slots" shows and changes the table of the project that is open.
             utilities->slots().projectPlan = [this] (maket::slots::Plan& plan)
             {
@@ -133,11 +169,13 @@ MainComponent::MainComponent()
             PreferencesPage::audioOutputState = [this] { return audioOutput.describe(); };
             library = page.get();
             library->setMidiOut (&midiScheduler);        // stage 8d
+            library->setPlugins (&pluginRack);           // stage 8a
             library->midiPortProblem = [this] (const juce::String& port) { return midiPorts.problemOf (port); };
             library->turnAudioOn = [this] { return setAudioOn (true); };
             library->onChanged = [this]
             {
                 refreshMidiPorts();                     // (a project was opened: its ports are there before the first Play)
+                refreshPlugins();                       // stage 8a: and its plugins are loaded
                 if (surface != nullptr) surface->projectChanged();
                 if (utilities != nullptr) utilities->projectChanged();
                 resized();
@@ -149,7 +187,7 @@ MainComponent::MainComponent()
                 if (surface != nullptr) surface->snippetChanged (id);
                 if (utilities != nullptr) utilities->projectChanged();      // stage 7b: the list of instruments follows the rolls
             };
-            library->onWillPlay = [this] { refreshMidiPorts(); if (surface != nullptr) surface->stopPlaying(); };
+            library->onWillPlay = [this] { refreshMidiPorts(); pluginHost.saveSettings(); if (surface != nullptr) surface->stopPlaying(); };
             pages[(size_t) i] = std::move (page);
         }
         else if (i == Tabs::buildSurface && library != nullptr)
@@ -160,9 +198,10 @@ MainComponent::MainComponent()
             page->setBindings (&bindings);
             surface = page.get();
             surface->setMidiOut (&midiScheduler);        // stage 8d
+            surface->setPlugins (&pluginRack);           // stage 8a
             surface->midiPortProblem = [this] (const juce::String& port) { return midiPorts.problemOf (port); };
             surface->turnAudioOn = [this] { return setAudioOn (true); };
-            surface->onWillPlay = [this] { refreshMidiPorts(); if (library != nullptr) library->stopEverything(); };
+            surface->onWillPlay = [this] { refreshMidiPorts(); pluginHost.saveSettings(); if (library != nullptr) library->stopEverything(); };
             surface->onChanged = [this] { commandManager.commandStatusChanged(); };
             surface->onOpenSnippet = [this] (const juce::String& id)
             {
@@ -235,13 +274,73 @@ MainComponent::MainComponent()
 
     setWantsKeyboardFocus (true);
     setSize (1400, 860);
+
+    // Stage 8a: how the last run ended. After an unexpected end nothing with plugins is opened before the user has
+    // been asked (Joost, 13 Dec 2026): a project that comes in meanwhile, from the command line, is held without them.
+    const auto lastRun = pluginGuard.beginRun();
+    if (lastRun.unexpected)
+    {
+        pluginHost.holdNextProject();
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this), lastRun] { if (safe != nullptr) safe->askAfterUnexpectedClose (lastRun); });
+    }
+}
+
+void MainComponent::refreshPlugins()
+{
+    auto* project = library != nullptr && library->hasProject() ? &library->getProject() : nullptr;
+    // A project opened with the Option key down is opened without its plugins.
+    if (project != nullptr && project->getFolder().getFullPathName() != pluginHost.folder() && juce::ModifierKeys::currentModifiers.isAltDown())
+        pluginHost.holdNextProject();
+    pluginHost.sync (project);
+}
+
+void MainComponent::askAfterUnexpectedClose (const maket::PluginGuard::LastRun& last)
+{
+    juce::String words ("Maket did not quit in the ordinary way the last time. Your rolls are on disk as they were after their last change.");
+    if (last.wasLoading)
+        words << "\n\nIt was loading the plugin \"" << last.loading.plugin << "\" for the instrument \"" << last.loading.instrument << "\" of the project \""
+              << juce::File (last.loading.project).getFileName() << "\". That plugin stays switched off for this instrument until you ask for it again on the page Instruments (click its row).";
+    for (const auto& window : last.windows)
+        words << "\n\nThe window of the plugin \"" << window.plugin << "\" (instrument \"" << window.instrument << "\") was open.";
+
+    const juce::File folder (last.project);
+    const bool canOpen = last.project.isNotEmpty() && maket::Project::isProject (folder) && library != nullptr;
+    auto options = juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::WarningIcon)
+                                            .withTitle ("Maket closed unexpectedly")
+                                            .withAssociatedComponent (this);
+    if (! canOpen)
+    {
+        pluginHost.holdNextProject (false);
+        juce::AlertWindow::showAsync (options.withMessage (words).withButton ("OK"), nullptr);
+        return;
+    }
+    words << "\n\nThe project that was open: \"" << folder.getFileName() << "\".";
+    juce::AlertWindow::showAsync (options.withMessage (words).withButton ("Open It").withButton ("Open It without Its Plugins").withButton ("Not Now"),
+        [safe = juce::Component::SafePointer<MainComponent> (this), folder] (int chosen)
+        {
+            if (safe == nullptr || safe->library == nullptr) return;
+            auto& self = *safe;
+            const bool openAlready = self.library->hasProject() && self.library->getProject().getFolder() == folder;
+            self.pluginHost.holdNextProject (false);
+            if (chosen == 1)            // open it, with its plugins
+            {
+                if (openAlready) self.pluginHost.release (&self.library->getProject());
+                else             { self.showTab (Tabs::library); self.library->openProject (folder); }
+            }
+            else if (chosen == 2)       // without its plugins
+            {
+                if (! openAlready) { self.pluginHost.holdNextProject(); self.showTab (Tabs::library); self.library->openProject (folder); }
+            }
+            // "Not now": nothing is opened; a project that came in meanwhile stays without its plugins until "Load them".
+        });
 }
 
 void MainComponent::refreshMidiPorts()
 {
     if (library == nullptr || ! library->hasProject()) return;
     juce::StringArray wanted;
-    for (const auto& entry : library->getProject().midiDestinations()) wanted.addIfNotAlreadyThere (entry.second.port);
+    for (const auto& entry : library->getProject().midiDestinations())
+        if (! maket::midi::isPluginPort (entry.second.port)) wanted.addIfNotAlreadyThere (entry.second.port);      // (a plugin inside Maket is no port)
     midiPorts.ensure (wanted);
 }
 
@@ -260,6 +359,14 @@ MainComponent::~MainComponent()
     PreferencesPage::audioOutputState = nullptr;
 
     midiScheduler.clear();      // stage 8d (a transport that still plays ends its own keys when it goes)
+
+    // Stage 8a: the plugins' settings are written and the plugins let go while everything else still stands; only
+    // then is this run marked as ended in the ordinary way.
+    pluginCatalogue.stopLooking();
+    pluginHost.onChanged = nullptr;
+    pluginCatalogue.onChanged = nullptr;
+    pluginHost.sync (nullptr);
+    pluginGuard.endRun();
 
     // Messages that still wait are dropped, and the ePlayer is told to
     // stop every note: nothing is left sounding when Maket has gone.

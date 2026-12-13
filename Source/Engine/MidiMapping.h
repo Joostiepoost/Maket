@@ -53,6 +53,12 @@ constexpr int numOwnPorts = 4;
 juce::String ownPortName (int number);
 bool isOwnPort (const juce::String& name);
 
+/** Stage 8a: an instrument that has a plugin inside Maket is a destination too. Its "port" is a name that stands for
+    the instrument, on channel 1; the transport hands such messages to the PluginRack in place of a MIDI port. */
+juce::String pluginPort (const juce::String& instrument);
+bool isPluginPort (const juce::String& port);
+juce::String instrumentOfPluginPort (const juce::String& port);
+
 /** The key nearest to a pitch in cents (6000 is middle C, key 60); a pitch halfway goes to the key above. */
 int keyOf (double cents);
 

@@ -12,6 +12,7 @@
 
 #include <JuceHeader.h>
 
+#include "../Engine/PluginRack.h"
 #include "../Engine/StreamClock.h"
 #include "../Engine/Synth.h"
 #include "../Sound/SoundPlayer.h"
@@ -25,6 +26,8 @@ public:
     void setSoundPlayer (maket::SoundPlayer* p)     { soundPlayer = p; }
     /** Stage 3d: the engine of the build surface, mixed in as well. Set once, before the output is opened. */
     void setSurfaceEngine (maket::SurfaceEngine* e)     { surfaceEngine = e; }
+    /** Stage 8a: the rack of plugins inside Maket, mixed in as well. Set once, before the output is opened. */
+    void setPluginRack (maket::PluginRack* r)           { pluginRack = r; }
     ~AudioOutput() override;
 
     /** Opens the output with this name (empty: the computer's default output), unless it is open already.
@@ -50,6 +53,7 @@ private:
     maket::Synth& synth;
     maket::SoundPlayer* soundPlayer = nullptr;
     maket::SurfaceEngine* surfaceEngine = nullptr;
+    maket::PluginRack* pluginRack = nullptr;
     juce::AudioDeviceManager manager;
     maket::StreamClock clock;
     bool initialised = false;

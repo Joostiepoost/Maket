@@ -45,6 +45,8 @@ public:
     void instrumentsRenamed();
     /** Stage 8d: the thread that sends MIDI. */
     void setMidiOut (maket::MidiScheduler* out)     { transport.setMidiOut (out); }
+    /** Stage 8a: the rack of plugins inside Maket. */
+    void setPlugins (maket::PluginRack* rack)       { transport.setPlugins (rack); }
     /** Why a MIDI port is not open (empty: it is). */
     std::function<juce::String (const juce::String& port)> midiPortProblem;
     bool hasProject() const                 { return project.isOpen(); }

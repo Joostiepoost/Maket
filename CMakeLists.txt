@@ -18,7 +18,7 @@ endif()
 
 # The build stage this source stands at; shown at the right of the tab row,
 # so that it is clear which build is being tested.
-set(MAKET_BUILD_STAGE "8d")
+set(MAKET_BUILD_STAGE "8a")
 
 # --- JUCE --------------------------------------------------------------------
 # By default JUCE is downloaded automatically (first build takes a few minutes).
@@ -84,6 +84,8 @@ set(MAKET_CORE_SOURCES
     Source/Engine/Transport.cpp
     Source/Engine/MidiMapping.cpp
     Source/Engine/MidiScheduler.cpp
+    Source/Engine/PluginRack.cpp
+    Source/Model/PluginGuard.cpp
     Source/Notation/Chords.cpp
     Source/Notation/Glides.cpp
     Source/Notation/Spelling.cpp
@@ -136,6 +138,8 @@ target_sources(Maket PRIVATE
     Source/UI/SurfacePage.cpp
     Source/Audio/AudioOutput.cpp
     Source/Audio/MidiPorts.cpp
+    Source/Plugins/PluginCatalogue.cpp
+    Source/Plugins/PluginHost.cpp
     Source/UI/OscTestPage.cpp
     Source/UI/TimingTestPage.cpp
     Source/UI/ConTimbreTestPage.cpp
@@ -152,7 +156,14 @@ endif()
 target_compile_definitions(Maket PRIVATE
     JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:Maket,JUCE_PRODUCT_NAME>"
     JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:Maket,JUCE_VERSION>"
+    JUCE_PLUGINHOST_VST3=1
+    JUCE_PLUGINHOST_LADSPA=0
     ${MAKET_DEFINITIONS})
+
+# Stage 8a: instrument plugins inside Maket. Audio Units exist on a Mac only; VST3 everywhere.
+if(APPLE)
+    target_compile_definitions(Maket PRIVATE JUCE_PLUGINHOST_AU=1)
+endif()
 
 # Files built into the app: the Bravura music font (SIL Open Font License, see Resources/Fonts).
 juce_add_binary_data(MaketData SOURCES Resources/Fonts/Bravura.otf)
@@ -162,6 +173,7 @@ target_link_libraries(Maket
         MaketData
         juce::juce_audio_devices
         juce::juce_audio_formats
+        juce::juce_audio_processors
         juce::juce_gui_extra
     PUBLIC
         juce::juce_recommended_config_flags
@@ -180,7 +192,7 @@ option(MAKET_BUILD_TESTS "Build the MaketTests console program" OFF)
 if(MAKET_BUILD_TESTS)
     juce_add_console_app(MaketTests PRODUCT_NAME "MaketTests")
     juce_generate_juce_header(MaketTests)
-    target_sources(MaketTests PRIVATE Tests/MaketTests.cpp Tests/BachTests.cpp Tests/BachWriteTests.cpp Tests/OscTests.cpp Tests/TimingTests.cpp Tests/MappingTests.cpp Tests/StudyTests.cpp Tests/NotationTests.cpp Tests/PlayingTests.cpp Tests/SynthTests.cpp Tests/SpeedTests.cpp Tests/StateTests.cpp Tests/ProjectTests.cpp Tests/SoundTests.cpp Tests/SurfaceTests.cpp Tests/EditTests.cpp Tests/MouseEditTests.cpp Tests/KeyEditTests.cpp Tests/LinearEditTests.cpp Tests/ClipTests.cpp Tests/SlotTests.cpp Tests/GlideTests.cpp Tests/SlotEditTests.cpp Tests/CurveTests.cpp Tests/SlotClipTests.cpp Tests/DynamicsTests.cpp Tests/DynamicsApplyTests.cpp Tests/RollExportTests.cpp Tests/RollImportTests.cpp Tests/VoiceEditTests.cpp Tests/MarkerEditTests.cpp Tests/SoundfontTests.cpp Tests/ClosingTests.cpp Tests/InstrumentTests.cpp Tests/ClosingStep7Tests.cpp Tests/MidiTests.cpp ${MAKET_CORE_SOURCES})
+    target_sources(MaketTests PRIVATE Tests/MaketTests.cpp Tests/BachTests.cpp Tests/BachWriteTests.cpp Tests/OscTests.cpp Tests/TimingTests.cpp Tests/MappingTests.cpp Tests/StudyTests.cpp Tests/NotationTests.cpp Tests/PlayingTests.cpp Tests/SynthTests.cpp Tests/SpeedTests.cpp Tests/StateTests.cpp Tests/ProjectTests.cpp Tests/SoundTests.cpp Tests/SurfaceTests.cpp Tests/EditTests.cpp Tests/MouseEditTests.cpp Tests/KeyEditTests.cpp Tests/LinearEditTests.cpp Tests/ClipTests.cpp Tests/SlotTests.cpp Tests/GlideTests.cpp Tests/SlotEditTests.cpp Tests/CurveTests.cpp Tests/SlotClipTests.cpp Tests/DynamicsTests.cpp Tests/DynamicsApplyTests.cpp Tests/RollExportTests.cpp Tests/RollImportTests.cpp Tests/VoiceEditTests.cpp Tests/MarkerEditTests.cpp Tests/SoundfontTests.cpp Tests/ClosingTests.cpp Tests/InstrumentTests.cpp Tests/ClosingStep7Tests.cpp Tests/MidiTests.cpp Tests/PluginTests.cpp ${MAKET_CORE_SOURCES})
     target_compile_definitions(MaketTests PRIVATE
         ${MAKET_DEFINITIONS} JUCE_STANDALONE_APPLICATION=1
         MAKET_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")

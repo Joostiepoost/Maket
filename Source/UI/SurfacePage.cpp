@@ -1085,12 +1085,12 @@ void SurfacePage::playOrStop()
     {
         const auto made = maket::rollOfNoteBlocks (blocks, project.getVoices(), project.instrumentLevels(), project.voicesByPitch(), project.midiDestinations());
         if (! made.withoutPort.isEmpty())           // stage 8d
-            setNotice ("Silent. No MIDI port yet: " + made.withoutPort.joinIntoString (", ") + "  (Utilities > Instruments)", true);
+            setNotice ("Silent. No port or plugin yet: " + made.withoutPort.joinIntoString (", ") + "  (Utilities > Instruments)", true);
         else if (made.midiNotes > 0 && midiPortProblem)
         {
             juce::StringArray closed;
             for (const auto& entry : project.midiDestinations())
-                if (midiPortProblem (entry.second.port).isNotEmpty()) closed.addIfNotAlreadyThere (entry.second.port);
+                if (! maket::midi::isPluginPort (entry.second.port) && midiPortProblem (entry.second.port).isNotEmpty()) closed.addIfNotAlreadyThere (entry.second.port);
             if (! closed.isEmpty()) setNotice ("Silent. MIDI port not open: " + closed.joinIntoString (", ") + "  (Utilities > Instruments)", true);
         }
         if (! made.unknownVoices.isEmpty())

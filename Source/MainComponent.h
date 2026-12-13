@@ -29,6 +29,10 @@
 #include "Audio/AudioOutput.h"
 #include "Audio/MidiPorts.h"
 #include "Engine/MidiScheduler.h"
+#include "Engine/PluginRack.h"
+#include "Model/PluginGuard.h"
+#include "Plugins/PluginCatalogue.h"
+#include "Plugins/PluginHost.h"
 #include "UI/KeepAwake.h"
 #include "Model/Bindings.h"
 #include "Model/Settings.h"
@@ -152,6 +156,16 @@ private:
     maket::MidiScheduler midiScheduler;         // sends MIDI messages at their time, on a thread of its own
     /** Opens or makes the ports the open project's instruments on VSTi/MIDI go to. */
     void refreshMidiPorts();
+
+    // Stage 8a: instrument plugins inside Maket.
+    maket::PluginGuard pluginGuard { maket::Settings::defaultFile().getParentDirectory() };     // the notes that name a plugin after a crash
+    maket::PluginRack pluginRack;               // gives the plugins their notes and mixes their sound; before the audio output
+    PluginCatalogue pluginCatalogue { maket::Settings::defaultFile().getParentDirectory() };    // the plugins this computer has
+    PluginHost pluginHost { pluginCatalogue, pluginRack, pluginGuard };                         // those of the open project
+    /** Brings the loaded plugins to what the open project's instruments ask for. */
+    void refreshPlugins();
+    /** Maket did not quit in the ordinary way the last time: says what is known and asks before the project is opened again. */
+    void askAfterUnexpectedClose (const maket::PluginGuard::LastRun&);
     maket::SoundPlayer soundPlayer;     // plays one sound file at a time (stage 3c); before the pages
     maket::SurfaceEngine surfaceEngine; // plays the build surface (stage 3d); before the pages
     maket::SoundfontPlayer soundfonts;  // plays the soundfont voices (stage 4g.2); before the synth, which passes their notes on

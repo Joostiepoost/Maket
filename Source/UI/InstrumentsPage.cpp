@@ -5,7 +5,7 @@
 
 namespace
 {
-    constexpr int margin = 28, rowHeight = 30, headHeight = 26, introHeight = 244, playerHeight = 30;
+    constexpr int margin = 28, rowHeight = 30, headHeight = 26, introHeight = 260, playerHeight = 30;
     const char* const heads[] = { "Name", "Engine", "Plays on", "Notes / level", "Used by", "" };      // (one column for both: an instrument has the one or the other)
 
     using maket::slots::VoiceEngine;
@@ -18,6 +18,48 @@ InstrumentsPage::InstrumentsPage()
     addButton.setButtonText (juce::String::fromUTF8 ("Add an instrument\xe2\x80\xa6"));
     addButton.onClick = [this] { addInstrument(); };
     addAndMakeVisible (addButton);
+
+    // Stage 8a: the plugins of this computer.
+    lookButton.onClick = [this]
+    {
+        const bool looking = lookingProgress && lookingProgress().isNotEmpty();
+        if (looking)                { if (stopLooking) stopLooking(); }
+        else if (lookForPlugins)    lookForPlugins (false);
+        startTimer (250);
+        updatePluginButtons();
+    };
+    leftOutButton.onClick = [this] { if (lookForPlugins) lookForPlugins (true); startTimer (250); updatePluginButtons(); };
+    loadButton.setButtonText ("Load this project's plugins");
+    loadButton.onClick = [this] { if (loadHeldPlugins) loadHeldPlugins(); startTimer (250); refresh(); };
+    for (auto* b : { &lookButton, &leftOutButton, &loadButton }) addAndMakeVisible (b);
+}
+
+void InstrumentsPage::timerCallback()
+{
+    const bool busy = (lookingProgress && lookingProgress().isNotEmpty()) || (pluginsLoading && pluginsLoading());
+    updatePluginButtons();
+    repaint();
+    if (! busy) stopTimer();
+}
+
+juce::Rectangle<int> InstrumentsPage::pluginsLine() const
+{
+    return { margin, addButton.getBottom() + 22, juce::jmin (getWidth() - 2 * margin, 860), 28 };
+}
+
+void InstrumentsPage::updatePluginButtons()
+{
+    const bool looking = lookingProgress && lookingProgress().isNotEmpty();
+    const int leftOut = pluginsLeftOut ? pluginsLeftOut().size() : 0;
+    lookButton.setButtonText (looking ? "Stop looking" : "Look for plugins");
+    lookButton.setEnabled (inProject || looking);
+    leftOutButton.setButtonText ("Look again at the " + juce::String (leftOut) + " left out");
+    leftOutButton.setVisible (leftOut > 0 && ! looking);
+    loadButton.setVisible (pluginsHeld && pluginsHeld());
+    const auto line = pluginsLine();
+    lookButton.setBounds (line.getX(), line.getY(), 150, 28);
+    leftOutButton.setBounds (line.getX() + 160, line.getY(), 220, 28);
+    loadButton.setBounds (line.getX(), line.getBottom() + 34, 220, 28);
 }
 
 void InstrumentsPage::refresh()
@@ -27,11 +69,12 @@ void InstrumentsPage::refresh()
     rows = inProject ? p->getInstruments() : std::vector<maket::Project::Instrument>();
     addButton.setEnabled (inProject);
     resized();
+    if ((lookingProgress && lookingProgress().isNotEmpty()) || (pluginsLoading && pluginsLoading())) startTimer (250);
     repaint();
 }
 
 int InstrumentsPage::tableTop() const                   { return margin + introHeight; }
-int InstrumentsPage::getHeightFor (int) const           { return tableTop() + headHeight + rowHeight * (int) rows.size() + 120; }
+int InstrumentsPage::getHeightFor (int) const           { return tableTop() + headHeight + rowHeight * (int) rows.size() + 230; }
 
 juce::Rectangle<int> InstrumentsPage::cell (int row, int column) const
 {
@@ -47,7 +90,7 @@ bool InstrumentsPage::canChange (int row, int column) const
     if (row < 0 || row >= (int) rows.size()) return false;
     const auto& r = rows[(size_t) row];
     return column == name || column == takeAway || (column == playsOn && (r.engine == VoiceEngine::conTimbre || r.engine == VoiceEngine::midi))
-           || (column == level && (hasLevel (r.engine) || r.engine == VoiceEngine::conTimbre));
+           || (column == level && (hasLevel (r.engine) || r.engine == VoiceEngine::conTimbre || (r.engine == VoiceEngine::midi && r.plugin.isNotEmpty())));
 }
 
 juce::Rectangle<int> InstrumentsPage::playerLine() const
@@ -58,6 +101,7 @@ juce::Rectangle<int> InstrumentsPage::playerLine() const
 void InstrumentsPage::resized()
 {
     addButton.setBounds (margin, tableTop() + headHeight + rowHeight * (int) rows.size() + 14, 190, 28);
+    updatePluginButtons();
 }
 
 void InstrumentsPage::paint (juce::Graphics& g)
@@ -77,7 +121,7 @@ void InstrumentsPage::paint (juce::Graphics& g)
                                   "(the older way, in which two sounding notes of one pitch on one voice are one note to the ePlayer). "
                                   "An instrument on the synth or on a soundfont can have a level of its own; without one "
                                   "it plays at the level of the preferences. An instrument on VSTi/MIDI goes to a MIDI port on a channel: one of Maket's own ports "
-                                  "(Maket 1 to 4, which other programs find among their MIDI inputs) or a port of this computer; without a port it is silent. The list looks after itself: a voice with a new name gets an instrument when its snippet is kept, "
+                                  "(Maket 1 to 4, which other programs find among their MIDI inputs) or a port of this computer; or it plays through a plugin that runs inside Maket, with a level of its own. Without a port or a plugin it is silent. The list looks after itself: a voice with a new name gets an instrument when its snippet is kept, "
                                   "and an instrument that Maket made goes when no voice plays on it any more. What is added or changed here stays until it is taken away. "
                                   "Click a name, a number, \"by number\" or a level to change it (the voices follow a new name); the cross takes an instrument away.")
         : juce::String ("Open a project: its instruments are listed here.");
@@ -123,10 +167,18 @@ void InstrumentsPage::paint (juce::Graphics& g)
         if (r.engine == VoiceEngine::conTimbre)             text (playsOn, "voice" + juce::String (r.number) + " of the ePlayer", Theme::text);
         else if (hasLevel (r.engine))                       text (playsOn, "inside Maket", Theme::textMuted);
         else if (r.engine == VoiceEngine::silent)           text (playsOn, "nothing: it is only shown", Theme::textMuted);
+        else if (r.engine == VoiceEngine::midi && r.plugin.isNotEmpty())       // stage 8a: a plugin inside Maket
+        {
+            const auto status = pluginStatus ? pluginStatus (r.name) : PluginStatus();
+            text (playsOn, "plugin: " + r.plugin, status.loaded ? Theme::text : Theme::textMuted);
+            if (status.words.isNotEmpty())                      text (level, status.words, status.canTryAgain ? Theme::warning : Theme::textMuted);
+            else if (r.level > maket::Project::noLevel + 1.0)   text (level, juce::String (r.level, 1) + " dB", Theme::accent);
+            else                                                text (level, "0.0 dB", Theme::textMuted);
+        }
         else if (r.engine == VoiceEngine::midi)             // stage 8d
         {
             const auto problem = r.port.isNotEmpty() && midiPortProblem ? midiPortProblem (r.port) : juce::String();
-            text (playsOn, r.port.isEmpty() ? juce::String ("no MIDI port yet") : r.port + ", channel " + juce::String (r.channel), r.port.isEmpty() ? Theme::textMuted : Theme::text);
+            text (playsOn, r.port.isEmpty() ? juce::String ("no port or plugin yet") : r.port + ", channel " + juce::String (r.channel), r.port.isEmpty() ? Theme::textMuted : Theme::text);
             if (problem.isNotEmpty()) text (level, problem, Theme::textMuted);
         }
         else                                                text (playsOn, juce::String ("a later step"), Theme::textMuted);
@@ -146,6 +198,25 @@ void InstrumentsPage::paint (juce::Graphics& g)
     {
         g.setColour (Theme::textMuted);
         g.drawText ("No instruments yet: they come with the first voices that have a name.", cell (0, name).withWidth (600).reduced (8, 0), juce::Justification::centredLeft);
+    }
+
+    // Stage 8a: the plugins of this computer.
+    {
+        const auto line = pluginsLine();
+        const auto progress = lookingProgress ? lookingProgress() : juce::String();
+        const int found = pluginChoices ? (int) pluginChoices().size() : 0;
+        const auto leftOut = pluginsLeftOut ? pluginsLeftOut() : juce::StringArray();
+        g.setColour (Theme::textMuted);
+        g.setFont (Theme::font (13.0f));
+        const int textX = line.getX() + (leftOutButton.isVisible() ? 392 : 162);
+        g.drawFittedText (progress.isNotEmpty() ? "Plugins: " + progress
+                                                : "Instrument plugins found on this computer: " + juce::String (found)
+                                                  + (found == 0 ? ". Looking takes a while the first time; each plugin is looked at in a helper, so one that crashes does not touch Maket." : "."),
+                          juce::Rectangle<int> (textX, line.getY(), line.getRight() - textX, line.getHeight()), juce::Justification::centredLeft, 2, 1.0f);
+        if (! leftOut.isEmpty() && progress.isEmpty())
+            g.drawFittedText ("Left out: " + leftOut.joinIntoString ("; "), juce::Rectangle<int> (line.getX(), line.getBottom() + 2, line.getWidth(), 30), juce::Justification::topLeft, 2, 1.0f);
+        if (loadButton.isVisible())
+            g.drawText ("This project was opened without its plugins.", loadButton.getBounds().translated (232, 0).withWidth (400), juce::Justification::centredLeft);
     }
 
     if (notice.isNotEmpty())
@@ -233,6 +304,21 @@ void InstrumentsPage::mouseDown (const juce::MouseEvent& e)
                                             : "\"" + r.name + "\" is addressed by number again from the next Play.");
                 });
             }
+            else if (c == level && r.engine == VoiceEngine::midi)
+            {
+                // Stage 8a: the level of an instrument with a plugin; or, where the plugin is not loaded, another try.
+                const auto status = pluginStatus ? pluginStatus (r.name) : PluginStatus();
+                if (status.canTryAgain)     { if (tryPluginAgain) tryPluginAgain (r.name); startTimer (250); refresh(); }
+                else if (status.loaded)
+                    ask ("The level of \"" + r.name + "\"", "In dB, from -60 to +12. Empty: 0 dB, the plugin's own level.", r.level > maket::Project::noLevel + 1.0 ? juce::String (r.level, 1) : juce::String(),
+                         [p, r] (const juce::String& typed)
+                         {
+                             const auto number = typed.upToFirstOccurrenceOf ("dB", false, true).trim().replaceCharacter (',', '.');
+                             if (number.isEmpty()) return p->setInstrumentLevel (r.name, r.engine, maket::Project::noLevel);
+                             if (! number.containsOnly ("+-0123456789.") || number.retainCharacters ("0123456789").isEmpty()) return juce::Result::fail ("A level is a number in dB, such as -12.");
+                             return p->setInstrumentLevel (r.name, r.engine, number.getDoubleValue());
+                         });
+            }
             else if (c == level)
                 ask ("The level of \"" + r.name + "\"", "In dB, from -60 to +12. Empty: the level of the preferences.", r.level > maket::Project::noLevel + 1.0 ? juce::String (r.level, 1) : juce::String(),
                      [p, r] (const juce::String& typed)
@@ -255,10 +341,37 @@ void InstrumentsPage::askMidiPort (int row)
     if (p == nullptr || row < 0 || row >= (int) rows.size()) return;
     const auto r = rows[(size_t) row];
     const auto existing = midiPorts ? midiPorts() : juce::StringArray();
-    enum { ownBase = 1, existingBase = 100, channelBase = 200, noPort = 300 };
+    enum { ownBase = 1, existingBase = 100, channelBase = 200, noPort = 300, openWindow = 400, tryAgain = 401, noPlugin = 402, pluginBase = 1000 };
+    const auto choices = pluginChoices ? pluginChoices() : std::vector<PluginChoice>();
+    const auto status = r.plugin.isNotEmpty() && pluginStatus ? pluginStatus (r.name) : PluginStatus();
 
     juce::PopupMenu menu;
-    menu.addSectionHeader ("\"" + r.name + "\" goes to");
+    // Stage 8a: a plugin inside Maket.
+    menu.addSectionHeader ("\"" + r.name + "\" plays through");
+    if (r.plugin.isNotEmpty())
+    {
+        menu.addItem (openWindow, "Open the Window of " + r.plugin, status.loaded, false);
+        if (status.canTryAgain) menu.addItem (tryAgain, "Try the Plugin Again", true, false);
+    }
+    juce::PopupMenu plugins;
+    {
+        // By maker, each maker's plugins in a menu of their own.
+        juce::StringArray makers;
+        for (const auto& choice : choices) makers.addIfNotAlreadyThere (choice.maker.isNotEmpty() ? choice.maker : juce::String ("(no maker named)"));
+        for (const auto& maker : makers)
+        {
+            juce::PopupMenu ofMaker;
+            for (size_t i = 0; i < choices.size(); ++i)
+                if ((choices[i].maker.isNotEmpty() ? choices[i].maker : juce::String ("(no maker named)")) == maker)
+                    ofMaker.addItem (pluginBase + (int) i, choices[i].name + "  (" + choices[i].format + ")", true, r.pluginDescription == choices[i].description);
+            plugins.addSubMenu (maker, ofMaker);
+        }
+    }
+    menu.addSubMenu (r.plugin.isNotEmpty() ? "Another Plugin inside Maket" : "A Plugin inside Maket", plugins, ! choices.empty());
+    if (choices.empty()) menu.addItem (97, "(no plugins found yet: \"Look for plugins\", under the list)", false, false);
+    if (r.plugin.isNotEmpty()) menu.addItem (noPlugin, "No Plugin", true, false);
+    menu.addSeparator();
+    menu.addSectionHeader ("or goes to a MIDI port");
     menu.addSectionHeader ("Maket's own ports (other programs find them among their MIDI inputs)");
     for (int i = 1; i <= maket::midi::numOwnPorts; ++i)
         menu.addItem (ownBase + i - 1, maket::midi::ownPortName (i), true, r.port == maket::midi::ownPortName (i));
@@ -276,9 +389,22 @@ void InstrumentsPage::askMidiPort (int row)
     menu.addItem (noPort, "No port (silent)", r.port.isNotEmpty(), false);
 
     juce::Component::SafePointer<InstrumentsPage> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (cell (row, playsOn))), [safe, p, r, existing] (int chosen)
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (cell (row, playsOn))), [safe, p, r, existing, choices] (int chosen)
     {
         if (safe == nullptr || chosen == 0) return;
+        // Stage 8a.
+        if (chosen == openWindow)   { if (safe->showPluginWindow) safe->showPluginWindow (r.name); return; }
+        if (chosen == tryAgain)     { if (safe->tryPluginAgain) safe->tryPluginAgain (r.name); safe->startTimer (250); safe->refresh(); return; }
+        if (chosen == noPlugin)     { safe->done (p->clearInstrumentPlugin (r.name), "\"" + r.name + "\" has no plugin any more and is silent."); return; }
+        if (chosen >= pluginBase && chosen < pluginBase + (int) choices.size())
+        {
+            const auto& choice = choices[(size_t) (chosen - pluginBase)];
+            if (choice.description == r.pluginDescription) return;
+            safe->done (p->setInstrumentPlugin (r.name, choice.name, choice.format, choice.description),
+                        "\"" + r.name + "\" plays through " + choice.name + ". Its window: click its \"Plays on\" again.");
+            safe->startTimer (250);
+            return;
+        }
         auto port = r.port;
         int channel = r.channel;
         if (chosen == noPort)                                           port.clear();

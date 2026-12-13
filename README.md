@@ -88,8 +88,9 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 7f | The synth's further timbres: five sounds beside the five waves (bell, reed, pluck, organ, pad), named in slot 1, with slot 3 as their colour | tested 12 Dec |
 | 7g | The closing test of step 7: ScAst's mixed roll on its instruments, with conTimbre and the synth, a sound alongside on the build surface, solo and mute | tested by Joost on 13 Dec: **step 7 is closed** |
 | 7h | Closing step 7: the first roll of a project counts its conTimbre voices only, so they play on the ePlayer's voices 1, 2, 3 | tested 13 Dec |
-| 8d | Step 8, plugins and MIDI. 8d, built first: an instrument on VSTi/MIDI goes to a MIDI port on a channel (Maket's own ports "Maket 1" to "Maket 4", or a port of the Mac); its notes play on the nearest key, slot 2 as controller 1 and slot 3 as controller 11 | built 13 Dec |
-| 8 | Plugins and MIDI: MIDI ports (8d, built), then plugins inside Maket (8a), exact pitch (8b), the routing table (8c), the closing test (8e) | under way |
+| 8d | Step 8, plugins and MIDI. 8d, built first: an instrument on VSTi/MIDI goes to a MIDI port on a channel (Maket's own ports "Maket 1" to "Maket 4", or a port of the Mac); its notes play on the nearest key, slot 2 as controller 1 and slot 3 as controller 11 | tested 13 Dec |
+| 8a | An instrument on VSTi/MIDI plays through a plugin inside Maket (Audio Unit or VST3): Maket finds the plugins with a helper, the plugin is chosen on the page Instruments, has its own window, a level, and settings kept with the project; what is written down so that a plugin that brings Maket down is known at the next start | built 13 Dec |
+| 8 | Plugins and MIDI: MIDI ports (8d) and plugins inside Maket (8a) are built; then exact pitch (8b), the routing table (8c), the closing test (8e) | under way |
 | 9 | BPF snippets: curve editor, curves on the surface, baking into slots | |
 | 10 | Edition: editing commands and scripting | |
 | 11 | Quantize, musical time and MusicXML export: quantizer, engraved preview | |
@@ -2338,6 +2339,49 @@ Not in this stage: plugins inside Maket; pitch bend; the routing table, slot 1 a
 2. The checklist "Stage 8d" in the Claude doc "Maket — step 8: plugins and MIDI, sign-off checklists".
 
 Tried on the virtual screen here: the page Instruments with its menu for a VSTi/MIDI instrument; the choice kept in the project's file; a play of ScAst's mixed roll with the notice of what stays silent. **Not tried: a real port.** The cloud machine has no MIDI system, so making "Maket 1" fails there (the row then says "the port could not be made", which is how that failure looks). Whether the ports appear in other programs on the Mac, and whether the notes arrive in time, only your Mac can show.
+
+### After the test of 8d (13 Dec)
+
+All rows OK on Joost's Mac: Maket's own ports appear in other programs, notes and controllers arrive. The MIDI comes slightly late against conTimbre, by an amount that depends on the receiving plugin; Joost adjusts that on the receiving side, and no delay per port is built. The channel after the port and 10 ms between controller values stay as they are.
+
+His words on the talk "plugins inside Maket, or apart from it": the ports first, so that MIDI voices are usable through another host (done); then plugins inside Maket, behind one doorway in the code, with the four failsafes named; running plugins apart from Maket moves to a later stage at the end; after an unexpected close Maket asks first.
+
+## Using stage 8a
+
+An instrument on VSTi/MIDI can now play through a plugin that runs inside Maket, in place of a MIDI port.
+
+**Finding the plugins.** Utilities > Instruments, at the bottom of the page: **Look for plugins**. Maket lists the Audio Units and VST3 plugins of the Mac and looks at each one that it does not know yet. This takes a while the first time (the line beside the button says how far it is) and can be stopped; what was found so far is kept, and a later look goes on with the rest. Maket does not look by itself at a start.
+
+- *The helper.* Looking at a plugin means letting its code run for a moment, which is where plugins crash most. So each plugin is looked at by a helper: Maket's own program started a second time, without a window, for that one plugin. A plugin that crashes or keeps the helper busy for more than 90 seconds takes only the helper with it; it is **left out**, named with the reason under the button, and not looked at again until you press "Look again at the … left out".
+- What was found is kept beside the preferences (`plugins-found.xml`), not in a project.
+
+**Giving an instrument its plugin.** Click the instrument's "Plays on". The menu now begins with "A Plugin inside Maket": the instruments found, by maker, each with its kind (AU or VST3). Below it the MIDI ports, as before; an instrument has the one or the other. The row then says "plugin:" and the plugin's name, and beside it "loading…" until it is in.
+
+- **Its window:** click "Plays on" again, "Open the Window of …". A plugin without a window of its own gets a plain panel of its dials.
+- **Its level:** the column beside it, in dB (0 dB when nothing is set); click to change.
+- **Its settings** (the sound you set in its window) belong to the instrument and are kept in the project's folder `Plugins`, one file per instrument. They are written when you close the plugin's window, before every Play, when the project closes and when Maket quits.
+- **Every instrument has a plugin of its own:** two instruments on the same plugin are two copies, each with its own sound.
+- **On another Mac** without the plugin the row says "not on this computer"; the instrument is silent and its kept settings are left alone.
+
+**The notice after Play** now also names an instrument whose plugin is not loaded, and says "No port or plugin yet" for an instrument that has neither.
+
+**What plays.** The same as on a port (stage 8d): notes on the nearest key with their velocity, slot 2 as controller 1, slot 3 as controller 11, on channel 1 of the plugin. **Exact pitch is still to come** (8b). The plugin's sound is Maket's own sound: it needs Audio on (Play turns it on), goes through the "Synth timing" delay as the synth does, and its notes land on their exact sample.
+
+**When a plugin brings Maket down.** A plugin runs inside Maket, so a plugin that crashes takes Maket with it. What Maket does about it:
+
+- Plugins are loaded one at a time, and before each one Maket writes down which. If it goes down while loading, the next start says so and names the plugin, and that plugin stays **switched off** for that instrument until you click its row (the column beside "Plays on") to try it again.
+- After any unexpected end the next start **asks first**: it says what is known (the plugin that was loading; the plugin windows that were open) and offers the project that was open: "Open It", "Open It without Its Plugins", "Not Now".
+- A project opened **without its plugins** shows a button "Load this project's plugins" on the page Instruments. Holding the Option key while a project opens does the same without a crash before.
+- Your rolls are on disk after every change, and the plugins' settings as said above: a crash costs the open windows and no work.
+
+Not in this stage: pitch bend (8b); the routing table, slot 1 and the lanes (8c); plugins apart from Maket (a later stage at the end).
+
+### Testing stage 8a
+
+1. `git pull`, then `./build.sh` and `./build.sh tests`; the tests should end with "All 445 checks passed"; please push the report. Section 38 is new, with four rows: the project's side, the rack that gives a plugin its notes at their sample, the transport's way to it, and the notes that name a plugin after a crash. **The first build takes longer than usual**: the code that hosts plugins is large.
+2. The checklist "Stage 8a" in the Claude doc "Maket — step 8: plugins and MIDI, sign-off checklists".
+
+Tried here, on the virtual screen, with a small test instrument of our own (a VST3 built outside the repository, the only plugin that machine has): the helper found it; it was chosen for an instrument, loaded, and showed its window; a dial was turned, Maket quit, and at the next start the dial stood where it was left; Maket was ended abruptly with the window open, and the next start asked first and named the window; the test instrument was made to crash while being loaded, Maket went down, and the next start named it and kept it switched off until it was asked for again; it was made to crash while being looked at, and was left out with the reason while Maket carried on. **Not tried:** any Audio Unit (they exist on a Mac only), any plugin of yours, and nothing was listened to.
 
 ## The repository
 

@@ -1487,8 +1487,16 @@ void EditionPage::applyProjectTable()
 
 bool EditionPage::anyVoiceOnSynth() const
 {
+    bool anyMidi = false;
     for (auto e : transport.getEngines())
+    {
         if (e == maket::playing::VoiceEngine::synth || e == maket::playing::VoiceEngine::soundfont) return true;      // (both sound from Maket itself)
+        anyMidi = anyMidi || e == maket::playing::VoiceEngine::midi;
+    }
+    // Stage 8a: a plugin inside Maket is Maket's own sound too.
+    if (anyMidi && projectMidiDestinations)
+        for (const auto& entry : projectMidiDestinations())
+            if (maket::midi::isPluginPort (entry.second.port)) return true;
     return false;
 }
 
@@ -1545,6 +1553,7 @@ void EditionPage::startPlaying (double from, bool follow, const maket::Roll* onl
     transport.setInstrumentLevels (projectInstrumentLevels ? projectInstrumentLevels() : maket::InstrumentLevels());
     transport.setVoicesByPitch (projectVoicesByPitch ? projectVoicesByPitch() : juce::StringArray());
     transport.setMidiOut (midiOut ? midiOut() : nullptr);                                                              // stage 8d
+    transport.setPlugins (plugins ? plugins() : nullptr);                                                              // stage 8a
     transport.setMidiDestinations (projectMidiDestinations ? projectMidiDestinations() : maket::midi::Destinations());
     openAudioIfNeeded();
     const auto audioProblem = notice;
@@ -1565,20 +1574,28 @@ void EditionPage::startPlaying (double from, bool follow, const maket::Roll* onl
     if (! transport.unknownVoices().isEmpty())
         silent.add ("Not in the project's instruments on conTimbre: " + transport.unknownVoices().joinIntoString (", "));
     if (! transport.voicesWithoutPort().isEmpty())           // stage 8d
-        silent.add ("No MIDI port yet: " + transport.voicesWithoutPort().joinIntoString (", "));
-    if (transport.numMidiMessages() > 0 && midiPortProblem && projectMidiDestinations)
+        silent.add ("No port or plugin yet: " + transport.voicesWithoutPort().joinIntoString (", "));
+    if (transport.numMidiMessages() > 0 && projectMidiDestinations)
     {
-        juce::StringArray closed;
+        juce::StringArray closed, notLoaded;
+        auto* rack = plugins ? plugins() : nullptr;
         for (const auto& entry : projectMidiDestinations())
-            if (midiPortProblem (entry.second.port).isNotEmpty()) closed.addIfNotAlreadyThere (entry.second.port);
+        {
+            if (maket::midi::isPluginPort (entry.second.port))      // stage 8a
+            {
+                if (rack == nullptr || ! rack->has (entry.first)) notLoaded.addIfNotAlreadyThere (entry.first);
+            }
+            else if (midiPortProblem && midiPortProblem (entry.second.port).isNotEmpty()) closed.addIfNotAlreadyThere (entry.second.port);
+        }
         if (! closed.isEmpty()) silent.add ("MIDI port not open: " + closed.joinIntoString (", "));
+        if (! notLoaded.isEmpty()) silent.add ("Plugin not loaded: " + notLoaded.joinIntoString (", "));
     }
     // Stage 4g.2: a voice on the soundfont engine without a soundfont in the project is silent; say so.
     if (auto* fonts = synth.soundfonts())
         if (fonts->fileNames().isEmpty() && std::find (transport.getEngines().begin(), transport.getEngines().end(), maket::playing::VoiceEngine::soundfont) != transport.getEngines().end())
             silent.add (juce::String::fromUTF8 ("No soundfont in this project (Import\xe2\x80\xa6 a .sf2 file)"));
     if (! silent.isEmpty())
-        setNotice ("Silent. " + silent.joinIntoString (juce::String::fromUTF8 ("  \xc2\xb7  ")) + (transport.unknownVoices().isEmpty() && transport.voicesWithoutPort().isEmpty() ? "" : "  (Utilities > Instruments)"), true);
+        setNotice ("Silent. " + silent.joinIntoString (juce::String::fromUTF8 ("  \xc2\xb7  ")) + (silent.size() == 1 && silent[0].startsWith ("No soundfont") ? "" : "  (Utilities > Instruments)"), true);
     if (! follow) view.setPlayhead (cursor);        // prescheduled: the playhead stays where play began
     startTimer (follow ? 33 : 200);                 // prescheduled: only to keep a loop supplied and to notice the end
     updateBar();

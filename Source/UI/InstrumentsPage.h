@@ -7,13 +7,16 @@
 // Stage 7e: above the list the address of the project's ePlayer; per conTimbre instrument how its notes are
 // addressed (by number, the standard, or by pitch).
 // Stage 8d: an instrument on VSTi/MIDI goes to a MIDI port on a channel, chosen from a menu in "Plays on".
+// Stage 8a: or it plays through a plugin inside Maket, chosen from the same menu; under the list the page looks
+// for the plugins of this computer. The page knows nothing of plugins itself: it asks through the functions below.
 
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "../Model/Project.h"
 
-class InstrumentsPage : public juce::Component
+class InstrumentsPage : public juce::Component,
+                        private juce::Timer
 {
 public:
     InstrumentsPage();
@@ -30,6 +33,31 @@ public:
     std::function<juce::StringArray()> midiPorts;
     std::function<juce::String (const juce::String& port)> midiPortProblem;
 
+    // --- Stage 8a: plugins inside Maket ---
+    struct PluginChoice { juce::String name, maker, format, description; };
+    struct PluginStatus
+    {
+        juce::String words;         // what there is to say when the plugin is not simply loaded
+        bool loaded = false;        // it sounds
+        bool canTryAgain = false;   // switched off after a crash, or it failed
+    };
+    /** The instrument plugins found on this computer, in the order they are to be offered. */
+    std::function<std::vector<PluginChoice>()> pluginChoices;
+    std::function<PluginStatus (const juce::String& instrument)> pluginStatus;
+    std::function<void (const juce::String& instrument)> showPluginWindow;
+    std::function<void (const juce::String& instrument)> tryPluginAgain;
+    /** Looks for plugins (`alsoLeftOut`: those left out before are tried again); and stops looking. */
+    std::function<void (bool alsoLeftOut)> lookForPlugins;
+    std::function<void()> stopLooking;
+    /** In words while looking; empty when not. */
+    std::function<juce::String()> lookingProgress;
+    std::function<juce::StringArray()> pluginsLeftOut;
+    /** The project was opened without its plugins; and "load them". */
+    std::function<bool()> pluginsHeld;
+    std::function<void()> loadHeldPlugins;
+    /** A plugin is being loaded. */
+    std::function<bool()> pluginsLoading;
+
     /** Reads the list again (the page was shown, a project was opened or closed, a roll was kept). */
     void refresh();
 
@@ -43,7 +71,10 @@ private:
     enum Column { name = 0, engine, playsOn, level, usedBy, takeAway, numColumns };     // (level: for a conTimbre instrument, how its notes are addressed)
     juce::Rectangle<int> playerLine() const;        // stage 7e: the ePlayer's address, above the table
     void askPlayerAddress();
-    void askMidiPort (int row);         // stage 8d
+    void askMidiPort (int row);         // stage 8d; with the plugins of stage 8a
+    void timerCallback() override;      // while plugins are looked for or loaded, the page shows how far it is
+    juce::Rectangle<int> pluginsLine() const;
+    void updatePluginButtons();
     juce::Rectangle<int> cell (int row, int column) const;
     int tableTop() const;
     bool canChange (int row, int column) const;
@@ -56,4 +87,5 @@ private:
     juce::String notice;
     bool noticeIsProblem = false;
     juce::TextButton addButton;
+    juce::TextButton lookButton, leftOutButton, loadButton;        // stage 8a
 };

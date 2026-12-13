@@ -3,16 +3,28 @@
 
 #include <JuceHeader.h>
 #include "MainComponent.h"
+#include "Plugins/PluginCatalogue.h"
 
 class MaketApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override    { return JUCE_APPLICATION_NAME_STRING; }
     const juce::String getApplicationVersion() override { return JUCE_APPLICATION_VERSION_STRING; }
-    bool moreThanOneInstanceAllowed() override          { return false; }
+    /** One Maket at a time; but the helper that looks at a plugin (stage 8a) is Maket started a second time. */
+    bool moreThanOneInstanceAllowed() override          { return PluginCatalogue::isHelperCommand (getCommandLineParameterArray()); }
 
     void initialise (const juce::String& commandLine) override
     {
+        // Stage 8a: started as the helper, Maket looks at one plugin, writes down what it is and ends, without a
+        // window and without touching anything of the real Maket. A plugin that crashes takes only this helper.
+        if (PluginCatalogue::isHelperCommand (getCommandLineParameterArray()))
+        {
+           #if JUCE_MAC
+            juce::Process::setDockIconVisible (false);
+           #endif
+            PluginCatalogue::runHelper (getCommandLineParameterArray(), [] { juce::JUCEApplicationBase::quit(); });
+            return;
+        }
         mainWindow = std::make_unique<MainWindow> (getApplicationName());
         openFromCommandLine (commandLine);
     }
