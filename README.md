@@ -89,7 +89,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 7g | The closing test of step 7: ScAst's mixed roll on its instruments, with conTimbre and the synth, a sound alongside on the build surface, solo and mute | tested by Joost on 13 Dec: **step 7 is closed** |
 | 7h | Closing step 7: the first roll of a project counts its conTimbre voices only, so they play on the ePlayer's voices 1, 2, 3 | tested 13 Dec |
 | 8d | Step 8, plugins and MIDI. 8d, built first: an instrument on VSTi/MIDI goes to a MIDI port on a channel (Maket's own ports "Maket 1" to "Maket 4", or a port of the Mac); its notes play on the nearest key, slot 2 as controller 1 and slot 3 as controller 11 | tested 13 Dec |
-| 8a | An instrument on VSTi/MIDI plays through a plugin inside Maket (Audio Unit or VST3): Maket finds the plugins with a helper, the plugin is chosen on the page Instruments, has its own window, a level, and settings kept with the project; what is written down so that a plugin that brings Maket down is known at the next start | built 13 Dec |
+| 8a | An instrument on VSTi/MIDI plays through a plugin inside Maket (Audio Unit or VST3): Maket finds the plugins with a helper, the plugin is chosen on the page Instruments, has its own window, a level, and settings kept with the project; what is written down so that a plugin that brings Maket down is known at the next start | tested 13 Dec |
+| 8a.1 | The MIDI channel of an instrument with a plugin, chosen as for a port; several instruments can play through one plugin, each on its channel | built 13 Dec |
 | 8 | Plugins and MIDI: MIDI ports (8d) and plugins inside Maket (8a) are built; then exact pitch (8b), the routing table (8c), the closing test (8e) | under way |
 | 9 | BPF snippets: curve editor, curves on the surface, baking into slots | |
 | 10 | Edition: editing commands and scripting | |
@@ -2386,6 +2387,28 @@ Tried here, on the virtual screen, with a small test instrument of our own (a VS
 ### After the first build of 8a on the Mac (13 Dec)
 
 The tests built and passed, but the app did not link: `Undefined symbols … _OBJC_CLASS_$_AUGenericView`. That is the plain panel macOS gives an Audio Unit without a window of its own; it lives in the Mac's CoreAudioKit framework, which the build did not name. (Trajet gets it through another JUCE module that Maket does not use; the cloud machine builds no Audio Unit code, so it could not show there.) The framework is now linked by name. Nothing else changed: `git pull`, then `./build.sh`.
+
+### After the test of 8a (13 Dec)
+
+With the framework linked the app built on Joost's Mac, and every row he tried was OK: his plugins are found, load, show their windows, sound, and keep their settings. His calls: a plugin's window opens only when asked; keys stay with the plugin's window while it is in front; looking only by the button, and 0 dB as a plugin's starting level, stay as built. (Rows 15 and 17, the forced quit and the Option key, have no verdict yet.)
+
+One remark, built as stage 8a.1: a plugin needs a choice of MIDI channel as a port has, because a player such as Sine carries a different instrument on every channel.
+
+## Using stage 8a.1
+
+- **A channel for a plugin.** In the menu of "Plays on", "On channel" now works for an instrument with a plugin as it does for one on a port: Maket sends its notes and controllers into the plugin on that channel. The row shows it: "SINE Player, ch 3".
+- **One plugin for several instruments.** The same menu has "The Plugin of Another Instrument": it lists the instruments that have a plugin of their own. An instrument that chooses one plays through that plugin, on its own channel, in place of a port or a plugin of its own. So one Sine Player, loaded once for the instrument "violin" on channel 1, can also play "viola" on channel 2 and "cello" on channel 3. The row says "plugin of violin, ch 2".
+  - The plugin, its window, its settings and its level stay with the instrument that owns it; the others' menu opens the same window.
+  - A sharing instrument gets the lowest channel that nobody on that plugin uses yet; "On channel" changes it.
+  - When the owner's plugin goes (another plugin, "No Plugin", a port, or the instrument itself is taken away), the instruments that played through it have none and are silent, and say so. When the owner is renamed they follow.
+- Exact pitch is still to come (8b); its talk is laid out in the proposal doc under "Before stage 8b".
+
+### Testing stage 8a.1
+
+1. `git pull`, then `./build.sh` and `./build.sh tests`; the tests should end with "All 446 checks passed"; please push the report. One row is new in section 38.
+2. The checklist "Stage 8a.1" in the Claude doc "Maket — step 8: plugins and MIDI, sign-off checklists".
+
+Tried here on the virtual screen with the test instrument: the channel in the menu and in the row, a second instrument playing through the first one's plugin, and what the project's file keeps. In code: both instruments' notes reach the one plugin, each on its channel. Not tried: a plugin that really holds different instruments on its channels, which only your Sine Player or Kontakt can show.
 
 ## The repository
 

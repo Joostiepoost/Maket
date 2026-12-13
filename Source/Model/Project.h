@@ -115,6 +115,7 @@ public:
         juce::String plugin;                // stage 8a, VSTi/MIDI: the name of its plugin inside Maket (empty: none)
         juce::String pluginFormat;          //                      "AudioUnit", "VST3"
         juce::String pluginDescription;     //                      what the plugin's format needs to find it again (XML text)
+        juce::String pluginOf;              // stage 8a.1, VSTi/MIDI: it plays through the plugin of this other instrument (empty: not)
     };
     static constexpr double noLevel = Note::noPlayLevel;
     /** Those on conTimbre by their number, then the others by name. */
@@ -144,8 +145,17 @@ public:
         The plugin's own settings are not in project.json: they are a file per instrument in the project's folder
         Plugins (`pluginStateFile`), written by the app. */
     juce::Result setInstrumentPlugin (const juce::String& name, const juce::String& plugin, const juce::String& format, const juce::String& description);
-    /** Takes the plugin from the instrument, and its settings file with it. */
+    /** Takes the plugin from the instrument, and its settings file with it. Instruments that played through it
+        (`setInstrumentPluginOf`) are left without a plugin. Also ends an instrument's playing through another's plugin. */
     juce::Result clearInstrumentPlugin (const juce::String& name);
+
+    /** Stage 8a.1. The MIDI channel (1 to 16) an instrument on VSTi/MIDI sends on: to its port, or into its plugin.
+        A plugin such as the Sine Player carries a different instrument on every channel. */
+    juce::Result setInstrumentChannel (const juce::String& name, int channel);
+    /** Stage 8a.1. The instrument plays through the plugin that another instrument (`owner`) has, on a channel of its
+        own, in place of a port or a plugin of its own: several of Maket's instruments then share one plugin, each on
+        its channel. The plugin, its settings, its window and its level stay the owner's. */
+    juce::Result setInstrumentPluginOf (const juce::String& name, const juce::String& owner, int channel);
     juce::File pluginsFolder() const                        { return folder.getChildFile ("Plugins"); }
     juce::File pluginStateFile (const juce::String& instrumentName) const;
     /** For playing: the levels in dB that are set for instruments with a plugin, by name. */
@@ -286,7 +296,10 @@ private:
         juce::String port;      // stage 8d, VSTi/MIDI
         int channel = 1;
         juce::String plugin, pluginFormat, pluginDescription;       // stage 8a, VSTi/MIDI
+        juce::String pluginOf;                                      // stage 8a.1: the instrument whose plugin it plays through
     };
+    /** The instruments that played through `owner`'s plugin have none any more (the owner's plugin went). */
+    void dropSharersOf (const juce::String& owner);
     std::vector<OwnInstrument> ownInstruments;      // stage 7a: those that are not on conTimbre
     OwnInstrument* ownInstrument (const juce::String& name, slots::VoiceEngine engine);
     juce::StringArray byPitchNames;                 // stage 7e: the conTimbre instruments addressed by pitch

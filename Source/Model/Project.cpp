@@ -89,6 +89,7 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
                     one.pluginDescription = plugin.getProperty ("description", "").toString();
                     if (one.plugin.isNotEmpty()) one.port.clear();
                 }
+                if (one.plugin.isEmpty() && one.port.isEmpty()) one.pluginOf = kept.getProperty ("pluginOf", "").toString().trim();     // stage 8a.1
             }
             if (one.name.isNotEmpty() && one.engine != slots::VoiceEngine::conTimbre && result.ownInstrument (one.name, one.engine) == nullptr)
                 result.ownInstruments.push_back (one);
@@ -271,6 +272,7 @@ std::vector<Project::Instrument> Project::getInstruments() const
         listed.plugin = one.plugin;
         listed.pluginFormat = one.pluginFormat;
         listed.pluginDescription = one.pluginDescription;
+        listed.pluginOf = one.pluginOf;
         list.push_back (std::move (listed));
     }
     for (auto& instrument : list)
@@ -335,7 +337,11 @@ juce::Result Project::removeInstrument (const juce::String& name, slots::VoiceEn
     {
         const auto* one = ownInstrument (name, engine);
         if (one == nullptr) return juce::Result::fail ("There is no such instrument.");
-        if (one->plugin.isNotEmpty()) pluginStateFile (one->name).deleteFile();        // stage 8a: its plugin's settings go with it
+        if (one->plugin.isNotEmpty())           // stage 8a: its plugin's settings go with it, and those who played through it lose it
+        {
+            pluginStateFile (one->name).deleteFile();
+            if (engine == slots::VoiceEngine::midi) dropSharersOf (one->name);
+        }
         ownInstruments.erase (ownInstruments.begin() + (one - ownInstruments.data()));
     }
     byHand.removeString (handKey (name, engine));
@@ -365,6 +371,9 @@ juce::Result Project::renameInstrument (const juce::String& name, slots::VoiceEn
             pluginStateFile (newName).deleteFile();
             pluginStateFile (one->name).moveFileTo (pluginStateFile (newName));
         }
+        if (engine == slots::VoiceEngine::midi)             // stage 8a.1: those who play through its plugin follow the name
+            for (auto& other : ownInstruments)
+                if (other.engine == slots::VoiceEngine::midi && other.pluginOf == one->name) other.pluginOf = newName;
         one->name = newName;
     }
     byHand.removeString (handKey (name, engine));
@@ -530,7 +539,49 @@ juce::Result Project::setInstrumentPort (const juce::String& name, const juce::S
         pluginStateFile (one->name).deleteFile();
         one->plugin.clear(); one->pluginFormat.clear(); one->pluginDescription.clear();
         one->level = noLevel;
+        dropSharersOf (one->name);
     }
+    if (one->port.isNotEmpty()) one->pluginOf.clear();              // stage 8a.1: a port in place of another's plugin
+    markByHand (name, slots::VoiceEngine::midi);
+    return writeProjectFile();
+}
+
+void Project::dropSharersOf (const juce::String& owner)
+{
+    for (auto& other : ownInstruments)
+        if (other.engine == slots::VoiceEngine::midi && other.pluginOf == owner) other.pluginOf.clear();
+}
+
+juce::Result Project::setInstrumentChannel (const juce::String& name, int channel)
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    auto* one = ownInstrument (name, slots::VoiceEngine::midi);
+    if (one == nullptr) return juce::Result::fail ("There is no such instrument on VSTi/MIDI.");
+    if (channel < 1 || channel > 16) return juce::Result::fail ("A MIDI channel is a number from 1 to 16.");
+    one->channel = channel;
+    markByHand (name, slots::VoiceEngine::midi);
+    return writeProjectFile();
+}
+
+juce::Result Project::setInstrumentPluginOf (const juce::String& name, const juce::String& owner, int channel)
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    auto* one = ownInstrument (name, slots::VoiceEngine::midi);
+    if (one == nullptr) return juce::Result::fail ("There is no such instrument on VSTi/MIDI.");
+    const auto* other = ownInstrument (owner, slots::VoiceEngine::midi);
+    if (other == nullptr || other->plugin.isEmpty()) return juce::Result::fail ("\"" + owner + "\" has no plugin of its own to play through.");
+    if (other == one) return juce::Result::fail ("An instrument cannot play through its own plugin as another's.");
+    if (channel < 1 || channel > 16) return juce::Result::fail ("A MIDI channel is a number from 1 to 16.");
+    if (one->plugin.isNotEmpty())           // its own plugin goes, and with it whoever played through that
+    {
+        pluginStateFile (one->name).deleteFile();
+        one->plugin.clear(); one->pluginFormat.clear(); one->pluginDescription.clear();
+        dropSharersOf (one->name);
+    }
+    one->level = noLevel;
+    one->port.clear();
+    one->pluginOf = other->name;
+    one->channel = channel;
     markByHand (name, slots::VoiceEngine::midi);
     return writeProjectFile();
 }
@@ -552,6 +603,7 @@ juce::Result Project::setInstrumentPlugin (const juce::String& name, const juce:
     one->pluginFormat = format.trim();
     one->pluginDescription = description;
     one->port.clear();
+    one->pluginOf.clear();
     markByHand (name, slots::VoiceEngine::midi);
     return writeProjectFile();
 }
@@ -561,8 +613,13 @@ juce::Result Project::clearInstrumentPlugin (const juce::String& name)
     if (! isOpen()) return juce::Result::fail ("No project is open.");
     auto* one = ownInstrument (name, slots::VoiceEngine::midi);
     if (one == nullptr) return juce::Result::fail ("There is no such instrument on VSTi/MIDI.");
-    pluginStateFile (one->name).deleteFile();
+    if (one->plugin.isNotEmpty())
+    {
+        pluginStateFile (one->name).deleteFile();
+        dropSharersOf (one->name);
+    }
     one->plugin.clear(); one->pluginFormat.clear(); one->pluginDescription.clear();
+    one->pluginOf.clear();
     one->level = noLevel;
     return writeProjectFile();
 }
@@ -581,8 +638,12 @@ midi::Destinations Project::midiDestinations() const
     for (const auto& one : ownInstruments)
     {
         if (one.engine != slots::VoiceEngine::midi) continue;
-        if (one.plugin.isNotEmpty())    destinations[one.name] = { midi::pluginPort (one.name), 1 };        // stage 8a
+        if (one.plugin.isNotEmpty())    destinations[one.name] = { midi::pluginPort (one.name), one.channel };          // stage 8a; its channel: 8a.1
         else if (one.port.isNotEmpty()) destinations[one.name] = { one.port, one.channel };
+        else if (one.pluginOf.isNotEmpty())                                                                              // stage 8a.1: through another's plugin
+            for (const auto& owner : ownInstruments)
+                if (owner.engine == slots::VoiceEngine::midi && owner.name == one.pluginOf && owner.plugin.isNotEmpty())
+                    destinations[one.name] = { midi::pluginPort (owner.name), one.channel };
     }
     return destinations;
 }
@@ -633,10 +694,11 @@ juce::Result Project::writeProjectFile() const
         kept->setProperty ("engine", slots::engineId (one.engine));
         if (one.level > noLevel + 1.0) kept->setProperty ("level", one.level);
         if (one.engine == slots::VoiceEngine::midi && one.port.isNotEmpty())       // stage 8d
-        {
             kept->setProperty ("port", one.port);
+        if (one.engine == slots::VoiceEngine::midi && one.pluginOf.isNotEmpty())   // stage 8a.1
+            kept->setProperty ("pluginOf", one.pluginOf);
+        if (one.engine == slots::VoiceEngine::midi && (one.port.isNotEmpty() || one.plugin.isNotEmpty() || one.pluginOf.isNotEmpty()))
             kept->setProperty ("channel", one.channel);
-        }
         if (one.engine == slots::VoiceEngine::midi && one.plugin.isNotEmpty())     // stage 8a
         {
             auto* plugin = new juce::DynamicObject();

@@ -121,6 +121,64 @@ void testPlugins (const juce::File& work)
         project = std::move (again);
     }
 
+    // --- Stage 8a.1: a channel for a plugin, and one plugin for several instruments ---
+    {
+        // "strings" has the plugin Test Tone; "keys" goes to the port Maket 2 on channel 3.
+        bool ok = project.midiDestinations().at ("strings").channel == 1
+                  && project.setInstrumentChannel ("strings", 4).wasOk() && project.midiDestinations().at ("strings") == maket::midi::Destination { maket::midi::pluginPort ("strings"), 4 }
+                  && project.setInstrumentChannel ("strings", 0).failed() && project.setInstrumentChannel ("strings", 17).failed()
+                  && project.setInstrumentChannel ("lead", 2).failed()                       // on the synth
+                  && project.setInstrumentChannel ("keys", 5).wasOk() && project.midiDestinations().at ("keys") == maket::midi::Destination { "Maket 2", 5 };
+        // "keys" plays through the plugin of "strings", on channel 2: one plugin, two instruments, two channels.
+        ok = ok && project.setInstrumentPluginOf ("keys", "strings", 2).wasOk()
+                && project.midiDestinations().at ("keys") == maket::midi::Destination { maket::midi::pluginPort ("strings"), 2 }
+                && project.setInstrumentPluginOf ("keys", "keys", 2).failed() && project.setInstrumentPluginOf ("keys", "lead", 2).failed()
+                && project.setInstrumentPluginOf ("strings", "keys", 2).failed()            // "keys" has no plugin of its own
+                && project.setInstrumentLevel ("keys", VoiceEngine::midi, -6.0).failed();   // the level is the plugin's, set with its owner
+        // Kept with the project; the owner's new name is followed.
+        maket::Project again;
+        juce::StringArray said;
+        ok = ok && maket::Project::open (folder, again, said).wasOk() && again.midiDestinations() == project.midiDestinations();
+        bool listed = false;
+        for (const auto& one : again.getInstruments())
+            listed = listed || (one.name == "keys" && one.pluginOf == "strings" && one.channel == 2 && one.plugin.isEmpty() && one.port.isEmpty());
+        ok = ok && listed && again.renameInstrument ("strings", VoiceEngine::midi, "violins").wasOk()
+                && again.midiDestinations().at ("keys") == maket::midi::Destination { maket::midi::pluginPort ("violins"), 2 }
+                && again.renameInstrument ("violins", VoiceEngine::midi, "strings").wasOk();
+
+        // Played: both instruments' notes reach the one plugin, each on its channel.
+        maket::PluginRack rack;
+        auto shared = std::make_shared<MadeUp>();
+        rack.prepare (48000.0, 480);
+        rack.set ("strings", shared);
+        maket::OscScheduler osc;
+        maket::Transport transport (osc, 32);
+        transport.setRoll (roll);
+        transport.setVoiceTable (again.getVoices());
+        transport.setMidiDestinations (again.midiDestinations());
+        transport.setPlugins (&rack);
+        juce::String problem;
+        const bool began = transport.play (0.0, 442.0, problem);
+        rack.render (nullptr, nullptr, 480, transport.clockStartOfPlay());
+        transport.stop();
+        const bool together = began && shared->got == juce::StringArray { "0/0 note on 60 90 ch 4", "0/0 note on 67 80 ch 2" } && transport.voicesWithoutPort().isEmpty();
+
+        // The owner's plugin goes: whoever played through it has none, and is silent.
+        ok = ok && again.clearInstrumentPlugin ("strings").wasOk() && again.midiDestinations().empty();
+        bool dropped = false;
+        for (const auto& one : again.getInstruments()) dropped = dropped || (one.name == "keys" && one.pluginOf.isEmpty());
+        // A port in place of another's plugin; and ending the sharing by "no plugin".
+        ok = ok && dropped && project.setInstrumentPort ("keys", "Maket 2", 3).wasOk() && project.midiDestinations().at ("keys") == maket::midi::Destination { "Maket 2", 3 }
+                && project.setInstrumentPluginOf ("keys", "strings", 2).wasOk() && project.clearInstrumentPlugin ("keys").wasOk() && project.midiDestinations().count ("keys") == 0
+                && project.midiDestinations().count ("strings") == 1;
+        ok = ok && project.setInstrumentChannel ("strings", 1).wasOk() && project.setInstrumentPort ("keys", "Maket 2", 3).wasOk();        // (as the rows below expect)
+        checkRow (ok && together,
+                  "An instrument with a plugin sends on the channel it is given (1 to 16), as one on a port does. A second instrument can play through the first one's plugin on a channel of its own: "
+                  "the notes of both then reach the one plugin, each on its channel. The sharing is kept in the project's file and follows the owner's new name; "
+                  "when the owner's plugin goes, the instrument that played through it has none. The level stays the plugin's, set with its owner");
+        if (! together) line ("| (the plugin got: " + shared->got.joinIntoString ("; ") + " / " + problem + ") | |");
+    }
+
     // --- The rack: MIDI at its sample, the sound at its level ---
     {
         maket::PluginRack rack;

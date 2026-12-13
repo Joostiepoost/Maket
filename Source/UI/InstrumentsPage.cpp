@@ -121,7 +121,7 @@ void InstrumentsPage::paint (juce::Graphics& g)
                                   "(the older way, in which two sounding notes of one pitch on one voice are one note to the ePlayer). "
                                   "An instrument on the synth or on a soundfont can have a level of its own; without one "
                                   "it plays at the level of the preferences. An instrument on VSTi/MIDI goes to a MIDI port on a channel: one of Maket's own ports "
-                                  "(Maket 1 to 4, which other programs find among their MIDI inputs) or a port of this computer; or it plays through a plugin that runs inside Maket, with a level of its own. Without a port or a plugin it is silent. The list looks after itself: a voice with a new name gets an instrument when its snippet is kept, "
+                                  "(Maket 1 to 4, which other programs find among their MIDI inputs) or a port of this computer; or it plays through a plugin that runs inside Maket, with a level of its own, on a channel you choose; several instruments can play through one plugin, each on its channel. Without a port or a plugin it is silent. The list looks after itself: a voice with a new name gets an instrument when its snippet is kept, "
                                   "and an instrument that Maket made goes when no voice plays on it any more. What is added or changed here stays until it is taken away. "
                                   "Click a name, a number, \"by number\" or a level to change it (the voices follow a new name); the cross takes an instrument away.")
         : juce::String ("Open a project: its instruments are listed here.");
@@ -170,10 +170,16 @@ void InstrumentsPage::paint (juce::Graphics& g)
         else if (r.engine == VoiceEngine::midi && r.plugin.isNotEmpty())       // stage 8a: a plugin inside Maket
         {
             const auto status = pluginStatus ? pluginStatus (r.name) : PluginStatus();
-            text (playsOn, "plugin: " + r.plugin, status.loaded ? Theme::text : Theme::textMuted);
+            text (playsOn, r.plugin + ", ch " + juce::String (r.channel), status.loaded ? Theme::text : Theme::textMuted);       // (its channel: stage 8a.1)
             if (status.words.isNotEmpty())                      text (level, status.words, status.canTryAgain ? Theme::warning : Theme::textMuted);
             else if (r.level > maket::Project::noLevel + 1.0)   text (level, juce::String (r.level, 1) + " dB", Theme::accent);
             else                                                text (level, "0.0 dB", Theme::textMuted);
+        }
+        else if (r.engine == VoiceEngine::midi && r.pluginOf.isNotEmpty())     // stage 8a.1: through another instrument's plugin
+        {
+            const auto status = pluginStatus ? pluginStatus (r.pluginOf) : PluginStatus();
+            text (playsOn, "plugin of " + r.pluginOf + ", ch " + juce::String (r.channel), status.loaded ? Theme::text : Theme::textMuted);
+            text (level, status.words.isNotEmpty() ? status.words : "level: with " + r.pluginOf, Theme::textMuted);
         }
         else if (r.engine == VoiceEngine::midi)             // stage 8d
         {
@@ -341,16 +347,26 @@ void InstrumentsPage::askMidiPort (int row)
     if (p == nullptr || row < 0 || row >= (int) rows.size()) return;
     const auto r = rows[(size_t) row];
     const auto existing = midiPorts ? midiPorts() : juce::StringArray();
-    enum { ownBase = 1, existingBase = 100, channelBase = 200, noPort = 300, openWindow = 400, tryAgain = 401, noPlugin = 402, pluginBase = 1000 };
+    enum { ownBase = 1, existingBase = 100, channelBase = 200, noPort = 300, openWindow = 400, tryAgain = 401, noPlugin = 402, ownerBase = 500, pluginBase = 1000 };
     const auto choices = pluginChoices ? pluginChoices() : std::vector<PluginChoice>();
-    const auto status = r.plugin.isNotEmpty() && pluginStatus ? pluginStatus (r.name) : PluginStatus();
+    // Stage 8a.1: its plugin is its own, or another instrument's that it plays through on a channel of its own.
+    const bool shares = r.pluginOf.isNotEmpty();
+    const auto pluginHolder = shares ? r.pluginOf : r.name;
+    const auto status = (r.plugin.isNotEmpty() || shares) && pluginStatus ? pluginStatus (pluginHolder) : PluginStatus();
+    juce::StringArray owners, ownersShown;          // the other instruments that have a plugin of their own
+    for (const auto& other : rows)
+        if (other.engine == VoiceEngine::midi && other.plugin.isNotEmpty() && other.name != r.name)
+        {
+            owners.add (other.name);
+            ownersShown.add (other.name + "  (" + other.plugin + ")");
+        }
 
     juce::PopupMenu menu;
     // Stage 8a: a plugin inside Maket.
     menu.addSectionHeader ("\"" + r.name + "\" plays through");
-    if (r.plugin.isNotEmpty())
+    if (r.plugin.isNotEmpty() || shares)
     {
-        menu.addItem (openWindow, "Open the Window of " + r.plugin, status.loaded, false);
+        menu.addItem (openWindow, shares ? "Open the Window of the Plugin of \"" + r.pluginOf + "\"" : "Open the Window of " + r.plugin, status.loaded, false);
         if (status.canTryAgain) menu.addItem (tryAgain, "Try the Plugin Again", true, false);
     }
     juce::PopupMenu plugins;
@@ -369,7 +385,14 @@ void InstrumentsPage::askMidiPort (int row)
     }
     menu.addSubMenu (r.plugin.isNotEmpty() ? "Another Plugin inside Maket" : "A Plugin inside Maket", plugins, ! choices.empty());
     if (choices.empty()) menu.addItem (97, "(no plugins found yet: \"Look for plugins\", under the list)", false, false);
-    if (r.plugin.isNotEmpty()) menu.addItem (noPlugin, "No Plugin", true, false);
+    {
+        // Stage 8a.1: one plugin for several instruments, each on its channel (a player such as Sine holds an instrument per channel).
+        juce::PopupMenu ofOthers;
+        for (int i = 0; i < owners.size() && i < 400; ++i)
+            ofOthers.addItem (ownerBase + i, ownersShown[i], true, r.pluginOf == owners[i]);
+        menu.addSubMenu ("The Plugin of Another Instrument", ofOthers, ! owners.isEmpty());
+    }
+    if (r.plugin.isNotEmpty() || shares) menu.addItem (noPlugin, "No Plugin", true, false);
     menu.addSeparator();
     menu.addSectionHeader ("or goes to a MIDI port");
     menu.addSectionHeader ("Maket's own ports (other programs find them among their MIDI inputs)");
@@ -384,18 +407,43 @@ void InstrumentsPage::askMidiPort (int row)
     menu.addSeparator();
     juce::PopupMenu channels;
     for (int ch = 1; ch <= 16; ++ch) channels.addItem (channelBase + ch, "Channel " + juce::String (ch), true, r.channel == ch);
-    menu.addSubMenu ("On channel " + juce::String (r.channel), channels, r.port.isNotEmpty());
+    menu.addSubMenu ("On channel " + juce::String (r.channel), channels, r.port.isNotEmpty() || r.plugin.isNotEmpty() || shares);     // (for a plugin too: stage 8a.1)
     menu.addSeparator();
     menu.addItem (noPort, "No port (silent)", r.port.isNotEmpty(), false);
 
     juce::Component::SafePointer<InstrumentsPage> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (cell (row, playsOn))), [safe, p, r, existing, choices] (int chosen)
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (cell (row, playsOn))), [safe, p, r, existing, choices, owners, pluginHolder] (int chosen)
     {
         if (safe == nullptr || chosen == 0) return;
         // Stage 8a.
-        if (chosen == openWindow)   { if (safe->showPluginWindow) safe->showPluginWindow (r.name); return; }
-        if (chosen == tryAgain)     { if (safe->tryPluginAgain) safe->tryPluginAgain (r.name); safe->startTimer (250); safe->refresh(); return; }
+        if (chosen == openWindow)   { if (safe->showPluginWindow) safe->showPluginWindow (pluginHolder); return; }
+        if (chosen == tryAgain)     { if (safe->tryPluginAgain) safe->tryPluginAgain (pluginHolder); safe->startTimer (250); safe->refresh(); return; }
         if (chosen == noPlugin)     { safe->done (p->clearInstrumentPlugin (r.name), "\"" + r.name + "\" has no plugin any more and is silent."); return; }
+        // Stage 8a.1: the channel, for a port and for a plugin alike; and another instrument's plugin.
+        if (chosen > channelBase && chosen <= channelBase + 16)
+        {
+            const int channel = chosen - channelBase;
+            if (channel != r.channel)
+                safe->done (p->setInstrumentChannel (r.name, channel), "\"" + r.name + "\" sends on channel " + juce::String (channel) + " from the next Play.");
+            return;
+        }
+        if (chosen >= ownerBase && chosen < ownerBase + owners.size())
+        {
+            const auto owner = owners[chosen - ownerBase];
+            if (owner == r.pluginOf) return;
+            // It gets the lowest channel that nobody on that plugin uses yet (the owner, or another that plays through it).
+            bool used[17] = {};
+            for (const auto& other : safe->rows)
+                if (other.engine == VoiceEngine::midi && other.name != r.name && other.channel >= 1 && other.channel <= 16
+                    && ((other.name == owner && other.plugin.isNotEmpty()) || other.pluginOf == owner))
+                    used[other.channel] = true;
+            int channel = r.channel;
+            for (int ch = 1; ch <= 16; ++ch)
+                if (! used[ch]) { channel = ch; break; }
+            safe->done (p->setInstrumentPluginOf (r.name, owner, channel),
+                        "\"" + r.name + "\" plays through the plugin of \"" + owner + "\" on channel " + juce::String (channel) + ". Another channel: \"On channel\" in the same menu.");
+            return;
+        }
         if (chosen >= pluginBase && chosen < pluginBase + (int) choices.size())
         {
             const auto& choice = choices[(size_t) (chosen - pluginBase)];
@@ -406,9 +454,8 @@ void InstrumentsPage::askMidiPort (int row)
             return;
         }
         auto port = r.port;
-        int channel = r.channel;
+        const int channel = r.channel;
         if (chosen == noPort)                                           port.clear();
-        else if (chosen > channelBase && chosen <= channelBase + 16)    channel = chosen - channelBase;
         else if (chosen >= existingBase && chosen < existingBase + existing.size()) port = existing[chosen - existingBase];
         else if (chosen >= ownBase && chosen < ownBase + maket::midi::numOwnPorts)  port = maket::midi::ownPortName (chosen - ownBase + 1);
         else return;

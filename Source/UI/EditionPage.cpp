@@ -1583,7 +1583,7 @@ void EditionPage::startPlaying (double from, bool follow, const maket::Roll* onl
         {
             if (maket::midi::isPluginPort (entry.second.port))      // stage 8a
             {
-                if (rack == nullptr || ! rack->has (entry.first)) notLoaded.addIfNotAlreadyThere (entry.first);
+                if (rack == nullptr || ! rack->has (maket::midi::instrumentOfPluginPort (entry.second.port))) notLoaded.addIfNotAlreadyThere (entry.first);
             }
             else if (midiPortProblem && midiPortProblem (entry.second.port).isNotEmpty()) closed.addIfNotAlreadyThere (entry.second.port);
         }
