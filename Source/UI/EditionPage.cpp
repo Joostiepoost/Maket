@@ -892,7 +892,7 @@ void EditionPage::showEngineMenu (int voice)
         const bool possible = e != VoiceEngine::conTimbre || named;
         const auto label = maket::slots::engineLabel (e)
                            + (! possible ? "  (the voice needs a name)"
-                              : e == VoiceEngine::midi ? "  (silent until step 8)"
+                              : e == VoiceEngine::midi ? "  (to a MIDI port; a plugin later in step 8)"
                               : e == VoiceEngine::open ? "  (silent until its engine exists)" : "");
         menu.addItem (id++, label, possible, e == now);
     }
@@ -1544,6 +1544,8 @@ void EditionPage::startPlaying (double from, bool follow, const maket::Roll* onl
     transport.setVoiceTable (projectVoices ? projectVoices() : juce::StringArray());       // one project, one orchestra
     transport.setInstrumentLevels (projectInstrumentLevels ? projectInstrumentLevels() : maket::InstrumentLevels());
     transport.setVoicesByPitch (projectVoicesByPitch ? projectVoicesByPitch() : juce::StringArray());
+    transport.setMidiOut (midiOut ? midiOut() : nullptr);                                                              // stage 8d
+    transport.setMidiDestinations (projectMidiDestinations ? projectMidiDestinations() : maket::midi::Destinations());
     openAudioIfNeeded();
     const auto audioProblem = notice;
 
@@ -1558,13 +1560,25 @@ void EditionPage::startPlaying (double from, bool follow, const maket::Roll* onl
 
     following = follow;
     if (! (noticeIsProblem && audioProblem.isNotEmpty())) notice.clear();     // a problem with the audio output stays in sight
+    // What stays silent, and why: all of it in one notice (stage 8d; before, the last one said hid the others).
+    juce::StringArray silent;
     if (! transport.unknownVoices().isEmpty())
-        setNotice ("Not in the project's list of ePlayer voices, so silent: " + transport.unknownVoices().joinIntoString (", ")
-                   + juce::String::fromUTF8 ("  (File > Voices of the ePlayer\xe2\x80\xa6)"), true);
+        silent.add ("Not in the project's instruments on conTimbre: " + transport.unknownVoices().joinIntoString (", "));
+    if (! transport.voicesWithoutPort().isEmpty())           // stage 8d
+        silent.add ("No MIDI port yet: " + transport.voicesWithoutPort().joinIntoString (", "));
+    if (transport.numMidiMessages() > 0 && midiPortProblem && projectMidiDestinations)
+    {
+        juce::StringArray closed;
+        for (const auto& entry : projectMidiDestinations())
+            if (midiPortProblem (entry.second.port).isNotEmpty()) closed.addIfNotAlreadyThere (entry.second.port);
+        if (! closed.isEmpty()) silent.add ("MIDI port not open: " + closed.joinIntoString (", "));
+    }
     // Stage 4g.2: a voice on the soundfont engine without a soundfont in the project is silent; say so.
     if (auto* fonts = synth.soundfonts())
         if (fonts->fileNames().isEmpty() && std::find (transport.getEngines().begin(), transport.getEngines().end(), maket::playing::VoiceEngine::soundfont) != transport.getEngines().end())
-            setNotice (juce::String::fromUTF8 ("No soundfont in this project: Import\xe2\x80\xa6 a .sf2 file."), true);
+            silent.add (juce::String::fromUTF8 ("No soundfont in this project (Import\xe2\x80\xa6 a .sf2 file)"));
+    if (! silent.isEmpty())
+        setNotice ("Silent. " + silent.joinIntoString (juce::String::fromUTF8 ("  \xc2\xb7  ")) + (transport.unknownVoices().isEmpty() && transport.voicesWithoutPort().isEmpty() ? "" : "  (Utilities > Instruments)"), true);
     if (! follow) view.setPlayhead (cursor);        // prescheduled: the playhead stays where play began
     startTimer (follow ? 33 : 200);                 // prescheduled: only to keep a loop supplied and to notice the end
     updateBar();

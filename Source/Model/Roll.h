@@ -104,11 +104,17 @@ struct Voice
     // Set on the voices of the roll that is played, from the project's instruments.
     bool playByPitch = false;
 
+    // Stage 8d, for playing only (never written): the MIDI port and channel (1 to 16) the notes of this voice go to,
+    // from the project's instrument on VSTi/MIDI. An empty port: the voice has none and does not play.
+    juce::String playPort;
+    int playChannel = 0;
+
+
     bool isMuted() const        { return (flags & flagMuted) != 0; }
     int numNotes() const;
 
     /** This voice without its chords. A field added to Voice must be added here too. */
-    Voice withoutChords() const { Voice v; v.flags = flags; v.name = name; v.clef = clef; v.midiChannel = midiChannel; v.engine = engine; v.instrument = instrument; v.playByPitch = playByPitch; return v; }
+    Voice withoutChords() const { Voice v; v.flags = flags; v.name = name; v.clef = clef; v.midiChannel = midiChannel; v.engine = engine; v.instrument = instrument; v.playByPitch = playByPitch; v.playPort = playPort; v.playChannel = playChannel; return v; }
 };
 
 struct Marker

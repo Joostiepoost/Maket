@@ -6,6 +6,7 @@
 // from the project's rolls (Project.h).
 // Stage 7e: above the list the address of the project's ePlayer; per conTimbre instrument how its notes are
 // addressed (by number, the standard, or by pitch).
+// Stage 8d: an instrument on VSTi/MIDI goes to a MIDI port on a channel, chosen from a menu in "Plays on".
 
 #pragma once
 
@@ -25,6 +26,9 @@ public:
     std::function<void (const juce::String& was, maket::slots::VoiceEngine, const juce::String& now)> onRenamed;
     /** The levels the Mac's preferences hold for the synth and for the soundfonts, shown where an instrument has none. */
     std::function<double (maket::slots::VoiceEngine)> preferredLevel;
+    /** Stage 8d: the MIDI outputs this computer has now (without Maket's own), and why a port is not open (empty: it is). */
+    std::function<juce::StringArray()> midiPorts;
+    std::function<juce::String (const juce::String& port)> midiPortProblem;
 
     /** Reads the list again (the page was shown, a project was opened or closed, a roll was kept). */
     void refresh();
@@ -39,6 +43,7 @@ private:
     enum Column { name = 0, engine, playsOn, level, usedBy, takeAway, numColumns };     // (level: for a conTimbre instrument, how its notes are addressed)
     juce::Rectangle<int> playerLine() const;        // stage 7e: the ePlayer's address, above the table
     void askPlayerAddress();
+    void askMidiPort (int row);         // stage 8d
     juce::Rectangle<int> cell (int row, int column) const;
     int tableTop() const;
     bool canChange (int row, int column) const;

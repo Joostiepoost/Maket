@@ -1083,7 +1083,16 @@ void SurfacePage::playOrStop()
     const auto blocks = noteBlocks();
     if (! blocks.empty())
     {
-        const auto made = maket::rollOfNoteBlocks (blocks, project.getVoices(), project.instrumentLevels(), project.voicesByPitch());
+        const auto made = maket::rollOfNoteBlocks (blocks, project.getVoices(), project.instrumentLevels(), project.voicesByPitch(), project.midiDestinations());
+        if (! made.withoutPort.isEmpty())           // stage 8d
+            setNotice ("Silent. No MIDI port yet: " + made.withoutPort.joinIntoString (", ") + "  (Utilities > Instruments)", true);
+        else if (made.midiNotes > 0 && midiPortProblem)
+        {
+            juce::StringArray closed;
+            for (const auto& entry : project.midiDestinations())
+                if (midiPortProblem (entry.second.port).isNotEmpty()) closed.addIfNotAlreadyThere (entry.second.port);
+            if (! closed.isEmpty()) setNotice ("Silent. MIDI port not open: " + closed.joinIntoString (", ") + "  (Utilities > Instruments)", true);
+        }
         if (! made.unknownVoices.isEmpty())
             setNotice (juce::String::fromUTF8 ("Not in the project's list of instruments on conTimbre, so silent: ") + made.unknownVoices.joinIntoString (", ")
                        + juce::String::fromUTF8 ("  (File > Instruments\xe2\x80\xa6)"), true);

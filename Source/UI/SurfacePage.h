@@ -43,6 +43,10 @@ public:
     void snippetChanged (const juce::String& id);
     /** Stage 7b: an instrument got another name: the rolls are read again, with what their voices play on now. */
     void instrumentsRenamed();
+    /** Stage 8d: the thread that sends MIDI. */
+    void setMidiOut (maket::MidiScheduler* out)     { transport.setMidiOut (out); }
+    /** Why a MIDI port is not open (empty: it is). */
+    std::function<juce::String (const juce::String& port)> midiPortProblem;
     bool hasProject() const                 { return project.isOpen(); }
 
     /** The list on the left: the library's sounds, to be dragged onto the tracks (stage 3d.4). */

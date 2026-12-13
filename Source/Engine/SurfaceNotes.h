@@ -12,7 +12,9 @@
 //     so that a voice's place is its number in the ePlayer's orchestra. A
 //     voice of a snippet that plays on conTimbre goes to the voice of its
 //     name, whichever snippet it comes from;
-//   - one more voice, the last, takes every note that plays on Maket's synth;
+//   - one more voice takes every note that plays on Maket's synth, and one those of the soundfonts;
+//   - stage 8d: after them one voice for every MIDI port and channel in use, with the notes of the voices whose
+//     instrument on VSTi/MIDI goes there;
 //   - mute and solo are a snippet's own affair: they are applied to each
 //     snippet by itself (a solo in one snippet does not silence another);
 //   - the markers that lie in a block's part come along at their moments (a
@@ -31,6 +33,7 @@
 #include <vector>
 
 #include "../Model/Roll.h"
+#include "MidiMapping.h"
 #include "Playing.h"
 
 namespace maket
@@ -53,13 +56,16 @@ struct SurfaceRoll
     std::vector<playing::VoiceEngine> engines;      // one per voice of `roll`
     juce::StringArray unknownVoices;                // conTimbre voices whose name the project's list does not have: they do not play
     int conTimbreNotes = 0, synthNotes = 0;           // (synthNotes: those of Maket's own sound, the synth and the soundfonts)
+    juce::StringArray withoutPort;                  // stage 8d: VSTi/MIDI voices whose instrument has no port yet: they do not play
+    int midiNotes = 0;
 };
 
 
 /** The note blocks as one roll; `voiceTable` is the project's list of ePlayer voices. A synth or soundfont voice
     whose instrument has a level gets it on every note (`Note::playLevel`). Stage 7e, `byPitch`: the names in the
-    list whose notes go to the ePlayer by pitch (`Voice::playByPitch` on the roll that is made). */
+    list whose notes go to the ePlayer by pitch (`Voice::playByPitch` on the roll that is made). Stage 8d, `midiOut`:
+    the port and channel of the project's instruments on VSTi/MIDI, by name (`Voice::playPort`, `playChannel`). */
 SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::StringArray& voiceTable, const InstrumentLevels& levels = {},
-                              const juce::StringArray& byPitch = {});
+                              const juce::StringArray& byPitch = {}, const midi::Destinations& midiOut = {});
 
 } // namespace maket

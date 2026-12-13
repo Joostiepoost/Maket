@@ -78,6 +78,11 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
             one.name = kept.getProperty ("name", "").toString().trim();
             one.engine = slots::engineFromId (kept.getProperty ("engine", "synth").toString(), slots::VoiceEngine::synth);
             one.level = kept.hasProperty ("level") ? (double) kept.getProperty ("level", noLevel) : noLevel;
+            if (one.engine == slots::VoiceEngine::midi)        // stage 8d
+            {
+                one.port = kept.getProperty ("port", "").toString().trim();
+                one.channel = juce::jlimit (1, 16, (int) kept.getProperty ("channel", 1));
+            }
             if (one.name.isNotEmpty() && one.engine != slots::VoiceEngine::conTimbre && result.ownInstrument (one.name, one.engine) == nullptr)
                 result.ownInstruments.push_back (one);
         }
@@ -237,10 +242,27 @@ std::vector<Project::Instrument> Project::getInstruments() const
 {
     std::vector<Instrument> list;
     for (int i = 0; i < voices.size(); ++i)
-        if (voices[i].isNotEmpty()) list.push_back ({ voices[i], slots::VoiceEngine::conTimbre, i + 1, noLevel, 0, 0, false, byPitchNames.contains (voices[i]) });
+        if (voices[i].isNotEmpty())
+        {
+            Instrument listed;
+            listed.name = voices[i];
+            listed.engine = slots::VoiceEngine::conTimbre;
+            listed.number = i + 1;
+            listed.byPitch = byPitchNames.contains (voices[i]);
+            list.push_back (std::move (listed));
+        }
     auto others = ownInstruments;
     std::stable_sort (others.begin(), others.end(), [] (const OwnInstrument& a, const OwnInstrument& b) { return a.name.compareNatural (b.name) < 0; });
-    for (const auto& one : others) list.push_back ({ one.name, one.engine, 0, one.level, 0, 0, false, false });
+    for (const auto& one : others)
+    {
+        Instrument listed;
+        listed.name = one.name;
+        listed.engine = one.engine;
+        listed.level = one.level;
+        listed.port = one.port;
+        listed.channel = one.channel;
+        list.push_back (std::move (listed));
+    }
     for (auto& instrument : list)
     {
         for (const auto& snippet : snippets)
@@ -478,6 +500,27 @@ juce::String Project::instrumentAfterRename (const juce::String& playedOn, slots
     return {};                                                      // its own, made by Maket: it takes the new name when the snippet is kept
 }
 
+juce::Result Project::setInstrumentPort (const juce::String& name, const juce::String& port, int channel)
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    auto* one = ownInstrument (name, slots::VoiceEngine::midi);
+    if (one == nullptr) return juce::Result::fail ("There is no such instrument on VSTi/MIDI.");
+    if (channel < 1 || channel > 16) return juce::Result::fail ("A MIDI channel is a number from 1 to 16.");
+    one->port = port.trim();
+    one->channel = channel;
+    markByHand (name, slots::VoiceEngine::midi);
+    return writeProjectFile();
+}
+
+midi::Destinations Project::midiDestinations() const
+{
+    midi::Destinations destinations;
+    for (const auto& one : ownInstruments)
+        if (one.engine == slots::VoiceEngine::midi && one.port.isNotEmpty())
+            destinations[one.name] = { one.port, one.channel };
+    return destinations;
+}
+
 InstrumentLevels Project::instrumentLevels() const
 {
     InstrumentLevels levelsSet;
@@ -523,6 +566,11 @@ juce::Result Project::writeProjectFile() const
         kept->setProperty ("name", one.name);
         kept->setProperty ("engine", slots::engineId (one.engine));
         if (one.level > noLevel + 1.0) kept->setProperty ("level", one.level);
+        if (one.engine == slots::VoiceEngine::midi && one.port.isNotEmpty())       // stage 8d
+        {
+            kept->setProperty ("port", one.port);
+            kept->setProperty ("channel", one.channel);
+        }
         own.add (juce::var (kept));
     }
     object->setProperty ("instruments", own);

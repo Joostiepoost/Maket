@@ -27,6 +27,8 @@
 #include "Engine/Synth.h"
 #include "Engine/Soundfont.h"
 #include "Audio/AudioOutput.h"
+#include "Audio/MidiPorts.h"
+#include "Engine/MidiScheduler.h"
 #include "UI/KeepAwake.h"
 #include "Model/Bindings.h"
 #include "Model/Settings.h"
@@ -146,12 +148,16 @@ private:
     void addToMenu (juce::PopupMenu&, juce::CommandID);
     maket::WindowState windowState { maket::WindowState::defaultFile() };
     maket::OscScheduler oscScheduler;           // sends OSC messages at their time, on a thread of its own
+    MidiPorts midiPorts;                        // stage 8d: the MIDI ports, Maket's own and the Mac's; before the thread that sends to them
+    maket::MidiScheduler midiScheduler;         // sends MIDI messages at their time, on a thread of its own
+    /** Opens or makes the ports the open project's instruments on VSTi/MIDI go to. */
+    void refreshMidiPorts();
     maket::SoundPlayer soundPlayer;     // plays one sound file at a time (stage 3c); before the pages
     maket::SurfaceEngine surfaceEngine; // plays the build surface (stage 3d); before the pages
     maket::SoundfontPlayer soundfonts;  // plays the soundfont voices (stage 4g.2); before the synth, which passes their notes on
     maket::Synth synth;                 // Maket's own sound (stage 2e); before the pages, which use it
     AudioOutput audioOutput { synth };
-    KeepAwake keepAwake { oscScheduler };       // tells macOS not to slow Maket down while messages wait
+    KeepAwake keepAwake { oscScheduler, &midiScheduler };       // tells macOS not to slow Maket down while messages wait
     UtilitiesPage* utilities = nullptr;         // owned by `pages`
     LibraryPage* library = nullptr;             // owned by `pages`
     SurfacePage* surface = nullptr;             // owned by `pages`

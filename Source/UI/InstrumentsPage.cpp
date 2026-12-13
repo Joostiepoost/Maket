@@ -5,7 +5,7 @@
 
 namespace
 {
-    constexpr int margin = 28, rowHeight = 30, headHeight = 26, introHeight = 212, playerHeight = 30;
+    constexpr int margin = 28, rowHeight = 30, headHeight = 26, introHeight = 244, playerHeight = 30;
     const char* const heads[] = { "Name", "Engine", "Plays on", "Notes / level", "Used by", "" };      // (one column for both: an instrument has the one or the other)
 
     using maket::slots::VoiceEngine;
@@ -46,7 +46,7 @@ bool InstrumentsPage::canChange (int row, int column) const
 {
     if (row < 0 || row >= (int) rows.size()) return false;
     const auto& r = rows[(size_t) row];
-    return column == name || column == takeAway || (column == playsOn && r.engine == VoiceEngine::conTimbre)
+    return column == name || column == takeAway || (column == playsOn && (r.engine == VoiceEngine::conTimbre || r.engine == VoiceEngine::midi))
            || (column == level && (hasLevel (r.engine) || r.engine == VoiceEngine::conTimbre));
 }
 
@@ -76,11 +76,12 @@ void InstrumentsPage::paint (juce::Graphics& g)
                                   "NAMED voice + its number in the ePlayer's orchestra; its notes go there by number (each note a number of its own, the standard) or by pitch "
                                   "(the older way, in which two sounding notes of one pitch on one voice are one note to the ePlayer). "
                                   "An instrument on the synth or on a soundfont can have a level of its own; without one "
-                                  "it plays at the level of the preferences. The list looks after itself: a voice with a new name gets an instrument when its snippet is kept, "
+                                  "it plays at the level of the preferences. An instrument on VSTi/MIDI goes to a MIDI port on a channel: one of Maket's own ports "
+                                  "(Maket 1 to 4, which other programs find among their MIDI inputs) or a port of this computer; without a port it is silent. The list looks after itself: a voice with a new name gets an instrument when its snippet is kept, "
                                   "and an instrument that Maket made goes when no voice plays on it any more. What is added or changed here stays until it is taken away. "
                                   "Click a name, a number, \"by number\" or a level to change it (the voices follow a new name); the cross takes an instrument away.")
         : juce::String ("Open a project: its instruments are listed here.");
-    g.drawFittedText (intro, area.withY (margin + 28).withHeight (introHeight - 36 - playerHeight - 6).withWidth (juce::jmin (area.getWidth(), 860)), juce::Justification::topLeft, 9, 1.0f);
+    g.drawFittedText (intro, area.withY (margin + 28).withHeight (introHeight - 36 - playerHeight - 6).withWidth (juce::jmin (area.getWidth(), 860)), juce::Justification::topLeft, 11, 1.0f);
     if (! inProject) return;
 
     // Stage 7e: the ePlayer of this project.
@@ -122,6 +123,12 @@ void InstrumentsPage::paint (juce::Graphics& g)
         if (r.engine == VoiceEngine::conTimbre)             text (playsOn, "voice" + juce::String (r.number) + " of the ePlayer", Theme::text);
         else if (hasLevel (r.engine))                       text (playsOn, "inside Maket", Theme::textMuted);
         else if (r.engine == VoiceEngine::silent)           text (playsOn, "nothing: it is only shown", Theme::textMuted);
+        else if (r.engine == VoiceEngine::midi)             // stage 8d
+        {
+            const auto problem = r.port.isNotEmpty() && midiPortProblem ? midiPortProblem (r.port) : juce::String();
+            text (playsOn, r.port.isEmpty() ? juce::String ("no MIDI port yet") : r.port + ", channel " + juce::String (r.channel), r.port.isEmpty() ? Theme::textMuted : Theme::text);
+            if (problem.isNotEmpty()) text (level, problem, Theme::textMuted);
+        }
         else                                                text (playsOn, juce::String ("a later step"), Theme::textMuted);
         if (r.engine == VoiceEngine::conTimbre) text (level, r.byPitch ? "by pitch" : "by number", r.byPitch ? Theme::accent : Theme::textMuted);     // stage 7e
         if (hasLevel (r.engine))
@@ -200,6 +207,8 @@ void InstrumentsPage::mouseDown (const juce::MouseEvent& e)
                          if (renamed.wasOk() && typed.trim() != r.name && onRenamed) onRenamed (r.name, r.engine, typed.trim());
                          return renamed;
                      });
+            else if (c == playsOn && r.engine == VoiceEngine::midi)
+                askMidiPort (row);
             else if (c == playsOn)
                 ask ("The ePlayer's voice of \"" + r.name + "\"", "The number in the name of the ePlayer's voice: 3 for the voice that is named voice3 in the orchestra.", juce::String (r.number),
                      [p, r] (const juce::String& typed)
@@ -237,6 +246,51 @@ void InstrumentsPage::mouseDown (const juce::MouseEvent& e)
                 done (p->removeInstrument (r.name, r.engine), "\"" + r.name + "\" is taken from the list.");
             return;
         }
+}
+
+void InstrumentsPage::askMidiPort (int row)
+{
+    // Stage 8d: where an instrument on VSTi/MIDI goes.
+    auto* p = project ? project() : nullptr;
+    if (p == nullptr || row < 0 || row >= (int) rows.size()) return;
+    const auto r = rows[(size_t) row];
+    const auto existing = midiPorts ? midiPorts() : juce::StringArray();
+    enum { ownBase = 1, existingBase = 100, channelBase = 200, noPort = 300 };
+
+    juce::PopupMenu menu;
+    menu.addSectionHeader ("\"" + r.name + "\" goes to");
+    menu.addSectionHeader ("Maket's own ports (other programs find them among their MIDI inputs)");
+    for (int i = 1; i <= maket::midi::numOwnPorts; ++i)
+        menu.addItem (ownBase + i - 1, maket::midi::ownPortName (i), true, r.port == maket::midi::ownPortName (i));
+    menu.addSectionHeader ("Ports of this computer");
+    if (existing.isEmpty()) menu.addItem (99, "(none found now)", false, false);
+    for (int i = 0; i < existing.size() && i < 90; ++i)
+        menu.addItem (existingBase + i, existing[i], true, r.port == existing[i]);
+    if (r.port.isNotEmpty() && ! maket::midi::isOwnPort (r.port) && ! existing.contains (r.port))
+        menu.addItem (98, r.port + "  (not there now)", false, true);
+    menu.addSeparator();
+    juce::PopupMenu channels;
+    for (int ch = 1; ch <= 16; ++ch) channels.addItem (channelBase + ch, "Channel " + juce::String (ch), true, r.channel == ch);
+    menu.addSubMenu ("On channel " + juce::String (r.channel), channels, r.port.isNotEmpty());
+    menu.addSeparator();
+    menu.addItem (noPort, "No port (silent)", r.port.isNotEmpty(), false);
+
+    juce::Component::SafePointer<InstrumentsPage> safe (this);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (cell (row, playsOn))), [safe, p, r, existing] (int chosen)
+    {
+        if (safe == nullptr || chosen == 0) return;
+        auto port = r.port;
+        int channel = r.channel;
+        if (chosen == noPort)                                           port.clear();
+        else if (chosen > channelBase && chosen <= channelBase + 16)    channel = chosen - channelBase;
+        else if (chosen >= existingBase && chosen < existingBase + existing.size()) port = existing[chosen - existingBase];
+        else if (chosen >= ownBase && chosen < ownBase + maket::midi::numOwnPorts)  port = maket::midi::ownPortName (chosen - ownBase + 1);
+        else return;
+        if (port == r.port && channel == r.channel) return;
+        safe->done (p->setInstrumentPort (r.name, port, channel),
+                    port.isEmpty() ? "\"" + r.name + "\" has no port any more and is silent."
+                                   : "\"" + r.name + "\" goes to " + port + " on channel " + juce::String (channel) + " from the next Play.");
+    });
 }
 
 void InstrumentsPage::askPlayerAddress()

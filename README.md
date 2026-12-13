@@ -87,8 +87,9 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 7e | conTimbre's settings with the project: the ePlayer's address (host and port) is the project's own; a conTimbre instrument can have its notes addressed by pitch in place of by number | tested 12 Dec |
 | 7f | The synth's further timbres: five sounds beside the five waves (bell, reed, pluck, organ, pad), named in slot 1, with slot 3 as their colour | tested 12 Dec |
 | 7g | The closing test of step 7: ScAst's mixed roll on its instruments, with conTimbre and the synth, a sound alongside on the build surface, solo and mute | tested by Joost on 13 Dec: **step 7 is closed** |
-| 7h | Closing step 7: the first roll of a project counts its conTimbre voices only, so they play on the ePlayer's voices 1, 2, 3 | built 13 Dec |
-| 8 | Plugins and MIDI: hosting, MIDI ports, routing table, microtones | next; its layout waits for Joost's word |
+| 7h | Closing step 7: the first roll of a project counts its conTimbre voices only, so they play on the ePlayer's voices 1, 2, 3 | tested 13 Dec |
+| 8d | Step 8, plugins and MIDI. 8d, built first: an instrument on VSTi/MIDI goes to a MIDI port on a channel (Maket's own ports "Maket 1" to "Maket 4", or a port of the Mac); its notes play on the nearest key, slot 2 as controller 1 and slot 3 as controller 11 | built 13 Dec |
+| 8 | Plugins and MIDI: MIDI ports (8d, built), then plugins inside Maket (8a), exact pitch (8b), the routing table (8c), the closing test (8e) | under way |
 | 9 | BPF snippets: curve editor, curves on the surface, baking into slots | |
 | 10 | Edition: editing commands and scripting | |
 | 11 | Quantize, musical time and MusicXML export: quantizer, engraved preview | |
@@ -2286,6 +2287,10 @@ Until now the first roll of a project listed every voice by its place, so a conT
 
 Tried here: the checks with both compilers, and the closing project of step 7 made anew, where the page Instruments shows L1a, L1b and L2a on voices 1, 2 and 3. Not listened to.
 
+### After the test of 7h (13 Dec)
+
+All four rows OK; counting a first roll's conTimbre voices from 1 is right for the pieces Joost starts now, and Maket is used for new projects only. With it the sign-off doc of steps 4 to 7 is complete.
+
 ## The order of the steps from 13 Dec
 
 Joost uses Maket for his running composition work from 13 Dec 2026 and set the order of what is left by its use to him. The steps are numbered anew; older notes, sign-off docs and the build logs up to step 7 use the old numbers.
@@ -2302,6 +2307,37 @@ Joost uses Maket for his running composition work from 13 Dec 2026 and set the o
 | 15 | The conTimbre orchestra generator | 14 |
 
 Each step has its own sign-off doc from step 8 on.
+
+## Step 8: what was agreed (13 Dec)
+
+Joost's words on the layout of step 8 (proposal doc, section 17, points A to P):
+
+- **The plugins to design against:** OT Sine Player, NI Kontakt, Audio Modeling's SWAM instruments, UVI's player; Surge XT as a plugin both sides have.
+- **As proposed:** a plugin or a port is chosen on the page Instruments, in the column "Plays on"; a plugin's settings are kept per instrument with the project; glides become continuous bend; a routing table per instrument, with slot 2 to controller 1 and slot 3 to controller 11 to begin with; a note without a curve sends nothing; Maket's own ports "Maket 1" to "Maket 4" beside the Mac's; a level per plugin instrument, one stereo output, no effects.
+- **Three talks before their stages:** the microtone methods (before 8b); what slot 1 says, where Joost names a controller set once, a program change and a keyswitch note (before 8c); and whether plugins run inside Maket or apart from it, with every failsafe either way allows (before 8a).
+- **The order:** the ports early. Since the hosting waits for its talk, the ports are built first: this stage, 8d. The stages keep the letters of the layout.
+
+## Using stage 8d
+
+A voice on the engine VSTi/MIDI was silent until now. From this stage it plays as soon as its instrument has a MIDI port.
+
+- **Give an instrument its port.** Utilities > Instruments. An instrument on VSTi/MIDI shows "no MIDI port yet" under "Plays on". Click it: a menu offers Maket's own ports (Maket 1 to Maket 4), the MIDI outputs the Mac has now, the channel (1 to 16, once a port is chosen) and "No port". The choice is kept in the project.
+- **Maket's own ports** are made by Maket the moment a project asks for one, and stay until Maket quits. Another program (Reaper, Max, a plugin's own standalone program) finds "Maket 1" among its MIDI inputs, as it found `scast_out_1` from the Max patch. Start Maket and open the project first, so that the port is there when the other program looks.
+- **What is sent.** A note is a note-on with its velocity and a note-off at its end, on the key nearest to its pitch; a pitch exactly between two keys goes to the upper one. **Exact pitch is not there yet:** quarter tones sound on a neighbouring key and a glide is not played, until stage 8b (after the talk on the microtone methods). The curve of slot 2 (key M) goes out as controller 1 and that of slot 3 (key V) as controller 11, read every 10 ms and sent only when the value changes; a note without a curve sends no controller, so it stays where the last curve left it. Slot 1 and the lanes send nothing yet (stage 8c).
+- **When.** The messages leave at the moment the ePlayer's commands leave, without the "Synth timing" delay that Maket's own sound gets: a receiver in Max is in time with conTimbre. A program that sounds faster or slower than the ePlayer is set right on its own side for now.
+- **One key, one note.** A second note on a key that still sounds on the same channel ends the first there, as MIDI has it.
+- **Play from anywhere, loop, stop** as for the other engines: a note that sounds where play begins is struck there, with its curve at the value of that moment; Stop ends every key that is down and sends "all notes off" to every port and channel in use.
+- **On the build surface** the blocks of a snippet send their MIDI at the blocks' times.
+- **What stays silent is said in one notice** after Play: instruments without a port, a port that is not open, a missing soundfont. (Before, the last of these hid the others.) On the page Instruments a port that could not be made or found says so in its row.
+
+Not in this stage: plugins inside Maket; pitch bend; the routing table, slot 1 and the lanes; a second way to reach a port's channels per note.
+
+### Testing stage 8d
+
+1. `git pull`, then `./build.sh tests` should end with "All 441 checks passed"; please push the report. Section 37 is new, with nine rows: the messages a roll makes, their order and times, and the send thread, with a stand-in for the ports.
+2. The checklist "Stage 8d" in the Claude doc "Maket — step 8: plugins and MIDI, sign-off checklists".
+
+Tried on the virtual screen here: the page Instruments with its menu for a VSTi/MIDI instrument; the choice kept in the project's file; a play of ScAst's mixed roll with the notice of what stays silent. **Not tried: a real port.** The cloud machine has no MIDI system, so making "Maket 1" fails there (the row then says "the port could not be made", which is how that failure looks). Whether the ports appear in other programs on the Mac, and whether the notes arrive in time, only your Mac can show.
 
 ## The repository
 

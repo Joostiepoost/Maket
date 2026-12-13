@@ -240,9 +240,12 @@ void toEngineUnits (Roll& roll, bool gainInDecibels)
 
 void toEngineUnits (Roll& roll, const std::vector<VoiceEngine>& engines)
 {
-    bool anySynth = false;
-    for (size_t v = 0; v < roll.voices.size() && v < engines.size(); ++v) anySynth = anySynth || (engines[v] == VoiceEngine::synth && ! roll.voices[v].chords.empty());
-    unitsOf (roll, [&engines] (size_t v) { return v >= engines.size() || engines[v] != VoiceEngine::synth; }, ! anySynth);
+    // Slot 3 is a gain in dB for conTimbre and a soundfont; on the synth it is the waveshape and on a VSTi/MIDI voice
+    // (stage 8d) the curve of a controller: those two keep it as the roll has it.
+    const auto ownCurve = [] (VoiceEngine e) { return e == VoiceEngine::synth || e == VoiceEngine::midi; };
+    bool anyOwn = false;
+    for (size_t v = 0; v < roll.voices.size() && v < engines.size(); ++v) anyOwn = anyOwn || (ownCurve (engines[v]) && ! roll.voices[v].chords.empty());
+    unitsOf (roll, [&engines, ownCurve] (size_t v) { return v >= engines.size() || ! ownCurve (engines[v]); }, ! anyOwn);
 }
 
 void carrySounds (Roll& roll, const std::vector<VoiceEngine>& engines, bool fillFirst)
@@ -332,7 +335,7 @@ Roll forEngine (const Roll& roll, const std::vector<VoiceEngine>& engines, Voice
     result.voices.reserve (roll.voices.size());
     for (size_t v = 0; v < roll.voices.size(); ++v)
         result.voices.push_back ((v < engines.size() ? engines[v] : VoiceEngine::conTimbre) == which ? roll.voices[v] : roll.voices[v].withoutChords());
-    toEngineUnits (result, which != VoiceEngine::synth);       // (the synth reads slot 3 as its waveshape, from 0 to 1)
+    toEngineUnits (result, which != VoiceEngine::synth && which != VoiceEngine::midi);       // (the synth reads slot 3 as its waveshape, a MIDI voice as a controller: from 0 to 1)
     if (which == VoiceEngine::synth || which == VoiceEngine::soundfont) carrySounds (result, engines);     // stage 4g.2: a sound lasts
     return result;
 }
@@ -588,6 +591,9 @@ Prepared prepare (const Roll& roll, const std::vector<VoiceEngine>& engines, dou
     bool anyFont = false;
     for (size_t v = 0; v < playing.voices.size() && v < engines.size(); ++v) anyFont = anyFont || (engines[v] == VoiceEngine::soundfont && ! playing.voices[v].chords.empty());
     if (anyFont) prepared.soundfont = forEngine (playing, engines, VoiceEngine::soundfont);          // stage 4g.2
+    bool anyMidi = false;
+    for (size_t v = 0; v < playing.voices.size() && v < engines.size(); ++v) anyMidi = anyMidi || (engines[v] == VoiceEngine::midi && ! playing.voices[v].chords.empty());
+    if (anyMidi) prepared.midi = forEngine (playing, engines, VoiceEngine::midi);                    // stage 8d
     for (size_t v = 0; v < playing.voices.size(); ++v)                      // what is left becomes the synth's roll, without another copy
         if ((v < engines.size() ? engines[v] : VoiceEngine::conTimbre) != VoiceEngine::synth)
             playing.voices[v].chords.clear();

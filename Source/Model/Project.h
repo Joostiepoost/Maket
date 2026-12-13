@@ -25,6 +25,7 @@
 #include "DynamicsApply.h"
 #include "RollExport.h"
 #include "RollImport.h"
+#include "../Engine/MidiMapping.h"
 
 namespace maket
 {
@@ -109,6 +110,8 @@ public:
         int voices = 0;                     // stage 7b: how many voices, in all snippets together
         bool byHand = false;                // stage 7b: see `isByHand`
         bool byPitch = false;               // stage 7e, conTimbre: its notes are addressed by pitch, not by number
+        juce::String port;                  // stage 8d, VSTi/MIDI: the MIDI port it goes to (empty: none yet)
+        int channel = 1;                    //                      and the channel, 1 to 16
     };
     static constexpr double noLevel = Note::noPlayLevel;
     /** Those on conTimbre by their number, then the others by name. */
@@ -123,6 +126,13 @@ public:
     juce::Result setInstrumentLevel (const juce::String& name, slots::VoiceEngine engine, double dB);
     /** For playing (SurfaceNotes.h): the levels that are set. */
     InstrumentLevels instrumentLevels() const;
+
+    /** Stage 8d. Where an instrument on VSTi/MIDI goes: a MIDI port by its name (one of Maket's own, "Maket 1" to
+        "Maket 4", or a port of the Mac) and a channel from 1 to 16. An empty port: none, the instrument is silent.
+        Kept in project.json with the instrument ("port", "channel"). */
+    juce::Result setInstrumentPort (const juce::String& name, const juce::String& port, int channel);
+    /** For playing: the instruments on VSTi/MIDI that have a port, by name. */
+    midi::Destinations midiDestinations() const;
 
     /** Stage 7b. A voice is renamed: what its `Voice::instrument` is to be afterwards. `playedOn` is its
         `Voice::playsOn()` before the change.
@@ -251,7 +261,14 @@ private:
     double sampleRate = defaultSampleRate, standardPitch = 442.0;
     std::vector<SnippetInfo> snippets;
     juce::StringArray voices;
-    struct OwnInstrument { juce::String name; slots::VoiceEngine engine = slots::VoiceEngine::synth; double level = noLevel; };
+    struct OwnInstrument
+    {
+        juce::String name;
+        slots::VoiceEngine engine = slots::VoiceEngine::synth;
+        double level = noLevel;
+        juce::String port;      // stage 8d, VSTi/MIDI
+        int channel = 1;
+    };
     std::vector<OwnInstrument> ownInstruments;      // stage 7a: those that are not on conTimbre
     OwnInstrument* ownInstrument (const juce::String& name, slots::VoiceEngine engine);
     juce::StringArray byPitchNames;                 // stage 7e: the conTimbre instruments addressed by pitch

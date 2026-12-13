@@ -10,6 +10,7 @@
 MainComponent::MainComponent()
 {
     synth.setSoundfontPlayer (&soundfonts);         // stage 4g.2: the soundfont voices sound along with the synth
+    midiScheduler.setSink (&midiPorts);             // stage 8d: MIDI messages leave by the ports
     juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
     setOpaque (true);
 
@@ -55,6 +56,10 @@ MainComponent::MainComponent()
             {
                 return settings.getDouble (e == maket::slots::VoiceEngine::soundfont ? "soundfontLevel" : "synthLevel");
             };
+            // Stage 8d: the MIDI ports an instrument on VSTi/MIDI can go to.
+            utilities->instruments().midiPorts = [this] { return midiPorts.existingPorts(); };
+            utilities->instruments().midiPortProblem = [this] (const juce::String& port) { return midiPorts.problemOf (port); };
+            utilities->instruments().onChanged = [this] { refreshMidiPorts(); };
             // Stage 4e.1: the page "Slots" shows and changes the table of the project that is open.
             utilities->slots().projectPlan = [this] (maket::slots::Plan& plan)
             {
@@ -127,9 +132,12 @@ MainComponent::MainComponent()
             PreferencesPage::audioOutputNames = [this] { return audioOutput.outputNames(); };
             PreferencesPage::audioOutputState = [this] { return audioOutput.describe(); };
             library = page.get();
+            library->setMidiOut (&midiScheduler);        // stage 8d
+            library->midiPortProblem = [this] (const juce::String& port) { return midiPorts.problemOf (port); };
             library->turnAudioOn = [this] { return setAudioOn (true); };
             library->onChanged = [this]
             {
+                refreshMidiPorts();                     // (a project was opened: its ports are there before the first Play)
                 if (surface != nullptr) surface->projectChanged();
                 if (utilities != nullptr) utilities->projectChanged();
                 resized();
@@ -141,7 +149,7 @@ MainComponent::MainComponent()
                 if (surface != nullptr) surface->snippetChanged (id);
                 if (utilities != nullptr) utilities->projectChanged();      // stage 7b: the list of instruments follows the rolls
             };
-            library->onWillPlay = [this] { if (surface != nullptr) surface->stopPlaying(); };
+            library->onWillPlay = [this] { refreshMidiPorts(); if (surface != nullptr) surface->stopPlaying(); };
             pages[(size_t) i] = std::move (page);
         }
         else if (i == Tabs::buildSurface && library != nullptr)
@@ -151,8 +159,10 @@ MainComponent::MainComponent()
             auto page = std::make_unique<SurfacePage> (surfaceEngine, library->getProject(), settings, oscScheduler, synth);
             page->setBindings (&bindings);
             surface = page.get();
+            surface->setMidiOut (&midiScheduler);        // stage 8d
+            surface->midiPortProblem = [this] (const juce::String& port) { return midiPorts.problemOf (port); };
             surface->turnAudioOn = [this] { return setAudioOn (true); };
-            surface->onWillPlay = [this] { if (library != nullptr) library->stopEverything(); };
+            surface->onWillPlay = [this] { refreshMidiPorts(); if (library != nullptr) library->stopEverything(); };
             surface->onChanged = [this] { commandManager.commandStatusChanged(); };
             surface->onOpenSnippet = [this] (const juce::String& id)
             {
@@ -227,6 +237,14 @@ MainComponent::MainComponent()
     setSize (1400, 860);
 }
 
+void MainComponent::refreshMidiPorts()
+{
+    if (library == nullptr || ! library->hasProject()) return;
+    juce::StringArray wanted;
+    for (const auto& entry : library->getProject().midiDestinations()) wanted.addIfNotAlreadyThere (entry.second.port);
+    midiPorts.ensure (wanted);
+}
+
 MainComponent::~MainComponent()
 {
     // A value still being typed on the preferences page is taken over, so
@@ -240,6 +258,8 @@ MainComponent::~MainComponent()
     windowState.save();
     PreferencesPage::audioOutputNames = nullptr;
     PreferencesPage::audioOutputState = nullptr;
+
+    midiScheduler.clear();      // stage 8d (a transport that still plays ends its own keys when it goes)
 
     // Messages that still wait are dropped, and the ePlayer is told to
     // stop every note: nothing is left sounding when Maket has gone.

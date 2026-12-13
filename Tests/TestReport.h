@@ -125,3 +125,5 @@ void testClosing (const juce::File& tempFolder, const juce::File& material);
 void testInstruments (const juce::File& workFolder);
 /** Stage 7g: the closing test of step 7 (ScAst's mixed roll on its instruments); leaves a project in `tempFolder`/written by Maket. */
 void testClosingStep7 (const juce::File& tempFolder);
+/** Stage 8d: an instrument on VSTi/MIDI goes to a MIDI port (Tests/MidiTests.cpp). */
+void testMidi (const juce::File& workFolder);

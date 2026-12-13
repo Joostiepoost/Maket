@@ -67,6 +67,12 @@ public:
         of the project (host, port). Not set for a roll outside a project: by number, at the Mac's preference. */
     std::function<juce::StringArray()> projectVoicesByPitch;
     std::function<std::pair<juce::String, int>()> projectPlayerAddress;
+    /** Stage 8d: the port and channel of the project's instruments on VSTi/MIDI, and the thread that sends MIDI.
+        Not set for a roll outside a project: its VSTi/MIDI voices are silent. */
+    std::function<maket::midi::Destinations()> projectMidiDestinations;
+    std::function<maket::MidiScheduler*()> midiOut;
+    /** Why a MIDI port is not open (empty: it is). */
+    std::function<juce::String (const juce::String& port)> midiPortProblem;
     /** Stage 7b: the project's instruments, for the voice's menu "Instrument" (not set outside a project). */
     std::function<std::vector<maket::Project::Instrument>()> projectInstruments;
     /** Stage 7b: what a voice plays on once it is renamed (`Project::instrumentAfterRename`). */

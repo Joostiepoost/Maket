@@ -13,7 +13,7 @@ juce::String levelKey (playing::VoiceEngine engine, const juce::String& voiceNam
 }
 
 SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::StringArray& voiceTable, const InstrumentLevels& levels,
-                              const juce::StringArray& byPitch)
+                              const juce::StringArray& byPitch, const midi::Destinations& midiOut)
 {
     SurfaceRoll result;
     const int tableSize = voiceTable.size();
@@ -33,6 +33,21 @@ SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::
     fontVoice.name = "soundfont";
     result.roll.voices.push_back (std::move (fontVoice));
     result.engines.push_back (playing::VoiceEngine::soundfont);
+
+    // Stage 8d: a voice for every MIDI port and channel in use, made when the first note for it comes.
+    std::map<std::pair<juce::String, int>, int> midiVoices;
+    const auto midiVoiceFor = [&result, &midiVoices] (const midi::Destination& to)
+    {
+        const auto key = std::make_pair (to.port, to.channel);
+        if (const auto found = midiVoices.find (key); found != midiVoices.end()) return found->second;
+        Voice v;
+        v.name = to.port + " ch " + juce::String (to.channel);
+        v.playPort = to.port;
+        v.playChannel = to.channel;
+        result.roll.voices.push_back (std::move (v));
+        result.engines.push_back (playing::VoiceEngine::midi);
+        return midiVoices[key] = (int) result.roll.voices.size() - 1;
+    };
 
     const int clearMask = ~(flagMuted | flagSolo);
     for (const auto& block : blocks)
@@ -58,7 +73,24 @@ SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::
         for (size_t v = 0; v < part.voices.size() && v < engines.size(); ++v)
         {
             const auto& voice = part.voices[v];
-            if (voice.chords.empty() || ! slots::sounds (engines[v])) continue;     // (soundfont, VSTi/MIDI, open: no engine yet)
+            if (voice.chords.empty()) continue;
+            if (engines[v] == playing::VoiceEngine::midi)
+            {
+                // Stage 8d: to the port and channel of its instrument.
+                const auto to = midiOut.find (voice.playsOn());
+                if (to == midiOut.end() || ! to->second.isSet()) { result.withoutPort.addIfNotAlreadyThere (voice.playsOn().isNotEmpty() ? voice.playsOn() : juce::String ("(a voice without a name)")); continue; }
+                const int at = midiVoiceFor (to->second);
+                for (auto chord : voice.chords)
+                {
+                    chord.onset += shift;
+                    chord.flags &= clearMask;
+                    for (auto& note : chord.notes) note.flags &= clearMask;
+                    result.midiNotes += (int) chord.notes.size();
+                    result.roll.voices[(size_t) at].chords.push_back (std::move (chord));
+                }
+                continue;
+            }
+            if (! slots::sounds (engines[v])) continue;     // (open: no engine yet)
             int target = engines[v] == playing::VoiceEngine::soundfont ? tableSize + 1 : tableSize;     // the soundfont's voice, the synth's voice
             if (engines[v] == playing::VoiceEngine::conTimbre)
             {

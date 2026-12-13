@@ -72,7 +72,15 @@ Transport::Pass Transport::nextPass (const Pass* previous, double from, double c
     if (! preparedValid)
     {
         unknown.clear();
-        if (voiceTable.isEmpty() && instrumentLevels.empty() && voicesByPitch.isEmpty()) prepared = playing::prepare (roll, engines, gainStep);
+        withoutPort.clear();
+        if (voiceTable.isEmpty() && instrumentLevels.empty() && voicesByPitch.isEmpty() && midiDestinations.empty())
+        {
+            prepared = playing::prepare (roll, engines, gainStep);
+            // Stage 8d: a VSTi/MIDI voice plays when it carries its port (the build surface's roll does).
+            for (size_t v = 0; v < roll.voices.size() && v < engines.size(); ++v)
+                if (engines[v] == playing::VoiceEngine::midi && ! roll.voices[v].chords.empty() && roll.voices[v].playPort.isEmpty())
+                    withoutPort.addIfNotAlreadyThere (roll.voices[v].playsOn().isNotEmpty() ? roll.voices[v].playsOn() : juce::String ("(a voice without a name)"));
+        }
         else
         {
             // By name: the roll written out on the list's voices, as the build surface does with its note blocks.
@@ -80,14 +88,17 @@ Transport::Pass Transport::nextPass (const Pass* previous, double from, double c
             whole.roll = std::make_shared<Roll> (roll);
             whole.length = 1.0e15;
             whole.engines = engines;
-            const auto made = rollOfNoteBlocks ({ whole }, voiceTable, instrumentLevels, voicesByPitch);
+            const auto made = rollOfNoteBlocks ({ whole }, voiceTable, instrumentLevels, voicesByPitch, midiDestinations);
             prepared = playing::prepare (made.roll, made.engines, gainStep);
             unknown = made.unknownVoices;
+            withoutPort = made.withoutPort;
         }
+        midiNotes = midi::notesOf (prepared.midi);
         preparedValid = true;
     }
     pass.messages = playing::messagesForPass (prepared, pass.rollFrom, pass.rollTo, pass.firstNumber, pass.numbers);
     pass.synthNotes = playing::synthNotesForPass (prepared, pass.rollFrom, pass.rollTo);
+    if (! midiNotes.empty()) pass.midi = midi::messagesForPass (midiNotes, pass.rollFrom, pass.rollTo, controllerStep);
     return pass;
 }
 
@@ -106,6 +117,15 @@ void Transport::schedule (const Pass& pass)
 {
     // The synth first: that is quick, and its audio device asks for its notes a little ahead of their time.
     if (synth != nullptr && ! pass.synthNotes.empty()) synth->addNotes (onClock (pass, synthOffset));
+
+    // Stage 8d: the MIDI messages, at the moments the ePlayer's commands have (no delay of Maket's own sound).
+    if (midiOut != nullptr && ! pass.midi.empty())
+    {
+        auto timed = pass.midi;
+        for (auto& m : timed) m.time = pass.clockStart + (m.time - pass.rollFrom);
+        midiOut->sendAt (timed, tag);
+        midiMessages += (int) timed.size();
+    }
 
     // In order of time and a few thousand at once: the send thread has the first commands while the later ones
     // of a very large roll are still being handed over.
@@ -131,13 +151,14 @@ bool Transport::play (double from, double standardPitch, juce::String& problem)
 
     looping = loopOn && hasLoop() && from < loopTo;
     auto first = nextPass (nullptr, from, 0.0);
-    if (first.messages.empty() && first.synthNotes.empty() && ! looping)
+    if (first.messages.empty() && first.synthNotes.empty() && first.midi.empty() && ! looping)
     {
         problem = "Nothing plays from there: no note that is not muted, in a voice that plays.";
         return false;
     }
 
     commands = 0;
+    midiMessages = 0;
     passes.clear();
     started = from;
     playing = true;
@@ -152,6 +173,7 @@ bool Transport::play (double from, double standardPitch, juce::String& problem)
     endClock = first.clockStart;
     for (const auto& m : first.messages) endClock = std::max (endClock, first.clockStart + (m.time - first.rollFrom));
     for (const auto& n : first.synthNotes) endClock = std::max (endClock, first.clockStart + (n.end - first.rollFrom));
+    for (const auto& m : first.midi) endClock = std::max (endClock, first.clockStart + (m.time - first.rollFrom));
     schedule (first);
     passes.push_back (std::move (first));
     service();
@@ -213,6 +235,7 @@ void Transport::stop()
     stopped = std::min (length, positionAt (passes, now));
 
     scheduler.clear (tag);
+    if (midiOut != nullptr) midiOut->clear (tag);
 
     // Every note that sounds is ended by its number; `all_notes_off` after them for whatever else rings.
     for (const auto& pass : passes)
@@ -224,7 +247,13 @@ void Transport::stop()
             scheduler.sendImmediately (contimbre::ctNoteOff (number), OscScheduler::toPlayer, tag);
         for (const auto& off : playing::noteOffsAt (pass.messages, pass.rollFrom + (now - pass.clockStart)))       // stage 7e: those by pitch
             scheduler.sendImmediately (off, OscScheduler::toPlayer, tag);
+        if (midiOut != nullptr)                                                                                     // stage 8d: the keys that are down
+            for (const auto& off : midi::noteOffsAt (midiNotes, pass.rollFrom, pass.rollTo, pass.rollFrom + (now - pass.clockStart)))
+                midiOut->sendImmediately (off);
     }
+    if (midiOut != nullptr)
+        for (const auto& off : midi::allNotesOff (midiNotes))
+            midiOut->sendImmediately (off);
     scheduler.sendImmediately (contimbre::allNotesOff(), OscScheduler::toPlayer, tag);
     if (synth != nullptr) synth->allNotesOff();
 

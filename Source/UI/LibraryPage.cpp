@@ -950,6 +950,9 @@ void LibraryPage::openSnippet (const juce::String& id)
     o.page->projectVoices = [this] { return project.isOpen() ? project.getVoices() : juce::StringArray(); };       // a snippet plays by the project's list of voices
     o.page->projectInstrumentLevels = [this] { return project.isOpen() ? project.instrumentLevels() : maket::InstrumentLevels(); };
     o.page->projectVoicesByPitch = [this] { return project.isOpen() ? project.voicesByPitch() : juce::StringArray(); };
+    o.page->projectMidiDestinations = [this] { return project.isOpen() ? project.midiDestinations() : maket::midi::Destinations(); };      // stage 8d
+    o.page->midiOut = [this] { return midiScheduler; };
+    o.page->midiPortProblem = [this] (const juce::String& port) { return midiPortProblem ? midiPortProblem (port) : juce::String(); };
     o.page->projectPlayerAddress = [this]
     {
         return project.isOpen() && project.hasPlayerAddress() ? std::pair<juce::String, int> (project.getPlayerHost(), project.getPlayerPort())

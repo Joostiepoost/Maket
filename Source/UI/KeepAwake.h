@@ -14,13 +14,15 @@
 
 #include <JuceHeader.h>
 
+#include "../Engine/MidiScheduler.h"
 #include "../Engine/OscScheduler.h"
 #include "../Platform/BusyActivity.h"
 
 class KeepAwake : private juce::Timer
 {
 public:
-    explicit KeepAwake (maket::OscScheduler& schedulerToWatch) : scheduler (schedulerToWatch)
+    /** `midiToWatch` (stage 8d): messages that wait for a MIDI port keep the Mac awake as well. */
+    explicit KeepAwake (maket::OscScheduler& schedulerToWatch, maket::MidiScheduler* midiToWatch = nullptr) : scheduler (schedulerToWatch), midi (midiToWatch)
     {
         startTimer (200);
     }
@@ -36,7 +38,7 @@ private:
     {
         const auto now = juce::Time::getMillisecondCounter();
 
-        if (scheduler.numWaiting() > 0)
+        if (scheduler.numWaiting() > 0 || (midi != nullptr && midi->numWaiting() > 0))
         {
             lastBusy = now;
             if (activity == nullptr) activity = maket::platform::beginBusyActivity();
@@ -54,6 +56,7 @@ private:
     }
 
     maket::OscScheduler& scheduler;
+    maket::MidiScheduler* midi = nullptr;
     void* activity = nullptr;       // from beginBusyActivity; null while not busy
     juce::uint32 lastBusy = 0;
 

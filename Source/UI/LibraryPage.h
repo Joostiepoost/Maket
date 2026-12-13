@@ -82,6 +82,10 @@ public:
     /** Stage 3d: a snippet was updated from its file, renamed or taken out; and: something in the library is about to play. */
     std::function<void (const juce::String& id)> onSnippetChanged;
     std::function<void()> onWillPlay;
+    /** Stage 8d: the thread that sends MIDI; the pages of the project's rolls play their VSTi/MIDI voices through it. */
+    void setMidiOut (maket::MidiScheduler* out)     { midiScheduler = out; }
+    /** Why a MIDI port is not open (empty: it is). */
+    std::function<juce::String (const juce::String& port)> midiPortProblem;
     void stopEverything()                   { stopAllBut (nullptr); }
     /** Stage 3f: opens a snippet of the library in a tab (as a click in the list does); for a double click on a block of the build surface. */
     void showSnippet (const juce::String& id)   { openSnippet (id); }
@@ -160,6 +164,7 @@ private:
     Inspector* inspector = nullptr;
     maket::WindowState& windowState;
     maket::OscScheduler& scheduler;
+    maket::MidiScheduler* midiScheduler = nullptr;
     maket::Synth& synth;
     AudioOutput& audio;
     maket::SoundPlayer& soundPlayer;

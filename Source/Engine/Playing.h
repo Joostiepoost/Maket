@@ -33,9 +33,9 @@ namespace maket::playing
 /** Milliseconds a note that is entered in its middle takes to reach the dynamic it would have had there. */
 constexpr double catchUpTime = 20.0;
 
-/** What sounds a voice. Stage 4e.1: every voice of a snippet has its engine, kept with the snippet. The soundfont
-    player (4g), plugins and MIDI (step 8) and the custom engine (step 14) do not sound yet: their voices are
-    kept and shown, and stay silent when played. */
+/** What sounds a voice. Stage 4e.1: every voice of a snippet has its engine, kept with the snippet. A voice on
+    VSTi/MIDI goes to a MIDI port from stage 8d (MidiMapping.h); plugins inside Maket (later in step 8) and the
+    custom engine (step 14) do not sound yet: their voices are kept and shown, and stay silent when played. */
 enum class VoiceEngine { conTimbre, synth, silent, soundfont, midi, open };
 
 /** The engine each voice gets when nothing is chosen: a voice whose notes name a technique (slot 1) plays on
@@ -110,6 +110,7 @@ struct Prepared
     Roll conTimbre;                                         // audible, the conTimbre voices only
     Roll synth;                                             // audible, the synth voices only
     Roll soundfont;                                         // audible, the soundfont voices only (stage 4g.2)
+    Roll midi;                                              // audible, the VSTi/MIDI voices only (stage 8d); read by midi::notesOf
     std::vector<contimbre::TimedMessage> programsAndGains;  // of a run from the start, in order: what `stateBefore` reads
 };
 

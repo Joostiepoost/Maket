@@ -17,6 +17,10 @@
 // synth's notes of a pass are handed to it with the same clock times, so
 // both engines are told the same moments.
 //
+// Since 8d a voice on VSTi/MIDI whose instrument has a port plays as well:
+// its MIDI messages are handed to the MIDI send thread (MidiScheduler) with
+// the same clock times as the ePlayer's commands.
+//
 // No interface code.
 
 #pragma once
@@ -27,6 +31,8 @@
 
 #include "../Model/Roll.h"
 #include "ConTimbreMapping.h"
+#include "MidiMapping.h"
+#include "MidiScheduler.h"
 #include "OscScheduler.h"
 #include "Playing.h"
 #include "Synth.h"
@@ -81,6 +87,22 @@ public:
     }
     const std::vector<playing::VoiceEngine>& getEngines() const        { return engines; }
 
+    /** Stage 8d. Where MIDI messages go (null: nowhere), and the port and channel of the project's instruments on
+        VSTi/MIDI by name. A roll whose voices carry their destination already (the build surface's) needs no list. */
+    void setMidiOut (MidiScheduler* out)    { midiOut = out; }
+    void setMidiDestinations (const midi::Destinations& destinations)
+    {
+        if (destinations == midiDestinations) return;
+        midiDestinations = destinations;
+        preparedValid = false;
+    }
+    /** After a play: the VSTi/MIDI voices that did not play because their instrument has no port. */
+    const juce::StringArray& voicesWithoutPort() const      { return withoutPort; }
+    /** Milliseconds between two values of a controller along a curve. */
+    void setControllerStep (double ms)      { if (! juce::approximatelyEqual (ms, controllerStep)) { controllerStep = ms; preparedValid = false; } }
+    /** How many MIDI messages the last play has handed over so far. */
+    int numMidiMessages() const             { return midiMessages; }
+
     /** Where the synth's notes go (null: nowhere), and by how many ms they are moved against the ePlayer's
         commands (positive: later). */
     void setSynth (NoteSink* sink)          { synth = sink; }
@@ -133,6 +155,7 @@ public:
         double clockStart = 0.0;
         std::vector<contimbre::TimedMessage> messages;     // for the ePlayer; times of the roll
         std::vector<SynthNote> synthNotes;                  // for the synth; times of the roll
+        std::vector<midi::TimedMidi> midi;                  // stage 8d, for the MIDI ports; times of the roll
         int firstNumber = 1, numbers = 0;
     };
 
@@ -159,6 +182,12 @@ private:
     InstrumentLevels instrumentLevels;
     juce::StringArray voicesByPitch;
     mutable juce::StringArray unknown;
+    MidiScheduler* midiOut = nullptr;                   // stage 8d
+    midi::Destinations midiDestinations;
+    mutable std::vector<midi::PlayNote> midiNotes;      // the roll's MIDI notes, made with `prepared`
+    mutable juce::StringArray withoutPort;
+    double controllerStep = 10.0;
+    int midiMessages = 0;
     NoteSink* synth = nullptr;
     double synthOffset = 0.0;
     bool rollSet = false;
