@@ -95,6 +95,34 @@ namespace
     }
 }
 
+PlayRoute ruleFor (int slot)
+{
+    PlayRoute rule;
+    rule.slot = slot;
+    if (slot == 2)      { rule.kind = PlayRoute::controller; rule.number = 1; }
+    else if (slot == 3) { rule.kind = PlayRoute::controller; rule.number = 11; }
+    return rule;
+}
+
+std::vector<PlayRoute> routesWith (const std::vector<PlayRoute>& set)
+{
+    std::vector<PlayRoute> all { ruleFor (2), ruleFor (3) };
+    for (const auto& one : set)
+    {
+        bool replaced = false;
+        for (auto& had : all)
+            if (had.slot == one.slot) { had = one; replaced = true; }
+        if (! replaced) all.push_back (one);
+    }
+    std::stable_sort (all.begin(), all.end(), [] (const PlayRoute& a, const PlayRoute& b) { return a.slot < b.slot; });
+    return all;
+}
+
+bool isReservedController (int number)
+{
+    return number == 6 || number == 38 || (number >= 96 && number <= 101) || number >= 120 || number < 0;
+}
+
 int bendValue (double cents, double rangeInSemitones)
 {
     const double range = std::max (0.01, rangeInSemitones) * 100.0;
@@ -250,9 +278,22 @@ namespace
     }
 
     /** The notes of one voice, by its destination. */
-    void addNotesOf (std::vector<PlayNote>& notes, std::vector<Row>& rows, const Roll& roll, int v, const juce::String& port, int channel, const PlayPitch& pitch, const Ranges& ranges)
+    void addNotesOf (std::vector<PlayNote>& notes, std::vector<Row>& rows, const Roll& roll, int v, const juce::String& port, int channel, const PlayPitch& pitch,
+                     const std::vector<PlayRoute>& routesSet, const Ranges& ranges)
     {
         const auto& voice = roll.voices[(size_t) v];
+        // Stage 8c.1: where each curve slot goes, and the range its curve is read by. (The lane of the bend by hand is the bend.)
+        struct Routed { PlayRoute route; double low = 0.0, high = 1.0; };
+        std::vector<Routed> routed;
+        for (const auto& route : routesWith (routesSet))
+        {
+            if (route.kind == PlayRoute::nothing || (pitch.way == PlayPitch::fromLane && pitch.lane == route.slot)) continue;
+            Routed one { route, 0.0, 1.0 };
+            if (route.slot == 2)        one.high = 127.0;
+            else if (route.slot == 3)   { one.low = ranges.low3; one.high = ranges.high3; }
+            else if (! slots::rangeOf (roll, route.slot, one.low, one.high) || one.high <= one.low) { one.low = 0.0; one.high = 1.0; }
+            routed.push_back (one);
+        }
         // Stage 8b.2: every voice of one instrument shares its row.
         int row = -1;
         if (pitch.way == PlayPitch::perDeviation)
@@ -283,10 +324,14 @@ namespace
                 if (pitch.way == PlayPitch::oneChannel || pitch.way == PlayPitch::perDeviation) bendOnOneChannel (n, note, pitch);     // (perDeviation: its channel follows, in `intoRows`)
                 else if (pitch.way == PlayPitch::fixedChannels) onFixedChannel (n, note, pitch, channel);
                 else if (pitch.way == PlayPitch::fromLane)      bendFromLane (n, note, pitch, roll);
-                if (const auto* slot = note.slot (2))
-                    if (auto points = pointsOf (slot->content, 0.0, 127.0); ! points.empty()) n.curves.push_back ({ 1, std::move (points) });
-                if (const auto* slot = note.slot (3))
-                    if (auto points = pointsOf (slot->content, ranges.low3, ranges.high3); ! points.empty()) n.curves.push_back ({ 11, std::move (points) });
+                for (const auto& one : routed)
+                    if (const auto* slot = note.slot (one.route.slot))
+                        if (auto points = pointsOf (slot->content, one.low, one.high); ! points.empty())
+                        {
+                            // The curve's bottom and top become the route's "from" and "to".
+                            for (auto& point : points) point.value = juce::jlimit (0.0, 1.0, (one.route.from + point.value * (one.route.to - one.route.from)) / 127.0);
+                            n.curves.push_back ({ one.route.kind == PlayRoute::pressure ? pressureCurve : one.route.number, std::move (points) });
+                        }
                 notes.push_back (std::move (n));
             }
         }
@@ -414,7 +459,7 @@ std::vector<PlayNote> notesOf (const Roll& roll)
     {
         const auto& voice = roll.voices[v];
         if (voice.playPort.isEmpty() || voice.playChannel < 1 || voice.playChannel > 16) continue;
-        addNotesOf (notes, rows, roll, (int) v, voice.playPort, voice.playChannel, voice.playPitch, ranges);
+        addNotesOf (notes, rows, roll, (int) v, voice.playPort, voice.playChannel, voice.playPitch, voice.playRoutes, ranges);
     }
     inOrder (notes);
     intoRows (notes, rows);
@@ -433,7 +478,7 @@ std::vector<Remark> remarksOf (const Roll& roll, const Destinations& byInstrumen
         if (engines[v] != playing::VoiceEngine::midi) continue;
         const auto found = byInstrument.find (roll.voices[v].playsOn());
         if (found == byInstrument.end() || ! found->second.isSet() || found->second.pitch.way == PlayPitch::nearestKey) continue;
-        addNotesOf (notes, rows, roll, (int) v, found->second.port, found->second.channel, found->second.pitch, ranges);
+        addNotesOf (notes, rows, roll, (int) v, found->second.port, found->second.channel, found->second.pitch, found->second.routes, ranges);
     }
     inOrder (notes);
     intoRows (notes, rows);
@@ -525,7 +570,11 @@ std::vector<TimedMidi> messagesForPass (const std::vector<PlayNote>& notes, doub
         all.push_back ({ cut.off, offs, { cut.off, n.port, juce::MidiMessage::noteOff (n.channel, n.key) } });
         for (const auto& curve : n.curves)
         {
-            const auto value = [&] (double time) { return juce::MidiMessage::controllerEvent (n.channel, curve.controller, sevenBits (curveAt (curve.points, time - n.start))); };
+            const auto value = [&] (double time)
+            {
+                const int seven = sevenBits (curveAt (curve.points, time - n.start));
+                return curve.controller == pressureCurve ? juce::MidiMessage::channelPressureChange (n.channel, seven) : juce::MidiMessage::controllerEvent (n.channel, curve.controller, seven);
+            };
             all.push_back ({ cut.on, controllers, { cut.on, n.port, value (cut.on) } });
             // Along the note, on a grid that starts at the note's own start (so a loop reads the same moments each time round).
             for (double k = std::floor ((cut.on - n.start) / step) + 1.0; n.start + k * step < cut.off; k += 1.0)
@@ -576,6 +625,13 @@ std::vector<TimedMidi> messagesForPass (const std::vector<PlayNote>& notes, doub
             if (found != last.end() && found->second == m.getControllerValue()) continue;
             last[key] = m.getControllerValue();
         }
+        else if (m.isChannelPressure())     // (stage 8c.1: the same for the channel's pressure)
+        {
+            const auto key = std::make_tuple (ranked.midi.port, m.getChannel(), pressureCurve);
+            const auto found = last.find (key);
+            if (found != last.end() && found->second == m.getChannelPressureValue()) continue;
+            last[key] = m.getChannelPressureValue();
+        }
         else if (m.isPitchWheel())      // (and a bend only when the channel is not there already)
         {
             const auto key = std::make_tuple (ranked.midi.port, m.getChannel(), -1);
@@ -618,6 +674,7 @@ juce::String inWords (const juce::MidiMessage& m)
     if (m.isNoteOff())          return "note off " + juce::String (m.getNoteNumber()) + channel;
     if (m.isAllNotesOff())      return "all notes off" + channel;
     if (m.isController())       return "cc " + juce::String (m.getControllerNumber()) + " " + juce::String (m.getControllerValue()) + channel;
+ if (m.isChannelPressure()) return "pressure " + juce::String (m.getChannelPressureValue()) + channel;
     if (m.isPitchWheel())       return "bend " + juce::String (m.getPitchWheelValue() - 8192) + channel;
     return m.getDescription();
 }

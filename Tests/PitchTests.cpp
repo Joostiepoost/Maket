@@ -596,6 +596,10 @@ void testPitch (const juce::File& work, const juce::File& temp)
             add (5, 0.0, 6725.0, 1800.0);
             glide (add (5, 0.0, 7200.0, 1800.0), -700.0);
             for (double cents : { 6000.0, 6400.0, 6700.0, 7100.0, 7450.0 }) add (5, 4000.0, cents, 1800.0);
+            // Stage 8c.1: the lowest note of the first MPE chord swells in slot 3 (to the channel's pressure) and opens in lane 25 (to controller 74).
+            auto& swelling = r.voices[5].chords[0].notes[0];
+            maket::curves::setPoints (swelling, 3, { { 0.0, 0.1, 0.0 }, { 900.0, 1.0, 0.0 }, { 1800.0, 0.2, 0.0 } });
+            maket::curves::setPoints (swelling, 25, { { 0.0, 0.0, 0.0 }, { 1800.0, 1.0, 0.0 } });
         }
         auto fixed = way (PlayPitch::fixedChannels);
         fixed.deviations = { 0.0, 50.0 };
@@ -611,6 +615,13 @@ void testPitch (const juce::File& work, const juce::File& temp)
         byMpe.mpe = true;
         ok = ok && shown.setInstrumentPort ("a row of 2", "Maket 1", 6).wasOk() && shown.setInstrumentPitch ("a row of 2", rowOfTwo, false).wasOk()
                 && shown.setInstrumentPort ("MPE", "Maket 2", 1).wasOk() && shown.setInstrumentPitch ("MPE", byMpe, false).wasOk();
+        maket::PlayRoute toPressure, toBrightness;
+        toPressure.slot = 3;
+        toPressure.kind = maket::PlayRoute::pressure;
+        toBrightness.slot = 25;
+        toBrightness.kind = maket::PlayRoute::controller;
+        toBrightness.number = 74;
+        ok = ok && shown.setInstrumentRoute ("MPE", toPressure).wasOk() && shown.setInstrumentRoute ("MPE", toBrightness).wasOk();
         maket::Project again;
         Roll back;
         ok = ok && maket::Project::open (left, again, said).wasOk() && again.loadRoll (rollId, back, said).wasOk();
@@ -621,10 +632,157 @@ void testPitch (const juce::File& work, const juce::File& temp)
         checkRow (ok && why == juce::StringArray { "0:glide wider than the bend range", "0:shares its channel's bend with another note", "1:a glide is not played on fixed channels", "1:no channel with this deviation",
                                                     "4:no free channel for this deviation", "4:no free channel for this deviation", "5:more notes at once than channels" },
                   "A project is left to open, `Temp/written by Maket/Exact pitch by Maket`: one roll with a voice for each way. To the port \"Maket 1\": one channel on channel 1, fixed channels 0 and 50 on 2 and 3, by hand from slot 30 on 4, the nearest key on 5, a row of two on 6 and 7. To \"Maket 2\": MPE, a row of five from channel 1. "
-                  "Opened again, seven of its notes carry a reason: the eighth tone and the glide on the fixed channels, the glide of a fourth and the held note on one channel, two notes that find no channel in the row of two, and the fifth note at once by MPE");
+                  "Opened again, seven of its notes carry a reason: the eighth tone and the glide on the fixed channels, the glide of a fourth and the held note on one channel, two notes that find no channel in the row of two, and the fifth note at once by MPE. For stage 8c.1 the instrument \"MPE\" sends slot 3 to the channel's pressure and lane 25 to controller 74, and the lowest note of its first chord has a curve in each");
         if (ok && why.size() != 7) line ("| (got: " + why.joinIntoString ("; ") + ") | |");
     }
 
     folder.deleteRecursively();
+    line();
+}
+
+
+void testRoutes (const juce::File& work)
+{
+    line ("## 40. The routing table of the curves (stage 8c.1)");
+    line();
+    line ("Every curve slot of an instrument on VSTi/MIDI goes somewhere while a note sounds: to nothing, to a controller, or to the channel's pressure, "
+          "its bottom and top becoming a \"from\" and a \"to\". As a rule slot 2 goes to controller 1 and slot 3 to controller 11 (Joost, 6 Dec 2026), and a lane to nothing. "
+          "A note without a curve in a slot sends nothing for it.");
+    line();
+    line ("| Check | Result |");
+    line ("|---|---|");
+
+    const auto route = [] (int slot, int kind, int number = 1, double from = 0.0, double to = 127.0)
+    {
+        maket::PlayRoute r;
+        r.slot = slot; r.kind = kind; r.number = number; r.from = from; r.to = to;
+        return r;
+    };
+    const auto withRoutes = [] (const juce::String& port, int channel, const PlayPitch& pitch, std::vector<maket::PlayRoute> routes)
+    {
+        maket::midi::Destinations destinations;
+        maket::midi::Destination to (port, channel, pitch);
+        to.routes = std::move (routes);
+        destinations["violin"] = to;
+        return destinations;
+    };
+    const auto oneVoice = [] (const std::vector<std::tuple<double, double, double>>& chords)
+    {
+        Roll r;
+        maket::Voice v;
+        v.name = "violin";
+        v.engine = "midi";
+        r.voices.push_back (v);
+        for (const auto& c : chords) maket::edit::insertChord (r, 0, std::get<0> (c), std::get<1> (c), std::get<2> (c), 90);
+        return r;
+    };
+    const auto valuesOf = [] (const std::vector<TimedMidi>& messages, int controller, int channel = 0)
+    {
+        std::vector<int> values;
+        for (const auto& m : messages)
+        {
+            if (channel != 0 && m.message.getChannel() != channel) continue;
+            if (controller == maket::midi::pressureCurve && m.message.isChannelPressure()) values.push_back (m.message.getChannelPressureValue());
+            else if (controller >= 0 && m.message.isController() && m.message.getControllerNumber() == controller) values.push_back (m.message.getControllerValue());
+        }
+        return values;
+    };
+    using maket::PlayRoute;
+
+    // --- The rule, and routes laid over it ---
+    {
+        // One note with a point in slot 2 (kept as 0 to 127), a rising curve in slot 3 and one in lane 25 (kept as 0 to 1); a second note without any.
+        Roll r = oneVoice ({ { 0.0, 6000.0, 1000.0 }, { 1500.0, 6000.0, 400.0 } });
+        maket::curves::setPoints (noteAt (r, 0, 0), 2, { { 0.0, 127.0, 0.0 } });
+        maket::curves::setPoints (noteAt (r, 0, 0), 3, { { 0.0, 0.0, 0.0 }, { 1000.0, 1.0, 0.0 } });
+        maket::curves::setPoints (noteAt (r, 0, 0), 25, { { 0.0, 0.0, 0.0 }, { 1000.0, 1.0, 0.0 } });
+        const auto plain = way (PlayPitch::nearestKey);
+
+        const auto byRule = played (r, withRoutes ("Maket 1", 1, plain, {})).pass;
+        const auto rule11 = valuesOf (byRule, 11);
+        const bool rule = valuesOf (byRule, 1) == std::vector<int> { 127 } && rule11.size() > 50 && rule11.front() == 0 && rule11.back() == 127 && valuesOf (byRule, 74).empty()
+                          && valuesOf (byRule, maket::midi::pressureCurve).empty();
+
+        // Slot 2 to controller 2 between 40 and 100; slot 3 to the channel's pressure; lane 25 to controller 74, upside down.
+        const auto routed = played (r, withRoutes ("Maket 1", 1, plain, { route (2, PlayRoute::controller, 2, 40.0, 100.0), route (3, PlayRoute::pressure), route (25, PlayRoute::controller, 74, 127.0, 0.0) })).pass;
+        const auto pressure = valuesOf (routed, maket::midi::pressureCurve), brightness = valuesOf (routed, 74);
+        bool pressureRises = pressure.size() > 50 && pressure.front() == 0 && pressure.back() == 127, brightnessFalls = brightness.size() > 50 && brightness.front() == 127 && brightness.back() == 0;
+        for (size_t i = 1; i < pressure.size(); ++i) pressureRises = pressureRises && pressure[i] > pressure[i - 1];
+        for (size_t i = 1; i < brightness.size(); ++i) brightnessFalls = brightnessFalls && brightness[i] < brightness[i - 1];
+        const bool laid = valuesOf (routed, 2) == std::vector<int> { 100 } && valuesOf (routed, 1).empty() && valuesOf (routed, 11).empty() && pressureRises && brightnessFalls;
+        // Nothing after the first note's end: the second note has no curve and sends none.
+        bool quietAfter = true;
+        for (const auto& m : routed) if (m.time > 1000.5 && ! m.message.isNoteOnOrOff()) quietAfter = false;
+
+        // Slot 3 to nothing: only slot 2 is sent.
+        const auto muted = played (r, withRoutes ("Maket 1", 1, plain, { route (3, PlayRoute::nothing) })).pass;
+        const bool nothing = valuesOf (muted, 11).empty() && valuesOf (muted, 1) == std::vector<int> { 127 };
+
+        // The lane of the bend by hand is the bend, whatever its route says.
+        auto byHand = way (PlayPitch::fromLane);
+        byHand.lane = 25;
+        const auto bent = played (r, withRoutes ("Maket 1", 1, byHand, { route (25, PlayRoute::controller, 74) })).pass;
+        const bool bendWins = valuesOf (bent, 74).empty() && bendsOf (bent).size() > 50;
+
+        // On fixed channels and by MPE a curve goes on its note's channel, the pressure too.
+        Roll two = oneVoice ({ { 0.0, 6000.0, 400.0 }, { 0.0, 6450.0, 400.0 } });
+        maket::curves::setPoints (noteAt (two, 0, 1), 3, { { 0.0, 0.5, 0.0 } });
+        auto mpe = way (PlayPitch::perDeviation, 48.0);
+        mpe.mpe = true;
+        const auto perNote = played (two, withRoutes ("Maket 1", 1, mpe, { route (3, PlayRoute::pressure) })).pass;
+        const bool onItsChannel = valuesOf (perNote, maket::midi::pressureCurve, 3) == std::vector<int> { 64 } && valuesOf (perNote, maket::midi::pressureCurve, 2).empty();
+
+        using maket::midi::routesWith;
+        const auto all = routesWith ({ route (25, PlayRoute::controller, 74), route (3, PlayRoute::nothing) });
+        const bool listed = all.size() == 3 && all[0] == maket::midi::ruleFor (2) && all[1].slot == 3 && all[1].kind == PlayRoute::nothing && all[2].slot == 25
+                            && maket::midi::ruleFor (2).number == 1 && maket::midi::ruleFor (3).number == 11 && maket::midi::ruleFor (25).kind == PlayRoute::nothing
+                            && maket::midi::isReservedController (6) && maket::midi::isReservedController (101) && maket::midi::isReservedController (123) && ! maket::midi::isReservedController (74);
+        checkRow (rule && laid && quietAfter && nothing && bendWins && onItsChannel && listed,
+                  "As a rule slot 2 goes to controller 1 and slot 3 to controller 11, and a lane to nothing. With routes laid over the rule: slot 2 to controller 2 between 40 and 100 (its top is sent as 100), "
+                  "slot 3 to the channel's pressure (a rising curve is rising pressure, each value once), lane 25 to controller 74 from 127 to 0 (the same curve upside down). A slot that goes to nothing is not sent. "
+                  "A note without a curve sends nothing for that slot. The lane of the bend by hand is the bend, whatever its route says. By MPE a note's pressure goes on its own channel. "
+                  "Controllers 6, 38, 96 to 101 and 120 to 127 are not for curves");
+        if (! (rule && laid && quietAfter && nothing && bendWins && onItsChannel && listed))
+            line ("| (got: rule " + juce::String ((int) rule) + " laid " + juce::String ((int) laid) + " quiet " + juce::String ((int) quietAfter) + " nothing " + juce::String ((int) nothing)
+                  + " bend " + juce::String ((int) bendWins) + " channel " + juce::String ((int) onItsChannel) + " listed " + juce::String ((int) listed) + " / " + inWords (perNote).joinIntoString ("; ").substring (0, 300) + ") | |");
+    }
+
+    // --- The project keeps the routes ---
+    {
+        const auto folder = work.getChildFile ("Project with routes");
+        folder.deleteRecursively();
+        maket::Project project;
+        juce::String id;
+        bool ok = maket::Project::create (folder, 48000.0, 442.0, project).wasOk()
+                  && project.newRoll ("Curves", { { "violin", "G" } }, VoiceEngine::midi, id).wasOk();
+        Roll r;
+        juce::StringArray remarks;
+        ok = ok && project.loadRoll (id, r, remarks).wasOk();
+        if (ok) maket::edit::insertChord (r, 0, 0.0, 6000.0, 500.0, 90);
+        ok = ok && project.saveRoll (id, r).wasOk() && project.setInstrumentPort ("violin", "Maket 1", 1).wasOk();
+        const bool none = ok && project.midiDestinations().at ("violin").routes.empty();
+        ok = ok && project.setInstrumentRoute ("violin", route (3, PlayRoute::pressure)).wasOk()
+                && project.setInstrumentRoute ("violin", route (25, PlayRoute::controller, 74, 20.0, 110.0)).wasOk()
+                && project.setInstrumentRoute ("violin", route (2, PlayRoute::controller, 2)).wasOk()
+                && project.setInstrumentRoute ("violin", route (2, PlayRoute::controller, 1)).wasOk();          // the rule again: not kept
+        const auto set = ok ? project.midiDestinations().at ("violin").routes : std::vector<maket::PlayRoute>();
+        const bool kept = set.size() == 2 && set[0] == route (3, PlayRoute::pressure) && set[1] == route (25, PlayRoute::controller, 74, 20.0, 110.0);
+        const bool refused = project.setInstrumentRoute ("violin", route (1, PlayRoute::controller, 5)).failed()            // slot 1 holds no curve
+                             && project.setInstrumentRoute ("violin", route (20, PlayRoute::controller, 5)).failed()        // nor do the dynamics
+                             && project.setInstrumentRoute ("violin", route (25, PlayRoute::controller, 101)).failed()      // the bend range's controller
+                             && project.setInstrumentRoute ("violin", route (25, PlayRoute::controller, 128)).failed()
+                             && project.setInstrumentRoute ("violin", route (25, PlayRoute::controller, 74, 0.0, 200.0)).failed()
+                             && project.setInstrumentRoute ("nobody", route (25, PlayRoute::controller, 74)).failed();
+        maket::Project again;
+        juce::StringArray said;
+        const bool back = ok && maket::Project::open (folder, again, said).wasOk() && again.midiDestinations() == project.midiDestinations() && again.midiDestinations().at ("violin").routes.size() == 2;
+        // A lane back to nothing is the rule: nothing is kept for it.
+        const bool away = ok && project.setInstrumentRoute ("violin", maket::midi::ruleFor (25)).wasOk() && project.midiDestinations().at ("violin").routes.size() == 1;
+        checkRow (ok && none && kept && refused && back && away,
+                  "The project keeps, per instrument on VSTi/MIDI, the slots that do not follow the rule: here slot 3 to the channel's pressure and lane 25 to controller 74 between 20 and 110. "
+                  "A slot set to what the rule says anyway is not kept. Refused: a slot that holds no curve (1, 20), a controller that is not for curves or does not exist, a \"to\" beyond 127. "
+                  "The routes are back after the project is opened again, and a lane set back to nothing is forgotten");
+        folder.deleteRecursively();
+    }
     line();
 }

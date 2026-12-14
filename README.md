@@ -92,7 +92,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 8a | An instrument on VSTi/MIDI plays through a plugin inside Maket (Audio Unit or VST3): Maket finds the plugins with a helper, the plugin is chosen on the page Instruments, has its own window, a level, and settings kept with the project; what is written down so that a plugin that brings Maket down is known at the next start | tested 13 Dec |
 | 8a.1 | The MIDI channel of an instrument with a plugin, chosen as for a port; several instruments can play through one plugin, each on its channel | tested 14 Dec |
 | 8b.1 | Exact pitch through a plugin or a port, chosen per instrument: a bend before each note on one channel (glides as a moving bend), a row of fixed channels with their deviations, or the bend written by hand in a lane; a mark on notes that cannot be played as written | tested 14 Dec |
-| 8b.2 | Exact pitch, second part: a row of channels in which every note finds a channel with its deviation and a glide has one to itself; the same by the rules of MPE | built 14 Dec |
+| 8b.2 | Exact pitch, second part: a row of channels in which every note finds a channel with its deviation and a glide has one to itself; the same by the rules of MPE | tested 14 Dec |
+| 8c.1 | The routing table of the curves: each curve slot of an instrument on VSTi/MIDI goes to a controller, to the channel's pressure or to nothing, with a from and a to | built 14 Dec |
 | 8 | Plugins and MIDI: MIDI ports (8d) and plugins inside Maket (8a) are built; then exact pitch (8b), the routing table (8c), the closing test (8e) | under way |
 | 9 | BPF snippets: curve editor, curves on the surface, baking into slots | |
 | 10 | Edition: editing commands and scripting | |
@@ -2484,6 +2485,34 @@ The menu of "Exact pitch" has a fifth way, and a switch on it.
 3. The checklist "Stage 8b.2" in the Claude doc "Maket — step 8: plugins and MIDI, sign-off checklists".
 
 Tried here on the virtual screen: the two new lines of the menu, the box for the number of channels, the row in "Plays on", MPE switched on (bend range 48, the notice), the project's file, and the seven marks in the roll. In code (section 39): which channel, key and bend every note gets, and what a pass begins with. Not tried here: any sound, and an instrument that knows MPE.
+
+### After the test of 8b.2 (14 Dec)
+
+All rows OK on Joost's Mac. A note or a glide that finds no channel plays on the nearest one and is marked: fine as built. His SWAM instruments seem to need MPE set in their own settings; with "Send the bend range" on it seems to work, to be tried further.
+
+Stage 8c is built in parts, each tested before the next: 8c.1 the routing table of the curves (this one), 8c.2 what slot 1 sends (keyswitch, program change, controller). The dials of a plugin itself, as a place a curve can go to, are not in 8c.1: they need a second way into the plugin beside MIDI, and are proposed as a part of their own after slot 1.
+
+## Using stage 8c.1
+
+On the Instruments page, under the list and the buttons, there is a panel: **The curves of "…"**. It shows the instrument on VSTi/MIDI that you clicked last in the list (a yellow bar at its left marks it).
+
+- One line per curve slot that has a say: **slot 2**, **slot 3**, and every **lane** you add with "Add a lane…".
+- **Where it goes** (click it): a controller (1, 2, 7, 11, 74 are offered, "Another controller…" takes any number), the channel's pressure, or nothing. As a rule slot 2 goes to controller 1 and slot 3 to controller 11, as before; a lane goes to nothing until you add it.
+- **From and to** (click it): what the bottom and the top of the curve become, each 0 to 127. "0 127" is the whole range, "40 100" a part of it, "127 0" upside down.
+- The cross at the right of a lane's line takes its route away.
+- A note without a curve in a slot sends nothing for it: the controller stays where the last curve left it.
+- The curve goes on its note's channel. On fixed channels, in a row and by MPE, two notes that sound together each keep their own curve. By MPE, the channel's pressure and controller 74 are the two things an instrument expects per note beside the bend.
+- The lane that an instrument takes its bend from ("By hand" in "Exact pitch") is the bend, and is shown so here.
+- Controllers 6, 38, 96 to 101 and 120 to 127 are refused: they carry the bend range and the channel's own commands.
+- In the slot window of a note, a slot whose "from" and "to" you set is shown in those numbers.
+
+### Testing stage 8c.1
+
+1. `git pull`, then `./build.sh` and `./build.sh tests`; the tests should end with "All 458 checks passed"; please push the report. Section 40 is new.
+2. In the project `Temp/written by Maket/Exact pitch by Maket`, the instrument "MPE" now sends slot 3 to the channel's pressure and lane 25 to controller 74, and the lowest note of its first chord has a curve in each.
+3. The checklist "Stage 8c.1" in the Claude doc "Maket — step 8: plugins and MIDI, sign-off checklists".
+
+Tried here on the virtual screen: the panel, choosing another instrument, the menu of where a slot goes, the box for from and to, "Add a lane…", and what the project's file keeps. In code (section 40): the messages a curve makes for every kind of route. Not tried here: any sound.
 
 ## The repository
 

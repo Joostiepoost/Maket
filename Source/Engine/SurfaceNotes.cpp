@@ -46,6 +46,7 @@ SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::
         v.playPort = to.port;
         v.playChannel = to.channel;
         v.playPitch = to.pitch;
+        v.playRoutes = to.routes;       // stage 8c.1
         result.roll.voices.push_back (std::move (v));
         result.engines.push_back (playing::VoiceEngine::midi);
         midiVoices.push_back ({ to, (int) result.roll.voices.size() - 1 });

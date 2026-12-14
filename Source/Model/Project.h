@@ -119,6 +119,7 @@ public:
         PlayPitch pitch;                    // stage 8b.1, VSTi/MIDI: how its notes get their exact pitch (`lead` as it is used)
         bool leadByHand = false;            //                        the lead was set here (else 10 ms on a port, 0 in a plugin)
         juce::String overlaps;              //                        another instrument whose channels on the same port or plugin it runs into
+        std::vector<PlayRoute> routes;      // stage 8c.1, VSTi/MIDI: the curve slots that do not follow the rule (slot 2 to controller 1, slot 3 to 11)
     };
     static constexpr double noLevel = Note::noPlayLevel;
     /** Those on conTimbre by their number, then the others by name. */
@@ -165,6 +166,11 @@ public:
         channels from its own channel on; the row must end by channel 16. `leadByHand`: `pitch.lead` is kept; else the
         lead is 10 ms on a port and 0 in a plugin (Joost, 14 Dec 2026). */
     juce::Result setInstrumentPitch (const juce::String& name, const PlayPitch& pitch, bool leadByHand);
+    /** Stage 8c.1. Where a curve slot of an instrument on VSTi/MIDI goes: to nothing, to a controller, or to the
+        channel's pressure, its bottom and top becoming `from` and `to` (0 to 127). The slot is 2, 3 or a lane. A route
+        that says what the rule says anyway is not kept. */
+    juce::Result setInstrumentRoute (const juce::String& name, const PlayRoute& route);
+
     /** The lead a bend has when none was set by hand. */
     static constexpr double bendLeadOnPort = 10.0, bendLeadInPlugin = 0.0;
     /** The first channel after which `channels` channels in a row are free on what `name` plays through (its port, its
@@ -313,6 +319,7 @@ private:
         juce::String pluginOf;                                      // stage 8a.1: the instrument whose plugin it plays through
         PlayPitch pitch;                                            // stage 8b.1 (`lead` only when `leadByHand`)
         bool leadByHand = false;
+        std::vector<PlayRoute> routes;                              // stage 8c.1
     };
     /** What an instrument on VSTi/MIDI plays through, as one name: its port, or the plugin port of the plugin's owner. Empty: nothing yet. */
     juce::String throughOf (const OwnInstrument&) const;

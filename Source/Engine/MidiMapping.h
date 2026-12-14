@@ -48,12 +48,13 @@ struct Destination
     juce::String port;      // the port's name; empty: none yet
     int channel = 1;        // 1 to 16: the first channel of the instrument's row
     PlayPitch pitch;        // stage 8b.1: how its notes get their exact pitch
+    std::vector<PlayRoute> routes;      // stage 8c.1: the curve slots that do not follow the rule
 
     Destination() = default;
     Destination (const juce::String& itsPort, int itsChannel, const PlayPitch& itsPitch = {}) : port (itsPort), channel (itsChannel), pitch (itsPitch) {}
 
     bool isSet() const                                  { return port.isNotEmpty() && channel >= 1 && channel <= 16; }
-    bool operator== (const Destination& other) const    { return port == other.port && channel == other.channel && pitch == other.pitch; }
+    bool operator== (const Destination& other) const    { return port == other.port && channel == other.channel && pitch == other.pitch && routes == other.routes; }
     bool operator!= (const Destination& other) const    { return ! (*this == other); }
 };
 
@@ -98,6 +99,17 @@ struct PlayNote
     int voice = -1, chord = -1, note = -1;  // where the note stands in the roll
     juce::String remark;                    // why it cannot be played as written; empty: it can
 };
+
+/** Stage 8c.1. The rule for a curve slot: slot 2 goes to controller 1, slot 3 to controller 11 (Joost, 6 Dec 2026),
+    every other slot to nothing; the whole range, 0 to 127. */
+PlayRoute ruleFor (int slot);
+/** The rule for slots 2 and 3 with what an instrument has set laid over it, in order of the slots: every slot that
+    has a say, those that go to nothing included. */
+std::vector<PlayRoute> routesWith (const std::vector<PlayRoute>& set);
+/** A controller a curve cannot go to: those that carry the bend range and the channel's own commands. */
+bool isReservedController (int number);
+/** In `PlayNote::Curve::controller`: the channel's pressure in place of a controller. */
+constexpr int pressureCurve = -2;
 
 /** The 14-bit value of a bend of so many cents on a range of so many semitones each way: 8192 is none. */
 int bendValue (double cents, double rangeInSemitones);

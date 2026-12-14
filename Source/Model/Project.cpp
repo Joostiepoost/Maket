@@ -108,6 +108,20 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
                     one.leadByHand = asKept.hasProperty ("lead");
                     if (one.leadByHand) one.pitch.lead = juce::jlimit (0.0, 200.0, (double) asKept.getProperty ("lead", 0.0));
                 }
+                const auto routesKept = kept.getProperty ("routes", juce::var());       // stage 8c.1 (kept in a variable: its array is read below)
+                if (const auto* list = routesKept.getArray())
+                    for (const auto& r : *list)
+                    {
+                        PlayRoute route;
+                        route.slot = (int) r.getProperty ("slot", 0);
+                        const auto goesTo = r.getProperty ("goesTo", "nothing").toString();
+                        route.kind = goesTo == "controller" ? PlayRoute::controller : goesTo == "pressure" ? PlayRoute::pressure : PlayRoute::nothing;
+                        route.number = juce::jlimit (0, 127, (int) r.getProperty ("number", 1));
+                        route.from = juce::jlimit (0.0, 127.0, (double) r.getProperty ("from", 0.0));
+                        route.to = juce::jlimit (0.0, 127.0, (double) r.getProperty ("to", 127.0));
+                        if (route.slot >= 2 && route.slot <= slots::Plan::lastSlot && ! (route.kind == PlayRoute::controller && midi::isReservedController (route.number)))
+                            one.routes.push_back (route);
+                    }
             }
             if (one.name.isNotEmpty() && one.engine != slots::VoiceEngine::conTimbre && result.ownInstrument (one.name, one.engine) == nullptr)
                 result.ownInstruments.push_back (one);
@@ -291,6 +305,7 @@ std::vector<Project::Instrument> Project::getInstruments() const
         listed.pluginFormat = one.pluginFormat;
         listed.pluginDescription = one.pluginDescription;
         listed.pluginOf = one.pluginOf;
+        listed.routes = one.routes;                 // stage 8c.1
         listed.pitch = one.pitch;                   // stage 8b.1
         listed.leadByHand = one.leadByHand;
         if (one.engine == slots::VoiceEngine::midi)
@@ -643,6 +658,29 @@ juce::Result Project::setInstrumentPitch (const juce::String& name, const PlayPi
     return writeProjectFile();
 }
 
+juce::Result Project::setInstrumentRoute (const juce::String& name, const PlayRoute& route)
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    auto* one = ownInstrument (name, slots::VoiceEngine::midi);
+    if (one == nullptr) return juce::Result::fail ("There is no such instrument on VSTi/MIDI.");
+    const auto lanes = plan.freeNumbers();
+    if (route.slot != 2 && route.slot != 3 && std::find (lanes.begin(), lanes.end(), route.slot) == lanes.end())
+        return juce::Result::fail ("Slot " + juce::String (route.slot) + " holds no curve: the curves are in slots 2 and 3 and in the lanes.");
+    if (route.kind < PlayRoute::nothing || route.kind > PlayRoute::pressure) return juce::Result::fail ("A curve goes to nothing, to a controller or to the channel's pressure.");
+    if (route.kind == PlayRoute::controller)
+    {
+        if (route.number < 0 || route.number > 127) return juce::Result::fail ("A controller's number is from 0 to 127.");
+        if (midi::isReservedController (route.number))
+            return juce::Result::fail ("Controller " + juce::String (route.number) + " is not for a curve: 6, 38 and 96 to 101 carry the bend range, 120 to 127 are the channel's own commands.");
+    }
+    if (route.from < 0.0 || route.from > 127.0 || route.to < 0.0 || route.to > 127.0) return juce::Result::fail ("\"From\" and \"to\" are numbers from 0 to 127.");
+    one->routes.erase (std::remove_if (one->routes.begin(), one->routes.end(), [&route] (const PlayRoute& had) { return had.slot == route.slot; }), one->routes.end());
+    if (route != midi::ruleFor (route.slot)) one->routes.push_back (route);
+    std::stable_sort (one->routes.begin(), one->routes.end(), [] (const PlayRoute& a, const PlayRoute& b) { return a.slot < b.slot; });
+    markByHand (name, slots::VoiceEngine::midi);
+    return writeProjectFile();
+}
+
 int Project::firstFreeChannel (const juce::String& name, int channels, const juce::String& owner) const
 {
     juce::String through = owner.isNotEmpty() ? midi::pluginPort (owner) : juce::String();
@@ -746,6 +784,7 @@ midi::Destinations Project::midiDestinations() const
         midi::Destination to;
         to.port = through;
         to.channel = one.channel;
+        to.routes = one.routes;         // stage 8c.1
         to.pitch = one.pitch;           // stage 8b.1
         // (The lead only where a note brings a bend of its own.)
         const bool bendsPerNote = one.pitch.way == PlayPitch::oneChannel || one.pitch.way == PlayPitch::fromLane || one.pitch.way == PlayPitch::perDeviation;
@@ -826,6 +865,21 @@ juce::Result Project::writeProjectFile() const
             if (! one.pitch.sendFixedBends) pitch->setProperty ("sendFixedBends", false);
             if (one.pitch.way == PlayPitch::fromLane || one.pitch.lane != 30) pitch->setProperty ("lane", one.pitch.lane);
             kept->setProperty ("pitch", juce::var (pitch));
+        }
+        if (one.engine == slots::VoiceEngine::midi && ! one.routes.empty())        // stage 8c.1
+        {
+            juce::Array<juce::var> routes;
+            for (const auto& route : one.routes)
+            {
+                auto* r = new juce::DynamicObject();
+                r->setProperty ("slot", route.slot);
+                r->setProperty ("goesTo", route.kind == PlayRoute::controller ? "controller" : route.kind == PlayRoute::pressure ? "pressure" : "nothing");
+                if (route.kind == PlayRoute::controller) r->setProperty ("number", route.number);
+                r->setProperty ("from", route.from);
+                r->setProperty ("to", route.to);
+                routes.add (juce::var (r));
+            }
+            kept->setProperty ("routes", routes);
         }
         if (one.engine == slots::VoiceEngine::midi && one.plugin.isNotEmpty())     // stage 8a
         {

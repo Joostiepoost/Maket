@@ -68,7 +68,15 @@ void InstrumentsPage::refresh()
     auto* p = project ? project() : nullptr;
     inProject = p != nullptr && p->isOpen();
     rows = inProject ? p->getInstruments() : std::vector<maket::Project::Instrument>();
+    // Stage 8c.1: the panel shows the instrument on VSTi/MIDI that was clicked last; the first one until then.
+    if (chosenRow() == nullptr)
+    {
+        shownInstrument.clear();
+        for (const auto& r : rows)
+            if (r.engine == VoiceEngine::midi) { shownInstrument = r.name; break; }
+    }
     addButton.setEnabled (inProject);
+    if (getWidth() > 0 && getHeight() < getHeightFor (getWidth())) setSize (getWidth(), getHeightFor (getWidth()));       // (the panel of the curves grows with its lines)
     resized();
     if ((lookingProgress && lookingProgress().isNotEmpty()) || (pluginsLoading && pluginsLoading())) startTimer (250);
     repaint();
@@ -88,6 +96,22 @@ namespace
         return juce::String::fromUTF8 ("\xc2\xb1") + (std::abs (range - std::round (range)) < 1.0e-6 ? juce::String (juce::roundToInt (range)) : juce::String (range, 1));
     }
 
+    /** What a controller usually is, for the few that have a use everyone knows. */
+    juce::String controllerName (int number)
+    {
+        switch (number)
+        {
+            case 1:     return " (modulation)";
+            case 2:     return " (breath)";
+            case 7:     return " (volume)";
+            case 10:    return " (pan)";
+            case 11:    return " (expression)";
+            case 64:    return " (sustain pedal)";
+            case 74:    return " (brightness; MPE's third dimension)";
+            default:    return {};
+        }
+    }
+
     /** An instrument's way of getting its exact pitch, in a few words for its row. */
     juce::String pitchInWords (const maket::PlayPitch& pitch)
     {
@@ -103,7 +127,30 @@ namespace
 }
 
 int InstrumentsPage::tableTop() const                   { return margin + introHeight; }
-int InstrumentsPage::getHeightFor (int) const           { return tableTop() + headHeight + rowHeight * (int) rows.size() + 230; }
+int InstrumentsPage::getHeightFor (int) const           { return routesTop() + 56 + 26 * ((int) routesShown().size() + 1) + 40; }
+
+const maket::Project::Instrument* InstrumentsPage::chosenRow() const
+{
+    for (const auto& r : rows)
+        if (r.engine == VoiceEngine::midi && r.name == shownInstrument && shownInstrument.isNotEmpty()) return &r;
+    return nullptr;
+}
+
+std::vector<maket::PlayRoute> InstrumentsPage::routesShown() const
+{
+    const auto* r = chosenRow();
+    return r != nullptr ? maket::midi::routesWith (r->routes) : std::vector<maket::PlayRoute>();
+}
+
+int InstrumentsPage::routesTop() const                  { return tableTop() + headHeight + rowHeight * (int) rows.size() + 190; }
+
+juce::Rectangle<int> InstrumentsPage::routeCell (int line, int column) const
+{
+    const int widths[] = { 150, 330, 150, 40 };
+    int x = margin;
+    for (int c = 0; c < column; ++c) x += widths[c];
+    return { x, routesTop() + 56 + 26 * line, widths[column], 26 };
+}
 
 juce::Rectangle<int> InstrumentsPage::cell (int row, int column) const
 {
@@ -187,6 +234,11 @@ void InstrumentsPage::paint (juce::Graphics& g)
     {
         const auto& r = rows[(size_t) row];
         if (row % 2 == 1) { g.setColour (Theme::panel.withAlpha (0.45f)); g.fillRect (cell (row, name).withRight (cell (row, takeAway).getRight())); }
+        if (rows[(size_t) row].engine == VoiceEngine::midi && rows[(size_t) row].name == shownInstrument)       // stage 8c.1: the one whose curves are shown below
+        {
+            g.setColour (Theme::accent);
+            g.fillRect (cell (row, name).withWidth (3));
+        }
         auto text = [&] (int column, const juce::String& words, juce::Colour colour)
         {
             g.setColour (colour);
@@ -260,6 +312,40 @@ void InstrumentsPage::paint (juce::Graphics& g)
             g.drawText ("This project was opened without its plugins.", loadButton.getBounds().translated (232, 0).withWidth (400), juce::Justification::centredLeft);
     }
 
+    // Stage 8c.1: the routing table of the instrument that is chosen.
+    if (const auto* r = chosenRow())
+    {
+        const int top = routesTop();
+        g.setColour (Theme::text);
+        g.setFont (Theme::font (15.0f));
+        g.drawText ("The curves of \"" + r->name + "\"", juce::Rectangle<int> (margin, top, 420, 22), juce::Justification::centredLeft);
+        g.setColour (Theme::textMuted);
+        g.setFont (Theme::font (13.0f));
+        g.drawText ("Where each curve slot goes while a note sounds. Click another instrument on VSTi/MIDI in the list for its own; click a cell here to change it.",
+                    juce::Rectangle<int> (margin, top + 24, juce::jmax (100, juce::jmin (getWidth() - 2 * margin, 1000)), 20), juce::Justification::centredLeft);
+        const auto shown = routesShown();
+        for (int line = 0; line <= (int) shown.size(); ++line)
+        {
+            if (line % 2 == 0) { g.setColour (Theme::panel.withAlpha (0.45f)); g.fillRect (routeCell (line, routeSlot).withRight (routeCell (line, routeTakeAway).getRight())); }
+            const auto put = [&] (int column, const juce::String& words, juce::Colour colour)
+            {
+                g.setColour (colour);
+                g.drawText (words, routeCell (line, column).reduced (8, 0), juce::Justification::centredLeft);
+            };
+            if (line == (int) shown.size()) { put (routeSlot, juce::String::fromUTF8 ("Add a lane\xe2\x80\xa6"), Theme::accent); continue; }
+            const auto& route = shown[(size_t) line];
+            const bool isBend = r->pitch.way == maket::PlayPitch::fromLane && r->pitch.lane == route.slot;
+            put (routeSlot, "Slot " + juce::String (route.slot) + (route.slot > 3 ? " (lane)" : ""), Theme::text);
+            if (isBend)                                                 put (routeGoesTo, "the bend (see \"Exact pitch\")", Theme::textMuted);
+            else if (route.kind == maket::PlayRoute::controller)        put (routeGoesTo, "controller " + juce::String (route.number) + controllerName (route.number), Theme::text);
+            else if (route.kind == maket::PlayRoute::pressure)          put (routeGoesTo, "the channel's pressure", Theme::text);
+            else                                                        put (routeGoesTo, "nothing", Theme::textMuted);
+            if (! isBend && route.kind != maket::PlayRoute::nothing)
+                put (routeRange, juce::String (juce::roundToInt (route.from)) + " to " + juce::String (juce::roundToInt (route.to)), Theme::text);
+            if (route.slot > 3) put (routeTakeAway, juce::String::fromUTF8 ("\xc3\x97"), Theme::textMuted);
+        }
+    }
+
     if (notice.isNotEmpty())
     {
         g.setColour (noticeIsProblem ? Theme::warning : Theme::textMuted);
@@ -315,6 +401,35 @@ void InstrumentsPage::mouseDown (const juce::MouseEvent& e)
     auto* p = project ? project() : nullptr;
     if (p == nullptr || ! p->isOpen()) return;
     if (playerLine().contains (e.getPosition())) { askPlayerAddress(); return; }
+    // Stage 8c.1: a click on an instrument on VSTi/MIDI chooses it for the panel of the curves; then the panel's own cells.
+    for (int row = 0; row < (int) rows.size(); ++row)
+        if (rows[(size_t) row].engine == VoiceEngine::midi && cell (row, name).withRight (cell (row, takeAway).getX()).contains (e.getPosition()) && shownInstrument != rows[(size_t) row].name)
+        {
+            shownInstrument = rows[(size_t) row].name;
+            if (getHeight() < getHeightFor (getWidth())) setSize (getWidth(), getHeightFor (getWidth()));
+            repaint();
+        }
+    if (const auto* r = chosenRow())
+    {
+        const auto shown = routesShown();
+        for (int line = 0; line <= (int) shown.size(); ++line)
+        {
+            if (line == (int) shown.size())
+            {
+                if (routeCell (line, routeSlot).contains (e.getPosition())) { askRouteLane(); return; }
+                continue;
+            }
+            const auto& route = shown[(size_t) line];
+            if (r->pitch.way == maket::PlayPitch::fromLane && r->pitch.lane == route.slot) continue;
+            if (routeCell (line, routeGoesTo).contains (e.getPosition())) { askRouteGoesTo (line); return; }
+            if (routeCell (line, routeRange).contains (e.getPosition()) && route.kind != maket::PlayRoute::nothing) { askRouteRange (line); return; }
+            if (routeCell (line, routeTakeAway).contains (e.getPosition()) && route.slot > 3)
+            {
+                done (p->setInstrumentRoute (r->name, maket::midi::ruleFor (route.slot)), "Slot " + juce::String (route.slot) + " of \"" + r->name + "\" goes to nothing again.");
+                return;
+            }
+        }
+    }
     for (int row = 0; row < (int) rows.size(); ++row)
         for (int c = 0; c < numColumns; ++c)
         {
@@ -668,6 +783,123 @@ void InstrumentsPage::askPitch (int row)
             now.lead = leads[(size_t) (chosen - leadBase)];
             safe->setPitch (r, now, true, "A bend of " + from + "goes " + juce::String (juce::roundToInt (now.lead)) + " ms ahead of its note." + next);
         }
+    });
+}
+
+void InstrumentsPage::askRouteGoesTo (int line)
+{
+    auto* p = project ? project() : nullptr;
+    const auto* r = chosenRow();
+    const auto shown = routesShown();
+    if (p == nullptr || r == nullptr || line < 0 || line >= (int) shown.size()) return;
+    const auto route = shown[(size_t) line];
+    const auto instrument = r->name;
+    enum { toNothing = 1, toPressure, toAnother, toRule, controllerBase = 1000 };
+    juce::PopupMenu menu;
+    menu.addSectionHeader ("Slot " + juce::String (route.slot) + " of \"" + instrument + "\" goes to");
+    for (int number : { 1, 2, 7, 11, 74 })
+        menu.addItem (controllerBase + number, "Controller " + juce::String (number) + controllerName (number), true, route.kind == maket::PlayRoute::controller && route.number == number);
+    const bool other = route.kind == maket::PlayRoute::controller && route.number != 1 && route.number != 2 && route.number != 7 && route.number != 11 && route.number != 74;
+    menu.addItem (toAnother, other ? "Controller " + juce::String (route.number) + juce::String::fromUTF8 (": another\xe2\x80\xa6") : juce::String::fromUTF8 ("Another controller\xe2\x80\xa6"), true, other);
+    menu.addItem (toPressure, "The channel's pressure (aftertouch; MPE's pressure)", true, route.kind == maket::PlayRoute::pressure);
+    menu.addItem (toNothing, "Nothing: the curve is not sent", true, route.kind == maket::PlayRoute::nothing);
+    if (route.slot <= 3)
+    {
+        menu.addSeparator();
+        menu.addItem (toRule, "As a rule: controller " + juce::String (maket::midi::ruleFor (route.slot).number) + ", 0 to 127", true, route == maket::midi::ruleFor (route.slot));
+    }
+    juce::Component::SafePointer<InstrumentsPage> safe (this);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (routeCell (line, routeGoesTo))), [safe, p, route, instrument] (int picked)
+    {
+        if (safe == nullptr || picked == 0) return;
+        auto now = route;
+        const auto slot = "Slot " + juce::String (route.slot) + " of \"" + instrument + "\" ";
+        const juce::String next = " From the next Play.";
+        if (picked == toRule)
+        {
+            safe->done (p->setInstrumentRoute (instrument, maket::midi::ruleFor (route.slot)), slot + "follows the rule again." + next);
+        }
+        else if (picked == toNothing)
+        {
+            now.kind = maket::PlayRoute::nothing;
+            safe->done (p->setInstrumentRoute (instrument, now), slot + "is not sent." + next);
+        }
+        else if (picked == toPressure)
+        {
+            now.kind = maket::PlayRoute::pressure;
+            safe->done (p->setInstrumentRoute (instrument, now), slot + "goes to the channel's pressure." + next);
+        }
+        else if (picked >= controllerBase)
+        {
+            now.kind = maket::PlayRoute::controller;
+            now.number = picked - controllerBase;
+            safe->done (p->setInstrumentRoute (instrument, now), slot + "goes to controller " + juce::String (now.number) + "." + next);
+        }
+        else if (picked == toAnother)
+        {
+            safe->saidAfterAsk = slot + "goes to the controller you typed." + next;
+            safe->ask ("A controller for slot " + juce::String (route.slot), "The controller's number, 0 to 127. (6, 38, 96 to 101 and 120 to 127 are not for curves.)",
+                       route.kind == maket::PlayRoute::controller ? juce::String (route.number) : juce::String(), [p, route, instrument] (const juce::String& typed)
+                       {
+                           if (! typed.trim().containsOnly ("0123456789") || typed.trim().isEmpty()) return juce::Result::fail ("A controller's number is from 0 to 127.");
+                           auto wanted = route;
+                           wanted.kind = maket::PlayRoute::controller;
+                           wanted.number = typed.trim().getIntValue();
+                           return p->setInstrumentRoute (instrument, wanted);
+                       });
+        }
+    });
+}
+
+void InstrumentsPage::askRouteRange (int line)
+{
+    auto* p = project ? project() : nullptr;
+    const auto* r = chosenRow();
+    const auto shown = routesShown();
+    if (p == nullptr || r == nullptr || line < 0 || line >= (int) shown.size()) return;
+    const auto route = shown[(size_t) line];
+    const auto instrument = r->name;
+    saidAfterAsk = "The curve of slot " + juce::String (route.slot) + " of \"" + instrument + "\" has its new range. From the next Play.";
+    ask ("From and to, for slot " + juce::String (route.slot),
+         "What the bottom and the top of the curve become, each 0 to 127, with a space between: \"0 127\" is the whole range, \"40 100\" a part of it, \"127 0\" upside down.",
+         juce::String (juce::roundToInt (route.from)) + " " + juce::String (juce::roundToInt (route.to)), [p, route, instrument] (const juce::String& typed)
+         {
+             juce::StringArray words;
+             words.addTokens (typed, " ,;-", "");
+             words.removeEmptyStrings();
+             if (words.size() != 2 || ! words[0].containsOnly ("0123456789") || ! words[1].containsOnly ("0123456789")) return juce::Result::fail ("Two numbers from 0 to 127 with a space between.");
+             auto wanted = route;
+             wanted.from = words[0].getDoubleValue();
+             wanted.to = words[1].getDoubleValue();
+             return p->setInstrumentRoute (instrument, wanted);
+         });
+}
+
+void InstrumentsPage::askRouteLane()
+{
+    // A lane that has no say yet gets one: it starts on controller 74, to change in its row.
+    auto* p = project ? project() : nullptr;
+    const auto* r = chosenRow();
+    if (p == nullptr || r == nullptr) return;
+    const auto instrument = r->name;
+    const auto shown = routesShown();
+    juce::PopupMenu menu;
+    menu.addSectionHeader ("A lane of \"" + instrument + "\" that is to go somewhere");
+    for (int number : p->getPlan().freeNumbers())
+    {
+        bool has = false;
+        for (const auto& route : shown) has = has || route.slot == number;
+        if (! has && ! (r->pitch.way == maket::PlayPitch::fromLane && r->pitch.lane == number)) menu.addItem (number, "Slot " + juce::String (number));
+    }
+    juce::Component::SafePointer<InstrumentsPage> safe (this);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (routeCell ((int) shown.size(), routeSlot))), [safe, p, instrument] (int picked)
+    {
+        if (safe == nullptr || picked == 0) return;
+        maket::PlayRoute route;
+        route.slot = picked;
+        route.kind = maket::PlayRoute::controller;
+        route.number = 74;
+        safe->done (p->setInstrumentRoute (instrument, route), "Slot " + juce::String (picked) + " of \"" + instrument + "\" goes to controller 74: click \"controller 74\" in its row for another. From the next Play.");
     });
 }
 

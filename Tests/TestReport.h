@@ -131,3 +131,5 @@ void testMidi (const juce::File& workFolder);
 void testPlugins (const juce::File& workFolder);
 /** Stage 8b.1: exact pitch through a plugin or a port (Tests/PitchTests.cpp). */
 void testPitch (const juce::File& workFolder, const juce::File& tempFolder);
+/** Stage 8c.1: the routing table of the curves (Tests/PitchTests.cpp). */
+void testRoutes (const juce::File& workFolder);

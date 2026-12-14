@@ -536,6 +536,18 @@ void EditionPage::showSlot (int number, bool typing)
                 content.graph.unit.suffix = "ct";       // (cents; the window's margin has room for a short word)
                 content.graph.unit.step = reach > 300.0 ? 50.0 : 12.5;
             }
+            else if (found != destinations.end())
+            {
+                // Stage 8c.1: a slot whose route was set by hand is shown as what it sends, from its "from" to its "to".
+                for (const auto& route : found->second.routes)
+                    if (route.slot == number && route.kind != maket::PlayRoute::nothing && std::abs (route.to - route.from) > 0.5)
+                    {
+                        content.graph.unit.low = route.from;
+                        content.graph.unit.high = route.to;
+                        content.graph.unit.suffix = {};
+                        content.graph.unit.step = 1.0;
+                    }
+            }
         }
         content.graph.snapTo = maket::slots::snapHeights (frame, content.graph.unit);
         content.graph.noteLength = note->duration;

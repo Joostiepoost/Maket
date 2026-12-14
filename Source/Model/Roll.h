@@ -112,6 +112,23 @@ struct PlayPitch
     bool operator!= (const PlayPitch& o) const  { return ! (*this == o); }
 };
 
+/** Stage 8c.1, for playing only: where a curve slot of a VSTi/MIDI voice goes. From the project's instrument. */
+struct PlayRoute
+{
+    enum Kind { nothing = 0, controller, pressure };
+    int slot = 0;
+    int kind = nothing;
+    int number = 1;                     // controller: its number
+    double from = 0.0, to = 127.0;      // what the bottom and the top of the curve become, 0 to 127
+
+    bool operator== (const PlayRoute& o) const
+    {
+        const auto same = [] (double a, double b) { return a - b < 1.0e-9 && b - a < 1.0e-9; };
+        return slot == o.slot && kind == o.kind && (kind != controller || number == o.number) && same (from, o.from) && same (to, o.to);
+    }
+    bool operator!= (const PlayRoute& o) const  { return ! (*this == o); }
+};
+
 struct Voice
 {
     int flags = 0;
@@ -142,13 +159,14 @@ struct Voice
     juce::String playPort;
     int playChannel = 0;
     PlayPitch playPitch;        // stage 8b.1
+    std::vector<PlayRoute> playRoutes;      // stage 8c.1: only the slots that differ from the rule (see midi::routesWith)
 
 
     bool isMuted() const        { return (flags & flagMuted) != 0; }
     int numNotes() const;
 
     /** This voice without its chords. A field added to Voice must be added here too. */
-    Voice withoutChords() const { Voice v; v.flags = flags; v.name = name; v.clef = clef; v.midiChannel = midiChannel; v.engine = engine; v.instrument = instrument; v.playByPitch = playByPitch; v.playPort = playPort; v.playChannel = playChannel; v.playPitch = playPitch; return v; }
+    Voice withoutChords() const { Voice v; v.flags = flags; v.name = name; v.clef = clef; v.midiChannel = midiChannel; v.engine = engine; v.instrument = instrument; v.playByPitch = playByPitch; v.playPort = playPort; v.playChannel = playChannel; v.playPitch = playPitch; v.playRoutes = playRoutes; return v; }
 };
 
 struct Marker

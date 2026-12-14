@@ -75,6 +75,17 @@ private:
     void askPlayerAddress();
     void askMidiPort (int row);         // stage 8d; with the plugins of stage 8a
     void askPitch (int row);            // stage 8b.1: how an instrument on VSTi/MIDI gets its exact pitch
+
+    // Stage 8c.1: the routing table of the instrument that is chosen, in a panel under the list.
+    juce::String shownInstrument;                               // its name; empty: none
+    const maket::Project::Instrument* chosenRow() const;
+    std::vector<maket::PlayRoute> routesShown() const;          // slots 2 and 3, and the lanes that have a say
+    enum RouteColumn { routeSlot = 0, routeGoesTo, routeRange, routeTakeAway };
+    int routesTop() const;
+    juce::Rectangle<int> routeCell (int line, int column) const;
+    void askRouteGoesTo (int line);
+    void askRouteRange (int line);
+    void askRouteLane();
     juce::Result applyPitch (const maket::Project::Instrument& was, const maket::PlayPitch& now, bool leadByHand);
     void setPitch (const maket::Project::Instrument& was, const maket::PlayPitch& now, bool leadByHand, const juce::String& said);
     void timerCallback() override;      // while plugins are looked for or loaded, the page shows how far it is
