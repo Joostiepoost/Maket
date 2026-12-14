@@ -611,7 +611,10 @@ void RollView::rebuild()
                     {
                         juce::StringArray words;
                         for (const auto& word : held->content.items)
+                        {
                             if (word.isSymbol()) words.add (word.text);
+                            else if (word.kind == maket::Llll::Kind::integer) words.add (juce::String (word.num));     // (stage 8c.2: "key 24" is shown whole)
+                        }
                         n.slotText = words.joinIntoString (" ");
                     }
                 // Stage 4e.4: its curves, in parts of the note's length and of the slot's range.

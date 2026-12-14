@@ -127,7 +127,25 @@ namespace
 }
 
 int InstrumentsPage::tableTop() const                   { return margin + introHeight; }
-int InstrumentsPage::getHeightFor (int) const           { return routesTop() + 56 + 26 * ((int) routesShown().size() + 1) + 40; }
+int InstrumentsPage::getHeightFor (int) const           { return soundLeadLine().getBottom() + 40; }
+
+int InstrumentsPage::soundsTop() const                  { return routesTop() + 56 + 26 * ((int) routesShown().size() + 1) + 34; }
+
+juce::Rectangle<int> InstrumentsPage::soundCell (int line, int column) const
+{
+    const int widths[] = { 150, 480, 40 };
+    int x = margin;
+    for (int c = 0; c < column; ++c) x += widths[c];
+    return { x, soundsTop() + 56 + 26 * line, widths[column], 26 };
+}
+
+juce::Rectangle<int> InstrumentsPage::soundLeadLine() const
+{
+    const auto* r = chosenRow();
+    return { margin, soundsTop() + 56 + 26 * ((r != nullptr ? (int) r->sounds.list.size() : 0) + 1) + 8, 330, 26 };
+}
+
+juce::Rectangle<int> InstrumentsPage::soundCopyLine() const     { return soundLeadLine().translated (340, 0); }
 
 const maket::Project::Instrument* InstrumentsPage::chosenRow() const
 {
@@ -346,6 +364,38 @@ void InstrumentsPage::paint (juce::Graphics& g)
         }
     }
 
+    // Stage 8c.2: what the names in slot 1 send.
+    if (const auto* r = chosenRow())
+    {
+        const int top = soundsTop();
+        g.setColour (Theme::text);
+        g.setFont (Theme::font (15.0f));
+        g.drawText ("What slot 1 sends for \"" + r->name + "\"", juce::Rectangle<int> (margin, top, 520, 22), juce::Justification::centredLeft);
+        g.setColour (Theme::textMuted);
+        g.setFont (Theme::font (13.0f));
+        g.drawText ("A name you write in slot 1 of a note (key T), and what it sends just before that note. It lasts until a note says another name.",
+                    juce::Rectangle<int> (margin, top + 24, juce::jmax (100, juce::jmin (getWidth() - 2 * margin, 1000)), 20), juce::Justification::centredLeft);
+        const int count = (int) r->sounds.list.size();
+        for (int line = 0; line <= count; ++line)
+        {
+            if (line % 2 == 0) { g.setColour (Theme::panel.withAlpha (0.45f)); g.fillRect (soundCell (line, soundName).withRight (soundCell (line, soundTakeAway).getRight())); }
+            const auto put = [&] (int column, const juce::String& words, juce::Colour colour)
+            {
+                g.setColour (colour);
+                g.drawText (words, soundCell (line, column).reduced (8, 0), juce::Justification::centredLeft);
+            };
+            if (line == count) { put (soundName, juce::String::fromUTF8 ("Add a name\xe2\x80\xa6"), Theme::accent); continue; }
+            put (soundName, r->sounds.list[(size_t) line].first, Theme::text);
+            put (soundSends, r->sounds.list[(size_t) line].second, Theme::text);
+            put (soundTakeAway, juce::String::fromUTF8 ("\xc3\x97"), Theme::textMuted);
+        }
+        g.setColour (Theme::textMuted);
+        g.drawText ("It goes ahead of its note by", soundLeadLine().withWidth (180), juce::Justification::centredLeft);
+        g.setColour (Theme::accent);
+        g.drawText (juce::String (juce::roundToInt (r->sounds.lead)) + " ms", soundLeadLine().withTrimmedLeft (184), juce::Justification::centredLeft);
+        g.drawText (juce::String::fromUTF8 ("Take the list of another instrument\xe2\x80\xa6"), soundCopyLine(), juce::Justification::centredLeft);
+    }
+
     if (notice.isNotEmpty())
     {
         g.setColour (noticeIsProblem ? Theme::warning : Theme::textMuted);
@@ -429,6 +479,27 @@ void InstrumentsPage::mouseDown (const juce::MouseEvent& e)
                 return;
             }
         }
+    }
+    if (const auto* r = chosenRow())        // stage 8c.2
+    {
+        const int count = (int) r->sounds.list.size();
+        for (int line = 0; line <= count; ++line)
+        {
+            if (line == count)
+            {
+                if (soundCell (line, soundName).contains (e.getPosition())) { askSound (line); return; }
+                continue;
+            }
+            if (soundCell (line, soundName).contains (e.getPosition()) || soundCell (line, soundSends).contains (e.getPosition())) { askSound (line); return; }
+            if (soundCell (line, soundTakeAway).contains (e.getPosition()))
+            {
+                const auto gone = r->sounds.list[(size_t) line].first;
+                done (p->setInstrumentSound (r->name, gone, {}), "\"" + gone + "\" is taken from the list of \"" + r->name + "\". Notes that say it in slot 1 get a mark.");
+                return;
+            }
+        }
+        if (soundLeadLine().contains (e.getPosition())) { askSoundLead(); return; }
+        if (soundCopyLine().contains (e.getPosition())) { askSoundCopy(); return; }
     }
     for (int row = 0; row < (int) rows.size(); ++row)
         for (int c = 0; c < numColumns; ++c)
@@ -900,6 +971,74 @@ void InstrumentsPage::askRouteLane()
         route.kind = maket::PlayRoute::controller;
         route.number = 74;
         safe->done (p->setInstrumentRoute (instrument, route), "Slot " + juce::String (picked) + " of \"" + instrument + "\" goes to controller 74: click \"controller 74\" in its row for another. From the next Play.");
+    });
+}
+
+void InstrumentsPage::askSound (int line)
+{
+    auto* p = project ? project() : nullptr;
+    const auto* r = chosenRow();
+    if (p == nullptr || r == nullptr || line < 0 || line > (int) r->sounds.list.size()) return;
+    const auto instrument = r->name;
+    if (line == (int) r->sounds.list.size())
+    {
+        saidAfterAsk = "The name is in the list of \"" + instrument + "\": write it in slot 1 of a note (key T). From the next Play.";
+        ask ("A name for slot 1 of \"" + instrument + "\"",
+             "The name, a colon, and what it sends. For example  pizz: key 25  or  flute: bank 0 3 program 12  or  con sord: key 26, cc 20 127. "
+             "A key is its MIDI note number (0 to 127); every number goes out as it is written.",
+             {}, [p, instrument] (const juce::String& typed)
+             {
+                 if (! typed.containsChar (':')) return juce::Result::fail ("The name, a colon, and what it sends: pizz: key 25");
+                 return p->setInstrumentSound (instrument, typed.upToFirstOccurrenceOf (":", false, false), typed.fromFirstOccurrenceOf (":", false, false));
+             });
+        return;
+    }
+    const auto entry = r->sounds.list[(size_t) line];
+    saidAfterAsk = "\"" + entry.first + "\" of \"" + instrument + "\" sends what you typed. From the next Play.";
+    ask ("What \"" + entry.first + "\" sends", "key 24 (a keyswitch, by its MIDI note number; a velocity may follow), program 12, bank 0 3 program 12, cc 32 5; several with commas between.",
+         entry.second, [p, instrument, entry] (const juce::String& typed)
+         {
+             if (typed.trim().isEmpty()) return juce::Result::fail ("Something to send is needed; the cross at the right takes the name away.");
+             return p->setInstrumentSound (instrument, entry.first, typed);
+         });
+}
+
+void InstrumentsPage::askSoundLead()
+{
+    auto* p = project ? project() : nullptr;
+    const auto* r = chosenRow();
+    if (p == nullptr || r == nullptr) return;
+    const auto instrument = r->name;
+    const std::vector<int> leads { 0, 5, 10, 15, 20, 30, 50, 80 };
+    juce::PopupMenu menu;
+    menu.addSectionHeader ("What slot 1 sends goes ahead of its note by");
+    for (int ms : leads) menu.addItem (1 + ms, ms == 0 ? juce::String ("Nothing: just before the note") : juce::String (ms) + " ms", true, juce::roundToInt (r->sounds.lead) == ms);
+    juce::Component::SafePointer<InstrumentsPage> safe (this);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (soundLeadLine())), [safe, p, instrument] (int picked)
+    {
+        if (safe == nullptr || picked == 0) return;
+        safe->done (p->setInstrumentSoundLead (instrument, (double) (picked - 1)), "What slot 1 sends for \"" + instrument + "\" goes " + juce::String (picked - 1) + " ms ahead of its note. From the next Play.");
+    });
+}
+
+void InstrumentsPage::askSoundCopy()
+{
+    auto* p = project ? project() : nullptr;
+    const auto* r = chosenRow();
+    if (p == nullptr || r == nullptr) return;
+    const auto instrument = r->name;
+    juce::StringArray others;
+    for (const auto& other : rows)
+        if (other.engine == VoiceEngine::midi && other.name != instrument && ! other.sounds.list.empty()) others.add (other.name);
+    juce::PopupMenu menu;
+    menu.addSectionHeader ("The list of \"" + instrument + "\" becomes that of");
+    for (int i = 0; i < others.size(); ++i) menu.addItem (1 + i, others[i]);
+    if (others.isEmpty()) menu.addItem (1000, "(no other instrument on VSTi/MIDI has a list yet)", false);
+    juce::Component::SafePointer<InstrumentsPage> safe (this);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (soundCopyLine())), [safe, p, instrument, others] (int picked)
+    {
+        if (safe == nullptr || picked <= 0 || picked > others.size()) return;
+        safe->done (p->copyInstrumentSounds (instrument, others[picked - 1]), "\"" + instrument + "\" has the list of \"" + others[picked - 1] + "\" now; change it here without changing the other.");
     });
 }
 

@@ -123,6 +123,88 @@ bool isReservedController (int number)
     return number == 6 || number == 38 || (number >= 96 && number <= 101) || number >= 120 || number < 0;
 }
 
+std::vector<SoundCommand> commandsFrom (const juce::String& text, juce::String* why)
+{
+    const auto fail = [why] (const juce::String& said) { if (why != nullptr) *why = said; return std::vector<SoundCommand>(); };
+    std::vector<SoundCommand> commands;
+    juce::StringArray parts;
+    parts.addTokens (text, ",", "");
+    for (auto part : parts)
+    {
+        juce::StringArray words;
+        words.addTokens (part.trim(), " \t", "");
+        words.removeEmptyStrings();
+        if (words.isEmpty()) continue;
+        for (int i = 0; i < words.size();)
+        {
+            const auto word = words[i].toLowerCase();
+            // The numbers that follow the word.
+            std::vector<int> numbers;
+            int next = i + 1;
+            while (next < words.size() && words[next].containsOnly ("0123456789") && words[next].length() <= 3) numbers.push_back (words[next++].getIntValue());
+            for (int n : numbers)
+                if (n > 127) return fail ("\"" + part.trim() + "\": a number here is from 0 to 127.");
+            SoundCommand c;
+            if (word == "key")
+            {
+                if (numbers.empty() || numbers.size() > 2) return fail ("A keyswitch is \"key\" and the key's MIDI note number, such as key 24; a velocity may follow.");
+                c.kind = SoundCommand::key; c.a = numbers[0]; c.b = numbers.size() > 1 ? juce::jmax (1, numbers[1]) : 100;
+            }
+            else if (word == "program")
+            {
+                if (numbers.size() != 1) return fail ("A program change is \"program\" and its number, 0 to 127.");
+                c.kind = SoundCommand::program; c.a = numbers[0];
+            }
+            else if (word == "bank")
+            {
+                if (numbers.empty() || numbers.size() > 2) return fail ("A bank is \"bank\" and one or two numbers (controllers 0 and 32).");
+                c.kind = SoundCommand::bank; c.a = numbers[0]; c.b = numbers.size() > 1 ? numbers[1] : -1;
+            }
+            else if (word == "cc")
+            {
+                if (numbers.size() != 2) return fail ("A controller is \"cc\", its number and its value, such as cc 32 5.");
+                if (numbers[0] >= 120) return fail ("Controllers 120 to 127 are the channel's own commands.");
+                c.kind = SoundCommand::controller; c.a = numbers[0]; c.b = numbers[1];
+            }
+            else
+                return fail ("\"" + words[i] + "\" is not key, program, bank or cc.");
+            commands.push_back (c);
+            i = next;
+        }
+    }
+    if (commands.empty()) return fail ("Nothing to send: key 24, program 12, bank 0 3 program 12, cc 32 5, with commas between.");
+    return commands;
+}
+
+juce::String wordsOf (const Llll& content)
+{
+    switch (content.kind)
+    {
+        case Llll::Kind::symbol:    return content.text.trim();
+        case Llll::Kind::integer:   return juce::String (content.num);
+        case Llll::Kind::list:
+        {
+            juce::StringArray words;
+            for (const auto& item : content.items)
+                if (const auto word = wordsOf (item); word.isNotEmpty()) words.add (word);
+            return words.joinIntoString (" ");
+        }
+        case Llll::Kind::real:
+        case Llll::Kind::rational:
+        case Llll::Kind::pitch:
+        default:                    return content.spelling.isNotEmpty() ? content.spelling.trim() : juce::String (content.value);
+    }
+}
+
+juce::String soundFor (const juce::String& words, const PlaySounds& sounds)
+{
+    const auto wanted = words.trim();
+    if (wanted.isEmpty()) return {};
+    for (const auto& entry : sounds.list)
+        if (entry.first.trim().equalsIgnoreCase (wanted)) return commandsFrom (entry.second).empty() ? juce::String() : entry.second.trim();
+    return commandsFrom (wanted).empty() ? juce::String() : wanted;
+}
+
 int bendValue (double cents, double rangeInSemitones)
 {
     const double range = std::max (0.01, rangeInSemitones) * 100.0;
@@ -279,7 +361,7 @@ namespace
 
     /** The notes of one voice, by its destination. */
     void addNotesOf (std::vector<PlayNote>& notes, std::vector<Row>& rows, const Roll& roll, int v, const juce::String& port, int channel, const PlayPitch& pitch,
-                     const std::vector<PlayRoute>& routesSet, const Ranges& ranges)
+                     const std::vector<PlayRoute>& routesSet, const PlaySounds& sounds, const Ranges& ranges)
     {
         const auto& voice = roll.voices[(size_t) v];
         // Stage 8c.1: where each curve slot goes, and the range its curve is read by. (The lane of the bend by hand is the bend.)
@@ -321,6 +403,18 @@ namespace
                 n.lead = std::max (0.0, pitch.lead);
                 n.way = pitch.way;
                 n.row = row;
+                // Stage 8c.2: what its own slot 1 sends (what holds for a note without one follows in `holdSounds`).
+                n.rowChannel = channel;
+                n.rowCount = pitch.numChannels();
+                n.rowFirstOnly = pitch.way == PlayPitch::perDeviation && pitch.mpe && pitch.numChannels() > 1;
+                n.soundLead = std::max (0.0, sounds.lead);
+                juce::String unknown;
+                if (const auto* slot = note.slot (1))
+                    if (const auto words = wordsOf (slot->content); words.isNotEmpty())
+                    {
+                        n.sound = soundFor (words, sounds);
+                        if (n.sound.isEmpty()) unknown = "slot 1: nothing is known as \"" + words + "\"";
+                    }
                 if (pitch.way == PlayPitch::oneChannel || pitch.way == PlayPitch::perDeviation) bendOnOneChannel (n, note, pitch);     // (perDeviation: its channel follows, in `intoRows`)
                 else if (pitch.way == PlayPitch::fixedChannels) onFixedChannel (n, note, pitch, channel);
                 else if (pitch.way == PlayPitch::fromLane)      bendFromLane (n, note, pitch, roll);
@@ -332,8 +426,21 @@ namespace
                             for (auto& point : points) point.value = juce::jlimit (0.0, 1.0, (one.route.from + point.value * (one.route.to - one.route.from)) / 127.0);
                             n.curves.push_back ({ one.route.kind == PlayRoute::pressure ? pressureCurve : one.route.number, std::move (points) });
                         }
+                if (n.remark.isEmpty()) n.remark = unknown;
                 notes.push_back (std::move (n));
             }
+        }
+    }
+
+    /** Stage 8c.2: what slot 1 said lasts until a later note says something else, on all the voices of an instrument. */
+    void holdSounds (std::vector<PlayNote>& notes)
+    {
+        std::map<std::pair<juce::String, int>, juce::String> holding;
+        for (auto& n : notes)
+        {
+            auto& now = holding[{ n.port, n.rowChannel }];
+            if (n.sound.isNotEmpty()) now = n.sound;
+            else                      n.sound = now;
         }
     }
 
@@ -459,9 +566,10 @@ std::vector<PlayNote> notesOf (const Roll& roll)
     {
         const auto& voice = roll.voices[v];
         if (voice.playPort.isEmpty() || voice.playChannel < 1 || voice.playChannel > 16) continue;
-        addNotesOf (notes, rows, roll, (int) v, voice.playPort, voice.playChannel, voice.playPitch, voice.playRoutes, ranges);
+        addNotesOf (notes, rows, roll, (int) v, voice.playPort, voice.playChannel, voice.playPitch, voice.playRoutes, voice.playSounds, ranges);
     }
     inOrder (notes);
+    holdSounds (notes);
     intoRows (notes, rows);
     markSharedBends (notes);
     return notes;
@@ -477,8 +585,8 @@ std::vector<Remark> remarksOf (const Roll& roll, const Destinations& byInstrumen
     {
         if (engines[v] != playing::VoiceEngine::midi) continue;
         const auto found = byInstrument.find (roll.voices[v].playsOn());
-        if (found == byInstrument.end() || ! found->second.isSet() || found->second.pitch.way == PlayPitch::nearestKey) continue;
-        addNotesOf (notes, rows, roll, (int) v, found->second.port, found->second.channel, found->second.pitch, found->second.routes, ranges);
+        if (found == byInstrument.end() || ! found->second.isSet()) continue;
+        addNotesOf (notes, rows, roll, (int) v, found->second.port, found->second.channel, found->second.pitch, found->second.routes, found->second.sounds, ranges);
     }
     inOrder (notes);
     intoRows (notes, rows);
@@ -557,7 +665,9 @@ std::vector<TimedMidi> messagesForPass (const std::vector<PlayNote>& notes, doub
     // At one moment: what ends first, then a curve's last value, then the controllers, then what begins, so that a
     // new note is struck with its curve's first value already there.
     // A bend goes just before its note, or `lead` ms ahead of it (never before the pass begins).
-    enum Rank { offs = 0, lastValue, controllers, bends, ons };
+    // Stage 8c.2: what slot 1 sends goes before the bend, `soundLead` ms ahead of the note; a keyswitch is let go half-way.
+    enum Rank { offs = 0, lastValue, controllers, switches, switchOffs, bends, ons };
+    std::map<std::pair<juce::String, int>, juce::String> soundSent;
     struct Ranked { double time; int rank; TimedMidi midi; };
     std::vector<Ranked> all;
     const double step = std::max (1.0, controllerStep);
@@ -566,6 +676,31 @@ std::vector<TimedMidi> messagesForPass (const std::vector<PlayNote>& notes, doub
     {
         if (cut.off <= cut.on) continue;        // ended at once by a note on the same key
         const auto& n = *cut.note;
+        if (n.sound.isNotEmpty())
+            if (auto& sent = soundSent[{ n.port, n.rowChannel }]; sent != n.sound)
+            {
+                // What holds at this note has not been sent in this pass yet: at the pass's start that is what was said last before it.
+                sent = n.sound;
+                const double ahead = std::max (from, cut.on - n.soundLead), letGo = std::max (ahead, cut.on - 0.5 * n.soundLead);
+                const int last = n.rowFirstOnly ? n.rowChannel : juce::jmin (16, n.rowChannel + n.rowCount - 1);
+                for (const auto& command : commandsFrom (n.sound))
+                    for (int channel = n.rowChannel; channel <= last; ++channel)
+                    {
+                        const auto send = [&] (double time, int rank, const juce::MidiMessage& m) { all.push_back ({ time, rank, { time, n.port, m } }); };
+                        if (command.kind == SoundCommand::key)
+                        {
+                            send (ahead, switches, juce::MidiMessage::noteOn (channel, command.a, (juce::uint8) juce::jlimit (1, 127, command.b)));
+                            send (letGo, switchOffs, juce::MidiMessage::noteOff (channel, command.a));
+                        }
+                        else if (command.kind == SoundCommand::program)     send (ahead, switches, juce::MidiMessage::programChange (channel, command.a));
+                        else if (command.kind == SoundCommand::controller)  send (ahead, switches, juce::MidiMessage::controllerEvent (channel, command.a, command.b));
+                        else if (command.kind == SoundCommand::bank)
+                        {
+                            send (ahead, switches, juce::MidiMessage::controllerEvent (channel, 0, command.a));
+                            if (command.b >= 0) send (ahead, switches, juce::MidiMessage::controllerEvent (channel, 32, command.b));
+                        }
+                    }
+            }
         all.push_back ({ cut.on, ons, { cut.on, n.port, juce::MidiMessage::noteOn (n.channel, n.key, (juce::uint8) n.velocity) } });
         all.push_back ({ cut.off, offs, { cut.off, n.port, juce::MidiMessage::noteOff (n.channel, n.key) } });
         for (const auto& curve : n.curves)
@@ -674,6 +809,7 @@ juce::String inWords (const juce::MidiMessage& m)
     if (m.isNoteOff())          return "note off " + juce::String (m.getNoteNumber()) + channel;
     if (m.isAllNotesOff())      return "all notes off" + channel;
     if (m.isController())       return "cc " + juce::String (m.getControllerNumber()) + " " + juce::String (m.getControllerValue()) + channel;
+    if (m.isProgramChange())    return "program " + juce::String (m.getProgramChangeNumber()) + channel;
  if (m.isChannelPressure()) return "pressure " + juce::String (m.getChannelPressureValue()) + channel;
     if (m.isPitchWheel())       return "bend " + juce::String (m.getPitchWheelValue() - 8192) + channel;
     return m.getDescription();

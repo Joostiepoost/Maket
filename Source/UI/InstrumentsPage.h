@@ -86,6 +86,16 @@ private:
     void askRouteGoesTo (int line);
     void askRouteRange (int line);
     void askRouteLane();
+
+    // Stage 8c.2: what the names in slot 1 send, for the same instrument, under its curves.
+    enum SoundColumn { soundName = 0, soundSends, soundTakeAway };
+    int soundsTop() const;
+    juce::Rectangle<int> soundCell (int line, int column) const;
+    juce::Rectangle<int> soundLeadLine() const;
+    juce::Rectangle<int> soundCopyLine() const;
+    void askSound (int line);           // line == the list's size: a new name
+    void askSoundLead();
+    void askSoundCopy();
     juce::Result applyPitch (const maket::Project::Instrument& was, const maket::PlayPitch& now, bool leadByHand);
     void setPitch (const maket::Project::Instrument& was, const maket::PlayPitch& now, bool leadByHand, const juce::String& said);
     void timerCallback() override;      // while plugins are looked for or loaded, the page shows how far it is

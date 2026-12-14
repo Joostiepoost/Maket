@@ -49,12 +49,13 @@ struct Destination
     int channel = 1;        // 1 to 16: the first channel of the instrument's row
     PlayPitch pitch;        // stage 8b.1: how its notes get their exact pitch
     std::vector<PlayRoute> routes;      // stage 8c.1: the curve slots that do not follow the rule
+    PlaySounds sounds;                  // stage 8c.2: what the names in slot 1 send
 
     Destination() = default;
     Destination (const juce::String& itsPort, int itsChannel, const PlayPitch& itsPitch = {}) : port (itsPort), channel (itsChannel), pitch (itsPitch) {}
 
     bool isSet() const                                  { return port.isNotEmpty() && channel >= 1 && channel <= 16; }
-    bool operator== (const Destination& other) const    { return port == other.port && channel == other.channel && pitch == other.pitch && routes == other.routes; }
+    bool operator== (const Destination& other) const    { return port == other.port && channel == other.channel && pitch == other.pitch && routes == other.routes && sounds == other.sounds; }
     bool operator!= (const Destination& other) const    { return ! (*this == other); }
 };
 
@@ -94,6 +95,13 @@ struct PlayNote
     double bendRange = 2.0;                 // semitones each way
     double lead = 0.0;
 
+    // Stage 8c.2: what slot 1 says. `sound` is what holds at this note, as commands ("key 24, cc 32 5"): its own
+    // slot 1, or that of the last note before it on the same instrument; empty: nothing yet.
+    juce::String sound;
+    double soundLead = 10.0;
+    int rowChannel = 1, rowCount = 1;       // the instrument's channels: what slot 1 sends goes to all of them,
+    bool rowFirstOnly = false;              // or by MPE to the first one only
+
     int way = PlayPitch::nearestKey;        // its instrument's way
     int row = -1;                           // stage 8b.2, while the notes are made: which row of channels it belongs to
     int voice = -1, chord = -1, note = -1;  // where the note stands in the roll
@@ -110,6 +118,24 @@ std::vector<PlayRoute> routesWith (const std::vector<PlayRoute>& set);
 bool isReservedController (int number);
 /** In `PlayNote::Curve::controller`: the channel's pressure in place of a controller. */
 constexpr int pressureCurve = -2;
+
+/** Stage 8c.2. One thing slot 1 can send (Joost, 14 Dec 2026): a keyswitch (a key pressed and let go just before the
+    note, by its MIDI note number), a program change, a bank, or a controller set once. */
+struct SoundCommand
+{
+    enum Kind { key = 0, program, bank, controller };
+    int kind = key;
+    int a = 0;      // key: its number; program: its number; bank: controller 0; controller: its number
+    int b = 0;      // key: the velocity (100 when none is written); bank: controller 32, or -1 for none; controller: its value
+};
+/** "key 24", "key 24 64" (with a velocity), "program 12", "bank 0 3", "bank 0 3 program 12", "cc 32 5"; several with
+    commas between. All numbers as they go out, 0 to 127. Empty when it is not understood; `why` then says what. */
+std::vector<SoundCommand> commandsFrom (const juce::String& text, juce::String* why = nullptr);
+/** The words of a slot as one line of text. */
+juce::String wordsOf (const Llll&);
+/** What the words of slot 1 send: the entry of that name in the instrument's list (capitals do not matter), else
+    the words themselves when they are commands. Empty: nothing is known by them. */
+juce::String soundFor (const juce::String& words, const PlaySounds&);
 
 /** The 14-bit value of a bend of so many cents on a range of so many semitones each way: 8192 is none. */
 int bendValue (double cents, double rangeInSemitones);

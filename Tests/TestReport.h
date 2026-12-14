@@ -133,3 +133,5 @@ void testPlugins (const juce::File& workFolder);
 void testPitch (const juce::File& workFolder, const juce::File& tempFolder);
 /** Stage 8c.1: the routing table of the curves (Tests/PitchTests.cpp). */
 void testRoutes (const juce::File& workFolder);
+/** Stage 8c.2: what slot 1 sends (Tests/PitchTests.cpp). */
+void testSounds (const juce::File& workFolder);

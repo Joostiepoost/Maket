@@ -129,6 +129,16 @@ struct PlayRoute
     bool operator!= (const PlayRoute& o) const  { return ! (*this == o); }
 };
 
+/** Stage 8c.2, for playing only: what the names in slot 1 of a VSTi/MIDI voice send. From the project's instrument. */
+struct PlaySounds
+{
+    std::vector<std::pair<juce::String, juce::String>> list;    // a name, and what it sends ("key 24", "program 12", "cc 32 5", with commas between)
+    double lead = 10.0;                                         // ms that what slot 1 sends goes ahead of its note
+
+    bool operator== (const PlaySounds& o) const     { return list == o.list && lead - o.lead < 1.0e-9 && o.lead - lead < 1.0e-9; }
+    bool operator!= (const PlaySounds& o) const     { return ! (*this == o); }
+};
+
 struct Voice
 {
     int flags = 0;
@@ -160,13 +170,14 @@ struct Voice
     int playChannel = 0;
     PlayPitch playPitch;        // stage 8b.1
     std::vector<PlayRoute> playRoutes;      // stage 8c.1: only the slots that differ from the rule (see midi::routesWith)
+    PlaySounds playSounds;                  // stage 8c.2
 
 
     bool isMuted() const        { return (flags & flagMuted) != 0; }
     int numNotes() const;
 
     /** This voice without its chords. A field added to Voice must be added here too. */
-    Voice withoutChords() const { Voice v; v.flags = flags; v.name = name; v.clef = clef; v.midiChannel = midiChannel; v.engine = engine; v.instrument = instrument; v.playByPitch = playByPitch; v.playPort = playPort; v.playChannel = playChannel; v.playPitch = playPitch; v.playRoutes = playRoutes; return v; }
+    Voice withoutChords() const { Voice v; v.flags = flags; v.name = name; v.clef = clef; v.midiChannel = midiChannel; v.engine = engine; v.instrument = instrument; v.playByPitch = playByPitch; v.playPort = playPort; v.playChannel = playChannel; v.playPitch = playPitch; v.playRoutes = playRoutes; v.playSounds = playSounds; return v; }
 };
 
 struct Marker

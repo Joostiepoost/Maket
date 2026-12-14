@@ -120,6 +120,7 @@ public:
         bool leadByHand = false;            //                        the lead was set here (else 10 ms on a port, 0 in a plugin)
         juce::String overlaps;              //                        another instrument whose channels on the same port or plugin it runs into
         std::vector<PlayRoute> routes;      // stage 8c.1, VSTi/MIDI: the curve slots that do not follow the rule (slot 2 to controller 1, slot 3 to 11)
+        PlaySounds sounds;                  // stage 8c.2, VSTi/MIDI: what the names in slot 1 send, and how far ahead of the note
     };
     static constexpr double noLevel = Note::noPlayLevel;
     /** Those on conTimbre by their number, then the others by name. */
@@ -170,6 +171,15 @@ public:
         channel's pressure, its bottom and top becoming `from` and `to` (0 to 127). The slot is 2, 3 or a lane. A route
         that says what the rule says anyway is not kept. */
     juce::Result setInstrumentRoute (const juce::String& name, const PlayRoute& route);
+
+    /** Stage 8c.2. What a name in slot 1 sends on an instrument on VSTi/MIDI: "key 24", "program 12",
+        "bank 0 3 program 12", "cc 32 5", several with commas (see midi::commandsFrom). An empty `sends` takes the
+        name away; a name that exists (capitals do not matter) gets the new commands. Names are kept in order. */
+    juce::Result setInstrumentSound (const juce::String& name, const juce::String& sound, const juce::String& sends);
+    /** The whole list of `from` in place of that of `name`. */
+    juce::Result copyInstrumentSounds (const juce::String& name, const juce::String& from);
+    /** How many ms what slot 1 sends goes ahead of its note (0 to 200; 10 to begin with). */
+    juce::Result setInstrumentSoundLead (const juce::String& name, double ms);
 
     /** The lead a bend has when none was set by hand. */
     static constexpr double bendLeadOnPort = 10.0, bendLeadInPlugin = 0.0;
@@ -320,6 +330,7 @@ private:
         PlayPitch pitch;                                            // stage 8b.1 (`lead` only when `leadByHand`)
         bool leadByHand = false;
         std::vector<PlayRoute> routes;                              // stage 8c.1
+        PlaySounds sounds;                                          // stage 8c.2
     };
     /** What an instrument on VSTi/MIDI plays through, as one name: its port, or the plugin port of the plugin's owner. Empty: nothing yet. */
     juce::String throughOf (const OwnInstrument&) const;

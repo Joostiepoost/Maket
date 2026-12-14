@@ -93,7 +93,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 8a.1 | The MIDI channel of an instrument with a plugin, chosen as for a port; several instruments can play through one plugin, each on its channel | tested 14 Dec |
 | 8b.1 | Exact pitch through a plugin or a port, chosen per instrument: a bend before each note on one channel (glides as a moving bend), a row of fixed channels with their deviations, or the bend written by hand in a lane; a mark on notes that cannot be played as written | tested 14 Dec |
 | 8b.2 | Exact pitch, second part: a row of channels in which every note finds a channel with its deviation and a glide has one to itself; the same by the rules of MPE | tested 14 Dec |
-| 8c.1 | The routing table of the curves: each curve slot of an instrument on VSTi/MIDI goes to a controller, to the channel's pressure or to nothing, with a from and a to | built 14 Dec |
+| 8c.1 | The routing table of the curves: each curve slot of an instrument on VSTi/MIDI goes to a controller, to the channel's pressure or to nothing, with a from and a to | tested 14 Dec |
+| 8c.2 | What slot 1 sends on VSTi/MIDI: a name, and a list per instrument that says what the name sends just before the note (a keyswitch by its MIDI note number, a program change, a bank, a controller); it lasts until another name | built 14 Dec |
 | 8 | Plugins and MIDI: MIDI ports (8d) and plugins inside Maket (8a) are built; then exact pitch (8b), the routing table (8c), the closing test (8e) | under way |
 | 9 | BPF snippets: curve editor, curves on the surface, baking into slots | |
 | 10 | Edition: editing commands and scripting | |
@@ -2513,6 +2514,42 @@ On the Instruments page, under the list and the buttons, there is a panel: **The
 3. The checklist "Stage 8c.1" in the Claude doc "Maket — step 8: plugins and MIDI, sign-off checklists".
 
 Tried here on the virtual screen: the panel, choosing another instrument, the menu of where a slot goes, the box for from and to, "Add a lane…", and what the project's file keeps. In code (section 40): the messages a curve makes for every kind of route. Not tried here: any sound.
+
+### After the test of 8c.1 (14 Dec)
+
+All rows he tried are OK on Joost's Mac (by MPE for the single test he could do: he lacks good polyphonic MPE plugins and tests that further in use). The panel under the buttons is "fine as is". The dials of a plugin itself, as a place a curve can go to, come after slot 1 as a part of their own.
+
+## Using stage 8c.2
+
+Slot 1 of a note on an instrument on VSTi/MIDI now does something: it holds a **name**, and the instrument has a **list** that says what each name sends just before the note. So a roll reads "arco", "pizz", "con sord" whatever library plays it, and changing library means changing the list, not the notes.
+
+**The list** is on the Instruments page, in the panel under the curves: "What slot 1 sends for …", for the instrument you clicked last.
+
+- "Add a name…": the name, a colon, and what it sends, for example `pizz: key 25`.
+- What a name can send, with commas between several:
+  - `key 24`: a keyswitch, the key with MIDI note number 24, pressed just before the note and let go at once. Only numbers, no note names (Joost, 14 Dec). A velocity may follow, `key 24 64`, for libraries that read it; it is 100 otherwise.
+  - `program 12`: a program change; `bank 0 3 program 12` with its bank (controllers 0 and 32) before it.
+  - `cc 32 5`: a controller set once.
+  - Every number goes out as it is written, 0 to 127.
+- Click a line to change what the name sends; the cross takes the name away.
+- "It goes ahead of its note by 10 ms": click for another lead. A keyswitch is let go half-way.
+- "Take the list of another instrument…" copies a list; after that the two are changed apart.
+
+**In the roll**: select a note and press T (slot 1). The names of the instrument's list are offered while you type. You can also write the commands themselves in slot 1, `key 24`, for a quick try without a list.
+
+- **It lasts.** A note without slot 1 sends nothing: what the last note said still holds, across all voices of the instrument. The same name twice in a row is sent once. Play from the middle of a roll: Maket first sends what holds at that place.
+- **A row of channels** (fixed channels, a row): what slot 1 sends goes to every channel of the row. By MPE it goes to the row's first channel only.
+- **A name that is not in the list** sends nothing, and the note gets the orange mark; the inspector says why under "Not as written" (that line was called "Exact pitch"; it now also gives slot 1's reason).
+- Special keyswitches that must be held you write as low notes in the roll, as before.
+- The roll now shows numbers in slot 1 too: "key 24" stands whole above its note.
+
+### Testing stage 8c.2
+
+1. `git pull`, then `./build.sh` and `./build.sh tests`; the tests should end with "All 462 checks passed"; please push the report. Section 41 is new.
+2. The project `Temp/written by Maket/Exact pitch by Maket` has a seventh voice, "keyswitches" (channel 8 of "Maket 1"), with the names arco, pizz and trem in its list and in its notes; its last note says "flautando", which is not in the list, and carries the mark.
+3. The checklist "Stage 8c.2" in the Claude doc "Maket — step 8: plugins and MIDI, sign-off checklists".
+
+Tried here on the virtual screen: the list in the panel, "Add a name…" with its box, the project's file, the names offered in slot 1's window, the words above the notes and the mark. In code (section 41): what is sent, when, and on which channels. Not tried here: any sound, changing a line, the cross, the lead's menu and "Take the list of another instrument…" by hand (each is checked in code through the project).
 
 ## The repository
 

@@ -90,6 +90,18 @@ namespace
         note.breakpoints = { { 0.0, 0.0, 0.0, false, 0 }, { 1.0, toCents, 0.0, false, 0 } };
     }
 
+    /** Writes words into slot 1 of a note, as the roll keeps them: words as symbols, whole numbers as numbers. */
+    void say (maket::Note& note, const juce::String& words)
+    {
+        auto content = maket::Llll::makeList();
+        juce::StringArray each;
+        each.addTokens (words, " ", "");
+        each.removeEmptyStrings();
+        for (const auto& word : each)
+            content.items.push_back (word.containsOnly ("0123456789") ? maket::Llll::makeInteger (word.getLargeIntValue()) : maket::Llll::makeSymbol (word));
+        note.slots.push_back ({ 1, content });
+    }
+
     juce::StringArray remarksIn (const std::vector<maket::midi::PlayNote>& notes)
     {
         juce::StringArray words;
@@ -551,7 +563,7 @@ void testPitch (const juce::File& work, const juce::File& temp)
         Roll r;
         juce::StringArray said;
         bool ok = maket::Project::create (left, 48000.0, 442.0, shown).wasOk()
-                  && shown.newRoll ("Exact pitch", { { "one channel", "G" }, { "fixed 0 50", "G" }, { "by hand", "G" }, { "nearest key", "G" }, { "a row of 2", "G" }, { "MPE", "G" } }, VoiceEngine::midi, rollId).wasOk()
+                  && shown.newRoll ("Exact pitch", { { "one channel", "G" }, { "fixed 0 50", "G" }, { "by hand", "G" }, { "nearest key", "G" }, { "a row of 2", "G" }, { "MPE", "G" }, { "keyswitches", "G" } }, VoiceEngine::midi, rollId).wasOk()
                   && shown.loadRoll (rollId, r, said).wasOk();
         const auto add = [&r] (int voice, double onset, double cents, double length) -> maket::Note&
         {
@@ -600,6 +612,13 @@ void testPitch (const juce::File& work, const juce::File& temp)
             auto& swelling = r.voices[5].chords[0].notes[0];
             maket::curves::setPoints (swelling, 3, { { 0.0, 0.1, 0.0 }, { 900.0, 1.0, 0.0 }, { 1800.0, 0.2, 0.0 } });
             maket::curves::setPoints (swelling, 25, { { 0.0, 0.0, 0.0 }, { 1800.0, 1.0, 0.0 } });
+            // Stage 8c.2: slot 1 says "arco", nothing (arco lasts), "pizz", "trem", commands written out, and a name that is not in the list (marked).
+            say (add (6, 0.0, 6000.0, 800.0), "arco");
+            add (6, 1000.0, 6200.0, 800.0);
+            say (add (6, 2000.0, 6400.0, 800.0), "pizz");
+            say (add (6, 3000.0, 6500.0, 800.0), "trem");
+            say (add (6, 4000.0, 6700.0, 800.0), "key 24");
+            say (add (6, 5000.0, 7200.0, 800.0), "flautando");
         }
         auto fixed = way (PlayPitch::fixedChannels);
         fixed.deviations = { 0.0, 50.0 };
@@ -622,6 +641,8 @@ void testPitch (const juce::File& work, const juce::File& temp)
         toBrightness.kind = maket::PlayRoute::controller;
         toBrightness.number = 74;
         ok = ok && shown.setInstrumentRoute ("MPE", toPressure).wasOk() && shown.setInstrumentRoute ("MPE", toBrightness).wasOk();
+        ok = ok && shown.setInstrumentPort ("keyswitches", "Maket 1", 8).wasOk() && shown.setInstrumentSound ("keyswitches", "arco", "key 24").wasOk()
+                && shown.setInstrumentSound ("keyswitches", "pizz", "key 25").wasOk() && shown.setInstrumentSound ("keyswitches", "trem", "key 26, cc 20 100").wasOk();
         maket::Project again;
         Roll back;
         ok = ok && maket::Project::open (left, again, said).wasOk() && again.loadRoll (rollId, back, said).wasOk();
@@ -630,10 +651,11 @@ void testPitch (const juce::File& work, const juce::File& temp)
         for (const auto& mark : marks) why.add (juce::String (mark.voice) + ":" + mark.why);
         why.sort (false);
         checkRow (ok && why == juce::StringArray { "0:glide wider than the bend range", "0:shares its channel's bend with another note", "1:a glide is not played on fixed channels", "1:no channel with this deviation",
-                                                    "4:no free channel for this deviation", "4:no free channel for this deviation", "5:more notes at once than channels" },
+                                                    "4:no free channel for this deviation", "4:no free channel for this deviation", "5:more notes at once than channels",
+                                                    "6:slot 1: nothing is known as \"flautando\"" },
                   "A project is left to open, `Temp/written by Maket/Exact pitch by Maket`: one roll with a voice for each way. To the port \"Maket 1\": one channel on channel 1, fixed channels 0 and 50 on 2 and 3, by hand from slot 30 on 4, the nearest key on 5, a row of two on 6 and 7. To \"Maket 2\": MPE, a row of five from channel 1. "
-                  "Opened again, seven of its notes carry a reason: the eighth tone and the glide on the fixed channels, the glide of a fourth and the held note on one channel, two notes that find no channel in the row of two, and the fifth note at once by MPE. For stage 8c.1 the instrument \"MPE\" sends slot 3 to the channel's pressure and lane 25 to controller 74, and the lowest note of its first chord has a curve in each");
-        if (ok && why.size() != 7) line ("| (got: " + why.joinIntoString ("; ") + ") | |");
+                  "Opened again, seven of its notes carry a reason for their pitch: the eighth tone and the glide on the fixed channels, the glide of a fourth and the held note on one channel, two notes that find no channel in the row of two, and the fifth note at once by MPE. For stage 8c.1 the instrument \"MPE\" sends slot 3 to the channel's pressure and lane 25 to controller 74, and the lowest note of its first chord has a curve in each. For stage 8c.2 the instrument \"keyswitches\" (channel 8 of \"Maket 1\") has the names arco, pizz and trem, and its voice says them in slot 1; the last note says a name that is not in the list and carries an eighth reason");
+        if (ok && why.size() != 8) line ("| (got: " + why.joinIntoString ("; ") + ") | |");
     }
 
     folder.deleteRecursively();
@@ -782,6 +804,177 @@ void testRoutes (const juce::File& work)
                   "The project keeps, per instrument on VSTi/MIDI, the slots that do not follow the rule: here slot 3 to the channel's pressure and lane 25 to controller 74 between 20 and 110. "
                   "A slot set to what the rule says anyway is not kept. Refused: a slot that holds no curve (1, 20), a controller that is not for curves or does not exist, a \"to\" beyond 127. "
                   "The routes are back after the project is opened again, and a lane set back to nothing is forgotten");
+        folder.deleteRecursively();
+    }
+    line();
+}
+
+
+void testSounds (const juce::File& work)
+{
+    line ("## 41. What slot 1 sends (stage 8c.2)");
+    line();
+    line ("On an instrument on VSTi/MIDI, slot 1 of a note holds a name, and the instrument's list says what that name sends just before the note (Joost, 14 Dec 2026): "
+          "a keyswitch by its MIDI note number, a program change, a bank, a controller set once; or slot 1 holds those commands themselves. "
+          "It lasts until a later note says something else.");
+    line();
+    line ("| Check | Result |");
+    line ("|---|---|");
+
+    using maket::midi::commandsFrom;
+    using maket::midi::SoundCommand;
+    const auto oneVoice = [] (const std::vector<std::tuple<double, double, double>>& chords)
+    {
+        Roll r;
+        maket::Voice v;
+        v.name = "violin";
+        v.engine = "midi";
+        r.voices.push_back (v);
+        for (const auto& c : chords) maket::edit::insertChord (r, 0, std::get<0> (c), std::get<1> (c), std::get<2> (c), 90);
+        return r;
+    };
+    const auto withSounds = [] (int channel, const PlayPitch& pitch, double lead = 10.0)
+    {
+        maket::midi::Destinations destinations;
+        maket::midi::Destination to ("Maket 1", channel, pitch);
+        to.sounds.list = { { "arco", "key 24" }, { "pizz", "key 25 64" }, { "flute", "bank 0 3 program 12" }, { "con sord", "key 26, cc 20 127" } };
+        to.sounds.lead = lead;
+        destinations["violin"] = to;
+        return destinations;
+    };
+
+    // --- The words ---
+    {
+        juce::String why;
+        const auto key = commandsFrom ("key 24"), keyWithVelocity = commandsFrom ("KEY 25 64"), program = commandsFrom ("program 12"), banked = commandsFrom ("bank 0 3 program 12"),
+                   several = commandsFrom ("key 26, cc 20 127"), oneBank = commandsFrom ("bank 5");
+        const bool read = key.size() == 1 && key[0].kind == SoundCommand::key && key[0].a == 24 && key[0].b == 100
+                          && keyWithVelocity.size() == 1 && keyWithVelocity[0].a == 25 && keyWithVelocity[0].b == 64
+                          && program.size() == 1 && program[0].kind == SoundCommand::program && program[0].a == 12
+                          && banked.size() == 2 && banked[0].kind == SoundCommand::bank && banked[0].a == 0 && banked[0].b == 3 && banked[1].kind == SoundCommand::program
+                          && several.size() == 2 && several[1].kind == SoundCommand::controller && several[1].a == 20 && several[1].b == 127
+                          && oneBank.size() == 1 && oneBank[0].b == -1;
+        const bool refused = commandsFrom ("pizz", &why).empty() && why.isNotEmpty() && commandsFrom ("key").empty() && commandsFrom ("key 200").empty() && commandsFrom ("key C0").empty()
+                             && commandsFrom ("cc 32").empty() && commandsFrom ("cc 123 0").empty() && commandsFrom ("program 1 2").empty() && commandsFrom ("").empty();
+        maket::PlaySounds sounds;
+        sounds.list = { { "arco", "key 24" }, { "Con Sord", "key 26, cc 20 127" } };
+        using maket::midi::soundFor;
+        const bool found = soundFor ("arco", sounds) == "key 24" && soundFor ("ARCO", sounds) == "key 24" && soundFor ("con sord", sounds) == "key 26, cc 20 127"
+                           && soundFor ("key 30", sounds) == "key 30" && soundFor ("flautando", sounds).isEmpty() && soundFor ("", sounds).isEmpty();
+        maket::Note n;
+        say (n, "con sord");
+        maket::Note k;
+        say (k, "key 24");
+        const bool words = maket::midi::wordsOf (n.slots[0].content) == "con sord" && maket::midi::wordsOf (k.slots[0].content) == "key 24";
+        checkRow (read && refused && found && words,
+                  "What slot 1 can send is written as key 24 (a keyswitch, by its MIDI note number; a velocity may follow, 100 otherwise), program 12, bank 0 3 program 12, cc 32 5, several with commas between; every number goes out as it is written. "
+                  "A key by a note name, a number above 127, a controller without its value and the channel's own commands (120 to 127) are refused, with the reason. "
+                  "The words of slot 1 are looked up in the instrument's list, capitals not counting; words that are commands themselves are sent as they are; anything else is not known");
+    }
+
+    // --- Before the note, and lasting ---
+    {
+        Roll r = oneVoice ({ { 100.0, 6000.0, 300.0 }, { 500.0, 6200.0, 300.0 }, { 1000.0, 6400.0, 300.0 }, { 1500.0, 6500.0, 300.0 }, { 2000.0, 6700.0, 300.0 }, { 2500.0, 6900.0, 300.0 }, { 3000.0, 7100.0, 300.0 } });
+        say (noteAt (r, 0, 0), "arco");
+        say (noteAt (r, 0, 2), "pizz");
+        say (noteAt (r, 0, 3), "pizz");             // the same again: nothing is sent
+        say (noteAt (r, 0, 4), "flute");
+        say (noteAt (r, 0, 5), "con sord");
+        say (noteAt (r, 0, 6), "flautando");        // not in the list
+        const auto all = played (r, withSounds (1, way (PlayPitch::nearestKey)));
+        juce::StringArray switches;
+        for (const auto& m : all.pass)
+        {
+            const bool isSwitch = (m.message.isNoteOnOrOff() && m.message.getNoteNumber() < 40) || m.message.isProgramChange() || m.message.isController();
+            if (isSwitch) switches.add (inWords ({ m })[0]);
+        }
+        const juce::StringArray wanted { "90 Maket 1: note on 24 100 ch 1", "95 Maket 1: note off 24 ch 1",
+                                         "990 Maket 1: note on 25 64 ch 1", "995 Maket 1: note off 25 ch 1",
+                                         "1990 Maket 1: cc 0 0 ch 1", "1990 Maket 1: cc 32 3 ch 1", "1990 Maket 1: program 12 ch 1",
+                                         "2490 Maket 1: note on 26 100 ch 1", "2490 Maket 1: cc 20 127 ch 1", "2495 Maket 1: note off 26 ch 1" };
+        const bool marked = remarksIn (all.notes) == juce::StringArray { "-", "-", "-", "-", "-", "-", "slot 1: nothing is known as \"flautando\"" };
+        // A pass from the middle of the pizzicato stretch: what holds there is sent first, at the pass's start.
+        const auto middle = played (r, withSounds (1, way (PlayPitch::nearestKey)), 1400.0, forever).pass;
+        const bool holds = middle.size() > 2 && inWords (middle)[0] == "1490 Maket 1: note on 25 64 ch 1" && inWords (middle)[1] == "1495 Maket 1: note off 25 ch 1" && inWords (middle)[2] == "1500 Maket 1: note on 65 90 ch 1";
+        // ... and one that begins while a note sounds: at the very start, before that note is struck again.
+        const auto inside = played (r, withSounds (1, way (PlayPitch::nearestKey)), 1100.0, forever).pass;
+        const bool atStart = inside.size() > 2 && inWords (inside)[0] == "1100 Maket 1: note on 25 64 ch 1" && inWords (inside)[1] == "1100 Maket 1: note off 25 ch 1" && inWords (inside)[2] == "1100 Maket 1: note on 64 90 ch 1";
+        // No lead: the keyswitch is pressed and let go at the note's own moment, before the note.
+        const auto noLead = played (r, withSounds (1, way (PlayPitch::nearestKey), 0.0)).pass;
+        const bool together = inWords (noLead)[0] == "100 Maket 1: note on 24 100 ch 1" && inWords (noLead)[1] == "100 Maket 1: note off 24 ch 1" && inWords (noLead)[2] == "100 Maket 1: note on 60 90 ch 1";
+        checkRow (switches == wanted && marked && holds && atStart && together,
+                  "What a note's slot 1 says is sent 10 ms before the note (the lead is the instrument's), a keyswitch pressed then and let go half-way. A note without slot 1 sends nothing: the last name lasts. The same name again sends nothing. "
+                  "A bank goes before its program change; several commands of one name go together. A name that is not in the list sends nothing and the note carries the reason. "
+                  "A pass from the middle first sends what holds at its place. With no lead the keyswitch is pressed and let go at the note's own moment, before the note is struck");
+        if (switches != wanted) line ("| (got: " + switches.joinIntoString ("; ") + ") | |");
+        if (! (holds && atStart && together)) line ("| (got: " + inWords (middle).joinIntoString ("; ").substring (0, 200) + " / " + inWords (inside).joinIntoString ("; ").substring (0, 200) + " / " + inWords (noLead).joinIntoString ("; ").substring (0, 200) + ") | |");
+    }
+
+    // --- On a row of channels, and by MPE ---
+    {
+        Roll r = oneVoice ({ { 100.0, 6000.0, 300.0 }, { 100.0, 6050.0, 300.0 } });
+        say (noteAt (r, 0, 0), "con sord");
+        auto fixed = way (PlayPitch::fixedChannels);
+        fixed.deviations = { 0.0, 50.0 };
+        const auto onRow = played (r, withSounds (3, fixed)).pass;
+        juce::StringArray keys;
+        for (const auto& m : onRow) if ((m.message.isNoteOn() && m.message.getNoteNumber() == 26) || (m.message.isController() && m.message.getControllerNumber() == 20)) keys.add (inWords ({ m })[0]);
+        auto mpe = way (PlayPitch::perDeviation, 48.0);
+        mpe.channels = 4;
+        mpe.mpe = true;
+        const auto byMpe = played (r, withSounds (1, mpe)).pass;
+        juce::StringArray first;
+        for (const auto& m : byMpe) if ((m.message.isNoteOn() && m.message.getNoteNumber() == 26) || (m.message.isController() && m.message.getControllerNumber() == 20)) first.add (inWords ({ m })[0]);
+        // Two voices of one instrument: what one says holds for the other.
+        Roll two = oneVoice ({ { 100.0, 6000.0, 300.0 } });
+        say (noteAt (two, 0, 0), "pizz");
+        maket::Voice second;
+        second.name = "violin 2";
+        second.engine = "midi";
+        second.instrument = "violin";
+        two.voices.push_back (second);
+        maket::edit::insertChord (two, 1, 600.0, 6400.0, 300.0, 90);
+        const auto shared = played (two, withSounds (1, way (PlayPitch::nearestKey)), 500.0, forever).pass;
+        const bool across = ! shared.empty() && inWords (shared)[0] == "590 Maket 1: note on 25 64 ch 1";
+        checkRow (keys == juce::StringArray { "90 Maket 1: note on 26 100 ch 3", "90 Maket 1: note on 26 100 ch 4", "90 Maket 1: cc 20 127 ch 3", "90 Maket 1: cc 20 127 ch 4" }
+                      && first == juce::StringArray { "90 Maket 1: note on 26 100 ch 1", "90 Maket 1: cc 20 127 ch 1" } && across,
+                  "Where an instrument has a row of channels, what slot 1 sends goes to every channel of the row (here channels 3 and 4); by the rules of MPE only to the row's first channel, which is there for what concerns all notes. "
+                  "The voices of one instrument share what slot 1 said: a name on one voice holds for the notes of another");
+        if (keys.size() != 4 || first.size() != 2 || ! across) line ("| (got: " + keys.joinIntoString ("; ") + " / " + first.joinIntoString ("; ") + " / " + inWords (shared).joinIntoString ("; ").substring (0, 200) + ") | |");
+    }
+
+    // --- The project keeps the list ---
+    {
+        const auto folder = work.getChildFile ("Project with slot 1");
+        folder.deleteRecursively();
+        maket::Project project;
+        juce::String id;
+        Roll r;
+        juce::StringArray remarks;
+        bool ok = maket::Project::create (folder, 48000.0, 442.0, project).wasOk()
+                  && project.newRoll ("Sounds", { { "violin", "G" }, { "viola", "G" } }, VoiceEngine::midi, id).wasOk() && project.loadRoll (id, r, remarks).wasOk();
+        if (ok) { maket::edit::insertChord (r, 0, 0.0, 6000.0, 500.0, 90); maket::edit::insertChord (r, 1, 0.0, 6000.0, 500.0, 90); }
+        ok = ok && project.saveRoll (id, r).wasOk() && project.setInstrumentPort ("violin", "Maket 1", 1).wasOk() && project.setInstrumentPort ("viola", "Maket 1", 2).wasOk();
+        ok = ok && project.setInstrumentSound ("violin", "arco", "key 24").wasOk() && project.setInstrumentSound ("violin", "pizz", "key 25").wasOk()
+                && project.setInstrumentSound ("violin", "Pizz", "key 27").wasOk()               // the same name: its commands change
+                && project.setInstrumentSoundLead ("violin", 20.0).wasOk();
+        const auto list = ok ? project.midiDestinations().at ("violin").sounds : maket::PlaySounds();
+        const bool kept = list.list.size() == 2 && list.list[0].first == "arco" && list.list[1].second == "key 27" && std::abs (list.lead - 20.0) < 1.0e-9;
+        const bool refused = project.setInstrumentSound ("violin", "tremolo", "key C0").failed() && project.setInstrumentSound ("violin", "", "key 24").failed()
+                             && project.setInstrumentSound ("violin", "key 24", "key 25").failed()       // a name that is itself a command
+                             && project.setInstrumentSound ("violin", "nothing here", "").failed() && project.setInstrumentSound ("nobody", "arco", "key 24").failed()
+                             && project.setInstrumentSoundLead ("violin", 500.0).failed();
+        const bool copied = ok && project.copyInstrumentSounds ("viola", "violin").wasOk() && project.midiDestinations().at ("viola").sounds.list == list.list
+                            && std::abs (project.midiDestinations().at ("viola").sounds.lead - 10.0) < 1.0e-9 && project.copyInstrumentSounds ("viola", "viola").failed();
+        maket::Project again;
+        juce::StringArray said;
+        const bool back = ok && maket::Project::open (folder, again, said).wasOk() && again.midiDestinations() == project.midiDestinations() && again.midiDestinations().at ("violin").sounds.list.size() == 2;
+        const bool away = ok && project.setInstrumentSound ("violin", "arco", "").wasOk() && project.midiDestinations().at ("violin").sounds.list.size() == 1
+                          && project.midiDestinations().at ("viola").sounds.list.size() == 2;
+        checkRow (ok && kept && refused && copied && back && away,
+                  "The project keeps, per instrument on VSTi/MIDI, the list of names with what each sends, in the order they were added, and how far ahead of the note it goes (10 ms until it is changed). "
+                  "A name given again, capitals not counting, gets the new commands. Refused: commands that are not understood, a name that is itself a command, an empty name. "
+                  "A list can be taken over from another instrument; after that the two are changed apart. The list is back after the project is opened again; a name can be taken away");
         folder.deleteRecursively();
     }
     line();

@@ -108,6 +108,14 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
                     one.leadByHand = asKept.hasProperty ("lead");
                     if (one.leadByHand) one.pitch.lead = juce::jlimit (0.0, 200.0, (double) asKept.getProperty ("lead", 0.0));
                 }
+                const auto soundsKept = kept.getProperty ("sounds", juce::var());       // stage 8c.2 (kept in a variable: its array is read below)
+                if (const auto* list = soundsKept.getArray())
+                    for (const auto& entry : *list)
+                    {
+                        const auto soundName = entry.getProperty ("name", "").toString().trim(), sends = entry.getProperty ("sends", "").toString().trim();
+                        if (soundName.isNotEmpty() && ! midi::commandsFrom (sends).empty()) one.sounds.list.push_back ({ soundName, sends });
+                    }
+                one.sounds.lead = juce::jlimit (0.0, 200.0, (double) kept.getProperty ("soundLead", 10.0));
                 const auto routesKept = kept.getProperty ("routes", juce::var());       // stage 8c.1 (kept in a variable: its array is read below)
                 if (const auto* list = routesKept.getArray())
                     for (const auto& r : *list)
@@ -306,6 +314,7 @@ std::vector<Project::Instrument> Project::getInstruments() const
         listed.pluginDescription = one.pluginDescription;
         listed.pluginOf = one.pluginOf;
         listed.routes = one.routes;                 // stage 8c.1
+        listed.sounds = one.sounds;                 // stage 8c.2
         listed.pitch = one.pitch;                   // stage 8b.1
         listed.leadByHand = one.leadByHand;
         if (one.engine == slots::VoiceEngine::midi)
@@ -658,6 +667,55 @@ juce::Result Project::setInstrumentPitch (const juce::String& name, const PlayPi
     return writeProjectFile();
 }
 
+juce::Result Project::setInstrumentSound (const juce::String& name, const juce::String& sound, const juce::String& sends)
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    auto* one = ownInstrument (name, slots::VoiceEngine::midi);
+    if (one == nullptr) return juce::Result::fail ("There is no such instrument on VSTi/MIDI.");
+    const auto wanted = sound.trim();
+    if (wanted.isEmpty()) return juce::Result::fail ("A name is needed: what you write in slot 1, such as pizz.");
+    if (wanted.containsAnyOf (",[]\"")) return juce::Result::fail ("A name has no commas, brackets or quotes.");
+    juce::String why;
+    if (! midi::commandsFrom (wanted).empty()) return juce::Result::fail ("\"" + wanted + "\" is itself something to send: choose a name that is not.");
+    auto& list = one->sounds.list;
+    const auto found = std::find_if (list.begin(), list.end(), [&wanted] (const std::pair<juce::String, juce::String>& entry) { return entry.first.equalsIgnoreCase (wanted); });
+    if (sends.trim().isEmpty())
+    {
+        if (found == list.end()) return juce::Result::fail ("There is no \"" + wanted + "\" in the list of \"" + one->name + "\".");
+        list.erase (found);
+    }
+    else
+    {
+        if (midi::commandsFrom (sends, &why).empty()) return juce::Result::fail (why);
+        if (found != list.end()) *found = { wanted, sends.trim() };
+        else                     list.push_back ({ wanted, sends.trim() });
+    }
+    markByHand (name, slots::VoiceEngine::midi);
+    return writeProjectFile();
+}
+
+juce::Result Project::copyInstrumentSounds (const juce::String& name, const juce::String& from)
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    auto* one = ownInstrument (name, slots::VoiceEngine::midi);
+    const auto* other = ownInstrument (from, slots::VoiceEngine::midi);
+    if (one == nullptr || other == nullptr || one == other) return juce::Result::fail ("A list is copied from one instrument on VSTi/MIDI to another.");
+    one->sounds.list = other->sounds.list;
+    markByHand (name, slots::VoiceEngine::midi);
+    return writeProjectFile();
+}
+
+juce::Result Project::setInstrumentSoundLead (const juce::String& name, double ms)
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    auto* one = ownInstrument (name, slots::VoiceEngine::midi);
+    if (one == nullptr) return juce::Result::fail ("There is no such instrument on VSTi/MIDI.");
+    if (ms < 0.0 || ms > 200.0) return juce::Result::fail ("What slot 1 sends can go 0 to 200 ms ahead of its note.");
+    one->sounds.lead = ms;
+    markByHand (name, slots::VoiceEngine::midi);
+    return writeProjectFile();
+}
+
 juce::Result Project::setInstrumentRoute (const juce::String& name, const PlayRoute& route)
 {
     if (! isOpen()) return juce::Result::fail ("No project is open.");
@@ -785,6 +843,7 @@ midi::Destinations Project::midiDestinations() const
         to.port = through;
         to.channel = one.channel;
         to.routes = one.routes;         // stage 8c.1
+        to.sounds = one.sounds;         // stage 8c.2
         to.pitch = one.pitch;           // stage 8b.1
         // (The lead only where a note brings a bend of its own.)
         const bool bendsPerNote = one.pitch.way == PlayPitch::oneChannel || one.pitch.way == PlayPitch::fromLane || one.pitch.way == PlayPitch::perDeviation;
@@ -866,6 +925,19 @@ juce::Result Project::writeProjectFile() const
             if (one.pitch.way == PlayPitch::fromLane || one.pitch.lane != 30) pitch->setProperty ("lane", one.pitch.lane);
             kept->setProperty ("pitch", juce::var (pitch));
         }
+        if (one.engine == slots::VoiceEngine::midi && ! one.sounds.list.empty())   // stage 8c.2
+        {
+            juce::Array<juce::var> sounds;
+            for (const auto& entry : one.sounds.list)
+            {
+                auto* e = new juce::DynamicObject();
+                e->setProperty ("name", entry.first);
+                e->setProperty ("sends", entry.second);
+                sounds.add (juce::var (e));
+            }
+            kept->setProperty ("sounds", sounds);
+        }
+        if (one.engine == slots::VoiceEngine::midi && std::abs (one.sounds.lead - 10.0) > 1.0e-9) kept->setProperty ("soundLead", one.sounds.lead);
         if (one.engine == slots::VoiceEngine::midi && ! one.routes.empty())        // stage 8c.1
         {
             juce::Array<juce::var> routes;
