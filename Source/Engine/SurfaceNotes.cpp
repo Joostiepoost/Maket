@@ -35,18 +35,21 @@ SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::
     result.engines.push_back (playing::VoiceEngine::soundfont);
 
     // Stage 8d: a voice for every MIDI port and channel in use, made when the first note for it comes.
-    std::map<std::pair<juce::String, int>, int> midiVoices;
+    // Stage 8b.1: and for every way of getting the exact pitch there (two instruments on one port and channel may differ).
+    std::vector<std::pair<midi::Destination, int>> midiVoices;
     const auto midiVoiceFor = [&result, &midiVoices] (const midi::Destination& to)
     {
-        const auto key = std::make_pair (to.port, to.channel);
-        if (const auto found = midiVoices.find (key); found != midiVoices.end()) return found->second;
+        for (const auto& made : midiVoices)
+            if (made.first == to) return made.second;
         Voice v;
         v.name = to.port + " ch " + juce::String (to.channel);
         v.playPort = to.port;
         v.playChannel = to.channel;
+        v.playPitch = to.pitch;
         result.roll.voices.push_back (std::move (v));
         result.engines.push_back (playing::VoiceEngine::midi);
-        return midiVoices[key] = (int) result.roll.voices.size() - 1;
+        midiVoices.push_back ({ to, (int) result.roll.voices.size() - 1 });
+        return midiVoices.back().second;
     };
 
     const int clearMask = ~(flagMuted | flagSolo);

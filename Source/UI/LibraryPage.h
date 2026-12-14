@@ -79,6 +79,7 @@ public:
     /** Set by the main window; handed to every editor. */
     std::function<juce::String()> turnAudioOn;
     void audioChanged (bool isOn, const juce::String& trouble);
+    void instrumentsChanged();      // stage 8b.1: tells the open rolls
     /** Stage 3d: a snippet was updated from its file, renamed or taken out; and: something in the library is about to play. */
     std::function<void (const juce::String& id)> onSnippetChanged;
     std::function<void()> onWillPlay;

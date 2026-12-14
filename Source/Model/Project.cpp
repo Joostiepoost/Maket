@@ -90,6 +90,22 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
                     if (one.plugin.isNotEmpty()) one.port.clear();
                 }
                 if (one.plugin.isEmpty() && one.port.isEmpty()) one.pluginOf = kept.getProperty ("pluginOf", "").toString().trim();     // stage 8a.1
+                if (const auto asKept = kept.getProperty ("pitch", juce::var()); asKept.getDynamicObject() != nullptr)                    // stage 8b.1
+                {
+                    const auto way = asKept.getProperty ("way", "key").toString();
+                    one.pitch.way = way == "bend" ? PlayPitch::oneChannel : way == "fixed" ? PlayPitch::fixedChannels : way == "lane" ? PlayPitch::fromLane : PlayPitch::nearestKey;
+                    one.pitch.bendRange = juce::jlimit (0.5, 96.0, (double) asKept.getProperty ("bendRange", 2.0));
+                    one.pitch.sendBendRange = (bool) asKept.getProperty ("sendBendRange", true);
+                    one.pitch.sendFixedBends = (bool) asKept.getProperty ("sendFixedBends", true);
+                    one.pitch.lane = juce::jlimit (1, slots::Plan::lastSlot, (int) asKept.getProperty ("lane", 30));
+                    const auto deviations = asKept.getProperty ("deviations", juce::var());      // (kept in a variable: its array is read below)
+                    if (const auto* list = deviations.getArray())
+                        for (const auto& d : *list)
+                            if (one.pitch.deviations.size() < 16) one.pitch.deviations.push_back (juce::jlimit (-1200.0, 1200.0, (double) d));
+                    if (one.pitch.way == PlayPitch::fixedChannels && one.pitch.deviations.empty()) one.pitch.deviations = { 0.0 };
+                    one.leadByHand = asKept.hasProperty ("lead");
+                    if (one.leadByHand) one.pitch.lead = juce::jlimit (0.0, 200.0, (double) asKept.getProperty ("lead", 0.0));
+                }
             }
             if (one.name.isNotEmpty() && one.engine != slots::VoiceEngine::conTimbre && result.ownInstrument (one.name, one.engine) == nullptr)
                 result.ownInstruments.push_back (one);
@@ -273,6 +289,19 @@ std::vector<Project::Instrument> Project::getInstruments() const
         listed.pluginFormat = one.pluginFormat;
         listed.pluginDescription = one.pluginDescription;
         listed.pluginOf = one.pluginOf;
+        listed.pitch = one.pitch;                   // stage 8b.1
+        listed.leadByHand = one.leadByHand;
+        if (one.engine == slots::VoiceEngine::midi)
+        {
+            const auto through = throughOf (one);
+            if (! one.leadByHand) listed.pitch.lead = midi::isPluginPort (through) ? bendLeadInPlugin : bendLeadOnPort;
+            if (through.isNotEmpty())
+                for (const auto& other : ownInstruments)
+                    if (other.engine == slots::VoiceEngine::midi && other.name != one.name && throughOf (other) == through
+                        && other.channel <= one.channel + one.pitch.numChannels() - 1 && one.channel <= other.channel + other.pitch.numChannels() - 1
+                        && (one.pitch.numChannels() > 1 || other.pitch.numChannels() > 1))
+                        { listed.overlaps = other.name; break; }
+        }
         list.push_back (std::move (listed));
     }
     for (auto& instrument : list)
@@ -558,9 +587,74 @@ juce::Result Project::setInstrumentChannel (const juce::String& name, int channe
     auto* one = ownInstrument (name, slots::VoiceEngine::midi);
     if (one == nullptr) return juce::Result::fail ("There is no such instrument on VSTi/MIDI.");
     if (channel < 1 || channel > 16) return juce::Result::fail ("A MIDI channel is a number from 1 to 16.");
+    if (channel + one->pitch.numChannels() - 1 > 16)        // stage 8b.1
+        return juce::Result::fail ("\"" + one->name + "\" uses " + juce::String (one->pitch.numChannels()) + " channels in a row: its first channel can be " + juce::String (17 - one->pitch.numChannels()) + " at most.");
     one->channel = channel;
     markByHand (name, slots::VoiceEngine::midi);
     return writeProjectFile();
+}
+
+juce::String Project::throughOf (const OwnInstrument& one) const
+{
+    if (one.engine != slots::VoiceEngine::midi) return {};
+    if (one.plugin.isNotEmpty()) return midi::pluginPort (one.name);
+    if (one.port.isNotEmpty()) return one.port;
+    if (one.pluginOf.isNotEmpty())
+        for (const auto& owner : ownInstruments)
+            if (owner.engine == slots::VoiceEngine::midi && owner.name == one.pluginOf && owner.plugin.isNotEmpty())
+                return midi::pluginPort (owner.name);
+    return {};
+}
+
+juce::Result Project::setInstrumentPitch (const juce::String& name, const PlayPitch& pitch, bool leadByHand)
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    auto* one = ownInstrument (name, slots::VoiceEngine::midi);
+    if (one == nullptr) return juce::Result::fail ("There is no such instrument on VSTi/MIDI.");
+    if (pitch.way < PlayPitch::nearestKey || pitch.way > PlayPitch::fromLane) return juce::Result::fail ("There is no such way of getting the exact pitch.");
+    if (pitch.bendRange < 0.5 || pitch.bendRange > 96.0) return juce::Result::fail ("A bend range is from half a semitone to 96 semitones each way.");
+    if (pitch.lead < 0.0 || pitch.lead > 200.0) return juce::Result::fail ("A bend can go 0 to 200 ms ahead of its note.");
+    if (pitch.way == PlayPitch::fixedChannels)
+    {
+        if (pitch.deviations.empty() || pitch.deviations.size() > 16) return juce::Result::fail ("Fixed channels need 1 to 16 deviations, one for each channel.");
+        for (double d : pitch.deviations)
+            if (std::abs (d) > pitch.bendRange * 100.0 + 1.0e-6 && pitch.sendFixedBends)
+                return juce::Result::fail ("A deviation of " + juce::String (d, 1) + " cents is more than the bend range of " + juce::String (pitch.bendRange, 1) + " semitones reaches.");
+        if (one->channel + (int) pitch.deviations.size() - 1 > 16)
+            return juce::Result::fail (juce::String ((int) pitch.deviations.size()) + " channels from channel " + juce::String (one->channel) + " on run past channel 16: give \"" + one->name + "\" a lower first channel first.");
+    }
+    if (pitch.way == PlayPitch::fromLane)
+    {
+        const auto lanes = plan.freeNumbers();
+        if (std::find (lanes.begin(), lanes.end(), pitch.lane) == lanes.end())
+            return juce::Result::fail ("Slot " + juce::String (pitch.lane) + " is not one of the lanes.");
+    }
+    one->pitch = pitch;
+    one->leadByHand = leadByHand;
+    markByHand (name, slots::VoiceEngine::midi);
+    return writeProjectFile();
+}
+
+int Project::firstFreeChannel (const juce::String& name, int channels, const juce::String& owner) const
+{
+    juce::String through = owner.isNotEmpty() ? midi::pluginPort (owner) : juce::String();
+    if (through.isEmpty())
+        for (const auto& one : ownInstruments)
+            if (one.engine == slots::VoiceEngine::midi && one.name == name.trim()) through = throughOf (one);
+    bool used[18] = {};
+    if (through.isNotEmpty())
+        for (const auto& other : ownInstruments)
+            if (other.engine == slots::VoiceEngine::midi && other.name != name.trim() && throughOf (other) == through)
+                for (int ch = other.channel; ch < other.channel + other.pitch.numChannels() && ch <= 16; ++ch)
+                    if (ch >= 1) used[ch] = true;
+    const int wanted = juce::jlimit (1, 16, channels);
+    for (int first = 1; first + wanted - 1 <= 16; ++first)
+    {
+        bool isFree = true;
+        for (int ch = first; ch < first + wanted; ++ch) isFree = isFree && ! used[ch];
+        if (isFree) return first;
+    }
+    return 0;
 }
 
 juce::Result Project::setInstrumentPluginOf (const juce::String& name, const juce::String& owner, int channel)
@@ -638,12 +732,18 @@ midi::Destinations Project::midiDestinations() const
     for (const auto& one : ownInstruments)
     {
         if (one.engine != slots::VoiceEngine::midi) continue;
-        if (one.plugin.isNotEmpty())    destinations[one.name] = { midi::pluginPort (one.name), one.channel };          // stage 8a; its channel: 8a.1
-        else if (one.port.isNotEmpty()) destinations[one.name] = { one.port, one.channel };
-        else if (one.pluginOf.isNotEmpty())                                                                              // stage 8a.1: through another's plugin
-            for (const auto& owner : ownInstruments)
-                if (owner.engine == slots::VoiceEngine::midi && owner.name == one.pluginOf && owner.plugin.isNotEmpty())
-                    destinations[one.name] = { midi::pluginPort (owner.name), one.channel };
+        // Stage 8a: a plugin of its own; 8a.1: its channel, or another instrument's plugin; 8d: a port.
+        const auto through = throughOf (one);
+        if (through.isEmpty()) continue;
+        midi::Destination to;
+        to.port = through;
+        to.channel = one.channel;
+        to.pitch = one.pitch;           // stage 8b.1
+        // (The lead only where a note brings a bend of its own.)
+        const bool bendsPerNote = one.pitch.way == PlayPitch::oneChannel || one.pitch.way == PlayPitch::fromLane;
+        if (! bendsPerNote)             to.pitch.lead = 0.0;
+        else if (! one.leadByHand)      to.pitch.lead = midi::isPluginPort (through) ? bendLeadInPlugin : bendLeadOnPort;
+        destinations[one.name] = to;
     }
     return destinations;
 }
@@ -699,6 +799,23 @@ juce::Result Project::writeProjectFile() const
             kept->setProperty ("pluginOf", one.pluginOf);
         if (one.engine == slots::VoiceEngine::midi && (one.port.isNotEmpty() || one.plugin.isNotEmpty() || one.pluginOf.isNotEmpty()))
             kept->setProperty ("channel", one.channel);
+        if (one.engine == slots::VoiceEngine::midi && (one.pitch != PlayPitch() || one.leadByHand))       // stage 8b.1
+        {
+            auto* pitch = new juce::DynamicObject();
+            pitch->setProperty ("way", one.pitch.way == PlayPitch::oneChannel ? "bend" : one.pitch.way == PlayPitch::fixedChannels ? "fixed" : one.pitch.way == PlayPitch::fromLane ? "lane" : "key");
+            pitch->setProperty ("bendRange", one.pitch.bendRange);
+            if (! one.pitch.sendBendRange) pitch->setProperty ("sendBendRange", false);
+            if (one.leadByHand) pitch->setProperty ("lead", one.pitch.lead);
+            if (! one.pitch.deviations.empty())
+            {
+                juce::Array<juce::var> deviations;
+                for (double d : one.pitch.deviations) deviations.add (d);
+                pitch->setProperty ("deviations", deviations);
+            }
+            if (! one.pitch.sendFixedBends) pitch->setProperty ("sendFixedBends", false);
+            if (one.pitch.way == PlayPitch::fromLane || one.pitch.lane != 30) pitch->setProperty ("lane", one.pitch.lane);
+            kept->setProperty ("pitch", juce::var (pitch));
+        }
         if (one.engine == slots::VoiceEngine::midi && one.plugin.isNotEmpty())     // stage 8a
         {
             auto* plugin = new juce::DynamicObject();

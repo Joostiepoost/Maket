@@ -61,7 +61,7 @@ MainComponent::MainComponent()
             // Stage 8d: the MIDI ports an instrument on VSTi/MIDI can go to.
             utilities->instruments().midiPorts = [this] { return midiPorts.existingPorts(); };
             utilities->instruments().midiPortProblem = [this] (const juce::String& port) { return midiPorts.problemOf (port); };
-            utilities->instruments().onChanged = [this] { refreshMidiPorts(); refreshPlugins(); };
+            utilities->instruments().onChanged = [this] { refreshMidiPorts(); refreshPlugins(); if (library != nullptr) library->instrumentsChanged(); };
             // Stage 8a: the plugins this computer has, and those of the open project.
             utilities->instruments().pluginChoices = [this]
             {
@@ -80,6 +80,14 @@ MainComponent::MainComponent()
                 return told;
             };
             utilities->instruments().showPluginWindow = [this] (const juce::String& instrument) { pluginHost.showWindow (instrument); };
+            utilities->instruments().sendMidiNow = [this] (const std::vector<maket::midi::TimedMidi>& messages)        // stage 8b.1
+            {
+                for (const auto& m : messages)
+                {
+                    if (maket::midi::isPluginPort (m.port)) pluginRack.sendNow (m);
+                    else                                    midiPorts.sendMidi (m.port, m.message);
+                }
+            };
             utilities->instruments().tryPluginAgain = [this] (const juce::String& instrument)
             {
                 if (library != nullptr && library->hasProject()) pluginHost.tryAgain (&library->getProject(), instrument);

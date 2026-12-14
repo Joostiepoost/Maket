@@ -6,9 +6,13 @@
 // MIDI messages of a pass, each with its time in the roll:
 //
 //   - a note is a note-on at its start and a note-off at its end, on the key
-//     nearest to its pitch (a quarter tone goes to the key above). Exact
-//     pitch, by pitch bend, comes with stage 8b; until then a glide is not
-//     played;
+//     nearest to its pitch (a quarter tone goes to the key above);
+//   - exact pitch (stage 8b.1) is chosen per instrument (`PlayPitch`, Joost
+//     14 Dec 2026): no bend at all; one channel, with a bend before each note
+//     and a glide as a moving bend; a row of fixed channels, each with its own
+//     deviation, a note going to the one that fits; or the bend written by
+//     hand in a lane. A note that cannot be played as written carries the
+//     reason (`PlayNote::remark`); the roll shows a mark there;
 //   - the curve of slot 2 goes to controller 1 and that of slot 3 to
 //     controller 11 (Joost, 6 Dec 2026), read every `controllerStep` ms along
 //     the note and sent only when the value changes. A note without a curve
@@ -38,10 +42,14 @@ namespace maket::midi
 struct Destination
 {
     juce::String port;      // the port's name; empty: none yet
-    int channel = 1;        // 1 to 16
+    int channel = 1;        // 1 to 16: the first channel of the instrument's row
+    PlayPitch pitch;        // stage 8b.1: how its notes get their exact pitch
+
+    Destination() = default;
+    Destination (const juce::String& itsPort, int itsChannel, const PlayPitch& itsPitch = {}) : port (itsPort), channel (itsChannel), pitch (itsPitch) {}
 
     bool isSet() const                                  { return port.isNotEmpty() && channel >= 1 && channel <= 16; }
-    bool operator== (const Destination& other) const    { return port == other.port && channel == other.channel; }
+    bool operator== (const Destination& other) const    { return port == other.port && channel == other.channel && pitch == other.pitch; }
     bool operator!= (const Destination& other) const    { return ! (*this == other); }
 };
 
@@ -73,12 +81,23 @@ struct PlayNote
     int key = 60, velocity = 100;
     struct Curve { int controller = 1; std::vector<CurvePoint> points; };
     std::vector<Curve> curves;
+
+    // Stage 8b.1: the bend that makes the pitch exact.
+    bool hasBend = false;                   // a bend is sent for this note (before it, `lead` ms ahead)
+    double bend = 0.0;                      // cents from the key, at the note's start
+    std::vector<CurvePoint> bendCurve;      // a bend that moves: ms after the start, the value in cents; empty: it stays
+    double bendRange = 2.0;                 // semitones each way
+    double lead = 0.0;
+
+    int voice = -1, chord = -1, note = -1;  // where the note stands in the roll
+    juce::String remark;                    // why it cannot be played as written; empty: it can
 };
 
-/** The notes of every voice of the roll that has a destination, in order of their start. The roll is one made
-    ready for playing (`playing::Prepared::midi`): slot 2 from 0 to 127, slot 3 by the range its table names (0 to 1
-    without one). */
-std::vector<PlayNote> notesOf (const Roll&);
+/** The 14-bit value of a bend of so many cents on a range of so many semitones each way: 8192 is none. */
+int bendValue (double cents, double rangeInSemitones);
+
+/** How often a moving bend is read along its note, in ms. */
+constexpr double bendStep = 5.0;
 
 /** One message with its time (ms of the roll, or of the clock once it is scheduled) and the port it leaves by. */
 struct TimedMidi
@@ -87,6 +106,36 @@ struct TimedMidi
     juce::String port;
     juce::MidiMessage message;
 };
+
+/** The notes of every voice of the roll that has a destination, in order of their start. The roll is one made
+    ready for playing (`playing::Prepared::midi`): slot 2 from 0 to 127, slot 3 by the range its table names (0 to 1
+    without one). */
+std::vector<PlayNote> notesOf (const Roll&);
+
+/** Stage 8b.1: what every pass begins with, for each voice of the roll that has a destination and notes: the bend
+    range (when the instrument has it sent) and each fixed channel's bend (when those are sent). Nothing for an
+    instrument that plays the nearest key. All at time 0, in the order they are to leave. */
+std::vector<TimedMidi> setupOf (const Roll&);
+
+/** "No bend" for every channel of an instrument's row: sent when its way of getting the pitch is changed, so that a
+    channel is not left bent by the way it had before. */
+std::vector<TimedMidi> noBendOn (const Destination&);
+
+/** Stage 8b.1, for the roll as it is edited: the notes of its VSTi/MIDI voices that cannot be played as written, with
+    the reason, by the destinations of the project's instruments. */
+struct Remark
+{
+    int voice = 0, chord = 0, note = 0;
+    juce::String why;
+};
+std::vector<Remark> remarksOf (const Roll&, const Destinations& byInstrument);
+
+/** The fixed channels' deviations as they are written down: "0 50", "0 25 50 75". And read back: numbers divided by
+    spaces or commas; empty when one is no number or lies outside -1200 to 1200, or when there are none or more than 16. */
+juce::String deviationsText (const std::vector<double>&);
+std::vector<double> deviationsFromText (const juce::String&);
+/** The semitone divided evenly over so many channels: 2 gives 0 50, 4 gives 0 25 50 75. */
+std::vector<double> evenDeviations (int channels);
 
 /** The messages of one pass over the part from `from` to `to`, in the order they are to leave. */
 std::vector<TimedMidi> messagesForPass (const std::vector<PlayNote>&, double from, double to, double controllerStep = 10.0);

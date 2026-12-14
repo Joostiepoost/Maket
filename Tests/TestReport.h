@@ -129,3 +129,5 @@ void testClosingStep7 (const juce::File& tempFolder);
 void testMidi (const juce::File& workFolder);
 /** Stage 8a: plugins inside Maket, what lies around them (Tests/PluginTests.cpp). */
 void testPlugins (const juce::File& workFolder);
+/** Stage 8b.1: exact pitch through a plugin or a port (Tests/PitchTests.cpp). */
+void testPitch (const juce::File& workFolder, const juce::File& tempFolder);

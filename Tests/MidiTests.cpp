@@ -87,7 +87,7 @@ void testMidi (const juce::File& work)
     line ("## 37. MIDI ports: an instrument on VSTi/MIDI plays (stage 8d)");
     line();
     line ("From this stage a voice on the engine VSTi/MIDI plays when its instrument has a MIDI port and a channel. "
-          "Its notes go out as note-on and note-off on the nearest key (exact pitch by pitch bend comes with stage 8b), "
+          "Its notes go out as note-on and note-off on the nearest key (the exact pitch, from stage 8b.1 on, is section 39), "
           "the curve of slot 2 as controller 1 and that of slot 3 as controller 11. The checks read the messages a roll makes, "
           "their order and their times, and hand them to the send thread with a stand-in for the ports; "
           "the ports themselves exist only in the app and are tried by hand.");

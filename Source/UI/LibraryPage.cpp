@@ -1077,6 +1077,12 @@ void LibraryPage::stopAllBut (const juce::Component* keep)
     if (keep != nullptr && onWillPlay) onWillPlay();        // the build surface falls silent too
 }
 
+void LibraryPage::instrumentsChanged()
+{
+    for (auto& o : open)
+        if (o.page != nullptr) o.page->instrumentsChanged();
+}
+
 void LibraryPage::audioChanged (bool isOn, const juce::String& trouble)
 {
     for (auto& o : open)

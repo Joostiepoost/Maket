@@ -244,6 +244,8 @@ public:
     std::function<juce::String()> turnAudioOn;
     /** The main window tells that audio went on or off (by the switch, or by a play). */
     void audioChanged (bool isOn, const juce::String& trouble);
+    /** Stage 8b.1: an instrument of the project was changed: the marks on notes that cannot be played with their exact pitch are found again. */
+    void instrumentsChanged();
 
     void toggleDrawingTimes()           { view.setShowTimes (! view.showsTimes()); }
     bool showsDrawingTimes() const      { return view.showsTimes(); }

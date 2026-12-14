@@ -94,11 +94,19 @@ Transport::Pass Transport::nextPass (const Pass* previous, double from, double c
             withoutPort = made.withoutPort;
         }
         midiNotes = midi::notesOf (prepared.midi);
+        midiSetup = midi::setupOf (prepared.midi);          // stage 8b.1
         preparedValid = true;
     }
     pass.messages = playing::messagesForPass (prepared, pass.rollFrom, pass.rollTo, pass.firstNumber, pass.numbers);
     pass.synthNotes = playing::synthNotesForPass (prepared, pass.rollFrom, pass.rollTo);
-    if (! midiNotes.empty()) pass.midi = midi::messagesForPass (midiNotes, pass.rollFrom, pass.rollTo, controllerStep);
+    if (! midiNotes.empty())
+    {
+        // Stage 8b.1: a pass begins with the bend range and the bends that are set once, then its notes.
+        pass.midi = midiSetup;
+        for (auto& m : pass.midi) m.time = pass.rollFrom;
+        auto notes = midi::messagesForPass (midiNotes, pass.rollFrom, pass.rollTo, controllerStep);
+        pass.midi.insert (pass.midi.end(), std::make_move_iterator (notes.begin()), std::make_move_iterator (notes.end()));
+    }
     return pass;
 }
 

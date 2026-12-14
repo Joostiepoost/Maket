@@ -24,6 +24,8 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <map>
+#include <tuple>
 #include <functional>
 #include <vector>
 
@@ -63,6 +65,14 @@ public:
 
     /** The roll after a change: the same view (zoom, place, playhead), the notation worked out anew. */
     void updateRoll (const maket::Roll&);
+
+    /** Stage 8b.1: the notes that cannot be played with their exact pitch get a small mark above the head. The view
+        asks for them whenever its roll changes; `refreshPitchRemarks` asks again (the instruments changed). */
+    struct PitchRemark { int voice = 0, chord = 0, note = 0; juce::String why; };
+    std::function<std::vector<PitchRemark> (const maket::Roll&)> pitchRemarksOf;
+    void refreshPitchRemarks();
+    /** The reason a note carries, or empty. */
+    juce::String pitchRemarkOf (const maket::NoteRef&) const;
 
     /** What is drawn as selected. */
     void setSelection (const maket::RollSelection&);
@@ -472,6 +482,7 @@ private:
     void paintHeader (juce::Graphics&, juce::Rectangle<int> area);
 
     void rebuild();
+    std::map<std::tuple<int, int, int>, juce::String> pitchRemarks;        // stage 8b.1, by voice, chord and note
 
     maket::Roll roll;
     int division = 8;

@@ -57,6 +57,8 @@ public:
     std::function<void()> loadHeldPlugins;
     /** A plugin is being loaded. */
     std::function<bool()> pluginsLoading;
+    /** Stage 8b.1: sends these messages at once, each to its port or plugin ("no bend" when an instrument's way of getting the pitch changes). */
+    std::function<void (const std::vector<maket::midi::TimedMidi>&)> sendMidiNow;
 
     /** Reads the list again (the page was shown, a project was opened or closed, a roll was kept). */
     void refresh();
@@ -68,10 +70,13 @@ public:
     void mouseMove (const juce::MouseEvent&) override;
 
 private:
-    enum Column { name = 0, engine, playsOn, level, usedBy, takeAway, numColumns };     // (level: for a conTimbre instrument, how its notes are addressed)
+    enum Column { name = 0, engine, playsOn, level, pitch, usedBy, takeAway, numColumns };      // (level: for a conTimbre instrument, how its notes are addressed; pitch: stage 8b.1)
     juce::Rectangle<int> playerLine() const;        // stage 7e: the ePlayer's address, above the table
     void askPlayerAddress();
     void askMidiPort (int row);         // stage 8d; with the plugins of stage 8a
+    void askPitch (int row);            // stage 8b.1: how an instrument on VSTi/MIDI gets its exact pitch
+    juce::Result applyPitch (const maket::Project::Instrument& was, const maket::PlayPitch& now, bool leadByHand);
+    void setPitch (const maket::Project::Instrument& was, const maket::PlayPitch& now, bool leadByHand, const juce::String& said);
     void timerCallback() override;      // while plugins are looked for or loaded, the page shows how far it is
     juce::Rectangle<int> pluginsLine() const;
     void updatePluginButtons();
@@ -85,6 +90,7 @@ private:
     std::vector<maket::Project::Instrument> rows;
     bool inProject = false;
     juce::String notice;
+    juce::String saidAfterAsk;          // what the page says when the box that is open is answered well
     bool noticeIsProblem = false;
     juce::TextButton addButton;
     juce::TextButton lookButton, leftOutButton, loadButton;        // stage 8a

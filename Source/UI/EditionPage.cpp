@@ -86,6 +86,14 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
         });
     };
     view.onSoundWanted = [this] { soundSelection(); };
+    view.pitchRemarksOf = [this] (const maket::Roll& r)        // stage 8b.1
+    {
+        std::vector<RollView::PitchRemark> remarks;
+        if (projectMidiDestinations)
+            for (const auto& remark : maket::midi::remarksOf (r, projectMidiDestinations()))
+                remarks.push_back ({ remark.voice, remark.chord, remark.note, remark.why });
+        return remarks;
+    };
     view.onLinearWanted = [this] (int voice, double ms, int step) { enterLinear (voice, ms, step); };
     view.onLinearLeft = [this] { leaveLinear(); };
 
@@ -515,6 +523,20 @@ void EditionPage::showSlot (int number, bool typing)
         // A note that was made shorter may hold points after its end: the window reaches as far as they go.
         if (! content.graph.points.empty()) content.graph.frame.xHigh = juce::jmax (frame.xHigh, content.graph.points.back().x);
         content.graph.unit = maket::slots::unitOf (*document, slotOwner.voice, plan(), number);
+        // Stage 8b.1: the lane an instrument takes its bend from is shown in cents, the middle being no bend.
+        if (projectMidiDestinations && maket::slots::enginesOf (*document)[(size_t) slotOwner.voice] == maket::slots::VoiceEngine::midi)
+        {
+            const auto destinations = projectMidiDestinations();
+            const auto found = destinations.find (voice.playsOn());
+            if (found != destinations.end() && found->second.pitch.way == maket::PlayPitch::fromLane && found->second.pitch.lane == number)
+            {
+                const double reach = found->second.pitch.bendRange * 100.0;
+                content.graph.unit.low = -reach;
+                content.graph.unit.high = reach;
+                content.graph.unit.suffix = "ct";       // (cents; the window's margin has room for a short word)
+                content.graph.unit.step = reach > 300.0 ? 50.0 : 12.5;
+            }
+        }
         content.graph.snapTo = maket::slots::snapHeights (frame, content.graph.unit);
         content.graph.noteLength = note->duration;
     }
@@ -1507,6 +1529,12 @@ void EditionPage::openAudioIfNeeded()
     if (! anyVoiceOnSynth()) return;
     const auto trouble = turnAudioOn ? turnAudioOn() : audio.open (settings.get ("audioOutput"));
     if (trouble.isNotEmpty()) setNotice ("Synth: " + trouble, true);
+}
+
+void EditionPage::instrumentsChanged()
+{
+    view.refreshPitchRemarks();
+    selectionChanged();         // (the inspector may show a note's reason)
 }
 
 void EditionPage::audioChanged (bool isOn, const juce::String& trouble)
@@ -3764,6 +3792,13 @@ void EditionPage::refreshInspector()
             if (wholeChord) fields.push_back ({ "Marks of the chord", marks (chord.flags), nullptr });
         }
         fields.push_back ({ "Voice", voiceLabel (first.voice), nullptr });
+        // Stage 8b.1: why a note cannot be played with its exact pitch, for the notes that carry the mark.
+        {
+            juce::StringArray reasons;
+            for (const auto& ref : selection.notes) reasons.addIfNotAlreadyThere (view.pitchRemarkOf (ref));
+            reasons.removeEmptyStrings();
+            if (! reasons.isEmpty()) fields.push_back ({ "Exact pitch", reasons.joinIntoString ("; "), nullptr });
+        }
         note = markKeys;
     }
     else

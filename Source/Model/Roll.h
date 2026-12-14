@@ -79,6 +79,33 @@ struct Chord
     Chord withoutNotes() const  { Chord c; c.onset = onset; c.flags = flags; c.others = others; return c; }
 };
 
+/** Stage 8b.1, for playing only: how the notes of a VSTi/MIDI voice get their exact pitch. It comes from the project's
+    instrument (see MidiMapping.h); a roll file never holds it. */
+struct PlayPitch
+{
+    enum Way { nearestKey = 0,      // no bend: the key nearest to the pitch
+               oneChannel,          // a bend before each note, a glide as a moving bend
+               fixedChannels,       // a row of channels, each with its own deviation; a note goes to the one that fits
+               fromLane };          // the key as nearestKey; the bend is what is written in a lane
+    int way = nearestKey;
+    double bendRange = 2.0;                 // semitones each way
+    bool sendBendRange = true;              // the standard message that sets it, at the start of a play
+    double lead = 0.0;                      // ms a bend goes ahead of its note
+    std::vector<double> deviations;         // fixedChannels: the cents of each channel of the row, the first channel first
+    bool sendFixedBends = true;             // fixedChannels: each channel's bend once at the start (false: tuned inside the instrument)
+    int lane = 30;                          // fromLane: the slot's number
+
+    /** How many channels the instrument uses, from its first one on. */
+    int numChannels() const     { return way == fixedChannels ? juce::jmax (1, (int) deviations.size()) : 1; }
+    bool operator== (const PlayPitch& o) const
+    {
+        const auto same = [] (double a, double b) { return a - b < 1.0e-9 && b - a < 1.0e-9; };
+        return way == o.way && same (bendRange, o.bendRange) && sendBendRange == o.sendBendRange && same (lead, o.lead)
+            && deviations == o.deviations && sendFixedBends == o.sendFixedBends && lane == o.lane;
+    }
+    bool operator!= (const PlayPitch& o) const  { return ! (*this == o); }
+};
+
 struct Voice
 {
     int flags = 0;
@@ -108,13 +135,14 @@ struct Voice
     // from the project's instrument on VSTi/MIDI. An empty port: the voice has none and does not play.
     juce::String playPort;
     int playChannel = 0;
+    PlayPitch playPitch;        // stage 8b.1
 
 
     bool isMuted() const        { return (flags & flagMuted) != 0; }
     int numNotes() const;
 
     /** This voice without its chords. A field added to Voice must be added here too. */
-    Voice withoutChords() const { Voice v; v.flags = flags; v.name = name; v.clef = clef; v.midiChannel = midiChannel; v.engine = engine; v.instrument = instrument; v.playByPitch = playByPitch; v.playPort = playPort; v.playChannel = playChannel; return v; }
+    Voice withoutChords() const { Voice v; v.flags = flags; v.name = name; v.clef = clef; v.midiChannel = midiChannel; v.engine = engine; v.instrument = instrument; v.playByPitch = playByPitch; v.playPort = playPort; v.playChannel = playChannel; v.playPitch = playPitch; return v; }
 };
 
 struct Marker

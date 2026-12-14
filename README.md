@@ -90,7 +90,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 7h | Closing step 7: the first roll of a project counts its conTimbre voices only, so they play on the ePlayer's voices 1, 2, 3 | tested 13 Dec |
 | 8d | Step 8, plugins and MIDI. 8d, built first: an instrument on VSTi/MIDI goes to a MIDI port on a channel (Maket's own ports "Maket 1" to "Maket 4", or a port of the Mac); its notes play on the nearest key, slot 2 as controller 1 and slot 3 as controller 11 | tested 13 Dec |
 | 8a | An instrument on VSTi/MIDI plays through a plugin inside Maket (Audio Unit or VST3): Maket finds the plugins with a helper, the plugin is chosen on the page Instruments, has its own window, a level, and settings kept with the project; what is written down so that a plugin that brings Maket down is known at the next start | tested 13 Dec |
-| 8a.1 | The MIDI channel of an instrument with a plugin, chosen as for a port; several instruments can play through one plugin, each on its channel | built 13 Dec |
+| 8a.1 | The MIDI channel of an instrument with a plugin, chosen as for a port; several instruments can play through one plugin, each on its channel | tested 14 Dec |
+| 8b.1 | Exact pitch through a plugin or a port, chosen per instrument: a bend before each note on one channel (glides as a moving bend), a row of fixed channels with their deviations, or the bend written by hand in a lane; a mark on notes that cannot be played as written | built 14 Dec |
 | 8 | Plugins and MIDI: MIDI ports (8d) and plugins inside Maket (8a) are built; then exact pitch (8b), the routing table (8c), the closing test (8e) | under way |
 | 9 | BPF snippets: curve editor, curves on the surface, baking into slots | |
 | 10 | Edition: editing commands and scripting | |
@@ -2409,6 +2410,47 @@ One remark, built as stage 8a.1: a plugin needs a choice of MIDI channel as a po
 2. The checklist "Stage 8a.1" in the Claude doc "Maket — step 8: plugins and MIDI, sign-off checklists".
 
 Tried here on the virtual screen with the test instrument: the channel in the menu and in the row, a second instrument playing through the first one's plugin, and what the project's file keeps. In code: both instruments' notes reach the one plugin, each on its channel. Not tried: a plugin that really holds different instruments on its channels, which only your Sine Player or Kontakt can show.
+
+### After the test of 8a.1 (14 Dec)
+
+All rows OK on Joost's Mac; playing through another instrument's plugin, and the plugin staying with the instrument that chose it first, are "OK as is".
+
+The talk on exact pitch (proposal doc, "Before stage 8b") has his words. The table of his plugins is right: the bend range of the Sine Player and of UVI is 2 semitones each way, Kontakt's differs per library, and Spitfire's BBCSO takes no bends, so it gets no microtuning. The four ways are taken, with a fifth of his own (the bend written by hand in a lane). Built in two stages: 8b.1 (this one) and 8b.2 (a channel per deviation with glides, and MPE). A keyswitch will be written by its MIDI note number only (stage 8c).
+
+## Using stage 8b.1
+
+The Instruments page (Utilities) has a new column, **Exact pitch**, for instruments on VSTi/MIDI. Click it for the menu. An instrument has one of four ways:
+
+- **Nearest key: no bend.** As before. For tempered music, or an instrument that is tuned inside the plugin. Maket sends no bend at all.
+- **One channel: a bend before each note.** For a single line (a SWAM instrument, any solo voice). The note is played on the nearest key and a bend for what is left goes just before it. A glide is a bend that moves along the note, read every 5 ms.
+  - Notes that sound together on the channel share its bend. A note that is bent by another one gets a mark (below).
+  - A glide reaches as far as the bend range from the key that is played. Where it does not fit from its own key, Maket plays a key between its start and its end: C to E on a range of 2 semitones is played on D, bent from 2 semitones down to 2 up. A sampled instrument then plays D's sample. A glide wider than twice the range stops at the range, and the note gets a mark.
+- **Fixed channels.** A row of channels from the instrument's channel on, each with a deviation in cents that you write down: "0 50" is two channels for quarter tones, "0 25 50 75" four for eighth tones. A note goes to the channel whose deviation fits it; its controller curves go with it. Load the same sound on each of these channels in the plugin.
+  - Maket sends each channel's bend once at the start of a play. Switch "Send each fixed channel's bend" off when you tuned the channels inside the plugin: then no bend is sent and any deviations can be written.
+  - A note whose deviation has no channel plays on the nearest one and gets a mark. A glide is not played on fixed channels and gets a mark.
+  - "Plays on" shows the row: "Maket 1, ch 2–5".
+- **By hand: the bend as it is written in a lane.** You name a lane (slot 30 to begin with). Maket plays the nearest key and sends what you wrote in that lane as the bend: the middle of the lane is no bend, its top and bottom are the bend range. The slot window shows the lane in cents ("ct": −200 to +200 on a range of 2 semitones), so a point at +50 is a quarter tone up. One point is the bend before the note; a curve is a bend that moves; a note with nothing in the lane sets the bend back to none. Nothing is marked here.
+
+Under the ways, the same menu has:
+
+- **The instrument's bend range**, 2 semitones each way to begin with. It must be the same as the instrument's own. Maket sends the standard message that sets it at the start of a play, which some instruments follow; "Send the bend range" switches that off.
+- **A bend goes ahead of its note by…** As a rule 10 ms on a port and none in a plugin (where it lands on the note's own sample, just before it). Set it by hand for an instrument that needs more or less.
+
+**Rows of channels.** When an instrument joins another's plugin it gets the first channel after which its whole row is free. Maket never moves a channel by itself afterwards. When two rows on one port or plugin run into each other, both say "overlaps:" and the other's name, and the page says what to do; nothing is moved. A row that would run past channel 16 is refused.
+
+**The mark.** A note that cannot be played with its exact pitch has a small orange triangle above its head in the roll. Select it: the inspector says why under "Exact pitch" ("shares its channel's bend with another note", "glide wider than the bend range", "no channel with this deviation", "a glide is not played on fixed channels"). Nothing in the roll is changed. The marks follow the instruments: change an instrument's way and they are found again.
+
+When an instrument's way is changed, Maket sends "no bend" to its channels at once, so that none is left bent by the way it had before.
+
+Still to come in 8b.2: a channel per deviation (notes and glides find a free channel by themselves), and MPE.
+
+### Testing stage 8b.1
+
+1. `git pull`, then `./build.sh` and `./build.sh tests`; the tests should end with "All 454 checks passed"; please push the report. Section 39 is new.
+2. The test run leaves a project to open: `Temp/written by Maket/Exact pitch by Maket`. Its roll has a voice for each way, all to the port "Maket 1" (one channel on channel 1; fixed channels 0 and 50 on 2 and 3; by hand from slot 30 on channel 4; the nearest key on 5), and four notes that carry the mark.
+3. The checklist "Stage 8b.1" in the Claude doc "Maket — step 8: plugins and MIDI, sign-off checklists".
+
+Tried here on the virtual screen: the column and its menu, the box for the fixed channels, the row of channels in "Plays on", an overlap and its notice, the bend range, what the project's file keeps, and the marks in the roll with their reason in the inspector. In code (section 39): the keys, channels, bends and their times for every way. Also seen: the lane of the voice "by hand" in its slot window, from −200 to +200 cents with the first note's point at +50. Not tried here: any sound (how an instrument answers a bend is yours to hear) and a real plugin.
 
 ## The repository
 

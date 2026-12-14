@@ -116,6 +116,9 @@ public:
         juce::String pluginFormat;          //                      "AudioUnit", "VST3"
         juce::String pluginDescription;     //                      what the plugin's format needs to find it again (XML text)
         juce::String pluginOf;              // stage 8a.1, VSTi/MIDI: it plays through the plugin of this other instrument (empty: not)
+        PlayPitch pitch;                    // stage 8b.1, VSTi/MIDI: how its notes get their exact pitch (`lead` as it is used)
+        bool leadByHand = false;            //                        the lead was set here (else 10 ms on a port, 0 in a plugin)
+        juce::String overlaps;              //                        another instrument whose channels on the same port or plugin it runs into
     };
     static constexpr double noLevel = Note::noPlayLevel;
     /** Those on conTimbre by their number, then the others by name. */
@@ -156,6 +159,17 @@ public:
         own, in place of a port or a plugin of its own: several of Maket's instruments then share one plugin, each on
         its channel. The plugin, its settings, its window and its level stay the owner's. */
     juce::Result setInstrumentPluginOf (const juce::String& name, const juce::String& owner, int channel);
+
+    /** Stage 8b.1. How the notes of an instrument on VSTi/MIDI get their exact pitch: the way, the bend range, the
+        fixed channels' deviations, the lane (see `PlayPitch`). With fixed channels the instrument uses a row of
+        channels from its own channel on; the row must end by channel 16. `leadByHand`: `pitch.lead` is kept; else the
+        lead is 10 ms on a port and 0 in a plugin (Joost, 14 Dec 2026). */
+    juce::Result setInstrumentPitch (const juce::String& name, const PlayPitch& pitch, bool leadByHand);
+    /** The lead a bend has when none was set by hand. */
+    static constexpr double bendLeadOnPort = 10.0, bendLeadInPlugin = 0.0;
+    /** The first channel after which `channels` channels in a row are free on what `name` plays through (its port, its
+        plugin, or the plugin of `owner` when that is given), not counting `name` itself; 0 when there is no such row. */
+    int firstFreeChannel (const juce::String& name, int channels, const juce::String& owner = {}) const;
     juce::File pluginsFolder() const                        { return folder.getChildFile ("Plugins"); }
     juce::File pluginStateFile (const juce::String& instrumentName) const;
     /** For playing: the levels in dB that are set for instruments with a plugin, by name. */
@@ -297,7 +311,11 @@ private:
         int channel = 1;
         juce::String plugin, pluginFormat, pluginDescription;       // stage 8a, VSTi/MIDI
         juce::String pluginOf;                                      // stage 8a.1: the instrument whose plugin it plays through
+        PlayPitch pitch;                                            // stage 8b.1 (`lead` only when `leadByHand`)
+        bool leadByHand = false;
     };
+    /** What an instrument on VSTi/MIDI plays through, as one name: its port, or the plugin port of the plugin's owner. Empty: nothing yet. */
+    juce::String throughOf (const OwnInstrument&) const;
     /** The instruments that played through `owner`'s plugin have none any more (the owner's plugin went). */
     void dropSharersOf (const juce::String& owner);
     std::vector<OwnInstrument> ownInstruments;      // stage 7a: those that are not on conTimbre

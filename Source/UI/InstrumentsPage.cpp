@@ -1,12 +1,13 @@
 // InstrumentsPage.cpp — see InstrumentsPage.h.
 
 #include "InstrumentsPage.h"
+#include <utility>
 #include "Theme.h"
 
 namespace
 {
     constexpr int margin = 28, rowHeight = 30, headHeight = 26, introHeight = 260, playerHeight = 30;
-    const char* const heads[] = { "Name", "Engine", "Plays on", "Notes / level", "Used by", "" };      // (one column for both: an instrument has the one or the other)
+    const char* const heads[] = { "Name", "Engine", "Plays on", "Notes / level", "Exact pitch", "Used by", "" };      // (one column for both: an instrument has the one or the other)
 
     using maket::slots::VoiceEngine;
     bool hasLevel (VoiceEngine e)        { return e == VoiceEngine::synth || e == VoiceEngine::soundfont; }
@@ -73,13 +74,40 @@ void InstrumentsPage::refresh()
     repaint();
 }
 
+namespace
+{
+    /** "ch 3", or "ch 2-5" for an instrument that uses a row of channels (stage 8b.1). */
+    juce::String channelsOf (const maket::Project::Instrument& r)
+    {
+        const int count = r.pitch.numChannels();
+        return count > 1 ? "ch " + juce::String (r.channel) + juce::String::fromUTF8 ("\xe2\x80\x93") + juce::String (r.channel + count - 1) : "ch " + juce::String (r.channel);
+    }
+
+    juce::String semitones (double range)
+    {
+        return juce::String::fromUTF8 ("\xc2\xb1") + (std::abs (range - std::round (range)) < 1.0e-6 ? juce::String (juce::roundToInt (range)) : juce::String (range, 1));
+    }
+
+    /** An instrument's way of getting its exact pitch, in a few words for its row. */
+    juce::String pitchInWords (const maket::PlayPitch& pitch)
+    {
+        switch (pitch.way)
+        {
+            case maket::PlayPitch::oneChannel:      return "bend, " + semitones (pitch.bendRange);
+            case maket::PlayPitch::fixedChannels:   return "fixed: " + maket::midi::deviationsText (pitch.deviations) + (pitch.sendFixedBends ? juce::String() : juce::String (", no bends"));
+            case maket::PlayPitch::fromLane:        return "by hand, slot " + juce::String (pitch.lane) + ", " + semitones (pitch.bendRange);
+            default:                                return "nearest key";
+        }
+    }
+}
+
 int InstrumentsPage::tableTop() const                   { return margin + introHeight; }
 int InstrumentsPage::getHeightFor (int) const           { return tableTop() + headHeight + rowHeight * (int) rows.size() + 230; }
 
 juce::Rectangle<int> InstrumentsPage::cell (int row, int column) const
 {
-    const int width = juce::jmin (getWidth() - 2 * margin, 860);
-    const int widths[] = { width * 20 / 100, width * 12 / 100, width * 21 / 100, width * 22 / 100, width * 21 / 100, width * 4 / 100 };
+    const int width = juce::jmin (getWidth() - 2 * margin, 1000);
+    const int widths[] = { width * 17 / 100, width * 10 / 100, width * 21 / 100, width * 19 / 100, width * 17 / 100, width * 12 / 100, width * 4 / 100 };
     int x = margin;
     for (int c = 0; c < column; ++c) x += widths[c];
     return { x, tableTop() + headHeight + row * rowHeight, widths[column], rowHeight };
@@ -90,7 +118,8 @@ bool InstrumentsPage::canChange (int row, int column) const
     if (row < 0 || row >= (int) rows.size()) return false;
     const auto& r = rows[(size_t) row];
     return column == name || column == takeAway || (column == playsOn && (r.engine == VoiceEngine::conTimbre || r.engine == VoiceEngine::midi))
-           || (column == level && (hasLevel (r.engine) || r.engine == VoiceEngine::conTimbre || (r.engine == VoiceEngine::midi && r.plugin.isNotEmpty())));
+           || (column == level && (hasLevel (r.engine) || r.engine == VoiceEngine::conTimbre || (r.engine == VoiceEngine::midi && r.plugin.isNotEmpty())))
+           || (column == pitch && r.engine == VoiceEngine::midi);
 }
 
 juce::Rectangle<int> InstrumentsPage::playerLine() const
@@ -121,7 +150,7 @@ void InstrumentsPage::paint (juce::Graphics& g)
                                   "(the older way, in which two sounding notes of one pitch on one voice are one note to the ePlayer). "
                                   "An instrument on the synth or on a soundfont can have a level of its own; without one "
                                   "it plays at the level of the preferences. An instrument on VSTi/MIDI goes to a MIDI port on a channel: one of Maket's own ports "
-                                  "(Maket 1 to 4, which other programs find among their MIDI inputs) or a port of this computer; or it plays through a plugin that runs inside Maket, with a level of its own, on a channel you choose; several instruments can play through one plugin, each on its channel. Without a port or a plugin it is silent. The list looks after itself: a voice with a new name gets an instrument when its snippet is kept, "
+                                  "(Maket 1 to 4, which other programs find among their MIDI inputs) or a port of this computer; or it plays through a plugin that runs inside Maket, with a level of its own, on a channel you choose; several instruments can play through one plugin, each on its channel. \"Exact pitch\" says how its quarter tones and glides are made: click it. Without a port or a plugin it is silent. The list looks after itself: a voice with a new name gets an instrument when its snippet is kept, "
                                   "and an instrument that Maket made goes when no voice plays on it any more. What is added or changed here stays until it is taken away. "
                                   "Click a name, a number, \"by number\" or a level to change it (the voices follow a new name); the cross takes an instrument away.")
         : juce::String ("Open a project: its instruments are listed here.");
@@ -170,7 +199,7 @@ void InstrumentsPage::paint (juce::Graphics& g)
         else if (r.engine == VoiceEngine::midi && r.plugin.isNotEmpty())       // stage 8a: a plugin inside Maket
         {
             const auto status = pluginStatus ? pluginStatus (r.name) : PluginStatus();
-            text (playsOn, r.plugin + ", ch " + juce::String (r.channel), status.loaded ? Theme::text : Theme::textMuted);       // (its channel: stage 8a.1)
+            text (playsOn, r.plugin + ", " + channelsOf (r), status.loaded ? Theme::text : Theme::textMuted);       // (its channel: stage 8a.1; its row: 8b.1)
             if (status.words.isNotEmpty())                      text (level, status.words, status.canTryAgain ? Theme::warning : Theme::textMuted);
             else if (r.level > maket::Project::noLevel + 1.0)   text (level, juce::String (r.level, 1) + " dB", Theme::accent);
             else                                                text (level, "0.0 dB", Theme::textMuted);
@@ -178,16 +207,21 @@ void InstrumentsPage::paint (juce::Graphics& g)
         else if (r.engine == VoiceEngine::midi && r.pluginOf.isNotEmpty())     // stage 8a.1: through another instrument's plugin
         {
             const auto status = pluginStatus ? pluginStatus (r.pluginOf) : PluginStatus();
-            text (playsOn, "plugin of " + r.pluginOf + ", ch " + juce::String (r.channel), status.loaded ? Theme::text : Theme::textMuted);
+            text (playsOn, "plugin of " + r.pluginOf + ", " + channelsOf (r), status.loaded ? Theme::text : Theme::textMuted);
             text (level, status.words.isNotEmpty() ? status.words : "level: with " + r.pluginOf, Theme::textMuted);
         }
         else if (r.engine == VoiceEngine::midi)             // stage 8d
         {
             const auto problem = r.port.isNotEmpty() && midiPortProblem ? midiPortProblem (r.port) : juce::String();
-            text (playsOn, r.port.isEmpty() ? juce::String ("no port or plugin yet") : r.port + ", channel " + juce::String (r.channel), r.port.isEmpty() ? Theme::textMuted : Theme::text);
+            text (playsOn, r.port.isEmpty() ? juce::String ("no port or plugin yet") : r.port + ", " + channelsOf (r), r.port.isEmpty() ? Theme::textMuted : Theme::text);
             if (problem.isNotEmpty()) text (level, problem, Theme::textMuted);
         }
         else                                                text (playsOn, juce::String ("a later step"), Theme::textMuted);
+        if (r.engine == VoiceEngine::midi)                  // stage 8b.1
+        {
+            if (r.overlaps.isNotEmpty())    text (pitch, "overlaps: " + r.overlaps, Theme::warning);
+            else                            text (pitch, pitchInWords (r.pitch), r.pitch.way == maket::PlayPitch::nearestKey ? Theme::textMuted : Theme::text);
+        }
         if (r.engine == VoiceEngine::conTimbre) text (level, r.byPitch ? "by pitch" : "by number", r.byPitch ? Theme::accent : Theme::textMuted);     // stage 7e
         if (hasLevel (r.engine))
         {
@@ -246,6 +280,15 @@ void InstrumentsPage::done (const juce::Result& result, const juce::String& said
     notice = result.wasOk() ? said : result.getErrorMessage();
     noticeIsProblem = result.failed();
     refresh();
+    // Stage 8b.1: rows of channels that run into each other are said, and nothing is moved (Joost, 14 Dec 2026).
+    if (result.wasOk())
+        for (const auto& r : rows)
+            if (r.overlaps.isNotEmpty())
+            {
+                notice = (notice.isNotEmpty() ? notice + "  " : juce::String()) + "The channels of \"" + r.name + "\" and \"" + r.overlaps + "\" overlap on what they play through: give one of them another first channel (\"On channel\").";
+                noticeIsProblem = true;
+                break;
+            }
     if (result.wasOk() && onChanged) onChanged();
 }
 
@@ -261,7 +304,7 @@ void InstrumentsPage::ask (const juce::String& title, const juce::String& text, 
         if (result != 1 || safe == nullptr) return;
         const auto typed = w->getTextEditorContents ("value").trim();
         const auto taken = take (typed);
-        safe->done (taken, {});
+        safe->done (taken, std::exchange (safe->saidAfterAsk, {}));
     }), true);
     if (auto* field = w->getTextEditor ("value")) { field->grabKeyboardFocus(); field->selectAll(); }
 }
@@ -286,6 +329,8 @@ void InstrumentsPage::mouseDown (const juce::MouseEvent& e)
                      });
             else if (c == playsOn && r.engine == VoiceEngine::midi)
                 askMidiPort (row);
+            else if (c == pitch)
+                askPitch (row);
             else if (c == playsOn)
                 ask ("The ePlayer's voice of \"" + r.name + "\"", "The number in the name of the ePlayer's voice: 3 for the voice that is named voice3 in the orchestra.", juce::String (r.number),
                      [p, r] (const juce::String& typed)
@@ -431,15 +476,9 @@ void InstrumentsPage::askMidiPort (int row)
         {
             const auto owner = owners[chosen - ownerBase];
             if (owner == r.pluginOf) return;
-            // It gets the lowest channel that nobody on that plugin uses yet (the owner, or another that plays through it).
-            bool used[17] = {};
-            for (const auto& other : safe->rows)
-                if (other.engine == VoiceEngine::midi && other.name != r.name && other.channel >= 1 && other.channel <= 16
-                    && ((other.name == owner && other.plugin.isNotEmpty()) || other.pluginOf == owner))
-                    used[other.channel] = true;
-            int channel = r.channel;
-            for (int ch = 1; ch <= 16; ++ch)
-                if (! used[ch]) { channel = ch; break; }
+            // It gets the first channel after which its whole row is free on that plugin (Joost, 14 Dec 2026).
+            int channel = p->firstFreeChannel (r.name, r.pitch.numChannels(), owner);
+            if (channel == 0) channel = juce::jmin (r.channel, 17 - r.pitch.numChannels());
             safe->done (p->setInstrumentPluginOf (r.name, owner, channel),
                         "\"" + r.name + "\" plays through the plugin of \"" + owner + "\" on channel " + juce::String (channel) + ". Another channel: \"On channel\" in the same menu.");
             return;
@@ -463,6 +502,139 @@ void InstrumentsPage::askMidiPort (int row)
         safe->done (p->setInstrumentPort (r.name, port, channel),
                     port.isEmpty() ? "\"" + r.name + "\" has no port any more and is silent."
                                    : "\"" + r.name + "\" goes to " + port + " on channel " + juce::String (channel) + " from the next Play.");
+    });
+}
+
+void InstrumentsPage::setPitch (const maket::Project::Instrument& was, const maket::PlayPitch& now, bool leadByHand, const juce::String& said)
+{
+    done (applyPitch (was, now, leadByHand), said);
+}
+
+juce::Result InstrumentsPage::applyPitch (const maket::Project::Instrument& was, const maket::PlayPitch& now, bool leadByHand)
+{
+    auto* p = project ? project() : nullptr;
+    if (p == nullptr) return juce::Result::fail ("No project is open.");
+    // The channels it used, and those it uses now, are left without a bend: the new way begins from there.
+    const auto before = p->midiDestinations();
+    const auto result = p->setInstrumentPitch (was.name, now, leadByHand);
+    if (result.wasOk() && sendMidiNow)
+    {
+        const auto after = p->midiDestinations();
+        std::vector<maket::midi::TimedMidi> messages;
+        for (const auto* all : { &before, &after })
+            if (const auto found = all->find (was.name); found != all->end())
+                for (const auto& m : maket::midi::noBendOn (found->second)) messages.push_back (m);
+        sendMidiNow (messages);
+    }
+    return result;
+}
+
+void InstrumentsPage::askPitch (int row)
+{
+    // Stage 8b.1: how the notes of an instrument on VSTi/MIDI get their exact pitch (Joost, 14 Dec 2026).
+    auto* p = project ? project() : nullptr;
+    if (p == nullptr || row < 0 || row >= (int) rows.size()) return;
+    const auto r = rows[(size_t) row];
+    using maket::PlayPitch;
+    enum { nearest = 1, oneChannel, fixed, sendRange, sendFixed, leadDefault, laneBase = 100, rangeBase = 200, leadBase = 300 };
+    const std::vector<double> ranges { 1.0, 2.0, 3.0, 4.0, 5.0, 7.0, 12.0, 24.0, 48.0 };
+    const std::vector<double> leads { 0.0, 2.0, 5.0, 10.0, 15.0, 20.0, 30.0, 50.0 };
+    const auto lanes = p->getPlan().freeNumbers();
+    const bool bends = r.pitch.way != PlayPitch::nearestKey;
+    const bool perNote = r.pitch.way == PlayPitch::oneChannel || r.pitch.way == PlayPitch::fromLane;
+
+    juce::PopupMenu menu;
+    menu.addSectionHeader ("The exact pitch of \"" + r.name + "\"");
+    menu.addItem (nearest, "Nearest key: no bend (tempered, or tuned inside the instrument)", true, r.pitch.way == PlayPitch::nearestKey);
+    menu.addItem (oneChannel, "One channel: a bend before each note, a glide as a moving bend", true, r.pitch.way == PlayPitch::oneChannel);
+    menu.addItem (fixed, r.pitch.way == PlayPitch::fixedChannels ? "Fixed channels: " + maket::midi::deviationsText (r.pitch.deviations) + juce::String::fromUTF8 (" cents\xe2\x80\xa6")
+                                                                  : juce::String::fromUTF8 ("Fixed channels: a row of channels, each with its own deviation\xe2\x80\xa6"),
+                  true, r.pitch.way == PlayPitch::fixedChannels);
+    juce::PopupMenu ofLanes;
+    for (int number : lanes)
+        ofLanes.addItem (laneBase + number, "Slot " + juce::String (number), true, r.pitch.way == PlayPitch::fromLane && r.pitch.lane == number);
+    menu.addSubMenu ("By hand: the bend as it is written in a lane", ofLanes, ! lanes.empty(), nullptr, r.pitch.way == PlayPitch::fromLane);
+    menu.addSeparator();
+    juce::PopupMenu ofRanges;
+    for (size_t i = 0; i < ranges.size(); ++i)
+        ofRanges.addItem (rangeBase + (int) i, juce::String (juce::roundToInt (ranges[i])) + (ranges[i] < 1.5 ? " semitone each way" : " semitones each way"), true, std::abs (r.pitch.bendRange - ranges[i]) < 1.0e-6);
+    menu.addSubMenu ("The instrument's bend range: " + semitones (r.pitch.bendRange) + " semitones", ofRanges, bends);
+    menu.addItem (sendRange, "Send the bend range to the instrument at the start of a play", bends, bends && r.pitch.sendBendRange);
+    menu.addItem (sendFixed, "Send each fixed channel's bend at the start of a play (off: tuned inside the instrument)", r.pitch.way == PlayPitch::fixedChannels,
+                  r.pitch.way == PlayPitch::fixedChannels && r.pitch.sendFixedBends);
+    juce::PopupMenu ofLeads;
+    ofLeads.addItem (leadDefault, "As a rule: 10 ms on a port, none in a plugin", true, ! r.leadByHand);
+    for (size_t i = 0; i < leads.size(); ++i)
+        ofLeads.addItem (leadBase + (int) i, leads[i] < 0.5 ? juce::String ("None: just before the note") : juce::String (juce::roundToInt (leads[i])) + " ms", true, r.leadByHand && std::abs (r.pitch.lead - leads[i]) < 1.0e-6);
+    menu.addSubMenu ("A bend goes ahead of its note by " + juce::String (juce::roundToInt (r.pitch.lead)) + " ms", ofLeads, perNote);
+
+    juce::Component::SafePointer<InstrumentsPage> safe (this);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (cell (row, pitch))), [safe, r, ranges, leads] (int chosen)
+    {
+        if (safe == nullptr || chosen == 0) return;
+        auto now = r.pitch;
+        bool leadByHand = r.leadByHand;
+        if (! leadByHand) now.lead = 0.0;
+        const auto from = "\"" + r.name + "\" ";
+        const juce::String next = " From the next Play.";
+        if (chosen == nearest)
+        {
+            now.way = PlayPitch::nearestKey;
+            safe->setPitch (r, now, leadByHand, from + "plays the nearest key, without any bend." + next);
+        }
+        else if (chosen == oneChannel)
+        {
+            now.way = PlayPitch::oneChannel;
+            safe->setPitch (r, now, leadByHand, from + "gets a bend before each note, on its one channel. Its bend range here must be the instrument's own: " + semitones (now.bendRange) + " semitones." + next);
+        }
+        else if (chosen == fixed)
+        {
+            const auto shown = now.deviations.empty() ? juce::String ("0 50") : maket::midi::deviationsText (now.deviations);
+            safe->saidAfterAsk = from + "uses a row of channels from channel " + juce::String (r.channel) + " on, one for each deviation." + next;
+            safe->ask ("The fixed channels of \"" + r.name + "\"",
+                       "One deviation in cents for each channel, from channel " + juce::String (r.channel) + " on, with spaces between: \"0 50\" is two channels for quarter tones, \"0 25 50 75\" four for eighth tones. "
+                       "A note goes to the channel whose deviation fits it. Load the same sound on each of these channels in the instrument.",
+                       shown, [safe, r, now, leadByHand] (const juce::String& typed)
+                       {
+                           auto wanted = now;
+                           wanted.way = PlayPitch::fixedChannels;
+                           wanted.deviations = maket::midi::deviationsFromText (typed);
+                           if (wanted.deviations.empty()) return juce::Result::fail ("Deviations are 1 to 16 numbers in cents with spaces between, such as 0 50.");
+                           return safe != nullptr ? safe->applyPitch (r, wanted, leadByHand) : juce::Result::ok();
+                       });
+        }
+        else if (chosen >= laneBase && chosen <= laneBase + maket::slots::Plan::lastSlot)
+        {
+            now.way = PlayPitch::fromLane;
+            now.lane = chosen - laneBase;
+            safe->setPitch (r, now, leadByHand, from + "plays the nearest key and sends what is written in slot " + juce::String (now.lane) + " as its bend: the middle is none, the top "
+                                                     + juce::String (juce::roundToInt (now.bendRange * 100.0)) + " cents up." + next);
+        }
+        else if (chosen >= rangeBase && chosen < rangeBase + (int) ranges.size())
+        {
+            now.bendRange = ranges[(size_t) (chosen - rangeBase)];
+            safe->setPitch (r, now, leadByHand, "The bend range of " + from + "is " + semitones (now.bendRange) + " semitones. The instrument itself must have the same." + next);
+        }
+        else if (chosen == sendRange)
+        {
+            now.sendBendRange = ! now.sendBendRange;
+            safe->setPitch (r, now, leadByHand, now.sendBendRange ? "Maket sends the bend range to " + from + "at the start of a play." : "Maket does not send the bend range to " + from + "any more.");
+        }
+        else if (chosen == sendFixed)
+        {
+            now.sendFixedBends = ! now.sendFixedBends;
+            safe->setPitch (r, now, leadByHand, now.sendFixedBends ? "Maket sends each fixed channel's bend to " + from + "at the start of a play."
+                                                                    : "Maket sends no bends to " + from + ": its channels are tuned inside the instrument.");
+        }
+        else if (chosen == leadDefault)
+        {
+            safe->setPitch (r, now, false, "A bend of " + from + "goes ahead of its note as a rule: 10 ms on a port, none in a plugin.");
+        }
+        else if (chosen >= leadBase && chosen < leadBase + (int) leads.size())
+        {
+            now.lead = leads[(size_t) (chosen - leadBase)];
+            safe->setPitch (r, now, true, "A bend of " + from + "goes " + juce::String (juce::roundToInt (now.lead)) + " ms ahead of its note." + next);
+        }
     });
 }
 

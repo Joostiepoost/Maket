@@ -492,8 +492,26 @@ juce::Colour RollView::colourOf (int velocity, int itemFlags) const
     return base.interpolatedWith (juce::Colours::white, 0.8f * (1.0f - loud));
 }
 
+void RollView::refreshPitchRemarks()
+{
+    std::map<std::tuple<int, int, int>, juce::String> now;
+    if (pitchRemarksOf)
+        for (const auto& remark : pitchRemarksOf (roll))
+            now[std::make_tuple (remark.voice, remark.chord, remark.note)] = remark.why;
+    if (now == pitchRemarks) return;
+    pitchRemarks = std::move (now);
+    paperLayer.repaint();
+}
+
+juce::String RollView::pitchRemarkOf (const maket::NoteRef& ref) const
+{
+    const auto found = pitchRemarks.find (std::make_tuple (ref.voice, ref.chord, ref.note));
+    return found != pitchRemarks.end() ? found->second : juce::String();
+}
+
 void RollView::rebuild()
 {
+    refreshPitchRemarks();
     const double began = juce::Time::getMillisecondCounterHiRes();
     auto& font = MusicFont::get();
     voices.clear();
@@ -2845,6 +2863,17 @@ void RollView::paintNotes (juce::Graphics& g, juce::Rectangle<int> area)
                     font.draw (g, MusicFont::noteheadBlack, headLeft, y, space);
                 else
                     g.fillEllipse (headLeft, y - 0.5f * space, headWidth, space);
+
+                // Stage 8b.1: a note that cannot be played with its exact pitch: a small mark above the head.
+                if (! pitchRemarks.empty() && pitchRemarks.count (std::make_tuple (v.place.voice, c.index, n.index)) != 0)
+                {
+                    juce::Path mark;
+                    const float mx = headLeft + 0.5f * headWidth, my = y - 1.05f * space, half = 0.42f * space;
+                    mark.addTriangle (mx - half, my - 0.8f * half, mx + half, my - 0.8f * half, mx, my + 0.8f * half);
+                    g.setColour (Theme::warning);
+                    g.fillPath (mark);
+                    g.setColour (colour);
+                }
 
                 // The accidental.
                 if (n.accidental != 0)

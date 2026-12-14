@@ -191,6 +191,7 @@ private:
     void sendMidiNow (const midi::TimedMidi&);          // to its port, or to the rack
     midi::Destinations midiDestinations;
     mutable std::vector<midi::PlayNote> midiNotes;      // the roll's MIDI notes, made with `prepared`
+    mutable std::vector<midi::TimedMidi> midiSetup;     // stage 8b.1: what every pass begins with
     mutable juce::StringArray withoutPort;
     double controllerStep = 10.0;
     int midiMessages = 0;

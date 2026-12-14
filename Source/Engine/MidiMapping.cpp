@@ -95,41 +95,301 @@ namespace
     }
 }
 
-std::vector<PlayNote> notesOf (const Roll& roll)
+int bendValue (double cents, double rangeInSemitones)
 {
-    std::vector<PlayNote> notes;
-    double low3 = 0.0, high3 = 1.0;
-    if (! slots::rangeOf (roll, 3, low3, high3) || high3 <= low3) { low3 = 0.0; high3 = 1.0; }
-    for (const auto& voice : roll.voices)
+    const double range = std::max (0.01, rangeInSemitones) * 100.0;
+    return juce::jlimit (0, 16383, 8192 + (int) std::lround (cents / range * 8192.0));
+}
+
+juce::String deviationsText (const std::vector<double>& deviations)
+{
+    juce::StringArray words;
+    for (double d : deviations)
     {
-        if (voice.playPort.isEmpty() || voice.playChannel < 1 || voice.playChannel > 16) continue;
-        for (const auto& chord : voice.chords)
-            for (const auto& note : chord.notes)
+        auto word = juce::String (d, 2);
+        if (word.containsChar ('.'))
+        {
+            while (word.endsWithChar ('0')) word = word.dropLastCharacters (1);
+            if (word.endsWithChar ('.')) word = word.dropLastCharacters (1);
+        }
+        words.add (word == "-0" ? juce::String ("0") : word);
+    }
+    return words.joinIntoString (" ");
+}
+
+std::vector<double> deviationsFromText (const juce::String& text)
+{
+    std::vector<double> deviations;
+    juce::StringArray words;
+    words.addTokens (text, " ,;\t\n", "");
+    words.removeEmptyStrings();
+    for (const auto& word : words)
+    {
+        if (! word.containsOnly ("+-0123456789.") || ! word.containsAnyOf ("0123456789")) return {};
+        const double value = word.getDoubleValue();
+        if (value < -1200.0 || value > 1200.0) return {};
+        deviations.push_back (value);
+    }
+    if (deviations.size() > 16) return {};
+    return deviations;
+}
+
+std::vector<double> evenDeviations (int channels)
+{
+    std::vector<double> deviations;
+    const int n = juce::jlimit (1, 16, channels);
+    for (int i = 0; i < n; ++i) deviations.push_back (100.0 * i / n);
+    return deviations;
+}
+
+namespace
+{
+    const char* const sharesBend = "shares its channel's bend with another note";
+    const char* const glideTooWide = "glide wider than the bend range";
+    const char* const noSuchChannel = "no channel with this deviation";
+    const char* const glideOnFixed = "a glide is not played on fixed channels";
+
+    /** The ranges the curves of a roll are read by. */
+    struct Ranges
+    {
+        double low3 = 0.0, high3 = 1.0;
+        explicit Ranges (const Roll& roll)
+        {
+            if (! slots::rangeOf (roll, 3, low3, high3) || high3 <= low3) { low3 = 0.0; high3 = 1.0; }
+        }
+    };
+
+    /** The pitches a note passes through, in cents: its own, and each point of its glide. */
+    bool glides (const Note& note)
+    {
+        for (const auto& point : note.breakpoints)
+            if (std::abs (point.cents) > 0.001) return true;
+        return false;
+    }
+
+    /** Way 2: the key and the bend of a note on one channel. A glide becomes a bend that moves; where it does not
+        fit the bend range from the note's own key, a key between its start and its end is played (Joost, 14 Dec 2026),
+        and where even that does not fit the bend stops at the range. */
+    void bendOnOneChannel (PlayNote& n, const Note& note, const PlayPitch& pitch)
+    {
+        const double range = std::max (0.01, pitch.bendRange) * 100.0;
+        n.hasBend = true;
+        n.key = keyOf (note.cents);
+        if (! glides (note))
+        {
+            n.bend = note.cents - n.key * 100.0;
+            return;
+        }
+        double low = note.cents, high = note.cents;
+        for (const auto& point : note.breakpoints)
+        {
+            low = std::min (low, note.cents + point.cents);
+            high = std::max (high, note.cents + point.cents);
+        }
+        if (low < n.key * 100.0 - range || high > n.key * 100.0 + range)
+        {
+            const int lowest = (int) std::ceil ((high - range) / 100.0 - 1.0e-9), highest = (int) std::floor ((low + range) / 100.0 + 1.0e-9);
+            if (lowest <= highest) n.key = juce::jlimit (0, 127, juce::jlimit (lowest, highest, n.key));
+            else                   n.remark = glideTooWide;
+        }
+        const double centre = n.key * 100.0;
+        const auto within = [range] (double cents) { return juce::jlimit (-range, range, cents); };
+        n.bend = within (note.cents - centre);
+        // The line starts at the head; a first point that is not at the head is led to as bach draws it.
+        if (note.breakpoints.empty() || note.breakpoints.front().position > 0.0) n.bendCurve.push_back ({ 0.0, n.bend, 0.0 });
+        for (const auto& point : note.breakpoints)
+            n.bendCurve.push_back ({ juce::jlimit (0.0, 1.0, point.position) * note.duration, within (note.cents + point.cents - centre), point.slope });
+        n.bend = n.bendCurve.front().value;
+    }
+
+    /** Way 4: the channel of the row whose deviation fits the note, and the key there. */
+    void onFixedChannel (PlayNote& n, const Note& note, const PlayPitch& pitch, int firstChannel)
+    {
+        const auto deviations = pitch.deviations.empty() ? std::vector<double> { 0.0 } : pitch.deviations;
+        int best = 0, bestKey = keyOf (note.cents);
+        double bestError = 1.0e9;
+        for (size_t i = 0; i < deviations.size(); ++i)
+        {
+            if (firstChannel + (int) i > 16) break;
+            const int key = keyOf (note.cents - deviations[i]);
+            const double error = std::abs (note.cents - (key * 100.0 + deviations[i]));
+            if (error < bestError - 1.0e-6) { best = (int) i; bestKey = key; bestError = error; }
+        }
+        n.channel = firstChannel + best;
+        n.key = bestKey;
+        if (glides (note))          n.remark = glideOnFixed;
+        else if (bestError > 0.5)   n.remark = noSuchChannel;
+    }
+
+    /** Way 5: the bend as it is written in a lane, whose middle is no bend and whose top and bottom are the bend range. */
+    void bendFromLane (PlayNote& n, const Note& note, const PlayPitch& pitch, const Roll& roll)
+    {
+        n.hasBend = true;
+        n.key = keyOf (note.cents);
+        const auto* slot = note.slot (pitch.lane);
+        if (slot == nullptr) return;
+        double low = 0.0, high = 1.0;
+        if (! slots::rangeOf (roll, pitch.lane, low, high) || high <= low) { low = 0.0; high = 1.0; }
+        const double range = std::max (0.01, pitch.bendRange) * 100.0;
+        auto points = pointsOf (slot->content, low, high);
+        for (auto& point : points) point.value = (point.value - 0.5) * 2.0 * range;
+        if (points.empty()) return;
+        n.bend = points.front().value;
+        if (points.size() > 1) n.bendCurve = std::move (points);
+    }
+
+    /** The notes of one voice, by its destination. */
+    void addNotesOf (std::vector<PlayNote>& notes, const Roll& roll, int v, const juce::String& port, int channel, const PlayPitch& pitch, const Ranges& ranges)
+    {
+        const auto& voice = roll.voices[(size_t) v];
+        for (size_t c = 0; c < voice.chords.size(); ++c)
+        {
+            const auto& chord = voice.chords[c];
+            for (size_t i = 0; i < chord.notes.size(); ++i)
             {
+                const auto& note = chord.notes[i];
                 if (note.duration <= 0.0) continue;
                 PlayNote n;
+                n.voice = v; n.chord = (int) c; n.note = (int) i;
                 n.start = chord.onset;
                 n.end = chord.onset + note.duration;
-                n.port = voice.playPort;
-                n.channel = voice.playChannel;
+                n.port = port;
+                n.channel = channel;
                 n.key = keyOf (note.cents);
                 n.velocity = juce::jlimit (1, 127, note.velocity);
+                n.bendRange = pitch.bendRange;
+                n.lead = std::max (0.0, pitch.lead);
+                if (pitch.way == PlayPitch::oneChannel)         bendOnOneChannel (n, note, pitch);
+                else if (pitch.way == PlayPitch::fixedChannels) onFixedChannel (n, note, pitch, channel);
+                else if (pitch.way == PlayPitch::fromLane)      bendFromLane (n, note, pitch, roll);
                 if (const auto* slot = note.slot (2))
                     if (auto points = pointsOf (slot->content, 0.0, 127.0); ! points.empty()) n.curves.push_back ({ 1, std::move (points) });
                 if (const auto* slot = note.slot (3))
-                    if (auto points = pointsOf (slot->content, low3, high3); ! points.empty()) n.curves.push_back ({ 11, std::move (points) });
+                    if (auto points = pointsOf (slot->content, ranges.low3, ranges.high3); ! points.empty()) n.curves.push_back ({ 11, std::move (points) });
                 notes.push_back (std::move (n));
             }
+        }
     }
-    std::stable_sort (notes.begin(), notes.end(), [] (const PlayNote& a, const PlayNote& b) { return a.start < b.start; });
+
+    /** Way 2: notes that sound together on a channel share its bend. The note that was there first is bent to the
+        newer one's; the newer one too when the first glides on, or when they begin together. */
+    void markSharedBends (std::vector<PlayNote>& notes)
+    {
+        std::vector<size_t> sounding;
+        for (size_t b = 0; b < notes.size(); ++b)
+        {
+            auto& newer = notes[b];
+            if (! newer.hasBend) continue;
+            sounding.erase (std::remove_if (sounding.begin(), sounding.end(), [&] (size_t a) { return notes[a].end <= newer.start + 1.0e-6; }), sounding.end());
+            for (size_t a : sounding)
+            {
+                auto& first = notes[a];
+                if (first.port != newer.port || first.channel != newer.channel) continue;
+                const bool firstMoves = ! first.bendCurve.empty(), newerMoves = ! newer.bendCurve.empty();
+                const double firstNow = firstMoves ? curveAt (first.bendCurve, newer.start - first.start) : first.bend;
+                if (! firstMoves && ! newerMoves && std::abs (firstNow - newer.bend) <= 0.5) continue;
+                if (first.remark.isEmpty()) first.remark = sharesBend;
+                if ((firstMoves || std::abs (first.start - newer.start) <= 1.0e-6) && newer.remark.isEmpty()) newer.remark = sharesBend;
+            }
+            sounding.push_back (b);
+        }
+    }
+
+    void inOrder (std::vector<PlayNote>& notes)
+    {
+        std::stable_sort (notes.begin(), notes.end(), [] (const PlayNote& a, const PlayNote& b) { return a.start < b.start; });
+    }
+}
+
+std::vector<PlayNote> notesOf (const Roll& roll)
+{
+    std::vector<PlayNote> notes;
+    const Ranges ranges (roll);
+    for (size_t v = 0; v < roll.voices.size(); ++v)
+    {
+        const auto& voice = roll.voices[v];
+        if (voice.playPort.isEmpty() || voice.playChannel < 1 || voice.playChannel > 16) continue;
+        addNotesOf (notes, roll, (int) v, voice.playPort, voice.playChannel, voice.playPitch, ranges);
+    }
+    inOrder (notes);
+    markSharedBends (notes);
     return notes;
+}
+
+std::vector<Remark> remarksOf (const Roll& roll, const Destinations& byInstrument)
+{
+    std::vector<PlayNote> notes;
+    const Ranges ranges (roll);
+    const auto engines = slots::enginesOf (roll);
+    for (size_t v = 0; v < roll.voices.size() && v < engines.size(); ++v)
+    {
+        if (engines[v] != playing::VoiceEngine::midi) continue;
+        const auto found = byInstrument.find (roll.voices[v].playsOn());
+        if (found == byInstrument.end() || ! found->second.isSet() || found->second.pitch.way == PlayPitch::nearestKey) continue;
+        addNotesOf (notes, roll, (int) v, found->second.port, found->second.channel, found->second.pitch, ranges);
+    }
+    inOrder (notes);
+    markSharedBends (notes);
+    std::vector<Remark> remarks;
+    for (const auto& n : notes)
+        if (n.remark.isNotEmpty()) remarks.push_back ({ n.voice, n.chord, n.note, n.remark });
+    return remarks;
+}
+
+std::vector<TimedMidi> noBendOn (const Destination& to)
+{
+    std::vector<TimedMidi> messages;
+    if (! to.isSet()) return messages;
+    for (int channel = to.channel; channel < to.channel + to.pitch.numChannels() && channel <= 16; ++channel)
+        messages.push_back ({ 0.0, to.port, juce::MidiMessage::pitchWheel (channel, 8192) });
+    return messages;
+}
+
+std::vector<TimedMidi> setupOf (const Roll& roll)
+{
+    std::vector<TimedMidi> messages;
+    std::vector<std::pair<juce::String, int>> done;
+    const auto fresh = [&done] (const juce::String& port, int channel)
+    {
+        const auto where = std::make_pair (port, channel);
+        if (channel < 1 || channel > 16 || std::find (done.begin(), done.end(), where) != done.end()) return false;
+        done.push_back (where);
+        return true;
+    };
+    for (const auto& voice : roll.voices)
+    {
+        if (voice.playPort.isEmpty() || voice.playChannel < 1 || voice.playChannel > 16 || voice.numNotes() == 0) continue;
+        const auto& pitch = voice.playPitch;
+        for (int i = 0; i < pitch.numChannels(); ++i)
+        {
+            const int channel = voice.playChannel + i;
+            if (! fresh (voice.playPort, channel)) continue;
+            const auto send = [&] (const juce::MidiMessage& m) { messages.push_back ({ 0.0, voice.playPort, m }); };
+            if (pitch.way != PlayPitch::nearestKey && pitch.sendBendRange)
+            {
+                // The registered parameter 0: the bend range, in semitones and cents; then no parameter chosen.
+                const double range = juce::jlimit (0.0, 96.0, pitch.bendRange);
+                const int semitones = (int) std::floor (range + 1.0e-9), cents = juce::jlimit (0, 99, (int) std::lround ((range - semitones) * 100.0));
+                send (juce::MidiMessage::controllerEvent (channel, 101, 0));
+                send (juce::MidiMessage::controllerEvent (channel, 100, 0));
+                send (juce::MidiMessage::controllerEvent (channel, 6, semitones));
+                send (juce::MidiMessage::controllerEvent (channel, 38, cents));
+                send (juce::MidiMessage::controllerEvent (channel, 101, 127));
+                send (juce::MidiMessage::controllerEvent (channel, 100, 127));
+            }
+            if (pitch.way == PlayPitch::fixedChannels && pitch.sendFixedBends && (size_t) i < pitch.deviations.size())
+                send (juce::MidiMessage::pitchWheel (channel, bendValue (pitch.deviations[(size_t) i], pitch.bendRange)));
+        }
+    }
+    return messages;
 }
 
 std::vector<TimedMidi> messagesForPass (const std::vector<PlayNote>& notes, double from, double to, double controllerStep)
 {
     // At one moment: what ends first, then a curve's last value, then the controllers, then what begins, so that a
     // new note is struck with its curve's first value already there.
-    enum Rank { offs = 0, lastValue, controllers, ons };
+    // A bend goes just before its note, or `lead` ms ahead of it (never before the pass begins).
+    enum Rank { offs = 0, lastValue, controllers, bends, ons };
     struct Ranked { double time; int rank; TimedMidi midi; };
     std::vector<Ranked> all;
     const double step = std::max (1.0, controllerStep);
@@ -152,6 +412,25 @@ std::vector<TimedMidi> messagesForPass (const std::vector<PlayNote>& notes, doub
             }
             all.push_back ({ cut.off, lastValue, { cut.off, n.port, value (cut.off) } });
         }
+        if (n.hasBend)
+        {
+            const auto value = [&] (double time)
+            {
+                const double cents = n.bendCurve.empty() ? n.bend : curveAt (n.bendCurve, time - n.start);
+                return juce::MidiMessage::pitchWheel (n.channel, bendValue (cents, n.bendRange));
+            };
+            const double ahead = std::max (from, cut.on - n.lead);
+            all.push_back ({ ahead, bends, { ahead, n.port, value (cut.on) } });
+            if (! n.bendCurve.empty())
+            {
+                for (double k = std::floor ((cut.on - n.start) / bendStep) + 1.0; n.start + k * bendStep < cut.off; k += 1.0)
+                {
+                    const double time = n.start + k * bendStep;
+                    all.push_back ({ time, bends, { time, n.port, value (time) } });
+                }
+                all.push_back ({ cut.off, lastValue, { cut.off, n.port, value (cut.off) } });
+            }
+        }
     }
     std::stable_sort (all.begin(), all.end(), [] (const Ranked& a, const Ranked& b)
     {
@@ -173,6 +452,13 @@ std::vector<TimedMidi> messagesForPass (const std::vector<PlayNote>& notes, doub
             const auto found = last.find (key);
             if (found != last.end() && found->second == m.getControllerValue()) continue;
             last[key] = m.getControllerValue();
+        }
+        else if (m.isPitchWheel())      // (and a bend only when the channel is not there already)
+        {
+            const auto key = std::make_tuple (ranked.midi.port, m.getChannel(), -1);
+            const auto found = last.find (key);
+            if (found != last.end() && found->second == m.getPitchWheelValue()) continue;
+            last[key] = m.getPitchWheelValue();
         }
         messages.push_back (std::move (ranked.midi));
     }
@@ -209,6 +495,7 @@ juce::String inWords (const juce::MidiMessage& m)
     if (m.isNoteOff())          return "note off " + juce::String (m.getNoteNumber()) + channel;
     if (m.isAllNotesOff())      return "all notes off" + channel;
     if (m.isController())       return "cc " + juce::String (m.getControllerNumber()) + " " + juce::String (m.getControllerValue()) + channel;
+    if (m.isPitchWheel())       return "bend " + juce::String (m.getPitchWheelValue() - 8192) + channel;
     return m.getDescription();
 }
 
