@@ -100,11 +100,11 @@ namespace
 
 void testPitch (const juce::File& work, const juce::File& temp)
 {
-    line ("## 39. Exact pitch through a plugin or a port (stage 8b.1)");
+    line ("## 39. Exact pitch through a plugin or a port (stages 8b.1 and 8b.2)");
     line();
     line ("An instrument on VSTi/MIDI has a way of getting its exact pitch (Joost, 14 Dec 2026): the nearest key without any bend; "
           "one channel, with a bend before each note and a glide as a moving bend; a row of fixed channels, each with its own deviation; "
-          "or the bend written by hand in a lane. The checks read the keys, channels and bends a roll makes, their order and their times, "
+          "the bend written by hand in a lane; or (stage 8b.2) a row of channels in which every note finds a channel with its deviation, also by the rules of MPE. The checks read the keys, channels and bends a roll makes, their order and their times, "
           "and the reason a note carries when it cannot be played as written. How an instrument answers a bend is tried by hand.");
     line();
     line ("| Check | Result |");
@@ -170,12 +170,26 @@ void testPitch (const juce::File& work, const juce::File& temp)
         const bool rows = project.firstFreeChannel ("violin", 1) == 1 && project.firstFreeChannel ("violin", 4) == 6 && project.firstFreeChannel ("viola", 16) == 0;
         ok = ok && project.setInstrumentChannel ("violin", 1).wasOk();
 
+        // Stage 8b.2: a row of channels, with or without the rules of MPE; 2 to 16 channels, and not past channel 16.
+        auto row = way (PlayPitch::perDeviation, 48.0);
+        row.channels = 6;
+        row.mpe = true;
+        auto one = row, many = row;
+        one.channels = 1;
+        many.channels = 16;
+        const bool rowKept = project.setInstrumentPitch ("cello", row, false).wasOk() && project.midiDestinations().at ("cello").pitch.numChannels() == 6
+                             && std::abs (project.midiDestinations().at ("cello").pitch.lead) < 1.0e-9
+                             && project.setInstrumentPitch ("cello", one, false).failed() && project.setInstrumentChannel ("cello", 12).failed()
+                             && project.setInstrumentChannel ("cello", 11).wasOk() && project.setInstrumentPitch ("cello", many, false).failed() && project.setInstrumentChannel ("cello", 1).wasOk();
+        ok = ok && rowKept;
+
         // Kept with the project, and back after opening it again.
         maket::Project again;
         juce::StringArray said;
         const auto before = project.midiDestinations();
         const bool kept = maket::Project::open (folder, again, said).wasOk() && again.midiDestinations() == before
-                          && again.midiDestinations().at ("viola").pitch.deviations == std::vector<double> { 0.0, 25.0, 50.0, 75.0 };
+                          && again.midiDestinations().at ("viola").pitch.deviations == std::vector<double> { 0.0, 25.0, 50.0, 75.0 }
+                          && again.midiDestinations().at ("cello").pitch.way == PlayPitch::perDeviation && again.midiDestinations().at ("cello").pitch.channels == 6 && again.midiDestinations().at ("cello").pitch.mpe;
 
         using maket::midi::deviationsFromText;
         const bool written = maket::midi::deviationsText ({ 0.0, 25.0, 50.0, 62.5 }) == "0 25 50 62.5" && deviationsFromText ("0, 50") == std::vector<double> { 0.0, 50.0 }
@@ -187,7 +201,7 @@ void testPitch (const juce::File& work, const juce::File& temp)
                   "Without one it plays the nearest key, as before this stage. A bend's lead is 10 ms on a port and none in a plugin until one is set by hand. "
                   "Fixed channels make a row from the instrument's channel on: a row that would run past channel 16 is refused, and so is a deviation beyond the bend range when Maket is to send it. "
                   "Two instruments on one port whose rows run into each other are both told which the other is, and nothing is moved; the first free row of four beside channels 2 to 5 begins at 6. "
-                  "Deviations are written as \"0 25 50 75\"; two channels divide the semitone as 0 50");
+                  "Deviations are written as \"0 25 50 75\"; two channels divide the semitone as 0 50. A row of channels for the deviations (stage 8b.2) has 2 to 16 channels, with or without the rules of MPE, and is kept the same way");
     }
 
     // One voice, played to "Maket 1" channel 1, for the rows below.
@@ -362,18 +376,139 @@ void testPitch (const juce::File& work, const juce::File& temp)
         for (int i = 0; i < 5 && i < (int) byHand.pass.size(); ++i) firstFour.add (inWords (byHand.pass)[i]);
         bool falling = bends.size() > 100 && bends[0] == 2048 && bends[1] == 0 && bends.back() == -8192;
         for (size_t i = 2; i < bends.size(); ++i) falling = falling && bends[i] < bends[i - 1];
+        // By hand nothing is marked, also where notes with different bends sound together.
+        Roll together = oneVoice ({ { 0.0, 6000.0, 1000.0 }, { 200.0, 6700.0, 400.0 } });
+        maket::curves::setPoints (noteAt (together, 0, 0), 30, { { 0.0, 0.75, 0.0 } });
+        const bool unmarked = maket::midi::remarksOf (together, to ("violin", "Maket 1", 1, lane)).empty();
         // Another lane; and a lane on a range of 12 semitones.
         auto other = lane;
         other.lane = 25;
         auto wide = way (PlayPitch::fromLane, 12.0);
         checkRow (firstFour == juce::StringArray { "0 Maket 1: bend 2048 ch 1", "0 Maket 1: note on 60 90 ch 1", "400 Maket 1: note off 60 ch 1", "500 Maket 1: bend 0 ch 1", "500 Maket 1: note on 60 90 ch 1" }
-                      && falling && byHand.notes[2].key == 61 && remarksIn (byHand.notes) == juce::StringArray { "-", "-", "-" }
+                      && falling && byHand.notes[2].key == 61 && remarksIn (byHand.notes) == juce::StringArray { "-", "-", "-" } && unmarked
                       && bendsOf (played (r, to ("violin", "Maket 1", 1, other)).pass) == std::vector<int> { 0 }
                       && bendsOf (played (r, to ("violin", "Maket 1", 1, wide)).pass).front() == 2048,
                   "The bend by hand: the instrument plays the nearest key and sends what is written in its lane (here slot 30) as the bend. The lane's middle is no bend, its top and bottom the bend range: "
                   "one point a quarter of the way up is 50 cents up on a range of 2 semitones and goes before the note; a note with nothing in the lane sets the bend back to none; "
-                  "a curve from the middle to the bottom is a bend that moves from none to all the way down along the note. Another lane can be named; the lane is read the same on any bend range");
+                  "a curve from the middle to the bottom is a bend that moves from none to all the way down along the note. Another lane can be named; the lane is read the same on any bend range. By hand nothing is marked, also where notes with different bends sound together");
         if (firstFour.size() < 5 || ! falling) line ("| (got: " + inWords (byHand.pass).joinIntoString ("; ").substring (0, 400) + ") | |");
+    }
+
+    // --- Stage 8b.2: a row of channels, a channel for each deviation ---
+    {
+        auto row = way (PlayPitch::perDeviation);
+        row.channels = 2;
+        const auto channelsOf = [] (const std::vector<maket::midi::PlayNote>& notes)
+        {
+            juce::StringArray words;
+            for (const auto& n : notes) words.add (juce::String (n.key) + " ch " + juce::String (n.channel));
+            return words;
+        };
+        // C, a quarter tone, C, a quarter tone, an eighth tone: two channels settle on "none" and "a quarter tone",
+        // and are bent once each; the eighth tone, when both are silent, takes the one that has been silent longest.
+        const auto line1 = oneVoice ({ { 0.0, 6000.0, 400.0 }, { 500.0, 6050.0, 400.0 }, { 1000.0, 6000.0, 400.0 }, { 1500.0, 6050.0, 400.0 }, { 2000.0, 6025.0, 400.0 } });
+        const auto settled = played (line1, to ("violin", "Maket 1", 3, row));
+        juce::StringArray bends;
+        for (const auto& m : settled.pass) if (m.message.isPitchWheel()) bends.add (inWords ({ m })[0]);
+        const bool settles = channelsOf (settled.notes) == juce::StringArray { "60 ch 3", "61 ch 4", "60 ch 3", "61 ch 4", "60 ch 3" }
+                             && bends == juce::StringArray { "0 Maket 1: bend 0 ch 3", "500 Maket 1: bend -2048 ch 4", "2000 Maket 1: bend 1024 ch 3" }
+                             && remarksIn (settled.notes) == juce::StringArray { "-", "-", "-", "-", "-" };
+        // The set-up: the bend range on both channels, no bend.
+        const bool setup = settled.setup.size() == 12 && inWords (settled.setup)[2] == "0 Maket 1: cc 6 2 ch 3" && inWords (settled.setup)[8] == "0 Maket 1: cc 6 2 ch 4" && bendsOf (settled.setup).empty();
+
+        // Three deviations at once on two channels: the third plays on the nearer channel as it is bent, and says so.
+        const auto chord = played (oneVoice ({ { 0.0, 6000.0, 400.0 }, { 0.0, 6450.0, 400.0 }, { 0.0, 6725.0, 400.0 } }), to ("violin", "Maket 1", 3, row));
+        const bool full = channelsOf (chord.notes) == juce::StringArray { "60 ch 3", "65 ch 4", "67 ch 3" } && remarksIn (chord.notes) == juce::StringArray { "-", "-", "no free channel for this deviation" }
+                          && ! chord.notes[2].hasBend && bendsOf (chord.pass).size() == 2;
+        // A channel that is bent a quarter tone up serves every quarter tone, on whatever key: C a quarter tone up, then E a quarter tone up while it still sounds.
+        const auto same = played (oneVoice ({ { 0.0, 6050.0, 1000.0 }, { 0.0, 6000.0, 1000.0 }, { 300.0, 6450.0, 400.0 } }), to ("violin", "Maket 1", 3, row));
+        const bool shared = channelsOf (same.notes) == juce::StringArray { "61 ch 3", "60 ch 4", "65 ch 3" } && remarksIn (same.notes) == juce::StringArray { "-", "-", "-" };
+
+        // A glide has a channel to itself: a held C, a glide from C a quarter tone up beside it, a second C that joins
+        // the held one, and a quarter tone that finds no channel while the glide lasts. After the glide its channel,
+        // left a quarter tone up, serves a quarter tone without a new bend.
+        auto g = oneVoice ({ { 0.0, 6000.0, 2000.0 }, { 500.0, 6000.0, 1000.0 }, { 600.0, 6000.0, 300.0 }, { 700.0, 6050.0, 300.0 }, { 1600.0, 6450.0, 300.0 } });
+        glide (noteAt (g, 0, 1), 50.0);
+        const auto gliding = played (g, to ("violin", "Maket 1", 3, row));
+        int bendsAfterGlide = 0;
+        for (const auto& m : gliding.pass) if (m.message.isPitchWheel() && m.time > 1500.5) ++bendsAfterGlide;
+        const bool alone = channelsOf (gliding.notes) == juce::StringArray { "60 ch 3", "60 ch 4", "60 ch 3", "61 ch 3", "64 ch 4" }
+                           && remarksIn (gliding.notes) == juce::StringArray { "-", "-", "-", "no free channel for this deviation", "-" }
+                           && bendsOf (gliding.pass, 4).back() == 2048 && bendsAfterGlide == 0;
+        // Two glides on two channels, and a third that finds none: it is played without its glide and says so.
+        auto three = oneVoice ({ { 0.0, 6000.0, 1000.0 }, { 100.0, 6400.0, 1000.0 }, { 200.0, 6700.0, 500.0 } });
+        for (int c = 0; c < 3; ++c) glide (noteAt (three, 0, c), 50.0);
+        const auto glides3 = played (three, to ("violin", "Maket 1", 3, row));
+        const bool third = remarksIn (glides3.notes) == juce::StringArray { "-", "-", "no free channel for this glide" } && glides3.notes[2].bendCurve.empty() && ! glides3.notes[2].hasBend;
+
+        // Two voices of one instrument share its row: on the roll as it is edited, the third deviation is found across them.
+        Roll two = oneVoice ({ { 0.0, 6000.0, 400.0 }, { 0.0, 6450.0, 400.0 } });
+        maket::Voice second;
+        second.name = "violin 2";
+        second.engine = "midi";
+        second.instrument = "violin";
+        two.voices.push_back (second);
+        maket::edit::insertChord (two, 1, 100.0, 6725.0, 200.0, 90);
+        const auto across = maket::midi::remarksOf (two, to ("violin", "Maket 1", 3, row));
+        const bool acrossVoices = across.size() == 1 && across[0].voice == 1 && across[0].why == "no free channel for this deviation";
+
+        checkRow (settles && setup && full && shared && alone && third && acrossVoices,
+                  "A row of channels (stage 8b.2), here channels 3 and 4: a note goes to a channel that is bent so that a key there gives its pitch; if there is none, to a silent channel, which is bent first, the one that has been silent longest. "
+                  "A line of C and C a quarter tone higher settles on the two channels after one bend each; a channel bent for one quarter tone serves every quarter tone, on whatever key. "
+                  "A third deviation while both channels sound plays on the nearer one as it is bent, without a bend of its own, and carries the reason. "
+                  "A gliding note has a channel to itself until it ends: a note with no deviation joins the other channel, and after the glide its channel serves the deviation it was left with, without a new bend. "
+                  "A glide that finds no silent channel is played without its glide and says so. Voices of one instrument share its row, also on the roll as it is edited");
+        if (! (settles && setup && full && shared && alone && third && acrossVoices))
+            line ("| (got: " + channelsOf (settled.notes).joinIntoString ("; ") + " / " + bends.joinIntoString ("; ") + " / setup " + juce::String ((int) settled.setup.size()) + " / " + channelsOf (chord.notes).joinIntoString ("; ") + " " + remarksIn (chord.notes).joinIntoString ("; ")
+                  + " / " + channelsOf (same.notes).joinIntoString ("; ") + " / " + channelsOf (gliding.notes).joinIntoString ("; ") + " " + remarksIn (gliding.notes).joinIntoString ("; ") + " after " + juce::String (bendsAfterGlide)
+                  + " / " + remarksIn (glides3.notes).joinIntoString ("; ") + " / across " + juce::String ((int) across.size()) + ") | |");
+    }
+
+    // --- Stage 8b.2: by the rules of MPE ---
+    {
+        auto mpe = way (PlayPitch::perDeviation, 48.0);
+        mpe.channels = 4;
+        mpe.mpe = true;
+        const auto channelsOf = [] (const std::vector<maket::midi::PlayNote>& notes)
+        {
+            juce::StringArray words;
+            for (const auto& n : notes) words.add (juce::String (n.channel));
+            return words.joinIntoString (" ");
+        };
+        // Five notes one after another: channels 2, 3, 4, and round again; never channel 1.
+        const auto line1 = played (oneVoice ({ { 0.0, 6000.0, 100.0 }, { 200.0, 6000.0, 100.0 }, { 400.0, 6000.0, 100.0 }, { 600.0, 6000.0, 100.0 }, { 800.0, 6050.0, 100.0 } }), to ("violin", "Maket 1", 1, mpe));
+        // A chord of three with the same deviation: each alone; a fourth note at once shares, and says so.
+        const auto chord = played (oneVoice ({ { 0.0, 6000.0, 400.0 }, { 0.0, 6400.0, 400.0 }, { 0.0, 6700.0, 400.0 }, { 0.0, 7200.0, 400.0 } }), to ("violin", "Maket 1", 1, mpe));
+        // The set-up: channel 1 says that 3 channels for notes follow; each of those gets the bend range of 48.
+        const juce::StringArray first { "0 Maket 1: cc 101 0 ch 1", "0 Maket 1: cc 100 6 ch 1", "0 Maket 1: cc 6 3 ch 1", "0 Maket 1: cc 101 127 ch 1", "0 Maket 1: cc 100 127 ch 1", "0 Maket 1: cc 101 0 ch 2", "0 Maket 1: cc 100 0 ch 2", "0 Maket 1: cc 6 48 ch 2" };
+        juce::StringArray setupBegins;
+        for (int i = 0; i < 8 && i < (int) line1.setup.size(); ++i) setupBegins.add (inWords (line1.setup)[i]);
+        auto quiet = mpe;
+        quiet.sendBendRange = false;
+        // A quarter tone on a range of 48 semitones: a small bend; a glide of two octaves fits from its own key.
+        auto wideGlide = oneVoice ({ { 0.0, 6000.0, 1000.0 } });
+        glide (noteAt (wideGlide, 0, 0), 2400.0);
+        const auto octaves = played (wideGlide, to ("violin", "Maket 1", 1, mpe));
+        // A controller curve goes on its note's channel.
+        auto curved = oneVoice ({ { 0.0, 6000.0, 400.0 }, { 0.0, 6400.0, 400.0 } });
+        maket::curves::setPoints (noteAt (curved, 0, 1), 2, { { 0.0, 64.0, 0.0 } });
+        bool curveOnItsChannel = false, anyOnFirst = false;
+        for (const auto& m : played (curved, to ("violin", "Maket 1", 1, mpe)).pass)
+        {
+            curveOnItsChannel = curveOnItsChannel || (m.message.isController() && m.message.getControllerNumber() == 1 && m.message.getChannel() == 3);
+            anyOnFirst = anyOnFirst || m.message.getChannel() == 1;
+        }
+        checkRow (channelsOf (line1.notes) == "2 3 4 2 3" && bendsOf (line1.pass).back() == -85
+                      && channelsOf (chord.notes) == "2 3 4 2" && remarksIn (chord.notes) == juce::StringArray { "-", "-", "-", "more notes at once than channels" }
+                      && setupBegins == first && line1.setup.size() == 5 + 3 * 6 && played (wideGlide, to ("violin", "Maket 1", 1, quiet)).setup.empty()
+                      && octaves.notes[0].key == 60 && octaves.notes[0].remark.isEmpty() && bendsOf (octaves.pass).back() == 4096 && octaves.notes[0].channel == 2
+                      && curveOnItsChannel && ! anyOnFirst,
+                  "By the rules of MPE (stage 8b.2), here a row of four from channel 1: channel 1 carries no notes, and every note is alone on one of channels 2 to 4, the one that has been silent longest, so a line goes round them. "
+                  "A chord of three has a channel for each note, also where they have the same deviation; a fourth note at once shares a channel and carries the reason. "
+                  "A pass begins with channel 1 saying that three channels for notes follow, then the bend range of 48 semitones on each of them (both unless switched off). "
+                  "On that range a glide of two octaves fits from its own key. A note's controller curve goes on its own channel");
+        if (channelsOf (line1.notes) != "2 3 4 2 3" || setupBegins != first)
+            line ("| (got: " + channelsOf (line1.notes) + " / " + channelsOf (chord.notes) + " / " + setupBegins.joinIntoString ("; ") + " / " + juce::String ((int) line1.setup.size()) + ") | |");
     }
 
     // --- Through the transport ---
@@ -416,7 +551,7 @@ void testPitch (const juce::File& work, const juce::File& temp)
         Roll r;
         juce::StringArray said;
         bool ok = maket::Project::create (left, 48000.0, 442.0, shown).wasOk()
-                  && shown.newRoll ("Exact pitch", { { "one channel", "G" }, { "fixed 0 50", "G" }, { "by hand", "G" }, { "nearest key", "G" } }, VoiceEngine::midi, rollId).wasOk()
+                  && shown.newRoll ("Exact pitch", { { "one channel", "G" }, { "fixed 0 50", "G" }, { "by hand", "G" }, { "nearest key", "G" }, { "a row of 2", "G" }, { "MPE", "G" } }, VoiceEngine::midi, rollId).wasOk()
                   && shown.loadRoll (rollId, r, said).wasOk();
         const auto add = [&r] (int voice, double onset, double cents, double length) -> maket::Note&
         {
@@ -446,6 +581,21 @@ void testPitch (const juce::File& work, const juce::File& temp)
             // The nearest key: C, and C a quarter tone up, which sounds as C sharp.
             add (3, 0.0, 6000.0, 800.0);
             add (3, 1000.0, 6050.0, 800.0);
+            // Stage 8b.2. A row of two channels: C and a quarter tone together, a third deviation with them (marked);
+            // then a held C with a glide beside it, and a quarter tone that finds no channel meanwhile (marked).
+            add (4, 0.0, 6000.0, 1800.0);
+            add (4, 0.0, 6450.0, 1800.0);
+            add (4, 500.0, 6725.0, 800.0);
+            add (4, 4000.0, 6000.0, 3800.0);
+            glide (add (4, 5000.0, 6400.0, 1800.0), 150.0);
+            add (4, 5500.0, 6750.0, 800.0);
+            // MPE, a row of five (four notes at once): a chord of four, each note with its own deviation, one of them
+            // gliding; then five at once (the fifth marked).
+            add (5, 0.0, 6000.0, 1800.0);
+            add (5, 0.0, 6450.0, 1800.0);
+            add (5, 0.0, 6725.0, 1800.0);
+            glide (add (5, 0.0, 7200.0, 1800.0), -700.0);
+            for (double cents : { 6000.0, 6400.0, 6700.0, 7100.0, 7450.0 }) add (5, 4000.0, cents, 1800.0);
         }
         auto fixed = way (PlayPitch::fixedChannels);
         fixed.deviations = { 0.0, 50.0 };
@@ -454,16 +604,25 @@ void testPitch (const juce::File& work, const juce::File& temp)
                 && shown.setInstrumentPort ("fixed 0 50", "Maket 1", 2).wasOk() && shown.setInstrumentPitch ("fixed 0 50", fixed, false).wasOk()
                 && shown.setInstrumentPort ("by hand", "Maket 1", 4).wasOk() && shown.setInstrumentPitch ("by hand", way (PlayPitch::fromLane), false).wasOk()
                 && shown.setInstrumentPort ("nearest key", "Maket 1", 5).wasOk();
+        auto rowOfTwo = way (PlayPitch::perDeviation);
+        rowOfTwo.channels = 2;
+        auto byMpe = way (PlayPitch::perDeviation, 48.0);
+        byMpe.channels = 5;
+        byMpe.mpe = true;
+        ok = ok && shown.setInstrumentPort ("a row of 2", "Maket 1", 6).wasOk() && shown.setInstrumentPitch ("a row of 2", rowOfTwo, false).wasOk()
+                && shown.setInstrumentPort ("MPE", "Maket 2", 1).wasOk() && shown.setInstrumentPitch ("MPE", byMpe, false).wasOk();
         maket::Project again;
         Roll back;
         ok = ok && maket::Project::open (left, again, said).wasOk() && again.loadRoll (rollId, back, said).wasOk();
         const auto marks = maket::midi::remarksOf (back, again.midiDestinations());
         juce::StringArray why;
         for (const auto& mark : marks) why.add (juce::String (mark.voice) + ":" + mark.why);
-        checkRow (ok && why == juce::StringArray { "1:no channel with this deviation", "1:a glide is not played on fixed channels", "0:glide wider than the bend range", "0:shares its channel's bend with another note" },
-                  "A project is left to open, `Temp/written by Maket/Exact pitch by Maket`: one roll with a voice for each way, all to the port \"Maket 1\" (one channel on channel 1, fixed channels 0 and 50 on 2 and 3, by hand from slot 30 on 4, the nearest key on 5). "
-                  "Opened again, four of its notes carry a reason: the eighth tone and the glide on the fixed channels, the glide of a fourth on one channel, and the held note under which a quarter tone enters");
-        if (ok && why.size() != 4) line ("| (got: " + why.joinIntoString ("; ") + ") | |");
+        why.sort (false);
+        checkRow (ok && why == juce::StringArray { "0:glide wider than the bend range", "0:shares its channel's bend with another note", "1:a glide is not played on fixed channels", "1:no channel with this deviation",
+                                                    "4:no free channel for this deviation", "4:no free channel for this deviation", "5:more notes at once than channels" },
+                  "A project is left to open, `Temp/written by Maket/Exact pitch by Maket`: one roll with a voice for each way. To the port \"Maket 1\": one channel on channel 1, fixed channels 0 and 50 on 2 and 3, by hand from slot 30 on 4, the nearest key on 5, a row of two on 6 and 7. To \"Maket 2\": MPE, a row of five from channel 1. "
+                  "Opened again, seven of its notes carry a reason: the eighth tone and the glide on the fixed channels, the glide of a fourth and the held note on one channel, two notes that find no channel in the row of two, and the fifth note at once by MPE");
+        if (ok && why.size() != 7) line ("| (got: " + why.joinIntoString ("; ") + ") | |");
     }
 
     folder.deleteRecursively();

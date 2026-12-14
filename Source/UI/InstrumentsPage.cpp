@@ -96,6 +96,7 @@ namespace
             case maket::PlayPitch::oneChannel:      return "bend, " + semitones (pitch.bendRange);
             case maket::PlayPitch::fixedChannels:   return "fixed: " + maket::midi::deviationsText (pitch.deviations) + (pitch.sendFixedBends ? juce::String() : juce::String (", no bends"));
             case maket::PlayPitch::fromLane:        return "by hand, slot " + juce::String (pitch.lane) + ", " + semitones (pitch.bendRange);
+            case maket::PlayPitch::perDeviation:    return (pitch.mpe ? juce::String ("MPE, ") : juce::String ("a row, ")) + semitones (pitch.bendRange);     // stage 8b.2
             default:                                return "nearest key";
         }
     }
@@ -536,12 +537,13 @@ void InstrumentsPage::askPitch (int row)
     if (p == nullptr || row < 0 || row >= (int) rows.size()) return;
     const auto r = rows[(size_t) row];
     using maket::PlayPitch;
-    enum { nearest = 1, oneChannel, fixed, sendRange, sendFixed, leadDefault, laneBase = 100, rangeBase = 200, leadBase = 300 };
+    enum { nearest = 1, oneChannel, fixed, sendRange, sendFixed, leadDefault, rowOfChannels, mpeSwitch, laneBase = 100, rangeBase = 200, leadBase = 300 };
     const std::vector<double> ranges { 1.0, 2.0, 3.0, 4.0, 5.0, 7.0, 12.0, 24.0, 48.0 };
     const std::vector<double> leads { 0.0, 2.0, 5.0, 10.0, 15.0, 20.0, 30.0, 50.0 };
     const auto lanes = p->getPlan().freeNumbers();
     const bool bends = r.pitch.way != PlayPitch::nearestKey;
-    const bool perNote = r.pitch.way == PlayPitch::oneChannel || r.pitch.way == PlayPitch::fromLane;
+    const bool inRow = r.pitch.way == PlayPitch::perDeviation;
+    const bool perNote = r.pitch.way == PlayPitch::oneChannel || r.pitch.way == PlayPitch::fromLane || inRow;
 
     juce::PopupMenu menu;
     menu.addSectionHeader ("The exact pitch of \"" + r.name + "\"");
@@ -550,6 +552,11 @@ void InstrumentsPage::askPitch (int row)
     menu.addItem (fixed, r.pitch.way == PlayPitch::fixedChannels ? "Fixed channels: " + maket::midi::deviationsText (r.pitch.deviations) + juce::String::fromUTF8 (" cents\xe2\x80\xa6")
                                                                   : juce::String::fromUTF8 ("Fixed channels: a row of channels, each with its own deviation\xe2\x80\xa6"),
                   true, r.pitch.way == PlayPitch::fixedChannels);
+    // Stage 8b.2: a channel per deviation, and MPE.
+    menu.addItem (rowOfChannels, inRow ? "A row of " + juce::String (r.pitch.channels) + juce::String::fromUTF8 (" channels: each note finds a channel with its deviation, a glide one to itself\xe2\x80\xa6")
+                                       : juce::String::fromUTF8 ("A row of channels: each note finds a channel with its deviation, a glide one to itself\xe2\x80\xa6"),
+                  true, inRow);
+    menu.addItem (mpeSwitch, "The row by the rules of MPE: every note alone on its channel, the row's first channel without notes", inRow, inRow && r.pitch.mpe);
     juce::PopupMenu ofLanes;
     for (int number : lanes)
         ofLanes.addItem (laneBase + number, "Slot " + juce::String (number), true, r.pitch.way == PlayPitch::fromLane && r.pitch.lane == number);
@@ -602,6 +609,32 @@ void InstrumentsPage::askPitch (int row)
                            if (wanted.deviations.empty()) return juce::Result::fail ("Deviations are 1 to 16 numbers in cents with spaces between, such as 0 50.");
                            return safe != nullptr ? safe->applyPitch (r, wanted, leadByHand) : juce::Result::ok();
                        });
+        }
+        else if (chosen == rowOfChannels)
+        {
+            safe->saidAfterAsk = from + "uses a row of channels from channel " + juce::String (r.channel) + " on: a note goes to one that is bent to its deviation, or to a silent one, which is bent first; a glide has one to itself." + next;
+            safe->ask ("The row of channels of \"" + r.name + "\"",
+                       "How many channels, from channel " + juce::String (r.channel) + " on (2 to 16)? Load the same sound on each of them in the instrument. "
+                       "More channels: more different deviations and glides at once, and tails that ring out are left alone longer.",
+                       juce::String (now.way == PlayPitch::perDeviation ? now.channels : 4), [safe, r, now, leadByHand] (const juce::String& typed)
+                       {
+                           auto wanted = now;
+                           wanted.way = PlayPitch::perDeviation;
+                           wanted.channels = typed.trim().getIntValue();
+                           if (! typed.trim().containsOnly ("0123456789") || wanted.channels < 2 || wanted.channels > 16) return juce::Result::fail ("A row has 2 to 16 channels.");
+                           return safe != nullptr ? safe->applyPitch (r, wanted, leadByHand) : juce::Result::ok();
+                       });
+        }
+        else if (chosen == mpeSwitch)
+        {
+            // MPE's bend range is 48 semitones each way; without it, back to 2 when it was still 48.
+            now.mpe = ! now.mpe;
+            if (now.mpe) now.bendRange = 48.0;
+            else if (std::abs (now.bendRange - 48.0) < 1.0e-6) now.bendRange = 2.0;
+            safe->setPitch (r, now, leadByHand, now.mpe ? from + "plays by the rules of MPE: channel " + juce::String (r.channel) + " carries no notes, channels " + juce::String (r.channel + 1) + " to " + juce::String (r.channel + now.channels - 1)
+                                                               + " one note each, with a bend range of " + semitones (now.bendRange) + " semitones. Switch MPE on in the instrument too."
+                                                               + (r.channel != 1 ? juce::String (" MPE's own rule has the row begin on channel 1.") : juce::String()) + next
+                                                        : from + "plays without the rules of MPE; its bend range is " + semitones (now.bendRange) + " semitones." + next);
         }
         else if (chosen >= laneBase && chosen <= laneBase + maket::slots::Plan::lastSlot)
         {

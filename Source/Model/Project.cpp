@@ -93,7 +93,9 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
                 if (const auto asKept = kept.getProperty ("pitch", juce::var()); asKept.getDynamicObject() != nullptr)                    // stage 8b.1
                 {
                     const auto way = asKept.getProperty ("way", "key").toString();
-                    one.pitch.way = way == "bend" ? PlayPitch::oneChannel : way == "fixed" ? PlayPitch::fixedChannels : way == "lane" ? PlayPitch::fromLane : PlayPitch::nearestKey;
+                    one.pitch.way = way == "bend" ? PlayPitch::oneChannel : way == "fixed" ? PlayPitch::fixedChannels : way == "lane" ? PlayPitch::fromLane : way == "row" ? PlayPitch::perDeviation : PlayPitch::nearestKey;
+                    one.pitch.channels = juce::jlimit (2, 16, (int) asKept.getProperty ("channels", 4));        // stage 8b.2
+                    one.pitch.mpe = (bool) asKept.getProperty ("mpe", false);
                     one.pitch.bendRange = juce::jlimit (0.5, 96.0, (double) asKept.getProperty ("bendRange", 2.0));
                     one.pitch.sendBendRange = (bool) asKept.getProperty ("sendBendRange", true);
                     one.pitch.sendFixedBends = (bool) asKept.getProperty ("sendFixedBends", true);
@@ -611,7 +613,13 @@ juce::Result Project::setInstrumentPitch (const juce::String& name, const PlayPi
     if (! isOpen()) return juce::Result::fail ("No project is open.");
     auto* one = ownInstrument (name, slots::VoiceEngine::midi);
     if (one == nullptr) return juce::Result::fail ("There is no such instrument on VSTi/MIDI.");
-    if (pitch.way < PlayPitch::nearestKey || pitch.way > PlayPitch::fromLane) return juce::Result::fail ("There is no such way of getting the exact pitch.");
+    if (pitch.way < PlayPitch::nearestKey || pitch.way > PlayPitch::perDeviation) return juce::Result::fail ("There is no such way of getting the exact pitch.");
+    if (pitch.way == PlayPitch::perDeviation)       // stage 8b.2
+    {
+        if (pitch.channels < 2 || pitch.channels > 16) return juce::Result::fail ("A row has 2 to 16 channels.");
+        if (one->channel + pitch.channels - 1 > 16)
+            return juce::Result::fail (juce::String (pitch.channels) + " channels from channel " + juce::String (one->channel) + " on run past channel 16: give \"" + one->name + "\" a lower first channel first.");
+    }
     if (pitch.bendRange < 0.5 || pitch.bendRange > 96.0) return juce::Result::fail ("A bend range is from half a semitone to 96 semitones each way.");
     if (pitch.lead < 0.0 || pitch.lead > 200.0) return juce::Result::fail ("A bend can go 0 to 200 ms ahead of its note.");
     if (pitch.way == PlayPitch::fixedChannels)
@@ -740,7 +748,7 @@ midi::Destinations Project::midiDestinations() const
         to.channel = one.channel;
         to.pitch = one.pitch;           // stage 8b.1
         // (The lead only where a note brings a bend of its own.)
-        const bool bendsPerNote = one.pitch.way == PlayPitch::oneChannel || one.pitch.way == PlayPitch::fromLane;
+        const bool bendsPerNote = one.pitch.way == PlayPitch::oneChannel || one.pitch.way == PlayPitch::fromLane || one.pitch.way == PlayPitch::perDeviation;
         if (! bendsPerNote)             to.pitch.lead = 0.0;
         else if (! one.leadByHand)      to.pitch.lead = midi::isPluginPort (through) ? bendLeadInPlugin : bendLeadOnPort;
         destinations[one.name] = to;
@@ -802,7 +810,10 @@ juce::Result Project::writeProjectFile() const
         if (one.engine == slots::VoiceEngine::midi && (one.pitch != PlayPitch() || one.leadByHand))       // stage 8b.1
         {
             auto* pitch = new juce::DynamicObject();
-            pitch->setProperty ("way", one.pitch.way == PlayPitch::oneChannel ? "bend" : one.pitch.way == PlayPitch::fixedChannels ? "fixed" : one.pitch.way == PlayPitch::fromLane ? "lane" : "key");
+            pitch->setProperty ("way", one.pitch.way == PlayPitch::oneChannel ? "bend" : one.pitch.way == PlayPitch::fixedChannels ? "fixed" : one.pitch.way == PlayPitch::fromLane ? "lane"
+                                      : one.pitch.way == PlayPitch::perDeviation ? "row" : "key");
+            if (one.pitch.way == PlayPitch::perDeviation || one.pitch.channels != 4) pitch->setProperty ("channels", one.pitch.channels);       // stage 8b.2
+            if (one.pitch.mpe) pitch->setProperty ("mpe", true);
             pitch->setProperty ("bendRange", one.pitch.bendRange);
             if (! one.pitch.sendBendRange) pitch->setProperty ("sendBendRange", false);
             if (one.leadByHand) pitch->setProperty ("lead", one.pitch.lead);

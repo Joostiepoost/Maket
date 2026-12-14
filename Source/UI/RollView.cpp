@@ -2868,7 +2868,7 @@ void RollView::paintNotes (juce::Graphics& g, juce::Rectangle<int> area)
                 if (! pitchRemarks.empty() && pitchRemarks.count (std::make_tuple (v.place.voice, c.index, n.index)) != 0)
                 {
                     juce::Path mark;
-                    const float mx = headLeft + 0.5f * headWidth, my = y - 1.05f * space, half = 0.42f * space;
+                    const float mx = headLeft + 0.5f * headWidth, my = y - 1.13f * space, half = 0.525f * space;      // (a quarter larger: Joost, 14 Dec 2026)
                     mark.addTriangle (mx - half, my - 0.8f * half, mx + half, my - 0.8f * half, mx, my + 0.8f * half);
                     g.setColour (Theme::warning);
                     g.fillPath (mark);

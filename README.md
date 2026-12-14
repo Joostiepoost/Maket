@@ -91,7 +91,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 8d | Step 8, plugins and MIDI. 8d, built first: an instrument on VSTi/MIDI goes to a MIDI port on a channel (Maket's own ports "Maket 1" to "Maket 4", or a port of the Mac); its notes play on the nearest key, slot 2 as controller 1 and slot 3 as controller 11 | tested 13 Dec |
 | 8a | An instrument on VSTi/MIDI plays through a plugin inside Maket (Audio Unit or VST3): Maket finds the plugins with a helper, the plugin is chosen on the page Instruments, has its own window, a level, and settings kept with the project; what is written down so that a plugin that brings Maket down is known at the next start | tested 13 Dec |
 | 8a.1 | The MIDI channel of an instrument with a plugin, chosen as for a port; several instruments can play through one plugin, each on its channel | tested 14 Dec |
-| 8b.1 | Exact pitch through a plugin or a port, chosen per instrument: a bend before each note on one channel (glides as a moving bend), a row of fixed channels with their deviations, or the bend written by hand in a lane; a mark on notes that cannot be played as written | built 14 Dec |
+| 8b.1 | Exact pitch through a plugin or a port, chosen per instrument: a bend before each note on one channel (glides as a moving bend), a row of fixed channels with their deviations, or the bend written by hand in a lane; a mark on notes that cannot be played as written | tested 14 Dec |
+| 8b.2 | Exact pitch, second part: a row of channels in which every note finds a channel with its deviation and a glide has one to itself; the same by the rules of MPE | built 14 Dec |
 | 8 | Plugins and MIDI: MIDI ports (8d) and plugins inside Maket (8a) are built; then exact pitch (8b), the routing table (8c), the closing test (8e) | under way |
 | 9 | BPF snippets: curve editor, curves on the surface, baking into slots | |
 | 10 | Edition: editing commands and scripting | |
@@ -2451,6 +2452,38 @@ Still to come in 8b.2: a channel per deviation (notes and glides find a free cha
 3. The checklist "Stage 8b.1" in the Claude doc "Maket — step 8: plugins and MIDI, sign-off checklists".
 
 Tried here on the virtual screen: the column and its menu, the box for the fixed channels, the row of channels in "Plays on", an overlap and its notice, the bend range, what the project's file keeps, and the marks in the roll with their reason in the inspector. In code (section 39): the keys, channels, bends and their times for every way. Also seen: the lane of the voice "by hand" in its slot window, from −200 to +200 cents with the first note's point at +50. Not tried here: any sound (how an instrument answers a bend is yours to hear) and a real plugin.
+
+### After the test of 8b.1 (14 Dec)
+
+All rows OK on Joost's Mac. His calls: the mark can be a quarter larger (done); "Exact pitch" as a column of its own is fine; a wide glide on a key between its ends is fine; a glide read every 5 ms is "sufficiently smooth".
+
+One thing put right on the way: by hand (the bend from a lane) nothing is marked, as the README said; notes with different bends that sound together were still getting the mark.
+
+## Using stage 8b.2
+
+The menu of "Exact pitch" has a fifth way, and a switch on it.
+
+- **A row of channels.** You say how many channels the instrument has, from its own channel on (2 to 16), and load the same sound on each of them in the plugin. Maket then places every note by itself:
+  - a note goes to a channel that is already bent so that a key there gives its pitch, whether that channel sounds or not. No bend is sent;
+  - if there is none, it goes to a silent channel, which is bent first: the one that has been silent longest, so that a tail still ringing out is not bent;
+  - a gliding note always takes a silent channel and has it to itself until it ends. Afterwards that channel serves the deviation the glide left it with.
+  - With two channels and quarter tones the channels settle on "no deviation" and "a quarter tone" after one bend each, and hardly a bend is sent after that: the bach2midi set-up, found by itself. Unlike fixed channels, other deviations and glides are played too, as long as a channel is free.
+  - When no channel is free, a note plays on the channel whose bend is nearest to what it needs, without a bend of its own (and a glide without its glide), and gets the mark: "no free channel for this deviation", "no free channel for this glide". More channels in the row is the remedy.
+  - All voices of one instrument share its row. "Plays on" shows it: "Maket 1, ch 6–9".
+- **The row by the rules of MPE.** The switch under it, for instruments that know MPE (a SWAM instrument in its MPE mode, Falcon):
+  - the row's first channel carries no notes; every note is alone on one of the others, the one that has been silent longest. A row of 9 from channel 1 gives 8 notes at once;
+  - at the start of a play Maket tells the instrument how many channels for notes follow, and sets a bend range of 48 semitones on each (both unless "Send the bend range" is off). Switching MPE on sets the bend range here to 48; switching it off sets it back to 2;
+  - more notes at once than channels: the note shares a channel and gets the mark "more notes at once than channels";
+  - a note's controller curves go on its own channel, so two notes that sound together each keep their own curve. Which curve goes to MPE's pressure or controller 74 comes with the routing table (stage 8c);
+  - MPE's own rule has the row begin on channel 1; Maket says so when it does not, and plays all the same.
+
+### Testing stage 8b.2
+
+1. `git pull`, then `./build.sh` and `./build.sh tests`; the tests should end with "All 456 checks passed"; please push the report. Section 39 has two new rows.
+2. The project `Temp/written by Maket/Exact pitch by Maket` now has two more voices: "a row of 2" (channels 6 and 7 of "Maket 1") and "MPE" (a row of five from channel 1 of "Maket 2"). Seven notes carry the mark.
+3. The checklist "Stage 8b.2" in the Claude doc "Maket — step 8: plugins and MIDI, sign-off checklists".
+
+Tried here on the virtual screen: the two new lines of the menu, the box for the number of channels, the row in "Plays on", MPE switched on (bend range 48, the notice), the project's file, and the seven marks in the roll. In code (section 39): which channel, key and bend every note gets, and what a pass begins with. Not tried here: any sound, and an instrument that knows MPE.
 
 ## The repository
 

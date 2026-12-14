@@ -11,7 +11,11 @@
 //     14 Dec 2026): no bend at all; one channel, with a bend before each note
 //     and a glide as a moving bend; a row of fixed channels, each with its own
 //     deviation, a note going to the one that fits; or the bend written by
-//     hand in a lane. A note that cannot be played as written carries the
+//     hand in a lane. Stage 8b.2: or a row of channels in which every note
+//     finds a channel that is bent to its deviation, or a silent one that is
+//     bent first, a gliding note having a channel to itself; with the MPE
+//     switch every note is alone on its channel and the row's first channel
+//     carries none. A note that cannot be played as written carries the
 //     reason (`PlayNote::remark`); the roll shows a mark there;
 //   - the curve of slot 2 goes to controller 1 and that of slot 3 to
 //     controller 11 (Joost, 6 Dec 2026), read every `controllerStep` ms along
@@ -89,6 +93,8 @@ struct PlayNote
     double bendRange = 2.0;                 // semitones each way
     double lead = 0.0;
 
+    int way = PlayPitch::nearestKey;        // its instrument's way
+    int row = -1;                           // stage 8b.2, while the notes are made: which row of channels it belongs to
     int voice = -1, chord = -1, note = -1;  // where the note stands in the roll
     juce::String remark;                    // why it cannot be played as written; empty: it can
 };

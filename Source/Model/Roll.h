@@ -86,7 +86,8 @@ struct PlayPitch
     enum Way { nearestKey = 0,      // no bend: the key nearest to the pitch
                oneChannel,          // a bend before each note, a glide as a moving bend
                fixedChannels,       // a row of channels, each with its own deviation; a note goes to the one that fits
-               fromLane };          // the key as nearestKey; the bend is what is written in a lane
+               fromLane,            // the key as nearestKey; the bend is what is written in a lane
+               perDeviation };      // stage 8b.2: a row of channels; a note finds one that is bent to its deviation, or a silent one
     int way = nearestKey;
     double bendRange = 2.0;                 // semitones each way
     bool sendBendRange = true;              // the standard message that sets it, at the start of a play
@@ -94,14 +95,19 @@ struct PlayPitch
     std::vector<double> deviations;         // fixedChannels: the cents of each channel of the row, the first channel first
     bool sendFixedBends = true;             // fixedChannels: each channel's bend once at the start (false: tuned inside the instrument)
     int lane = 30;                          // fromLane: the slot's number
+    int channels = 4;                       // perDeviation: how many channels the row has
+    bool mpe = false;                       // perDeviation, by the rules of MPE: the row's first channel carries no notes, every note is alone on its channel
 
     /** How many channels the instrument uses, from its first one on. */
-    int numChannels() const     { return way == fixedChannels ? juce::jmax (1, (int) deviations.size()) : 1; }
+    int numChannels() const
+    {
+        return way == fixedChannels ? juce::jmax (1, (int) deviations.size()) : way == perDeviation ? juce::jlimit (1, 16, channels) : 1;
+    }
     bool operator== (const PlayPitch& o) const
     {
         const auto same = [] (double a, double b) { return a - b < 1.0e-9 && b - a < 1.0e-9; };
         return way == o.way && same (bendRange, o.bendRange) && sendBendRange == o.sendBendRange && same (lead, o.lead)
-            && deviations == o.deviations && sendFixedBends == o.sendFixedBends && lane == o.lane;
+            && deviations == o.deviations && sendFixedBends == o.sendFixedBends && lane == o.lane && channels == o.channels && mpe == o.mpe;
     }
     bool operator!= (const PlayPitch& o) const  { return ! (*this == o); }
 };

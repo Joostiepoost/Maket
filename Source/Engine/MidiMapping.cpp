@@ -148,6 +148,17 @@ namespace
     const char* const glideTooWide = "glide wider than the bend range";
     const char* const noSuchChannel = "no channel with this deviation";
     const char* const glideOnFixed = "a glide is not played on fixed channels";
+    const char* const noFreeChannel = "no free channel for this deviation";
+    const char* const noFreeForGlide = "no free channel for this glide";
+    const char* const moreThanChannels = "more notes at once than channels";
+
+    /** Stage 8b.2: a row of channels that the notes of one instrument share. */
+    struct Row
+    {
+        juce::String port;
+        int channel = 1;
+        PlayPitch pitch;
+    };
 
     /** The ranges the curves of a roll are read by. */
     struct Ranges
@@ -239,9 +250,17 @@ namespace
     }
 
     /** The notes of one voice, by its destination. */
-    void addNotesOf (std::vector<PlayNote>& notes, const Roll& roll, int v, const juce::String& port, int channel, const PlayPitch& pitch, const Ranges& ranges)
+    void addNotesOf (std::vector<PlayNote>& notes, std::vector<Row>& rows, const Roll& roll, int v, const juce::String& port, int channel, const PlayPitch& pitch, const Ranges& ranges)
     {
         const auto& voice = roll.voices[(size_t) v];
+        // Stage 8b.2: every voice of one instrument shares its row.
+        int row = -1;
+        if (pitch.way == PlayPitch::perDeviation)
+        {
+            for (size_t i = 0; i < rows.size() && row < 0; ++i)
+                if (rows[i].port == port && rows[i].channel == channel && rows[i].pitch == pitch) row = (int) i;
+            if (row < 0) { rows.push_back ({ port, channel, pitch }); row = (int) rows.size() - 1; }
+        }
         for (size_t c = 0; c < voice.chords.size(); ++c)
         {
             const auto& chord = voice.chords[c];
@@ -259,7 +278,9 @@ namespace
                 n.velocity = juce::jlimit (1, 127, note.velocity);
                 n.bendRange = pitch.bendRange;
                 n.lead = std::max (0.0, pitch.lead);
-                if (pitch.way == PlayPitch::oneChannel)         bendOnOneChannel (n, note, pitch);
+                n.way = pitch.way;
+                n.row = row;
+                if (pitch.way == PlayPitch::oneChannel || pitch.way == PlayPitch::perDeviation) bendOnOneChannel (n, note, pitch);     // (perDeviation: its channel follows, in `intoRows`)
                 else if (pitch.way == PlayPitch::fixedChannels) onFixedChannel (n, note, pitch, channel);
                 else if (pitch.way == PlayPitch::fromLane)      bendFromLane (n, note, pitch, roll);
                 if (const auto* slot = note.slot (2))
@@ -271,6 +292,89 @@ namespace
         }
     }
 
+    /** Stage 8b.2, way 3: every note of a row finds its channel, in the order the notes begin.
+          - A note that does not glide goes to a channel that is bent so that a key there gives its pitch, sounding or
+            not, as long as no gliding note has that channel to itself. Then no bend is needed.
+          - Else, and always for a gliding note, to a silent channel: the one that has been silent longest, so that
+            a tail still ringing is not bent. It is bent first; a gliding note keeps it to itself until it ends.
+          - Else it plays on the channel whose bend is nearest to what it needs, without its glide, and says why.
+        By the rules of MPE the row's first channel carries no notes and every note is alone on its channel. */
+    void intoRows (std::vector<PlayNote>& notes, const std::vector<Row>& rows)
+    {
+        struct Channel
+        {
+            bool bent = false;
+            double bend = 0.0;              // cents, as it stands after the last note there
+            double busyUntil = -1.0e18;     // the end of the last note that sounds there
+            double aloneUntil = -1.0e18;    // a gliding note (or, with MPE, any note) has it to itself until then
+        };
+        std::vector<std::vector<Channel>> all;
+        for (const auto& row : rows) all.emplace_back ((size_t) row.pitch.numChannels());
+
+        for (auto& n : notes)
+        {
+            if (n.row < 0 || n.row >= (int) rows.size()) continue;
+            const auto& row = rows[(size_t) n.row];
+            auto& channels = all[(size_t) n.row];
+            const bool mpe = row.pitch.mpe && channels.size() > 1;
+            const size_t first = mpe ? 1 : 0;
+            const bool moves = ! n.bendCurve.empty();
+            const double pitch = n.key * 100.0 + n.bend;        // where the note begins
+            const auto place = [&] (size_t index) { n.channel = juce::jlimit (1, 16, row.channel + (int) index); };
+
+            int chosen = -1;
+            if (! moves && ! mpe)
+                for (size_t i = first; i < channels.size() && chosen < 0; ++i)
+                {
+                    const auto& c = channels[i];
+                    if (! c.bent || c.aloneUntil > n.start + 1.0e-6) continue;
+                    const int key = keyOf (pitch - c.bend);
+                    if (std::abs (pitch - (key * 100.0 + c.bend)) <= 0.5) { chosen = (int) i; n.key = key; n.bend = c.bend; }
+                }
+            if (chosen < 0)
+            {
+                for (size_t i = first; i < channels.size(); ++i)
+                    if (channels[i].busyUntil <= n.start + 1.0e-6 && (chosen < 0 || channels[i].busyUntil < channels[(size_t) chosen].busyUntil - 1.0e-6))
+                        chosen = (int) i;
+                if (chosen >= 0)
+                {
+                    auto& c = channels[(size_t) chosen];
+                    c.bent = true;
+                    c.bend = moves ? n.bendCurve.back().value : n.bend;
+                    if (moves || mpe) c.aloneUntil = n.end;
+                }
+            }
+            if (chosen >= 0)
+            {
+                auto& c = channels[(size_t) chosen];
+                c.busyUntil = std::max (c.busyUntil, n.end);
+                place ((size_t) chosen);
+                continue;
+            }
+
+            // No channel: the nearest one, as it is bent. (One that a gliding note has to itself only when there is no other.)
+            double nearest = 1.0e18;
+            for (int pass = 0; pass < 2 && chosen < 0; ++pass)
+                for (size_t i = first; i < channels.size(); ++i)
+                {
+                    const auto& c = channels[i];
+                    if (pass == 0 && ! mpe && c.aloneUntil > n.start + 1.0e-6) continue;
+                    const int key = keyOf (pitch - c.bend);
+                    const double error = std::abs (pitch - (key * 100.0 + c.bend));
+                    if (error < nearest - 1.0e-6) { nearest = error; chosen = (int) i; }
+                }
+            if (chosen < 0) chosen = (int) first;
+            auto& c = channels[(size_t) chosen];
+            n.key = keyOf (pitch - c.bend);
+            n.hasBend = false;
+            n.bend = 0.0;
+            n.bendCurve.clear();
+            n.remark = moves ? noFreeForGlide : mpe ? moreThanChannels : noFreeChannel;
+            c.busyUntil = std::max (c.busyUntil, n.end);
+            place ((size_t) chosen);
+        }
+    }
+
     /** Way 2: notes that sound together on a channel share its bend. The note that was there first is bent to the
         newer one's; the newer one too when the first glides on, or when they begin together. */
     void markSharedBends (std::vector<PlayNote>& notes)
@@ -279,7 +383,7 @@ namespace
         for (size_t b = 0; b < notes.size(); ++b)
         {
             auto& newer = notes[b];
-            if (! newer.hasBend) continue;
+            if (! newer.hasBend || newer.way != PlayPitch::oneChannel) continue;       // (by hand, nothing is marked; in a row, a channel's notes agree)
             sounding.erase (std::remove_if (sounding.begin(), sounding.end(), [&] (size_t a) { return notes[a].end <= newer.start + 1.0e-6; }), sounding.end());
             for (size_t a : sounding)
             {
@@ -304,14 +408,16 @@ namespace
 std::vector<PlayNote> notesOf (const Roll& roll)
 {
     std::vector<PlayNote> notes;
+    std::vector<Row> rows;
     const Ranges ranges (roll);
     for (size_t v = 0; v < roll.voices.size(); ++v)
     {
         const auto& voice = roll.voices[v];
         if (voice.playPort.isEmpty() || voice.playChannel < 1 || voice.playChannel > 16) continue;
-        addNotesOf (notes, roll, (int) v, voice.playPort, voice.playChannel, voice.playPitch, ranges);
+        addNotesOf (notes, rows, roll, (int) v, voice.playPort, voice.playChannel, voice.playPitch, ranges);
     }
     inOrder (notes);
+    intoRows (notes, rows);
     markSharedBends (notes);
     return notes;
 }
@@ -319,6 +425,7 @@ std::vector<PlayNote> notesOf (const Roll& roll)
 std::vector<Remark> remarksOf (const Roll& roll, const Destinations& byInstrument)
 {
     std::vector<PlayNote> notes;
+    std::vector<Row> rows;
     const Ranges ranges (roll);
     const auto engines = slots::enginesOf (roll);
     for (size_t v = 0; v < roll.voices.size() && v < engines.size(); ++v)
@@ -326,9 +433,10 @@ std::vector<Remark> remarksOf (const Roll& roll, const Destinations& byInstrumen
         if (engines[v] != playing::VoiceEngine::midi) continue;
         const auto found = byInstrument.find (roll.voices[v].playsOn());
         if (found == byInstrument.end() || ! found->second.isSet() || found->second.pitch.way == PlayPitch::nearestKey) continue;
-        addNotesOf (notes, roll, (int) v, found->second.port, found->second.channel, found->second.pitch, ranges);
+        addNotesOf (notes, rows, roll, (int) v, found->second.port, found->second.channel, found->second.pitch, ranges);
     }
     inOrder (notes);
+    intoRows (notes, rows);
     markSharedBends (notes);
     std::vector<Remark> remarks;
     for (const auto& n : notes)
@@ -360,11 +468,26 @@ std::vector<TimedMidi> setupOf (const Roll& roll)
     {
         if (voice.playPort.isEmpty() || voice.playChannel < 1 || voice.playChannel > 16 || voice.numNotes() == 0) continue;
         const auto& pitch = voice.playPitch;
+        const bool mpe = pitch.way == PlayPitch::perDeviation && pitch.mpe && pitch.numChannels() > 1;
         for (int i = 0; i < pitch.numChannels(); ++i)
         {
             const int channel = voice.playChannel + i;
             if (! fresh (voice.playPort, channel)) continue;
             const auto send = [&] (const juce::MidiMessage& m) { messages.push_back ({ 0.0, voice.playPort, m }); };
+            if (mpe && i == 0)
+            {
+                // Stage 8b.2: the row's first channel says how many channels for notes follow it (MPE's registered
+                // parameter 6); it carries no notes, so it gets no bend range of its own.
+                if (pitch.sendBendRange)
+                {
+                    send (juce::MidiMessage::controllerEvent (channel, 101, 0));
+                    send (juce::MidiMessage::controllerEvent (channel, 100, 6));
+                    send (juce::MidiMessage::controllerEvent (channel, 6, juce::jlimit (1, 15, pitch.numChannels() - 1)));
+                    send (juce::MidiMessage::controllerEvent (channel, 101, 127));
+                    send (juce::MidiMessage::controllerEvent (channel, 100, 127));
+                }
+                continue;
+            }
             if (pitch.way != PlayPitch::nearestKey && pitch.sendBendRange)
             {
                 // The registered parameter 0: the bend range, in semitones and cents; then no parameter chosen.
