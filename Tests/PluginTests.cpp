@@ -257,24 +257,42 @@ void testPlugins (const juce::File& work)
         transport.setPlugins (&rack);
         transport.setSynthOffset (91.0);
         juce::String problem;
+        const double askedAt = juce::Time::getMillisecondCounterHiRes();
         const bool began = transport.play (0.0, 442.0, problem);
-        const bool shared = transport.numMidiMessages() == 4 && rack.numWaiting() == 2 && ports.numWaiting() + ports.numSent() == 2;
+        // The send thread takes a message out of what waits a moment before it counts it as sent: the two numbers are
+        // read until they add up (15 Dec 2026, after one failure of this row on Joost's Mac that could not be repeated).
+        int waitingAndSent = 0;
+        for (int tries = 0; tries < 200; ++tries)
+        {
+            waitingAndSent = ports.numWaiting() + ports.numSent();
+            if (waitingAndSent == 2) break;
+            juce::Thread::sleep (1);
+        }
+        const int handedOver = transport.numMidiMessages(), forRack = rack.numWaiting();
+        const bool shared = handedOver == 4 && forRack == 2 && waitingAndSent == 2;
         // The note-on is heard 91 ms after the moment the ePlayer's commands of the roll's start are due.
         const double heard = transport.clockStartOfPlay() + 91.0;
         rack.render (nullptr, nullptr, 480, heard - 10.0);
         const bool notYet = strings->got.isEmpty();
         rack.render (nullptr, nullptr, 480, heard);
         const bool onTime = strings->got == juce::StringArray { "1/0 note on 60 90 ch 1" };
+        const auto gotAtStart = strings->got;
         strings->got.clear();
         transport.stop();
         rack.render (nullptr, nullptr, 480, heard + 10.0);
-        const bool stopped = rack.numWaiting() == 0 && ports.numWaiting() == 0
+        const int rackAfterStop = rack.numWaiting(), portsAfterStop = ports.numWaiting();
+        const bool stopped = rackAfterStop == 0 && portsAfterStop == 0
                              && strings->got.size() >= 1 && strings->got[strings->got.size() - 1].endsWith ("all notes off ch 1") && strings->got[0].startsWith ("2/0 ");
         checkRow (began && shared && notYet && onTime && stopped,
                   "A roll with one instrument on a plugin and one on a port: the transport hands the plugin's notes to the rack and the port's to the send thread. "
                   "The plugin's note-on is heard exactly the \"Synth timing\" delay (here 91 ms) after the moment the roll's start is due at the ePlayer, as a note of the synth is; "
                   "Stop takes back what waited for both and gives the plugin \"all notes off\" in its next block");
-        if (! (began && onTime && stopped)) line ("| (the plugin got: " + strings->got.joinIntoString ("; ") + " / " + problem + ") | |");
+        // Every part by itself, so that a failure says which.
+        if (! (began && shared && notYet && onTime && stopped))
+            line ("| (began " + juce::String ((int) began) + (problem.isNotEmpty() ? " \"" + problem + "\"" : juce::String()) + "; messages handed over " + juce::String (handedOver) + " (4), for the rack " + juce::String (forRack)
+                  + " (2), for the port waiting and sent " + juce::String (waitingAndSent) + " (2), refused " + juce::String (ports.numRefused()) + "; nothing before its time " + juce::String ((int) notYet)
+                  + "; at its time: " + gotAtStart.joinIntoString ("; ") + "; after Stop the rack holds " + juce::String (rackAfterStop) + " and the port " + juce::String (portsAfterStop)
+                  + ", the plugin got: " + strings->got.joinIntoString ("; ") + "; " + juce::String (juce::Time::getMillisecondCounterHiRes() - askedAt, 1) + " ms from Play to here) | |");
     }
 
     // --- The guard: what a start finds after a crash ---

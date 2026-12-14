@@ -2551,6 +2551,10 @@ Slot 1 of a note on an instrument on VSTi/MIDI now does something: it holds a **
 
 Tried here on the virtual screen: the list in the panel, "Add a name…" with its box, the project's file, the names offered in slot 1's window, the words above the notes and the mark. In code (section 41): what is sent, when, and on which channels. Not tried here: any sound, changing a line, the cross, the lead's menu and "Take the list of another instrument…" by hand (each is checked in code through the project).
 
+### One failing check on Joost's Mac after 8c.2 (14 Dec, late)
+
+One of 462 checks failed once on Joost's Mac: section 38, "A roll with one instrument on a plugin and one on a port…". It did not fail here, in five more runs on a busy machine, with either compiler, or under the memory checker, and the code it tests was not touched by 8c.2. What I can see in the check itself: it read two counters of the MIDI send thread one after the other (what waits, what was sent) at the moment that thread may be moving a message from the one to the other, so the sum can be off for an instant. Whether that is what happened is not known. The check now waits for the two to add up, and when it fails it writes every one of its parts into the report, so a second failure says which part it was.
+
 ## The repository
 
 ```
