@@ -2545,15 +2545,21 @@ Slot 1 of a note on an instrument on VSTi/MIDI now does something: it holds a **
 
 ### Testing stage 8c.2
 
-1. `git pull`, then `./build.sh` and `./build.sh tests`; the tests should end with "All 462 checks passed"; please push the report. Section 41 is new.
+1. `git pull`, then `./build.sh` and `./build.sh tests`; the tests should end with "All 463 checks passed" (462 until the fault below was put right); please push the report. Section 41 is new.
 2. The project `Temp/written by Maket/Exact pitch by Maket` has a seventh voice, "keyswitches" (channel 8 of "Maket 1"), with the names arco, pizz and trem in its list and in its notes; its last note says "flautando", which is not in the list, and carries the mark.
 3. The checklist "Stage 8c.2" in the Claude doc "Maket — step 8: plugins and MIDI, sign-off checklists".
 
 Tried here on the virtual screen: the list in the panel, "Add a name…" with its box, the project's file, the names offered in slot 1's window, the words above the notes and the mark. In code (section 41): what is sent, when, and on which channels. Not tried here: any sound, changing a line, the cross, the lead's menu and "Take the list of another instrument…" by hand (each is checked in code through the project).
 
-### One failing check on Joost's Mac after 8c.2 (14 Dec, late)
+### One failing check on Joost's Mac after 8c.2, and its cause (14 Dec, late)
 
-One of 462 checks failed once on Joost's Mac: section 38, "A roll with one instrument on a plugin and one on a port…". It did not fail here, in five more runs on a busy machine, with either compiler, or under the memory checker, and the code it tests was not touched by 8c.2. What I can see in the check itself: it read two counters of the MIDI send thread one after the other (what waits, what was sent) at the moment that thread may be moving a message from the one to the other, so the sum can be off for an instant. Whether that is what happened is not known. The check now waits for the two to add up, and when it fails it writes every one of its parts into the report, so a second failure says which part it was.
+One of 462 checks failed on Joost's Mac, every time he ran the tests: section 38, "A roll with one instrument on a plugin and one on a port…". It did not fail here. My first reading (the check reading two counters of the send thread at a bad moment) was wrong; his report, with every part of the row written out, showed the real cause.
+
+**The fault, in Maket since stage 8a:** a message "for now" to a plugin (what Stop sends: the note-offs and "all notes off"; and "no bend" when an instrument's way changes) is given the time 0, so that it comes before everything that waits. Its place in the audio block was worked out from the distance between that time and the clock, which counts the milliseconds since the computer started. That distance was turned into a whole number before it was limited to the block, and it did not fit: for about 12 of every 25 hours since the Mac started, the message landed on the block's last sample in place of its first, and so after any note of that block. In use that means a Stop reaching a plugin up to one audio block late (some 5 to 10 ms) during those hours. It never showed here because the cloud machine is started fresh for every session, and it had passed on the Mac in five stages because of the hour at which the tests happened to run.
+
+**Put right:** the place is limited to the block first (`Source/Engine/PluginRack.cpp`). A new check in section 38 plays a message for now with the clock at 10 minutes, 17 hours, 30 hours and 40 days after the start; run against the old code it fails at 17 hours and at 40 days, as on the Mac. 463 checks. The synth and the soundfont player work in clock times throughout and have no such step.
+
+The row that failed keeps the two changes made while looking: it waits for the send thread's counters to add up, and a failure writes every part of the row into the report.
 
 ## The repository
 

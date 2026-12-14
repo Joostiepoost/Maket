@@ -236,6 +236,31 @@ void testPlugins (const juce::File& work)
         if (! (placed && parts)) line ("| (strings got: " + strings->got.joinIntoString ("; ") + " / keys got: " + keys->got.joinIntoString ("; ") + ") | |");
     }
 
+    // --- A message "for now", whatever the clock reads ---
+    {
+        // The clock counts the ms since the computer started. A message for now, and one whose time has long passed,
+        // land on the next block's first sample after 10 minutes, after 17 hours, after 30 hours and after 40 days alike.
+        bool first = true;
+        juce::StringArray seen;
+        const auto on = [] (int key) { return juce::MidiMessage::noteOn (1, key, (juce::uint8) 100); };
+        for (double clock : { 600000.0, 60000000.0, 108000000.0, 3456000000.0 })
+        {
+            maket::PluginRack rack;
+            auto strings = std::make_shared<MadeUp>();
+            rack.prepare (48000.0, 480);
+            rack.set ("strings", strings);
+            rack.sendNow (to ("strings", 123.0, juce::MidiMessage::allNotesOff (1)));
+            rack.addMidi ({ to ("strings", clock - 5000.0, on (60)), to ("strings", clock + 2.5, on (62)) }, 7);
+            rack.render (nullptr, nullptr, 480, clock);
+            seen.add (strings->got.joinIntoString ("; "));
+            first = first && strings->got == juce::StringArray { "0/0 all notes off ch 1", "0/0 note on 60 100 ch 1", "0/120 note on 62 100 ch 1" };
+        }
+        checkRow (first,
+                  "A message for now (a Stop) and a message whose time has passed land on the next block's first sample whatever the clock reads: "
+                  "10 minutes, 17 hours, 30 hours or 40 days after the computer started. (Until 14 Dec 2026 such a message landed on the block's last sample for half of every 25 hours.)");
+        if (! first) line ("| (got: " + seen.joinIntoString (" / ") + ") | |");
+    }
+
     // --- The transport: a plugin's messages go to the rack, with the delay of Maket's own sound ---
     {
         maket::PluginRack rack;

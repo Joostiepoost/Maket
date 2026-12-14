@@ -192,7 +192,12 @@ void PluginRack::renderPart (float* left, float* right, int numSamples, double c
     while (! waiting.empty() && waiting.begin()->first < blockEnd)
     {
         auto node = waiting.extract (waiting.begin());
-        const int sample = juce::jlimit (0, numSamples - 1, (int) std::lround ((node.key() - clockOfFirstSample) * sampleRate / 1000.0));
+        // Its place is limited to the block before it is made a whole number. A message "for now" has the time 0, and
+        // the clock counts the ms since the computer started: turned into a whole number first, that distance did
+        // not fit, and for half of every 25 hours such a message landed on the block's last sample in place of its
+        // first (found on Joost's Mac, 14 Dec 2026).
+        const double place = (node.key() - clockOfFirstSample) * sampleRate / 1000.0;
+        const int sample = place <= 0.0 ? 0 : place >= (double) (numSamples - 1) ? numSamples - 1 : (int) std::lround (place);
         if (auto* s = slot (node.mapped().instrument)) s->midi.addEvent (node.mapped().message, sample);
         else ++dropped;
         if (spent.size() < spent.capacity()) spent.push_back (std::move (node));     // freed outside the audio thread
