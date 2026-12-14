@@ -123,10 +123,14 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
                         PlayRoute route;
                         route.slot = (int) r.getProperty ("slot", 0);
                         const auto goesTo = r.getProperty ("goesTo", "nothing").toString();
-                        route.kind = goesTo == "controller" ? PlayRoute::controller : goesTo == "pressure" ? PlayRoute::pressure : PlayRoute::nothing;
+                        route.kind = goesTo == "controller" ? PlayRoute::controller : goesTo == "pressure" ? PlayRoute::pressure : goesTo == "dial" ? PlayRoute::dial : PlayRoute::nothing;
+                        route.dialId = r.getProperty ("dial", "").toString();                   // stage 8c.3
+                        route.dialName = r.getProperty ("dialName", "").toString();
+                        if (route.kind == PlayRoute::dial && route.dialId.isEmpty()) route.kind = PlayRoute::nothing;
                         route.number = juce::jlimit (0, 127, (int) r.getProperty ("number", 1));
                         route.from = juce::jlimit (0.0, 127.0, (double) r.getProperty ("from", 0.0));
                         route.to = juce::jlimit (0.0, 127.0, (double) r.getProperty ("to", 127.0));
+                        if (route.kind == PlayRoute::dial) { route.from = juce::jmin (100.0, route.from); route.to = juce::jmin (100.0, route.to); }
                         if (route.slot >= 2 && route.slot <= slots::Plan::lastSlot && ! (route.kind == PlayRoute::controller && midi::isReservedController (route.number)))
                             one.routes.push_back (route);
                     }
@@ -724,7 +728,13 @@ juce::Result Project::setInstrumentRoute (const juce::String& name, const PlayRo
     const auto lanes = plan.freeNumbers();
     if (route.slot != 2 && route.slot != 3 && std::find (lanes.begin(), lanes.end(), route.slot) == lanes.end())
         return juce::Result::fail ("Slot " + juce::String (route.slot) + " holds no curve: the curves are in slots 2 and 3 and in the lanes.");
-    if (route.kind < PlayRoute::nothing || route.kind > PlayRoute::pressure) return juce::Result::fail ("A curve goes to nothing, to a controller or to the channel's pressure.");
+    if (route.kind < PlayRoute::nothing || route.kind > PlayRoute::dial) return juce::Result::fail ("A curve goes to nothing, to a controller, to the channel's pressure or to a dial of the plugin.");
+    if (route.kind == PlayRoute::dial)          // stage 8c.3
+    {
+        if (! midi::isPluginPort (throughOf (*one))) return juce::Result::fail ("\"" + one->name + "\" plays through no plugin: only a plugin has dials.");
+        if (route.dialId.isEmpty()) return juce::Result::fail ("Which dial of the plugin?");
+        if (route.from > 100.0 || route.to > 100.0) return juce::Result::fail ("For a dial, \"from\" and \"to\" are per cent of its travel: 0 to 100.");
+    }
     if (route.kind == PlayRoute::controller)
     {
         if (route.number < 0 || route.number > 127) return juce::Result::fail ("A controller's number is from 0 to 127.");
@@ -945,8 +955,9 @@ juce::Result Project::writeProjectFile() const
             {
                 auto* r = new juce::DynamicObject();
                 r->setProperty ("slot", route.slot);
-                r->setProperty ("goesTo", route.kind == PlayRoute::controller ? "controller" : route.kind == PlayRoute::pressure ? "pressure" : "nothing");
+                r->setProperty ("goesTo", route.kind == PlayRoute::controller ? "controller" : route.kind == PlayRoute::pressure ? "pressure" : route.kind == PlayRoute::dial ? "dial" : "nothing");
                 if (route.kind == PlayRoute::controller) r->setProperty ("number", route.number);
+                if (route.kind == PlayRoute::dial) { r->setProperty ("dial", route.dialId); r->setProperty ("dialName", route.dialName); }
                 r->setProperty ("from", route.from);
                 r->setProperty ("to", route.to);
                 routes.add (juce::var (r));

@@ -6,6 +6,7 @@
 #include "TestReport.h"
 #include "../Source/Engine/MidiMapping.h"
 #include "../Source/Engine/Playing.h"
+#include "../Source/Engine/PluginRack.h"
 #include "../Source/Engine/SurfaceNotes.h"
 #include "../Source/Engine/Transport.h"
 #include "../Source/Model/CurveEdit.h"
@@ -769,6 +770,80 @@ void testRoutes (const juce::File& work)
                   + " bend " + juce::String ((int) bendWins) + " channel " + juce::String ((int) onItsChannel) + " listed " + juce::String ((int) listed) + " / " + inWords (perNote).joinIntoString ("; ").substring (0, 300) + ") | |");
     }
 
+    // --- Stage 8c.3: a dial of the plugin ---
+    {
+        const auto toDial = [&route] (int slot, const juce::String& id, double from = 0.0, double to = 100.0)
+        {
+            auto r = route (slot, PlayRoute::dial, 1, from, to);
+            r.dialId = id;
+            r.dialName = "Cutoff";
+            return r;
+        };
+        Roll r = oneVoice ({ { 0.0, 6000.0, 1000.0 }, { 1500.0, 6000.0, 400.0 } });
+        maket::curves::setPoints (noteAt (r, 0, 0), 3, { { 0.0, 0.0, 0.0 }, { 1000.0, 1.0, 0.0 } });
+        maket::curves::setPoints (noteAt (r, 0, 0), 25, { { 0.0, 0.5, 0.0 } });
+        const auto plain = way (PlayPitch::nearestKey);
+        const auto port = maket::midi::pluginPort ("violin");
+        // Slot 3 turns the dial "cutoff" over 20 to 60 per cent of its travel; lane 25 sets the dial "res" once.
+        const auto turned = played (r, withRoutes (port, 1, plain, { toDial (3, "cutoff", 20.0, 60.0), toDial (25, "res") })).pass;
+        std::vector<double> cutoff, res;
+        bool inOrder = true, onlyWhileItSounds = true, noControllers = true;
+        double lastTime = -1.0;
+        for (const auto& m : turned)
+        {
+            if (m.isDial())
+            {
+                (m.dial == "cutoff" ? cutoff : res).push_back (m.value);
+                inOrder = inOrder && m.time >= lastTime && m.port == port;
+                onlyWhileItSounds = onlyWhileItSounds && m.time <= 1000.5;
+                lastTime = m.time;
+            }
+            else if (m.message.isController()) noControllers = false;
+        }
+        bool rises = cutoff.size() > 50 && std::abs (cutoff.front() - 0.2) < 1.0e-6 && std::abs (cutoff.back() - 0.6) < 1.0e-6;
+        for (size_t i = 1; i < cutoff.size(); ++i) rises = rises && cutoff[i] > cutoff[i - 1];
+        const bool once = res.size() == 1 && std::abs (res[0] - 0.5) < 1.0e-6;
+        // The same routes on a MIDI port: a port has no dials, nothing is sent for them.
+        bool anyOnPort = false;
+        for (const auto& m : played (r, withRoutes ("Maket 1", 1, plain, { toDial (3, "cutoff"), toDial (25, "res") })).pass) anyOnPort = anyOnPort || m.isDial() || m.message.isController();
+
+        // The rack sets the dial before the block in which its moment lies, and gives the instrument the block's MIDI as before.
+        struct WithDials : maket::HostedInstrument
+        {
+            juce::StringArray got;
+            int block = 0;
+            void prepare (double, int) override {}
+            void process (juce::AudioBuffer<float>&, juce::MidiBuffer& midi) override
+            {
+                for (const auto meta : midi) got.add (juce::String (block) + ": " + maket::midi::inWords (meta.getMessage()));
+                ++block;
+            }
+            void setDial (const juce::String& id, float value) override     { got.add (juce::String (block) + ": dial " + id + " " + juce::String (value, 2)); }
+        };
+        maket::PluginRack rack;
+        auto violin = std::make_shared<WithDials>();
+        rack.prepare (48000.0, 480);
+        rack.set ("violin", violin);
+        TimedMidi first, second;
+        first.time = 5000002.0; first.port = port; first.dial = "cutoff"; first.value = 0.25;
+        second.time = 5000012.0; second.port = port; second.dial = "cutoff"; second.value = 0.75;
+        rack.addMidi ({ first, TimedMidi (5000003.0, port, juce::MidiMessage::noteOn (1, 60, (juce::uint8) 90)), second }, 5);
+        rack.render (nullptr, nullptr, 480, 5000000.0);
+        rack.render (nullptr, nullptr, 480, 5000010.0);
+        const bool inRack = violin->got == juce::StringArray { "0: dial cutoff 0.25", "0: note on 60 90 ch 1", "1: dial cutoff 0.75" } && rack.numWaiting() == 0;
+        // A stop takes back the dial's settings that still wait, as it does the notes.
+        rack.addMidi ({ second }, 5);
+        rack.clearWaiting (5);
+        const bool takenBack = rack.numWaiting() == 0;
+
+        checkRow (rises && once && inOrder && onlyWhileItSounds && noControllers && ! anyOnPort && inRack && takenBack,
+                  "Stage 8c.3: a curve can go to a dial of the plugin itself, by the plugin's own name for that dial. It is read on the same grid as a controller and is a part of the dial's travel: "
+                  "a rising curve in slot 3, from 20 to 60 per cent, turns the dial from 0.2 to 0.6, each value once; one point sets a dial once; nothing is sent after the note. "
+                  "On a MIDI port such a route sends nothing: only a plugin has dials. The rack sets a dial before the block in which its moment lies and passes the block's notes on as before; a stop takes back the settings that still wait");
+        if (! (rises && once && inRack)) line ("| (got: " + juce::String ((int) cutoff.size()) + " values, first " + juce::String (cutoff.empty() ? -1.0 : cutoff.front(), 3) + " last " + juce::String (cutoff.empty() ? -1.0 : cutoff.back(), 3)
+                                               + "; res " + juce::String ((int) res.size()) + "; rack: " + violin->got.joinIntoString ("; ") + ") | |");
+    }
+
     // --- The project keeps the routes ---
     {
         const auto folder = work.getChildFile ("Project with routes");
@@ -798,12 +873,28 @@ void testRoutes (const juce::File& work)
         maket::Project again;
         juce::StringArray said;
         const bool back = ok && maket::Project::open (folder, again, said).wasOk() && again.midiDestinations() == project.midiDestinations() && again.midiDestinations().at ("violin").routes.size() == 2;
+        // Stage 8c.3: a dial only for an instrument that plays through a plugin; its from and to are per cent.
+        auto cutoff = route (26, PlayRoute::dial, 1, 0.0, 100.0);
+        cutoff.dialId = "cutoff";
+        cutoff.dialName = "Cutoff";
+        auto tooFar = cutoff;
+        tooFar.to = 127.0;
+        auto nameless = cutoff;
+        nameless.dialId.clear();
+        const bool onPort = ok && project.setInstrumentRoute ("violin", cutoff).failed();
+        const bool onPlugin = ok && project.setInstrumentPlugin ("violin", "Some Player", "VST3", "<PLUGIN/>").wasOk() && project.setInstrumentRoute ("violin", tooFar).failed()
+                              && project.setInstrumentRoute ("violin", nameless).failed() && project.setInstrumentRoute ("violin", cutoff).wasOk();
+        maket::Project withDial;
+        const bool dialBack = onPlugin && maket::Project::open (folder, withDial, said).wasOk() && withDial.midiDestinations() == project.midiDestinations()
+                              && withDial.midiDestinations().at ("violin").routes.back().dialName == "Cutoff" && withDial.midiDestinations().at ("violin").routes.back().kind == PlayRoute::dial
+                              && project.setInstrumentRoute ("violin", maket::midi::ruleFor (26)).wasOk();
+        ok = ok && onPort && onPlugin && dialBack;
         // A lane back to nothing is the rule: nothing is kept for it.
         const bool away = ok && project.setInstrumentRoute ("violin", maket::midi::ruleFor (25)).wasOk() && project.midiDestinations().at ("violin").routes.size() == 1;
         checkRow (ok && none && kept && refused && back && away,
                   "The project keeps, per instrument on VSTi/MIDI, the slots that do not follow the rule: here slot 3 to the channel's pressure and lane 25 to controller 74 between 20 and 110. "
                   "A slot set to what the rule says anyway is not kept. Refused: a slot that holds no curve (1, 20), a controller that is not for curves or does not exist, a \"to\" beyond 127. "
-                  "The routes are back after the project is opened again, and a lane set back to nothing is forgotten");
+                  "The routes are back after the project is opened again, and a lane set back to nothing is forgotten. A dial of the plugin (stage 8c.3) is refused for an instrument on a port, taken for one with a plugin, with its from and to in per cent, and kept the same way");
         folder.deleteRecursively();
     }
     line();

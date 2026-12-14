@@ -94,7 +94,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 8b.1 | Exact pitch through a plugin or a port, chosen per instrument: a bend before each note on one channel (glides as a moving bend), a row of fixed channels with their deviations, or the bend written by hand in a lane; a mark on notes that cannot be played as written | tested 14 Dec |
 | 8b.2 | Exact pitch, second part: a row of channels in which every note finds a channel with its deviation and a glide has one to itself; the same by the rules of MPE | tested 14 Dec |
 | 8c.1 | The routing table of the curves: each curve slot of an instrument on VSTi/MIDI goes to a controller, to the channel's pressure or to nothing, with a from and a to | tested 14 Dec |
-| 8c.2 | What slot 1 sends on VSTi/MIDI: a name, and a list per instrument that says what the name sends just before the note (a keyswitch by its MIDI note number, a program change, a bank, a controller); it lasts until another name | built 14 Dec |
+| 8c.2 | What slot 1 sends on VSTi/MIDI: a name, and a list per instrument that says what the name sends just before the note (a keyswitch by its MIDI note number, a program change, a bank, a controller); it lasts until another name | tested 15 Dec |
+| 8c.3 | A curve can go to a dial of the plugin itself: picked from the plugin's list, or learnt by turning the dial in the plugin's window | built 15 Dec |
 | 8 | Plugins and MIDI: MIDI ports (8d) and plugins inside Maket (8a) are built; then exact pitch (8b), the routing table (8c), the closing test (8e) | under way |
 | 9 | BPF snippets: curve editor, curves on the surface, baking into slots | |
 | 10 | Edition: editing commands and scripting | |
@@ -2560,6 +2561,34 @@ One of 462 checks failed on Joost's Mac, every time he ran the tests: section 38
 **Put right:** the place is limited to the block first (`Source/Engine/PluginRack.cpp`). A new check in section 38 plays a message for now with the clock at 10 minutes, 17 hours, 30 hours and 40 days after the start; run against the old code it fails at 17 hours and at 40 days, as on the Mac. 463 checks. The synth and the soundfont player work in clock times throughout and have no such step.
 
 The row that failed keeps the two changes made while looking: it waits for the send thread's counters to add up, and a failure writes every part of the row into the report.
+
+### After the test of 8c.2 (15 Dec)
+
+All rows he tried are OK on Joost's Mac, with 463 checks after the fault of the plugin rack was put right. A keyswitch let go half-way is long enough for now (he tests it further in the coming days); velocity 100, program numbers as written, the mark on older rolls and the line "Not as written" are fine. Keyswitches that read a velocity wait for a library that has them.
+
+## Using stage 8c.3
+
+In the panel "The curves of …" on the Instruments page, the menu of where a slot goes has two more lines for an instrument that plays through a plugin (its own, or another instrument's):
+
+- **A dial of the plugin**: the list of the dials the plugin lets a host turn, by the names the plugin gives them. A plugin with many dials shows them in groups of 40.
+- **A dial of the plugin: turn it in the plugin's window…**: the plugin's window opens, the line says "turn a dial in the plugin's window…", and the first dial you move there is taken. Click the line again to give up.
+
+Then:
+
+- The line reads: the plugin's dial "Cutoff", 0 to 100 %. **From and to** are per cent of the dial's travel: "20 60" a part of it, "100 0" upside down.
+- While a note with a curve in that slot sounds, the dial follows the curve, read every 10 ms and set before the audio block in which that moment lies. A note without a curve leaves the dial where it is. After Stop it stays where it was.
+- A dial belongs to the plugin, not to a channel: where several notes sound together (a row, MPE), the last curve to speak wins. For something per note use a controller or the pressure.
+- The plugin's window shows the dial moving only if the plugin redraws for changes from outside; most do.
+- An instrument on a MIDI port has no dials: the two lines are not offered there, and such a route sends nothing.
+- If the plugin is not loaded the list is empty and the menu says so. A route to a dial that the plugin does not have (another plugin was chosen since) does nothing.
+- A plugin often lists a dial "Bypass" among its own: it is the plugin's, and silences it.
+
+### Testing stage 8c.3
+
+1. `git pull`, then `./build.sh` and `./build.sh tests`; the tests should end with "All 464 checks passed"; please push the report. Section 40 has one new row.
+2. The checklist "Stage 8c.3" in the Claude doc "Maket — step 8: plugins and MIDI, sign-off checklists".
+
+Tried here on the virtual screen with the test instrument: the list of its dials in the menu, choosing one, the line and its "0 to 100 %", the project's file; and a play of a note whose curve goes to the dial: the plugin's kept settings differ after no play, after 1.3 seconds and after the whole curve, so the dial was turned. In code (section 40): the settings a curve makes and what the rack does with them. Not tried here: turning a dial in a plugin's window to have it taken (the test instrument's window cannot be driven on the virtual screen), Audio Units, and any sound.
 
 ## The repository
 

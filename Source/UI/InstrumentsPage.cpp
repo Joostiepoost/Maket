@@ -39,8 +39,46 @@ void InstrumentsPage::timerCallback()
 {
     const bool busy = (lookingProgress && lookingProgress().isNotEmpty()) || (pluginsLoading && pluginsLoading());
     updatePluginButtons();
+    // Stage 8c.3: a dial that was turned in the plugin's window becomes the place the waiting curve goes to.
+    if (learningFor.isNotEmpty() && takeTurnedDial)
+        if (const auto turned = takeTurnedDial (learningThrough); turned.first.isNotEmpty())
+        {
+            auto route = learningRoute;
+            const auto instrument = learningFor;
+            const bool wasDial = route.kind == maket::PlayRoute::dial;
+            route.kind = maket::PlayRoute::dial;
+            route.dialId = turned.first;
+            route.dialName = turned.second;
+            if (! wasDial) { route.from = 0.0; route.to = 100.0; }
+            stopLearning();
+            if (auto* p = project ? project() : nullptr)
+                done (p->setInstrumentRoute (instrument, route), "Slot " + juce::String (route.slot) + " of \"" + instrument + "\" turns the plugin's dial \"" + route.dialName + "\". From the next Play.");
+        }
     repaint();
-    if (! busy) stopTimer();
+    if (! busy && learningFor.isEmpty()) stopTimer();
+}
+
+void InstrumentsPage::startLearning (const maket::PlayRoute& route)
+{
+    const auto* r = chosenRow();
+    if (r == nullptr) return;
+    stopLearning();
+    learningFor = r->name;
+    learningThrough = r->plugin.isNotEmpty() ? r->name : r->pluginOf;
+    learningRoute = route;
+    if (listenForDial) listenForDial (learningThrough, true);
+    if (showPluginWindow) showPluginWindow (learningThrough);
+    notice = "Turn the dial you mean in the plugin's window: slot " + juce::String (route.slot) + " of \"" + learningFor + "\" will go to it.";
+    noticeIsProblem = false;
+    startTimer (150);
+    repaint();
+}
+
+void InstrumentsPage::stopLearning()
+{
+    if (learningFor.isNotEmpty() && listenForDial) listenForDial (learningThrough, false);
+    learningFor.clear();
+    learningThrough.clear();
 }
 
 juce::Rectangle<int> InstrumentsPage::pluginsLine() const
@@ -354,12 +392,15 @@ void InstrumentsPage::paint (juce::Graphics& g)
             const auto& route = shown[(size_t) line];
             const bool isBend = r->pitch.way == maket::PlayPitch::fromLane && r->pitch.lane == route.slot;
             put (routeSlot, "Slot " + juce::String (route.slot) + (route.slot > 3 ? " (lane)" : ""), Theme::text);
-            if (isBend)                                                 put (routeGoesTo, "the bend (see \"Exact pitch\")", Theme::textMuted);
+            if (learningFor == r->name && learningRoute.slot == route.slot)
+                put (routeGoesTo, juce::String::fromUTF8 ("turn a dial in the plugin's window\xe2\x80\xa6 (click here to give up)"), Theme::accent);
+            else if (isBend)                                            put (routeGoesTo, "the bend (see \"Exact pitch\")", Theme::textMuted);
             else if (route.kind == maket::PlayRoute::controller)        put (routeGoesTo, "controller " + juce::String (route.number) + controllerName (route.number), Theme::text);
             else if (route.kind == maket::PlayRoute::pressure)          put (routeGoesTo, "the channel's pressure", Theme::text);
+            else if (route.kind == maket::PlayRoute::dial)              put (routeGoesTo, "the plugin's dial \"" + route.dialName + "\"", Theme::text);       // stage 8c.3
             else                                                        put (routeGoesTo, "nothing", Theme::textMuted);
             if (! isBend && route.kind != maket::PlayRoute::nothing)
-                put (routeRange, juce::String (juce::roundToInt (route.from)) + " to " + juce::String (juce::roundToInt (route.to)), Theme::text);
+                put (routeRange, juce::String (juce::roundToInt (route.from)) + " to " + juce::String (juce::roundToInt (route.to)) + (route.kind == maket::PlayRoute::dial ? " %" : ""), Theme::text);
             if (route.slot > 3) put (routeTakeAway, juce::String::fromUTF8 ("\xc3\x97"), Theme::textMuted);
         }
     }
@@ -471,6 +512,13 @@ void InstrumentsPage::mouseDown (const juce::MouseEvent& e)
             }
             const auto& route = shown[(size_t) line];
             if (r->pitch.way == maket::PlayPitch::fromLane && r->pitch.lane == route.slot) continue;
+            if (routeCell (line, routeGoesTo).contains (e.getPosition()) && learningFor == r->name && learningRoute.slot == route.slot)
+            {
+                stopLearning();
+                notice = "No dial was taken: slot " + juce::String (route.slot) + " goes where it went.";
+                repaint();
+                return;
+            }
             if (routeCell (line, routeGoesTo).contains (e.getPosition())) { askRouteGoesTo (line); return; }
             if (routeCell (line, routeRange).contains (e.getPosition()) && route.kind != maket::PlayRoute::nothing) { askRouteRange (line); return; }
             if (routeCell (line, routeTakeAway).contains (e.getPosition()) && route.slot > 3)
@@ -865,7 +913,10 @@ void InstrumentsPage::askRouteGoesTo (int line)
     if (p == nullptr || r == nullptr || line < 0 || line >= (int) shown.size()) return;
     const auto route = shown[(size_t) line];
     const auto instrument = r->name;
-    enum { toNothing = 1, toPressure, toAnother, toRule, controllerBase = 1000 };
+    enum { toNothing = 1, toPressure, toAnother, toRule, toLearn, controllerBase = 1000, dialBase = 2000 };
+    // Stage 8c.3: the dials of the plugin it plays through (its own, or its owner's), when that plugin is loaded.
+    const auto through = r->plugin.isNotEmpty() ? r->name : r->pluginOf;
+    const auto dials = through.isNotEmpty() && pluginDials ? pluginDials (through) : std::vector<std::pair<juce::String, juce::String>>();
     juce::PopupMenu menu;
     menu.addSectionHeader ("Slot " + juce::String (route.slot) + " of \"" + instrument + "\" goes to");
     for (int number : { 1, 2, 7, 11, 74 })
@@ -873,6 +924,26 @@ void InstrumentsPage::askRouteGoesTo (int line)
     const bool other = route.kind == maket::PlayRoute::controller && route.number != 1 && route.number != 2 && route.number != 7 && route.number != 11 && route.number != 74;
     menu.addItem (toAnother, other ? "Controller " + juce::String (route.number) + juce::String::fromUTF8 (": another\xe2\x80\xa6") : juce::String::fromUTF8 ("Another controller\xe2\x80\xa6"), true, other);
     menu.addItem (toPressure, "The channel's pressure (aftertouch; MPE's pressure)", true, route.kind == maket::PlayRoute::pressure);
+    if (through.isNotEmpty())
+    {
+        menu.addSeparator();
+        juce::PopupMenu ofDials;
+        const int perPage = 40;
+        for (int from = 0; from < (int) dials.size(); from += perPage)
+        {
+            juce::PopupMenu page;
+            auto& into = (int) dials.size() > perPage ? page : ofDials;
+            for (int i = from; i < juce::jmin ((int) dials.size(), from + perPage); ++i)
+                into.addItem (dialBase + i, dials[(size_t) i].second.isNotEmpty() ? dials[(size_t) i].second : dials[(size_t) i].first, true,
+                              route.kind == maket::PlayRoute::dial && route.dialId == dials[(size_t) i].first);
+            if ((int) dials.size() > perPage)
+                ofDials.addSubMenu (juce::String (from + 1) + " to " + juce::String (juce::jmin ((int) dials.size(), from + perPage)) + ": " + dials[(size_t) from].second + juce::String::fromUTF8 ("\xe2\x80\xa6"), page);
+        }
+        menu.addSubMenu (route.kind == maket::PlayRoute::dial ? "A dial of the plugin: \"" + route.dialName + "\"" : juce::String ("A dial of the plugin"), ofDials, ! dials.empty(), nullptr, route.kind == maket::PlayRoute::dial);
+        menu.addItem (toLearn, juce::String::fromUTF8 ("A dial of the plugin: turn it in the plugin's window\xe2\x80\xa6"), ! dials.empty());
+        if (dials.empty()) menu.addItem (9999, "(the plugin is not loaded, or shows no dials)", false);
+        menu.addSeparator();
+    }
     menu.addItem (toNothing, "Nothing: the curve is not sent", true, route.kind == maket::PlayRoute::nothing);
     if (route.slot <= 3)
     {
@@ -880,10 +951,22 @@ void InstrumentsPage::askRouteGoesTo (int line)
         menu.addItem (toRule, "As a rule: controller " + juce::String (maket::midi::ruleFor (route.slot).number) + ", 0 to 127", true, route == maket::midi::ruleFor (route.slot));
     }
     juce::Component::SafePointer<InstrumentsPage> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (routeCell (line, routeGoesTo))), [safe, p, route, instrument] (int picked)
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (routeCell (line, routeGoesTo))), [safe, p, route, instrument, dials] (int picked)
     {
         if (safe == nullptr || picked == 0) return;
         auto now = route;
+        // From a dial to anything else, and back, the range starts whole again: a dial is counted in per cent, the rest to 127.
+        if (route.kind == maket::PlayRoute::dial && picked != toLearn && picked < dialBase) { now.from = 0.0; now.to = 127.0; now.dialId.clear(); now.dialName.clear(); }
+        if (picked == toLearn) { safe->startLearning (route); return; }
+        if (picked >= dialBase && picked < dialBase + (int) dials.size())
+        {
+            if (route.kind != maket::PlayRoute::dial) { now.from = 0.0; now.to = 100.0; }
+            now.kind = maket::PlayRoute::dial;
+            now.dialId = dials[(size_t) (picked - dialBase)].first;
+            now.dialName = dials[(size_t) (picked - dialBase)].second;
+            safe->done (p->setInstrumentRoute (instrument, now), "Slot " + juce::String (route.slot) + " of \"" + instrument + "\" turns the plugin's dial \"" + now.dialName + "\". From the next Play.");
+            return;
+        }
         const auto slot = "Slot " + juce::String (route.slot) + " of \"" + instrument + "\" ";
         const juce::String next = " From the next Play.";
         if (picked == toRule)
@@ -900,7 +983,7 @@ void InstrumentsPage::askRouteGoesTo (int line)
             now.kind = maket::PlayRoute::pressure;
             safe->done (p->setInstrumentRoute (instrument, now), slot + "goes to the channel's pressure." + next);
         }
-        else if (picked >= controllerBase)
+        else if (picked >= controllerBase && picked < dialBase)
         {
             now.kind = maket::PlayRoute::controller;
             now.number = picked - controllerBase;
@@ -932,7 +1015,9 @@ void InstrumentsPage::askRouteRange (int line)
     const auto instrument = r->name;
     saidAfterAsk = "The curve of slot " + juce::String (route.slot) + " of \"" + instrument + "\" has its new range. From the next Play.";
     ask ("From and to, for slot " + juce::String (route.slot),
-         "What the bottom and the top of the curve become, each 0 to 127, with a space between: \"0 127\" is the whole range, \"40 100\" a part of it, \"127 0\" upside down.",
+         route.kind == maket::PlayRoute::dial
+             ? juce::String ("What the bottom and the top of the curve become, in per cent of the dial's travel, with a space between: \"0 100\" is the whole travel, \"20 60\" a part of it, \"100 0\" upside down.")
+             : juce::String ("What the bottom and the top of the curve become, each 0 to 127, with a space between: \"0 127\" is the whole range, \"40 100\" a part of it, \"127 0\" upside down."),
          juce::String (juce::roundToInt (route.from)) + " " + juce::String (juce::roundToInt (route.to)), [p, route, instrument] (const juce::String& typed)
          {
              juce::StringArray words;

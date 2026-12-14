@@ -85,7 +85,7 @@ struct PlayNote
     juce::String port;
     int channel = 1;
     int key = 60, velocity = 100;
-    struct Curve { int controller = 1; std::vector<CurvePoint> points; };
+    struct Curve { int controller = 1; std::vector<CurvePoint> points; juce::String dial; };     // (stage 8c.3: `dial` not empty: a dial of the plugin in place of a controller)
     std::vector<Curve> curves;
 
     // Stage 8b.1: the bend that makes the pitch exact.
@@ -149,6 +149,14 @@ struct TimedMidi
     double time = 0.0;
     juce::String port;
     juce::MidiMessage message;
+    // Stage 8c.3: with `dial` not empty this is no MIDI at all: a dial of the plugin behind `port` is set to `value`
+    // (0 to 1 of its travel). Only a plugin has dials: a MIDI port lets such a one pass.
+    juce::String dial;
+    double value = 0.0;
+
+    TimedMidi() = default;
+    TimedMidi (double itsTime, const juce::String& itsPort, const juce::MidiMessage& itsMessage) : time (itsTime), port (itsPort), message (itsMessage) {}
+    bool isDial() const     { return dial.isNotEmpty(); }
 };
 
 /** The notes of every voice of the roll that has a destination, in order of their start. The roll is one made

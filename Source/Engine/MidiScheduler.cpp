@@ -69,6 +69,7 @@ void MidiScheduler::clear (int tag)
 
 void MidiScheduler::sendNow (const midi::TimedMidi& m)
 {
+    if (m.isDial()) return;         // stage 8c.3: a MIDI port has no dials
     bool ok = false;
     {
         const juce::ScopedLock sl (sinkLock);

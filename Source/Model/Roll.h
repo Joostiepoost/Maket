@@ -115,16 +115,18 @@ struct PlayPitch
 /** Stage 8c.1, for playing only: where a curve slot of a VSTi/MIDI voice goes. From the project's instrument. */
 struct PlayRoute
 {
-    enum Kind { nothing = 0, controller, pressure };
+    enum Kind { nothing = 0, controller, pressure, dial };
     int slot = 0;
     int kind = nothing;
     int number = 1;                     // controller: its number
-    double from = 0.0, to = 127.0;      // what the bottom and the top of the curve become, 0 to 127
+    double from = 0.0, to = 127.0;      // what the bottom and the top of the curve become: 0 to 127; for a dial 0 to 100 (per cent of its travel)
+    juce::String dialId, dialName;      // stage 8c.3, dial: the plugin's own name for one of its dials, and the name it shows
 
     bool operator== (const PlayRoute& o) const
     {
         const auto same = [] (double a, double b) { return a - b < 1.0e-9 && b - a < 1.0e-9; };
-        return slot == o.slot && kind == o.kind && (kind != controller || number == o.number) && same (from, o.from) && same (to, o.to);
+        return slot == o.slot && kind == o.kind && (kind != controller || number == o.number) && (kind != dial || (dialId == o.dialId && dialName == o.dialName))
+            && same (from, o.from) && same (to, o.to);
     }
     bool operator!= (const PlayRoute& o) const  { return ! (*this == o); }
 };

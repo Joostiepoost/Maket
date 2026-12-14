@@ -112,7 +112,7 @@ void PluginRack::addMidi (const std::vector<midi::TimedMidi>& messages, int tag)
     // The nodes are made before the lock is taken: the audio thread waits for the linking in only.
     Waiting fresh;
     for (const auto& m : messages)
-        fresh.insert (fresh.end(), { m.time, Event { midi::instrumentOfPluginPort (m.port), m.message, tag } });
+        fresh.insert (fresh.end(), { m.time, Event { midi::instrumentOfPluginPort (m.port), m.message, tag, m.dial, (float) m.value } });
     const juce::ScopedLock sl (lock);
     while (! fresh.empty())
     {
@@ -126,7 +126,7 @@ void PluginRack::sendNow (const midi::TimedMidi& message)
     auto now = message;
     now.time = 0.0;         // before anything that waits: the next block's first sample
     Waiting fresh;
-    fresh.insert ({ now.time, Event { midi::instrumentOfPluginPort (now.port), now.message, -1 } });
+    fresh.insert ({ now.time, Event { midi::instrumentOfPluginPort (now.port), now.message, -1, now.dial, (float) now.value } });
     const juce::ScopedLock sl (lock);
     auto node = fresh.extract (fresh.begin());
     waiting.insert (waiting.upper_bound (node.key()), std::move (node));
@@ -198,7 +198,12 @@ void PluginRack::renderPart (float* left, float* right, int numSamples, double c
         // first (found on Joost's Mac, 14 Dec 2026).
         const double place = (node.key() - clockOfFirstSample) * sampleRate / 1000.0;
         const int sample = place <= 0.0 ? 0 : place >= (double) (numSamples - 1) ? numSamples - 1 : (int) std::lround (place);
-        if (auto* s = slot (node.mapped().instrument)) s->midi.addEvent (node.mapped().message, sample);
+        if (auto* s = slot (node.mapped().instrument))
+        {
+            // Stage 8c.3: a dial is set before the block is worked out (in the block where its moment lies).
+            if (node.mapped().dial.isNotEmpty()) { if (s->instrument != nullptr) s->instrument->setDial (node.mapped().dial, node.mapped().value); }
+            else                                 s->midi.addEvent (node.mapped().message, sample);
+        }
         else ++dropped;
         if (spent.size() < spent.capacity()) spent.push_back (std::move (node));     // freed outside the audio thread
     }

@@ -80,6 +80,9 @@ MainComponent::MainComponent()
                 return told;
             };
             utilities->instruments().showPluginWindow = [this] (const juce::String& instrument) { pluginHost.showWindow (instrument); };
+            utilities->instruments().pluginDials = [this] (const juce::String& instrument) { return pluginHost.dialsOf (instrument); };                 // stage 8c.3
+            utilities->instruments().listenForDial = [this] (const juce::String& instrument, bool on) { pluginHost.listenForDial (instrument, on); };
+            utilities->instruments().takeTurnedDial = [this] (const juce::String& instrument) { return pluginHost.takeTurnedDial (instrument); };
             utilities->instruments().sendMidiNow = [this] (const std::vector<maket::midi::TimedMidi>& messages)        // stage 8b.1
             {
                 for (const auto& m : messages)

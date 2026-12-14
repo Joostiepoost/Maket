@@ -57,6 +57,11 @@ public:
     std::function<void()> loadHeldPlugins;
     /** A plugin is being loaded. */
     std::function<bool()> pluginsLoading;
+    /** Stage 8c.3: the dials of the plugin an instrument plays through (its own, or its owner's), and the listening
+        for one that is turned in the plugin's window. */
+    std::function<std::vector<std::pair<juce::String, juce::String>> (const juce::String& instrument)> pluginDials;
+    std::function<void (const juce::String& instrument, bool on)> listenForDial;
+    std::function<std::pair<juce::String, juce::String> (const juce::String& instrument)> takeTurnedDial;
     /** Stage 8b.1: sends these messages at once, each to its port or plugin ("no bend" when an instrument's way of getting the pitch changes). */
     std::function<void (const std::vector<maket::midi::TimedMidi>&)> sendMidiNow;
 
@@ -86,6 +91,12 @@ private:
     void askRouteGoesTo (int line);
     void askRouteRange (int line);
     void askRouteLane();
+    // Stage 8c.3: while a dial is waited for, turned in the plugin's window.
+    juce::String learningFor;           // the instrument whose route waits; empty: none
+    juce::String learningThrough;       // the instrument that owns the plugin
+    maket::PlayRoute learningRoute;
+    void startLearning (const maket::PlayRoute& route);
+    void stopLearning();
 
     // Stage 8c.2: what the names in slot 1 send, for the same instrument, under its curves.
     enum SoundColumn { soundName = 0, soundSends, soundTakeAway };

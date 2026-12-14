@@ -422,9 +422,11 @@ namespace
                     if (const auto* slot = note.slot (one.route.slot))
                         if (auto points = pointsOf (slot->content, one.low, one.high); ! points.empty())
                         {
-                            // The curve's bottom and top become the route's "from" and "to".
-                            for (auto& point : points) point.value = juce::jlimit (0.0, 1.0, (one.route.from + point.value * (one.route.to - one.route.from)) / 127.0);
-                            n.curves.push_back ({ one.route.kind == PlayRoute::pressure ? pressureCurve : one.route.number, std::move (points) });
+                            // The curve's bottom and top become the route's "from" and "to" (of 127; for a dial of 100).
+                            const bool toDial = one.route.kind == PlayRoute::dial;
+                            if (toDial && (! isPluginPort (port) || one.route.dialId.isEmpty())) continue;       // only a plugin has dials
+                            for (auto& point : points) point.value = juce::jlimit (0.0, 1.0, (one.route.from + point.value * (one.route.to - one.route.from)) / (toDial ? 100.0 : 127.0));
+                            n.curves.push_back ({ one.route.kind == PlayRoute::pressure ? pressureCurve : one.route.number, std::move (points), toDial ? one.route.dialId : juce::String() });
                         }
                 if (n.remark.isEmpty()) n.remark = unknown;
                 notes.push_back (std::move (n));
@@ -705,6 +707,27 @@ std::vector<TimedMidi> messagesForPass (const std::vector<PlayNote>& notes, doub
         all.push_back ({ cut.off, offs, { cut.off, n.port, juce::MidiMessage::noteOff (n.channel, n.key) } });
         for (const auto& curve : n.curves)
         {
+            if (curve.dial.isNotEmpty())
+            {
+                // Stage 8c.3: a dial of the plugin, on the same grid, as a part of its travel.
+                const auto turned = [&] (double time)
+                {
+                    TimedMidi m;
+                    m.time = time;
+                    m.port = n.port;
+                    m.dial = curve.dial;
+                    m.value = juce::jlimit (0.0, 1.0, curveAt (curve.points, time - n.start));
+                    return m;
+                };
+                all.push_back ({ cut.on, controllers, turned (cut.on) });
+                if (curve.points.size() > 1)
+                {
+                    for (double k = std::floor ((cut.on - n.start) / step) + 1.0; n.start + k * step < cut.off; k += 1.0)
+                        all.push_back ({ n.start + k * step, controllers, turned (n.start + k * step) });
+                    all.push_back ({ cut.off, lastValue, turned (cut.off) });
+                }
+                continue;
+            }
             const auto value = [&] (double time)
             {
                 const int seven = sevenBits (curveAt (curve.points, time - n.start));
@@ -750,8 +773,18 @@ std::vector<TimedMidi> messagesForPass (const std::vector<PlayNote>& notes, doub
     std::vector<TimedMidi> messages;
     messages.reserve (all.size());
     std::map<std::tuple<juce::String, int, int>, int> last;
+    std::map<std::pair<juce::String, juce::String>, int> dialsLast;
     for (auto& ranked : all)
     {
+        if (ranked.midi.isDial())       // (stage 8c.3: a dial only when it moves, counted in thousandths of its travel)
+        {
+            const int thousandths = (int) std::lround (ranked.midi.value * 1000.0);
+            const auto found = dialsLast.find ({ ranked.midi.port, ranked.midi.dial });
+            if (found != dialsLast.end() && found->second == thousandths) continue;
+            dialsLast[{ ranked.midi.port, ranked.midi.dial }] = thousandths;
+            messages.push_back (std::move (ranked.midi));
+            continue;
+        }
         const auto& m = ranked.midi.message;
         if (m.isController())
         {

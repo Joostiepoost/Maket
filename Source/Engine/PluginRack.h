@@ -40,6 +40,9 @@ public:
     /** One block: `midi` holds the messages of the block at their samples; the sound goes into `stereo` (two
         channels, as many samples as the block has), which arrives silent. */
     virtual void process (juce::AudioBuffer<float>& stereo, juce::MidiBuffer& midi) = 0;
+    /** Stage 8c.3: one of its dials is set, to a part of its travel (0 to 1), before the block that comes next. On the
+        audio thread. An instrument without such a dial lets it pass. */
+    virtual void setDial (const juce::String& /*id*/, float /*value*/) {}
 };
 
 class PluginRack
@@ -84,6 +87,8 @@ private:
         juce::String instrument;
         juce::MidiMessage message;
         int tag = 0;
+        juce::String dial;      // stage 8c.3: not empty: no MIDI, but this dial set to `value`
+        float value = 0.0f;
     };
     struct Slot
     {

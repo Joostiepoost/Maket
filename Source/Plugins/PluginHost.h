@@ -24,6 +24,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <map>
 #include <deque>
 #include <memory>
 #include <vector>
@@ -62,6 +63,14 @@ public:
 
     /** The plugin's own window, opened or brought to the front. */
     void showWindow (const juce::String& instrument);
+
+    /** Stage 8c.3. The dials of an instrument's plugin that a curve can turn: the plugin's own name for each, and the
+        name it shows. Empty while the plugin is not loaded. */
+    std::vector<std::pair<juce::String, juce::String>> dialsOf (const juce::String& instrument) const;
+    /** Starts (or ends) listening for a dial that is turned in the plugin's window; `takeTurnedDial` gives the one
+        that was turned, once, with an empty first name while there was none. */
+    void listenForDial (const juce::String& instrument, bool on);
+    std::pair<juce::String, juce::String> takeTurnedDial (const juce::String& instrument);
     /** A plugin that was switched off after a crash, or that failed, is tried again. */
     void tryAgain (maket::Project* project, const juce::String& instrument);
     /** An instrument got another name: its plugin stays as it is. To be called before the next `sync`. */

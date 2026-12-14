@@ -67,9 +67,49 @@ public:
     /** True once when something of the plugin changed since the last call (a dial, a preset). */
     bool takeTouched()      { return touched.exchange (false); }
 
+    // Stage 8c.3: the plugin's dials, for the curves.
+    static juce::String idOf (juce::AudioProcessorParameter& parameter)
+    {
+        if (auto* hosted = dynamic_cast<juce::HostedAudioProcessorParameter*> (&parameter)) return hosted->getParameterID();
+        return juce::String (parameter.getParameterIndex());
+    }
+
+    /** The dials the plugin lets a host turn, in its own order: its name for each, and the name it shows. */
+    std::vector<std::pair<juce::String, juce::String>> dials()
+    {
+        std::vector<std::pair<juce::String, juce::String>> all;
+        for (auto* parameter : plugin->getParameters())
+            if (parameter != nullptr && parameter->isAutomatable())
+                all.push_back ({ idOf (*parameter), parameter->getName (60).trim() });
+        return all;
+    }
+
+    /** On the audio thread, between two blocks. The dials are looked up once (`rememberDials`, when the plugin is loaded). */
+    void setDial (const juce::String& id, float value) override
+    {
+        const auto found = byId.find (id);
+        if (found != byId.end() && found->second != nullptr) found->second->setValue (juce::jlimit (0.0f, 1.0f, value));
+    }
+
+    void rememberDials()
+    {
+        const juce::ScopedLock sl (plugin->getCallbackLock());
+        byId.clear();
+        for (auto* parameter : plugin->getParameters())
+            if (parameter != nullptr) byId[idOf (*parameter)] = parameter;
+    }
+
+    /** The dial that was turned in the plugin's window since `listenForDial (true)`: its place in the plugin's list, or -1. */
+    void listenForDial (bool on)    { turned = -1; listening = on; }
+    int takeTurnedDial()            { return turned.exchange (-1); }
+
 private:
     // May be called from any thread: they only set a mark.
-    void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override        { touched = true; }
+    void audioProcessorParameterChanged (juce::AudioProcessor*, int index, float) override
+    {
+        touched = true;
+        if (listening) turned = index;
+    }
     void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&) override       { touched = true; }
 
     std::unique_ptr<juce::AudioPluginInstance> plugin;
@@ -77,6 +117,9 @@ private:
     int outputs = 2;
     bool prepared = false;
     std::atomic<bool> touched { false };
+    std::map<juce::String, juce::AudioProcessorParameter*> byId;       // stage 8c.3
+    std::atomic<bool> listening { false };
+    std::atomic<int> turned { -1 };
 };
 
 // --- A plugin's own window (after Trajet's) --------------------------------------
@@ -285,6 +328,7 @@ void PluginHost::loaded (const juce::String& instrument, const juce::String& des
     else
     {
         auto hosted = std::make_shared<Hosted> (std::move (instance));
+        hosted->rememberDials();        // stage 8c.3
         juce::MemoryBlock kept;
         if (item->stateFile.existsAsFile() && item->stateFile.loadFileAsData (kept) && kept.getSize() > 0) hosted->setSettings (kept);
         item->hosted = hosted;
@@ -365,6 +409,27 @@ bool PluginHost::anyLoading() const
     for (const auto& item : items)
         if (item->state == State::waiting || item->state == State::loading) return true;
     return false;
+}
+
+std::vector<std::pair<juce::String, juce::String>> PluginHost::dialsOf (const juce::String& instrument) const
+{
+    const auto* item = find (instrument);
+    return item != nullptr && item->hosted != nullptr ? item->hosted->dials() : std::vector<std::pair<juce::String, juce::String>>();
+}
+
+void PluginHost::listenForDial (const juce::String& instrument, bool on)
+{
+    if (auto* item = find (instrument); item != nullptr && item->hosted != nullptr) item->hosted->listenForDial (on);
+}
+
+std::pair<juce::String, juce::String> PluginHost::takeTurnedDial (const juce::String& instrument)
+{
+    auto* item = find (instrument);
+    if (item == nullptr || item->hosted == nullptr) return {};
+    const int index = item->hosted->takeTurnedDial();
+    auto& parameters = item->hosted->instance().getParameters();
+    if (index < 0 || index >= parameters.size() || parameters[index] == nullptr || ! parameters[index]->isAutomatable()) return {};
+    return { Hosted::idOf (*parameters[index]), parameters[index]->getName (60).trim() };
 }
 
 void PluginHost::showWindow (const juce::String& instrument)
