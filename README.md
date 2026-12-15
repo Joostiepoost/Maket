@@ -98,15 +98,16 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 8c.3 | A curve can go to a dial of the plugin itself: picked from the plugin's list, or learnt by turning the dial in the plugin's window | tested 15 Dec |
 | 8e | The closing test of step 8: a plugin plays quarter tones and a glide with two controller curves; a project to do it with; an instrument keeps its channel while it has no port | built 15 Dec |
 | 8 | Plugins and MIDI: MIDI ports (8d) and plugins inside Maket (8a) are built; then exact pitch (8b), the routing table (8c), the closing test (8e) | under way |
-| 9 | BPF snippets: curve editor, curves on the surface, baking into slots | |
-| 10 | Edition: editing commands and scripting | |
-| 11 | Quantize, musical time and MusicXML export: quantizer, engraved preview | |
-| 12 | Build surface, second part: containers and nesting, stretch, window, warp, transposition, voice map; a proportional ruler beside the time ruler, as in Projet | |
-| 13 | Render and freeze | |
-| 14 | Custom engine, interchange and sharing: playout over OSC, bach shelf, OpenMusic instances, SPEAR, MIDI files, a build for colleagues | |
-| 15 | Orchestra generator for conTimbre | |
+| 9 | Edition: editing commands and scripting | laid out for Joost's word |
+| 10 | Interchange and sharing: bach shelf, MIDI files, OpenMusic instances, SPEAR, a build for colleagues | laid out for Joost's word |
+| 11 | Quantize, musical time and MusicXML export: quantizer, engraved preview | laid out for Joost's word |
+| 12 | BPF snippets: curve editor, curves on the surface, baking into slots | |
+| 13 | Build surface, second part: containers and nesting, stretch, window, warp, transposition, voice map; a proportional ruler beside the time ruler, as in Projet | |
+| 14 | Render and freeze | |
+| 15 | Custom engine: playout over OSC | |
+| 16 | Orchestra generator for conTimbre | |
 
-The plan's steps 5 and 6 (the slots) were built inside step 4 and closed with it. The steps from 8 on are in the order Joost set on 13 Dec 2026; their numbers are new (see "The order of the steps from 13 Dec" below).
+The plan's steps 5 and 6 (the slots) were built inside step 4 and closed with it. The steps from 9 on are in the order Joost set on 15 Dec 2026; their numbers are new (see "The order of the steps from 15 Dec" below).
 
 ## Using stage 0a
 
@@ -2299,7 +2300,25 @@ Tried here: the checks with both compilers, and the closing project of step 7 ma
 
 All four rows OK; counting a first roll's conTimbre voices from 1 is right for the pieces Joost starts now, and Maket is used for new projects only. With it the sign-off doc of steps 4 to 7 is complete.
 
-## The order of the steps from 13 Dec
+## The order of the steps from 15 Dec
+
+On 15 Dec 2026, while testing stage 8e and starting a new piece in Maket, Joost changed the order once more: edition first, then interchange and sharing, then quantize; BPF snippets and the second part of the build surface follow. Nothing in the three steps that come first needs a step that now comes later. The custom engine, which shared a step with interchange and sharing, becomes a step of its own.
+
+| From 15 Dec | Step | From 13 to 15 Dec | Before 13 Dec |
+|---|---|---|---|
+| 8 | Plugins and MIDI | 8 | 8 |
+| 9 | Edition: editing commands and scripting | 10 | 16 |
+| 10 | Interchange and sharing | part of 14 | 15 and 17 |
+| 11 | Quantize, musical time and MusicXML export | 11 | 13 |
+| 12 | BPF snippets | 9 | 11 |
+| 13 | Build surface, second part, with a proportional ruler beside the time ruler, as in Projet | 12 | 9 |
+| 14 | Render and freeze | 13 | 10 |
+| 15 | Custom engine | part of 14 | 12 |
+| 16 | The conTimbre orchestra generator | 15 | 14 |
+
+Notes written from 13 to 15 Dec, the sign-off doc of step 8 among them, call BPF snippets step 9. The stages of steps 9, 10 and 11 are laid out in the proposal doc (section 17), with points for Joost's word; nothing of them is built before that.
+
+## The order of the steps from 13 Dec (replaced on 15 Dec)
 
 Joost uses Maket for his running composition work from 13 Dec 2026 and set the order of what is left by its use to him. The steps are numbered anew; older notes, sign-off docs and the build logs up to step 7 use the old numbers.
 
