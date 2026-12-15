@@ -1,6 +1,7 @@
 // EditionPanel.h — stage 9a: the panel beside the roll that lists the
 // Edition commands (Model/Edition), with the settings of the chosen one and
-// the button that applies it to what is selected.
+// the button that applies it to what is selected. Stage 9b: a seed with a
+// button for a new one, another slot to go to, and what Curve B holds.
 //
 // The panel knows nothing of the roll. The page that owns it tells it what
 // is selected (State) and is told when Apply is pressed; the command's
@@ -95,9 +96,10 @@ private:
     static constexpr int maxSettings = 3;
     juce::TextEditor fields[maxSettings];
     juce::ComboBox choices[maxSettings];
+    juce::TextButton seedButtons[maxSettings];          // "New", beside a seed
     juce::String fieldLabels[maxSettings], fieldSuffixes[maxSettings];
     int numSettings = 0;
-    juce::Rectangle<int> headerArea, aboutArea, slotLabelArea, settingAreas[maxSettings], actsOnArea, resultArea;
+    juce::Rectangle<int> headerArea, aboutArea, slotLabelArea, settingAreas[maxSettings], curveBArea, actsOnArea, resultArea;
     bool filling = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EditionPanel)

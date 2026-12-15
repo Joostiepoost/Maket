@@ -68,6 +68,15 @@ EditionPanel::EditionPanel()
         choices[i].setWantsKeyboardFocus (false);
         choices[i].onChange = [this, i] { if (! filling) takeField (i); };
         addChildComponent (choices[i]);
+        seedButtons[i].setButtonText ("New");
+        seedButtons[i].setTooltip ("Another seed: another throw of the dice. The same seed gives the same result again");
+        seedButtons[i].setWantsKeyboardFocus (false);
+        seedButtons[i].onClick = [this, i]
+        {
+            fields[i].setText (juce::String (juce::Random::getSystemRandom().nextInt (999999) + 1), false);
+            takeField (i);
+        };
+        addChildComponent (seedButtons[i]);
     }
     showSettings();
 }
@@ -108,7 +117,8 @@ void EditionPanel::setState (const State& s)
     slotBox.setEnabled (! state.slots.empty());
     filling = false;
 
-    asNewButton.setEnabled (state.canMakeSnippet);
+    const auto* chosenNow = maket::edition::find (chosen);
+    asNewButton.setEnabled (state.canMakeSnippet && ! (chosenNow != nullptr && chosenNow->needs == maket::edition::Command::readsOnly));
     asNewButton.setTooltip (state.canMakeSnippet ? "The snippet that is open stays as it is; the result goes into a new snippet beside it in the library"
                                                  : "A new snippet can be made in a project only: this roll was opened from a file outside any project");
     const auto* choice = slotChoice();
@@ -127,7 +137,7 @@ void EditionPanel::choose (const juce::String& commandId)
     auto& memory = maket::edition::memory();
     if (memory.last != chosen) { memory.last = chosen; memory.save(); }
     if (other) { result = {}; }
-    showSettings();
+    setState (state);           // (its settings, and what the tick and the button can do for this command)
     list.repaint();
     // The chosen row is brought into view.
     for (int r = 0; r < (int) list.rows.size(); ++r)
@@ -145,6 +155,7 @@ void EditionPanel::choose (const juce::String& commandId)
 
 void EditionPanel::showSettings()
 {
+    using Kind = maket::edition::Setting;
     const auto* command = maket::edition::find (chosen);
     numSettings = command != nullptr ? juce::jmin (maxSettings, (int) command->settings.size()) : 0;
     const auto values = command != nullptr ? maket::edition::memory().valuesOf (*command) : maket::edition::Values();
@@ -155,41 +166,63 @@ void EditionPanel::showSettings()
     {
         const bool used = i < numSettings;
         const auto* setting = used ? &command->settings[(size_t) i] : nullptr;
-        const bool isChoice = used && setting->kind == maket::edition::Setting::choice;
-        fields[i].setVisible (used && ! isChoice);
-        choices[i].setVisible (isChoice);
+        const bool isBox = used && (setting->kind == Kind::choice || setting->kind == Kind::slot);
+        fields[i].setVisible (used && ! isBox);
+        choices[i].setVisible (isBox);
+        seedButtons[i].setVisible (used && setting->kind == Kind::seed);
         fieldLabels[i] = used ? juce::String (setting->label) : juce::String();
         fieldSuffixes[i] = {};
         if (! used) continue;
         const double value = values.at (setting->id);
-        if (isChoice)
+        switch (setting->kind)
         {
-            choices[i].clear (juce::dontSendNotification);
-            const auto words = juce::StringArray::fromTokens (setting->choices, "|", "");
-            for (int w = 0; w < words.size(); ++w) choices[i].addItem (words[w], w + 1);
-            choices[i].setSelectedId (juce::roundToInt (value) + 1, juce::dontSendNotification);
-        }
-        else if (setting->kind == maket::edition::Setting::height)
-        {
-            // A place in the slot's range, shown as the slot shows its values (a percentage when no slot is chosen).
-            if (choice != nullptr)
+            case Kind::choice:
             {
-                fields[i].setText (plain (choice->unit.low + value * (choice->unit.high - choice->unit.low)), false);
-                fieldSuffixes[i] = choice->unit.suffix;
+                choices[i].clear (juce::dontSendNotification);
+                const auto words = juce::StringArray::fromTokens (setting->choices, "|", "");
+                for (int w = 0; w < words.size(); ++w) choices[i].addItem (words[w], w + 1);
+                choices[i].setSelectedId (juce::roundToInt (value) + 1, juce::dontSendNotification);
+                break;
             }
-            else
+            case Kind::slot:
             {
+                // The other curve slots of the selected notes' voices.
+                choices[i].clear (juce::dontSendNotification);
+                choices[i].setTextWhenNothingSelected ("to which slot?");
+                choices[i].setTextWhenNoChoicesAvailable ("no other curve slot");
+                for (const auto& other : state.slots)
+                    if (other.number != state.slot)
+                        choices[i].addItem ("to slot " + juce::String (other.number) + juce::String::fromUTF8 (" \xc2\xb7 ") + other.label, other.number);
+                choices[i].setSelectedId (juce::roundToInt (value), juce::dontSendNotification);
+                break;
+            }
+            case Kind::height:
+                // A place in the slot's range, shown as the slot shows its values (a percentage when no slot is chosen).
+                fields[i].setText (choice != nullptr ? plain (choice->unit.low + value * (choice->unit.high - choice->unit.low)) : plain (value * 100.0), false);
+                fieldSuffixes[i] = choice != nullptr ? choice->unit.suffix : juce::String ("%");
+                break;
+            case Kind::span:
+                // A distance in the slot's range, in the slot's numbers.
+                fields[i].setText (choice != nullptr ? plain (value * std::abs (choice->unit.high - choice->unit.low)) : plain (value * 100.0), false);
+                fieldSuffixes[i] = choice != nullptr ? choice->unit.suffix : juce::String ("%");
+                break;
+            case Kind::amount:
                 fields[i].setText (plain (value * 100.0), false);
                 fieldSuffixes[i] = "%";
-            }
+                break;
+            case Kind::steps:
+            case Kind::count:
+            case Kind::seed:
+                fields[i].setText (juce::String (juce::roundToInt (value)), false);
+                break;
         }
-        else fields[i].setText (juce::String (juce::roundToInt (value)), false);
     }
     filling = false;
 }
 
 void EditionPanel::takeField (int index)
 {
+    using Kind = maket::edition::Setting;
     const auto* command = maket::edition::find (chosen);
     if (filling || command == nullptr || index < 0 || index >= numSettings) return;
     const auto& setting = command->settings[(size_t) index];
@@ -198,16 +231,25 @@ void EditionPanel::takeField (int index)
     const double before = values.at (setting.id);
     double value = before;
 
-    if (setting.kind == maket::edition::Setting::choice)
+    if (setting.kind == Kind::choice)
         value = (double) juce::jmax (0, choices[index].getSelectedId() - 1);
+    else if (setting.kind == Kind::slot)
+        value = (double) choices[index].getSelectedId();
     else
     {
         const auto typed = fields[index].getText().trim().replaceCharacter (',', '.');
         const bool isNumber = typed.isNotEmpty() && typed.containsOnly ("0123456789.-+") && typed.containsAnyOf ("0123456789");
-        if (isNumber && setting.kind == maket::edition::Setting::steps) value = (double) typed.getIntValue();
-        else if (isNumber)
+        const auto* choice = slotChoice();
+        if (! isNumber) {}
+        else if (setting.kind == Kind::steps || setting.kind == Kind::count || setting.kind == Kind::seed) value = (double) typed.getIntValue();
+        else if (setting.kind == Kind::amount) value = typed.getDoubleValue() / 100.0;
+        else if (setting.kind == Kind::span)
         {
-            const auto* choice = slotChoice();
+            const double whole = choice != nullptr ? std::abs (choice->unit.high - choice->unit.low) : 100.0;
+            if (whole > 1.0e-12) value = std::abs (typed.getDoubleValue()) / whole;
+        }
+        else
+        {
             const double low = choice != nullptr ? choice->unit.low : 0.0, high = choice != nullptr ? choice->unit.high : 100.0;
             if (std::abs (high - low) > 1.0e-12) value = (typed.getDoubleValue() - low) / (high - low);
         }
@@ -236,12 +278,15 @@ void EditionPanel::setResult (const juce::String& text, bool isProblem)
 
 void EditionPanel::resized()
 {
+    const auto* command = maket::edition::find (chosen);
+    const bool showsCurveB = command != nullptr && command->needs != maket::edition::Command::nothing;
+
     auto area = getLocalBounds().withTrimmedLeft (1);
     headerArea = area.removeFromTop (30);
     closeButton.setBounds (headerArea.withTrimmedLeft (headerArea.getWidth() - 28).reduced (4, 5));
 
     // Everything under the list has a fixed height; the list takes what is left, and scrolls when that is not enough.
-    const int under = 92 + 30 + numSettings * 30 + 30 + 40 + 44 + 64;
+    const int under = 92 + 30 + numSettings * 30 + (showsCurveB ? 36 : 0) + 30 + 40 + 44 + 64;
     const int listHeight = juce::jlimit (juce::jmin (66, area.getHeight()), juce::jmax (66, (int) list.rows.size() * List::rowHeight + 4), juce::jmax (66, area.getHeight() - under));
     listView.setBounds (area.removeFromTop (listHeight).reduced (4, 0));
     list.setSize (listView.getMaximumVisibleWidth(), (int) list.rows.size() * List::rowHeight);
@@ -258,8 +303,13 @@ void EditionPanel::resized()
         row = area.removeFromTop (30).withTrimmedTop (3).withTrimmedBottom (3);
         settingAreas[i] = row;
         if (choices[i].isVisible()) { choices[i].setBounds (row); settingAreas[i] = {}; }      // a choice says itself what it is
-        else                        fields[i].setBounds (row.withTrimmedLeft (86).withWidth (78));
+        else
+        {
+            fields[i].setBounds (row.withTrimmedLeft (86).withWidth (78));
+            if (seedButtons[i].isVisible()) seedButtons[i].setBounds (row.withTrimmedLeft (86 + 78 + 6).withWidth (52));
+        }
     }
+    curveBArea = showsCurveB ? area.removeFromTop (36) : juce::Rectangle<int>();
     asNewButton.setBounds (area.removeFromTop (30).withTrimmedTop (3).withTrimmedBottom (3));
     applyButton.setBounds (area.removeFromTop (40).withTrimmedTop (6).withTrimmedBottom (4));
     actsOnArea = area.removeFromTop (44);
@@ -285,11 +335,8 @@ void EditionPanel::paint (juce::Graphics& g)
     g.setFont (Theme::font (14.0f, true));
     g.drawText (command->label, about.removeFromTop (20), juce::Justification::centredLeft, true);
     g.setColour (Theme::textMuted);
-    g.setFont (Theme::font (11.5f));
-    g.drawText (juce::String (command->module).isNotEmpty() ? "In ScAst: " + juce::String (command->module) : juce::String ("Not a module of ScAst"),
-                about.removeFromTop (15), juce::Justification::centredLeft, true);
     g.setFont (Theme::font (12.0f));
-    g.drawFittedText (command->help, about.withTrimmedTop (2), juce::Justification::topLeft, 3, 0.9f);
+    g.drawFittedText (command->help, about.withTrimmedTop (2), juce::Justification::topLeft, 4, 0.9f);
 
     g.setColour (Theme::text);
     g.setFont (Theme::font (13.0f));
@@ -301,6 +348,18 @@ void EditionPanel::paint (juce::Graphics& g)
         g.drawText (fieldLabels[i], settingAreas[i].withWidth (84), juce::Justification::centredLeft, true);
         g.setColour (Theme::textMuted);
         g.drawText (fieldSuffixes[i], settingAreas[i].withTrimmedLeft (86 + 78 + 6), juce::Justification::centredLeft, true);
+    }
+
+    if (! curveBArea.isEmpty())
+    {
+        // What Curve B holds.
+        const auto& memory = maket::edition::memory();
+        const auto points = (int) memory.curveB.size();
+        g.setColour (points > 0 ? Theme::text : Theme::textMuted);
+        g.setFont (Theme::font (12.0f));
+        g.drawFittedText (points > 0 ? "Curve B: " + juce::String (points) + (points == 1 ? " point" : " points") + (memory.curveBFrom.isNotEmpty() ? ", from " + memory.curveBFrom : juce::String())
+                                     : juce::String ("Curve B: none kept yet. Select a note and apply \"Keep as Curve B\"."),
+                          curveBArea, juce::Justification::topLeft, 2, 0.9f);
     }
 
     // What Apply would act on.

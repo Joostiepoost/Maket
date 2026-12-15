@@ -14,6 +14,7 @@
 #include "../Source/Model/RollEdit.h"
 #include "../Source/Model/RollExport.h"
 
+#include <algorithm>
 #include <cmath>
 #include <set>
 
@@ -112,8 +113,8 @@ void testEdition (const juce::File& work, const juce::File& temp)
         const bool given = keys.set ("edition.curve.reverseValues", maket::KeyChord::fromText ("alt+cmd+R")).wasOk()
                            && keys.get ("edition.curve.reverseValues").toText() == "alt+cmd+R"
                            && keys.set ("edition.curve.invert", maket::KeyChord::fromText ("cmd+R")).failed();
-        checkRow (whole && edition::commands().size() == 7 && own && given && edition::find ("curve.nothing") == nullptr,
-                  "Seven commands stand in one table, each with a name, a heading, the ScAst module it comes from and its settings. Each has an entry under Keys and mouse "
+        checkRow (whole && edition::commands().size() == 17 && own && given && edition::find ("curve.nothing") == nullptr,
+                  "The commands stand in one table (seventeen since stage 9b), each with a name, a heading, a word of help and its settings. Each has an entry under Keys and mouse "
                   "(heading \"Edition\"), without a key at first; the Edition panel has " + maket::KeyChord::fromText ("cmd+E").toDisplay() + " and \"again\" "
                   + maket::KeyChord::fromText ("cmd+R").toDisplay() + ", and no two keys of Maket clash. A command takes a key that is free and is refused one that is taken");
     }
@@ -194,7 +195,8 @@ void testEdition (const juce::File& work, const juce::File& temp)
         const auto scaled127 = edition::applyTo (command ("curve.scale"), { { "low", 0.25 }, { "high", 0.75 } }, in127, midi);
         const Row flat { { 0.0, 0.4, 0.0 }, { 1000.0, 0.4, 0.0 } };
         bool wasFlat = false;
-        const auto stays = edition::scale (flat, 0.0, 1.0, wasFlat);
+        const auto stays = edition::applyTo (command ("curve.scale"), {}, flat, frame);
+        edition::scale (flat, 0.4, 0.4, 0.0, 1.0, wasFlat);
         checkRow (sameNumbers (ys (scaled), { 0.25, 0.75, 0.25 + 0.5 * 32.0 / 127.0, 0.25 + 0.5 * 96.0 / 127.0, 0.25 + 0.5 * 64.0 / 127.0 })
                   && sameNumbers (xs (scaled), xs (curve)) && sameNumbers (slopes (scaled), slopes (curve))
                   && sameNumbers (ys (turnedRound), { 1.0, 0.5, 1.0 - 0.5 * 32.0 / 127.0, 1.0 - 0.5 * 96.0 / 127.0, 1.0 - 0.5 * 64.0 / 127.0 })
@@ -368,12 +370,13 @@ void testEdition (const juce::File& work, const juce::File& temp)
         const std::map<juce::String, edition::Values> settings { { "curve.scale", { { "low", 32.0 / 127.0 }, { "high", 96.0 / 127.0 } } } };
         for (const auto& c : edition::commands())
         {
+            if (! juce::String (c.id).startsWith ("curve.")) continue;         // (the commands on one curve alone)
             const auto found = settings.find (c.id);
             const auto result = edition::applyTo (c, found != settings.end() ? found->second : edition::Values(), curve, frame);
-            text << c.label << (juce::String (c.module).isNotEmpty() ? " (ScAst: " + juce::String (c.module) + ")" : juce::String (" (no module of ScAst)")) << ":\n    " << asScAst (result) << "\n\n";
+            text << c.label << ":\n    " << asScAst (result) << "\n\n";
         }
         const auto results = out.getChildFile ("Maket's results on the test curve.txt");
-        ok = ok && results.replaceWithText (text) && results.loadFileAsString().contains ("REV_Y") && results.loadFileAsString().contains ("(0 ms, 64.00, 0.00)");
+        ok = ok && results.replaceWithText (text) && results.loadFileAsString().contains ("Reverse the Values") && results.loadFileAsString().contains ("(0 ms, 64.00, 0.00)");
 
         // And a project to try the commands in: the curve in several notes, a note without one, a locked one.
         const auto tryFolder = out.getChildFile ("Edition project of 9a by Maket");
@@ -403,8 +406,301 @@ void testEdition (const juce::File& work, const juce::File& temp)
 
     folder.deleteRecursively();
     line();
-    line ("**What these checks do not show:** whether each command gives what its module gives in ScAst. \"Reverse the Values\" follows Joost's own script; "
-          "the others follow what the modules' names and their common skeleton say (one of time, value or bend is changed, the others are put back as they were). "
-          "The test beside ScAst, with the files above, settles it.");
+    line ("**Beside the patch.** The modules of EDITION were read from the ScAst patch on 15 Dec 2026 (`Max/ScAst patches`); section 44 has a check on what they do. "
+          "In short: `REV_Y` is \"Reverse the Values\" and `INVERT_Y` is \"Turn Upside Down\" within the whole range, exactly; `SCALE_Y` is \"Scale the Values\" "
+          "from the slot's whole range; `INVERT_X` mirrors the times, as \"Play the Curve Backwards\" does; `REV_X` and `ROT_X` turn and rotate the list of times "
+          "and pair it anew with the values, which gives the values turned or rotated with their bends. The commands on the spacing are Maket's own.");
+    line();
+}
+
+// --- Stage 9b ------------------------------------------------------------------------------
+
+void testEditionMore (const juce::File& work)
+{
+    line ("## 44. Edition: shuffle, repeat, thin, two curves, and from slot to slot (stage 9b)");
+    line();
+    line ("Ten more commands, on the test curve of section 43 (0, 127, 32, 96, 64 at 0, 100, 300, 700 and 1000 ms), and a check on what the modules of the ScAst patch do.");
+    line();
+    line ("| Check | Result |");
+    line ("|---|---|");
+
+    const Row curve = testCurve();
+    maket::curves::Frame frame;
+    frame.isCurve = true;
+    frame.xLow = 0.0;
+    frame.xHigh = 1000.0;
+    auto in127 = [] (const Row& r) { std::vector<double> v; for (const auto& p : r) v.push_back (p.y * 127.0); return v; };
+    auto sorted = [] (std::vector<double> v) { std::sort (v.begin(), v.end()); return v; };
+    auto distances = [] (const Row& r) { std::vector<double> v; for (size_t i = 1; i < r.size(); ++i) v.push_back (r[i].x - r[i - 1].x); return v; };
+
+    // --- What the modules of the patch do, beside Maket's commands ---
+    {
+        // The patch splits a curve into its times, values and bends, changes one of the three lists, and puts the points
+        // together again by their place in the lists. bach then has them in the order of their times.
+        auto together = [] (const std::vector<double>& x, const std::vector<double>& y, const std::vector<double>& bend)
+        {
+            Row r;
+            for (size_t i = 0; i < x.size(); ++i) r.push_back ({ x[i], y[i], bend[i] });
+            std::stable_sort (r.begin(), r.end(), [] (const Point& a, const Point& b) { return a.x < b.x; });
+            return r;
+        };
+        auto rotated = [] (std::vector<double> v, int shift) { std::rotate (v.begin(), v.begin() + shift, v.end()); return v; };     // bach.rot: to the left
+        const auto x = xs (curve), y = ys (curve), bend = slopes (curve);
+
+        const auto revY = together (x, turned (y), bend);
+        const auto revX = together (turned (x), y, bend);
+        const auto rotY = together (x, rotated (y, 1), bend);
+        const auto rotX = together (rotated (x, 1), y, bend);
+        auto mirroredTimes = x;
+        for (auto& t : mirroredTimes) t = 1000.0 - t;
+        const auto invX = together (mirroredTimes, y, bend);
+        auto upsideDown = y;
+        for (auto& value : upsideDown) value = 1.0 - value;
+        const auto invY = together (x, upsideDown, bend);
+        auto squeezed = y;
+        for (auto& value : squeezed) value = 0.25 + value * 0.5;        // bach.scale 0. 1. 0.25 0.75
+        const auto scaleY = together (x, squeezed, bend);
+
+        const auto back = edition::retrograde (curve, 0.0, 1000.0);
+        const bool ok = same (revY, edition::reverseValues (curve))
+                        && sameNumbers (ys (revX), ys (edition::reverseValues (curve))) && sameNumbers (xs (revX), x) && sameNumbers (slopes (revX), turned (bend))
+                        && same (rotY, edition::rotateValues (curve, 1))
+                        && sameNumbers (ys (rotX), ys (edition::rotateValues (curve, -1))) && sameNumbers (xs (rotX), x)
+                        && sameNumbers (xs (invX), xs (back)) && sameNumbers (ys (invX), ys (back)) && ! sameNumbers (slopes (invX), slopes (back))
+                        && same (invY, edition::applyTo (command ("curve.invert"), { { "within", 0.0 } }, curve, frame))
+                        && same (scaleY, edition::applyTo (command ("curve.scale"), { { "from", 1.0 }, { "low", 0.25 }, { "high", 0.75 } }, curve, frame));
+        checkRow (ok, "The modules as the patch wires them, worked out here on the test curve. `REV_Y` gives exactly \"Reverse the Values\", `ROT_Y` \"Rotate the Values\" "
+                      "(bach.rot turns to the left, as a positive number of steps does), `INVERT_Y` \"Turn Upside Down\" within the whole range, and `SCALE_Y` "
+                      "\"Scale the Values\" from the slot's whole range. `REV_X` and `ROT_X` give the values of \"Reverse the Values\" and of \"Rotate the Values\" by -1, "
+                      "at the same times, with the bends travelling along. `INVERT_X` gives the times and values of \"Play the Curve Backwards\"; "
+                      "the bends differ, since Maket hands each line's bend to the point it now leads to");
+    }
+
+    // --- Scale from the whole range ---
+    {
+        const Row narrow { { 0.0, 0.25, 0.0 }, { 400.0, 0.5, 0.3 }, { 1000.0, 0.75, 0.0 } };
+        const auto own = edition::applyTo (command ("curve.scale"), { { "from", 0.0 }, { "low", 0.0 }, { "high", 0.5 } }, narrow, frame);
+        const auto whole = edition::applyTo (command ("curve.scale"), { { "from", 1.0 }, { "low", 0.0 }, { "high", 0.5 } }, narrow, frame);
+        checkRow (sameNumbers (ys (own), { 0.0, 0.25, 0.5 }) && sameNumbers (ys (whole), { 0.125, 0.25, 0.375 })
+                  && edition::inWords (command ("curve.scale"), { { "from", 1.0 }, { "low", 0.25 }, { "high", 0.75 } }) == juce::String::fromUTF8 ("to 25 % \xe2\x80\xa6 75 %, from the slot's whole range")
+                  && near (edition::standardValues (command ("curve.scale")).at ("from"), 0.0),
+                  "\"Scale the Values\" has a choice: from the curve's own lowest and highest (the standard way, as in 9a), or from the slot's whole range (the patch's way). "
+                  "A curve from a quarter to three quarters of the range, scaled to the lower half: 0, a quarter, a half the first way; an eighth, a quarter, three eighths the second");
+    }
+
+    // --- Chance ---
+    {
+        bool ok = edition::shuffled (5, 1) == std::vector<int> ({ 2, 1, 4, 3, 0 }) && edition::shuffled (5, 2) == std::vector<int> ({ 1, 3, 4, 2, 0 })
+                  && edition::shuffled (4, 1) == std::vector<int> ({ 2, 0, 3, 1 }) && edition::shuffled (5, 1) == edition::shuffled (5, 1)
+                  && edition::shuffled (1, 9) == std::vector<int> ({ 0 }) && edition::shuffled (0, 9).empty();
+        const auto values = edition::applyTo (command ("curve.shuffleValues"), { { "seed", 1.0 } }, curve, frame);
+        edition::Extra second;
+        second.order = 1;
+        const auto other = edition::applyTo (command ("curve.shuffleValues"), { { "seed", 1.0 } }, curve, frame, second);
+        const auto spacing = edition::applyTo (command ("curve.shuffleSpacing"), { { "seed", 1.0 } }, curve, frame);
+        ok = ok && sameNumbers (in127 (values), { 32.0, 127.0, 64.0, 96.0, 0.0 }) && sameNumbers (xs (values), xs (curve)) && sameNumbers (slopes (values), slopes (curve))
+             && sameNumbers (in127 (other), { 64.0, 32.0, 96.0, 127.0, 0.0 })
+             && sameNumbers (xs (spacing), { 0.0, 400.0, 500.0, 800.0, 1000.0 }) && sameNumbers (ys (spacing), ys (curve))
+             && sameNumbers (sorted (distances (spacing)), sorted (distances (curve)))
+             && same (edition::applyTo (command ("curve.shuffleValues"), { { "seed", 1.0 } }, curve, frame), values)
+             && edition::inWords (command ("curve.shuffleValues"), { { "seed", 7.0 } }) == "seed 7";
+        checkRow (ok, "Chance comes from a seed, and the same seed gives the same result on every machine (the order of five things for seed 1 is 2, 1, 4, 3, 0 here, "
+                      "on the Mac and with both compilers). \"Shuffle the Values\" with seed 1: 32, 127, 64, 96, 0 at the same times, bends in place; the second note of a selection "
+                      "gets another order with the same seed (64, 32, 96, 127, 0). \"Shuffle the Spacing\" with seed 1: points at 0, 400, 500, 800 and 1000 ms, "
+                      "the same four distances in another order, the values in their order");
+    }
+
+    // --- Repeat ---
+    {
+        const auto twice = edition::applyTo (command ("curve.repeat"), { { "times", 2.0 } }, curve, frame);
+        const Row arch { { 0.0, 0.2, 0.0 }, { 500.0, 0.8, 0.4 }, { 1000.0, 0.2, -0.4 } };
+        const auto arches = edition::applyTo (command ("curve.repeat"), { { "times", 2.0 } }, arch, frame);
+        const auto rising = edition::applyTo (command ("curve.repeatRising"), { { "times", 2.0 } }, curve, frame);
+        const auto three = edition::applyTo (command ("curve.repeatRising"), { { "times", 3.0 } }, arch, frame);
+        const Row part { { 200.0, 0.2, 0.0 }, { 600.0, 0.8, 0.3 } };
+        const auto parts = edition::applyTo (command ("curve.repeat"), { { "times", 2.0 } }, part, frame);
+        checkRow (sameNumbers (xs (twice), { 0.0, 50.0, 150.0, 350.0, 500.0, 500.0, 550.0, 650.0, 850.0, 1000.0 })
+                  && sameNumbers (in127 (twice), { 0.0, 127.0, 32.0, 96.0, 64.0, 0.0, 127.0, 32.0, 96.0, 64.0 })
+                  && sameNumbers (slopes (twice), { 0.0, 0.5, 0.0, -0.4, 0.2, 0.0, 0.5, 0.0, -0.4, 0.2 })
+                  && sameNumbers (xs (arches), { 0.0, 250.0, 500.0, 750.0, 1000.0 }) && sameNumbers (ys (arches), { 0.2, 0.8, 0.2, 0.8, 0.2 })
+                  && sameNumbers (slopes (arches), { 0.0, 0.4, -0.4, 0.4, -0.4 })
+                  && sameNumbers (in127 (rising), { 0.0, 63.5, 16.0, 48.0, 32.0, 63.5, 127.0, 79.5, 111.5, 95.5 }) && sameNumbers (xs (rising), xs (twice))
+                  && three.size() == 9 && near (three.front().y, 0.2 / 3.0) && near (three.back().y, (0.2 + 2.0) / 3.0) && near (three[3].y, (0.2 + 1.0) / 3.0)
+                  && sameNumbers (xs (parts), { 100.0, 300.0, 600.0, 800.0 }) && sameNumbers (slopes (parts), { 0.0, 0.3, 0.0, 0.3 })
+                  && same (edition::applyTo (command ("curve.repeat"), { { "times", 1.0 } }, curve, frame), curve)
+                  && edition::inWords (command ("curve.repeat"), { { "times", 3.0 } }) == "3 times",
+                  "\"Repeat the Curve\" twice: the curve from 0 to 500 ms and once more from 500 to 1000 ms, ten points, with a jump where the second begins (64 down to 0) "
+                  "and every bend in its place. A curve that ends where it began is joined without a doubled point (an arch twice: five points). "
+                  "\"Repeat in Rising Steps\" twice: the first copy in the lower half of the range (0, 63.5, 16, 48, 32), the second in the upper half (63.5, 127, 79.5, 111.5, 95.5). "
+                  "A curve that fills only part of its note is repeated with its gaps. Once leaves the curve as it is");
+    }
+
+    // --- Thin ---
+    {
+        const Row straight { { 0.0, 0.0, 0.0 }, { 250.0, 0.25, 0.0 }, { 500.0, 0.5, 0.0 }, { 750.0, 0.75, 0.0 }, { 1000.0, 1.0, 0.0 } };
+        const Row nearly { { 0.0, 0.0, 0.0 }, { 250.0, 0.26, 0.0 }, { 500.0, 0.5, 0.0 }, { 750.0, 0.74, 0.0 }, { 1000.0, 1.0, 0.0 } };
+        const Row hill { { 0.0, 0.0, 0.0 }, { 200.0, 0.02, 0.0 }, { 400.0, 0.9, 0.0 }, { 500.0, 0.91, 0.0 }, { 600.0, 0.9, 0.0 }, { 800.0, 0.03, 0.0 }, { 1000.0, 0.0, 0.0 } };
+        const auto coarse = edition::thinned (hill, 0.05);
+        double worst = 0.0;
+        for (double t = 0.0; t <= 1000.0; t += 5.0)
+            worst = std::max (worst, std::abs (maket::curves::valueAt (coarse, t) - maket::curves::valueAt (hill, t)));
+        const auto bent = edition::thinned (curve, 0.001);
+        checkRow (edition::thinned (straight, 1.0e-9).size() == 2 && edition::thinned (nearly, 0.02).size() == 2 && edition::thinned (nearly, 0.005).size() > 2
+                  && coarse.size() < hill.size() && coarse.size() >= 4 && worst <= 0.05 + 1.0e-9 && near (coarse.front().x, 0.0) && near (coarse.back().x, 1000.0)
+                  && same (bent, curve) && edition::thinned (curve, 1.0).size() == 2 && near (edition::thinned (curve, 1.0).back().slope, 0.0)
+                  && same (edition::applyTo (command ("curve.thin"), { { "tolerance", 0.02 } }, nearly, frame), edition::thinned (nearly, 0.02))
+                  && edition::inWords (command ("curve.thin"), { { "tolerance", 0.02 } }) == "within 2 %",
+                  "\"Thin the Curve\": five points on one straight line become two; points that lie 1 % of the range off the line go at a tolerance of 2 % and stay at half a percent. "
+                  "A hill of seven points thinned at 5 % keeps fewer, and nowhere does the thinned curve lie further than 5 % from the first (tried every 5 ms). "
+                  "The first and the last point always stay. The test curve at a tenth of a percent keeps all its points and bends; at a tolerance as large as the range "
+                  "two points are left, joined by a straight line");
+    }
+
+    // --- Two curves ---
+    {
+        maket::curves::Frame long127 = frame;          // a note of two seconds, in a slot that counts from 0 to 127
+        long127.xHigh = 2000.0;
+        long127.yHigh = 127.0;
+        const auto unit = edition::toUnit (curve, frame);
+        const auto there = edition::fromUnit (unit, long127);
+        bool ok = sameNumbers (xs (unit), { 0.0, 0.1, 0.3, 0.7, 1.0 }) && sameNumbers (ys (unit), ys (curve))
+                  && sameNumbers (xs (there), { 0.0, 200.0, 600.0, 1400.0, 2000.0 }) && sameNumbers (ys (there), { 0.0, 127.0, 32.0, 96.0, 64.0 })
+                  && same (edition::fromUnit (edition::toUnit (there, long127), frame), curve);
+
+        edition::Extra extra;
+        extra.curveB = edition::toUnit ({ { 0.0, 0.5, 0.0 }, { 1000.0, 1.0, 0.6 } }, frame);
+        const auto join = edition::applyTo (command ("pair.join"), {}, curve, frame, extra);
+        ok = ok && sameNumbers (xs (join), { 0.0, 50.0, 150.0, 350.0, 500.0, 500.0, 1000.0 }) && sameNumbers (in127 (join), { 0.0, 127.0, 32.0, 96.0, 64.0, 63.5, 127.0 })
+             && sameNumbers (slopes (join), { 0.0, 0.5, 0.0, -0.4, 0.2, 0.0, 0.6 })
+             && same (edition::applyTo (command ("pair.join"), {}, curve, frame), curve);         // no Curve B: as it was
+
+        // Morph: with as many points, point by point.
+        edition::Extra five;
+        five.curveB = edition::toUnit ({ { 0.0, 1.0, 0.0 }, { 200.0, 0.0, 0.0 }, { 500.0, 0.5, 0.2 }, { 800.0, 0.5, 0.0 }, { 1000.0, 0.0, -0.2 } }, frame);
+        const auto none = edition::applyTo (command ("pair.morph"), { { "amount", 0.0 } }, curve, frame, five);
+        const auto all = edition::applyTo (command ("pair.morph"), { { "amount", 1.0 } }, curve, frame, five);
+        const auto half = edition::applyTo (command ("pair.morph"), { { "amount", 0.5 } }, curve, frame, five);
+        ok = ok && same (none, curve) && same (all, edition::fromUnit (five.curveB, frame))
+             && sameNumbers (xs (half), { 0.0, 150.0, 400.0, 750.0, 1000.0 }) && near (half[1].y, 0.5) && near (half[2].slope, 0.1) && near (half[4].slope, 0.0);
+        // With other numbers of points: a point wherever either has one, at the blended height.
+        const auto mixed = edition::applyTo (command ("pair.morph"), { { "amount", 0.5 } }, curve, frame, extra);
+        const auto towards = edition::applyTo (command ("pair.morph"), { { "amount", 1.0 } }, curve, frame, extra);
+        ok = ok && mixed.size() == 5 && near (mixed[0].y, 0.25) && near (mixed[4].y, (64.0 / 127.0 + 1.0) / 2.0) && near (towards[0].y, 0.5) && near (towards[4].y, 1.0)
+             && edition::inWords (command ("pair.morph"), { { "amount", 0.5 } }) == "50 %";
+        // In a longer note and another range Curve B lies at the same places of the note and the same heights of the range.
+        const auto inLong = edition::applyTo (command ("pair.morph"), { { "amount", 1.0 } }, there, long127, five);
+        ok = ok && sameNumbers (xs (inLong), { 0.0, 400.0, 1000.0, 1600.0, 2000.0 }) && sameNumbers (ys (inLong), { 127.0, 0.0, 63.5, 63.5, 0.0 });
+        checkRow (ok, "Curve B is kept free of its note and its slot (across from 0 to 1, in height from 0 to 1), so it serves a note of two seconds in a slot from 0 to 127 "
+                      "as well as the note it came from. \"Join with Curve B\": the note's own curve from 0 to 500 ms, Curve B from 500 to 1000 ms, each with its bends. "
+                      "\"Morph towards Curve B\": 0 % leaves the curve, 100 % gives Curve B, 50 % lies half-way in times, values and bends when both have as many points; "
+                      "with other numbers of points the result has a point wherever either has one, at the blended height. Without a Curve B both leave the curve as it is");
+    }
+
+    // --- On a roll: Curve B from a note, and from slot to slot ---
+    const auto folder = work.getChildFile ("Edition project of 9b");
+    folder.deleteRecursively();
+    maket::Project project;
+    juce::String id;
+    Roll roll;
+    juce::StringArray remarks;
+    const bool made = maket::Project::create (folder, 48000.0, 442.0, project).wasOk()
+                      && project.newRoll ("curves", { { "test", "G" } }, VoiceEngine::synth, id).wasOk()
+                      && project.loadRoll (id, roll, remarks).wasOk();
+    std::vector<maket::NoteRef> refs;
+    if (made)
+    {
+        for (int i = 0; i < 4; ++i)
+            refs.push_back (maket::edit::insertChord (roll, 0, i * 2500.0, 6000.0 + i * 200.0, i == 1 ? 2000.0 : 1000.0, 90));
+        maket::curves::setPoints (noteOf (roll, refs[0]), 2, curve);
+        maket::curves::setPoints (noteOf (roll, refs[1]), 2, { { 0.0, 0.5, 0.0 }, { 2000.0, 1.0, 0.6 } });
+        maket::curves::setPoints (noteOf (roll, refs[1]), 3, { { 0.0, 0.1, 0.0 }, { 2000.0, 0.2, 0.0 } });
+        maket::curves::setPoints (noteOf (roll, refs[2]), 2, curve);
+        maket::curves::setPoints (noteOf (roll, refs[3]), 2, curve);
+        noteOf (roll, refs[3]).flags |= maket::flagLocked;
+    }
+    {
+        bool ok = made;
+        const std::set<maket::NoteRef> all (refs.begin(), refs.end());
+        // Curve B from the second note (two seconds long): kept as it lies in its note.
+        maket::NoteRef from;
+        edition::Extra extra;
+        extra.curveB = made ? edition::firstCurve (roll, { refs[1] }, 2, &from) : Row();
+        ok = ok && from == refs[1] && sameNumbers (xs (extra.curveB), { 0.0, 1.0 }) && sameNumbers (ys (extra.curveB), { 0.5, 1.0 })
+             && edition::firstCurve (roll, { refs[0], refs[1] }, 3, &from).size() == 2 && from == refs[1] && edition::firstCurve (roll, all, 1).empty()
+             && edition::apply (roll, all, 2, command ("pair.keep"), {}).asked() == 0;       // it changes no note
+        Roll joinedRoll = roll;
+        const auto outcome = made ? edition::apply (joinedRoll, { refs[0], refs[2], refs[3] }, 2, command ("pair.join"), {}, extra) : edition::Outcome();
+        ok = ok && outcome.changed == 2 && outcome.locked == 1
+             && sameNumbers (xs (maket::curves::pointsOf (noteOf (joinedRoll, refs[0]), 2)), { 0.0, 50.0, 150.0, 350.0, 500.0, 500.0, 1000.0 })
+             && same (maket::curves::pointsOf (noteOf (joinedRoll, refs[3]), 2), curve);
+        // Chance on several notes: each its own order, the same again with the same seed.
+        Roll once = roll, again = roll;
+        edition::apply (once, { refs[0], refs[2] }, 2, command ("curve.shuffleValues"), { { "seed", 1.0 } });
+        edition::apply (again, { refs[0], refs[2] }, 2, command ("curve.shuffleValues"), { { "seed", 1.0 } });
+        ok = ok && sameNumbers (in127 (maket::curves::pointsOf (noteOf (once, refs[0]), 2)), { 32.0, 127.0, 64.0, 96.0, 0.0 })
+             && sameNumbers (in127 (maket::curves::pointsOf (noteOf (once, refs[2]), 2)), { 64.0, 32.0, 96.0, 127.0, 0.0 })
+             && maket::writeBachRollText (once) == maket::writeBachRollText (again);
+        checkRow (ok, "On a roll: \"Keep as Curve B\" takes the curve of the first selected note that holds one in the slot (here from a note of two seconds) and changes no note. "
+                      "\"Join with Curve B\" on three notes changes the two that are not locked. \"Shuffle the Values\" on two notes with one seed gives each its own order, "
+                      "and the same two orders when it is done again from the same curves");
+    }
+    {
+        bool ok = made;
+        const std::set<maket::NoteRef> all (refs.begin(), refs.end());
+        Roll copied = roll;
+        const auto copy = made ? edition::apply (copied, all, 2, command ("slot.copyTo"), { { "to", 3.0 } }) : edition::Outcome();
+        ok = ok && copy.changed == 3 && copy.locked == 1 && copy.without == 0
+             && same (maket::curves::pointsOf (noteOf (copied, refs[0]), 3), curve) && same (maket::curves::pointsOf (noteOf (copied, refs[0]), 2), curve)
+             && sameNumbers (ys (maket::curves::pointsOf (noteOf (copied, refs[1]), 3)), { 0.5, 1.0 })              // what slot 3 held is replaced
+             && maket::curves::pointsOf (noteOf (copied, refs[3]), 3).empty();                                        // the locked note
+        const auto second = made ? edition::apply (copied, all, 2, command ("slot.copyTo"), { { "to", 3.0 } }) : edition::Outcome();
+        ok = ok && second.changed == 0 && second.same == 3;
+        Roll moved = roll;
+        const auto move = made ? edition::apply (moved, all, 2, command ("slot.moveTo"), { { "to", 3.0 } }) : edition::Outcome();
+        ok = ok && move.changed == 3 && same (maket::curves::pointsOf (noteOf (moved, refs[0]), 3), curve) && maket::curves::pointsOf (noteOf (moved, refs[0]), 2).empty()
+             && same (maket::curves::pointsOf (noteOf (moved, refs[3]), 2), curve);
+        // No slot chosen, the slot itself, or a slot that is no curve: nothing is done.
+        Roll untouched = roll;
+        ok = ok && edition::apply (untouched, all, 2, command ("slot.copyTo"), {}).asked() == 0
+             && edition::apply (untouched, all, 2, command ("slot.copyTo"), { { "to", 2.0 } }).asked() == 0
+             && edition::apply (untouched, all, 2, command ("slot.moveTo"), { { "to", 1.0 } }).asked() == 0
+             && maket::writeBachRollText (untouched) == maket::writeBachRollText (roll);
+        // Between slots of other ranges the curve keeps its place in the range: 0 to 127 against -20 to 20.
+        maket::curves::Frame midi = frame, decibels = frame;
+        midi.yHigh = 127.0;
+        decibels.yLow = -20.0;
+        decibels.yHigh = 20.0;
+        const auto inDecibels = edition::fromUnit (edition::toUnit ({ { 0.0, 0.0, 0.0 }, { 500.0, 63.5, 0.3 }, { 1000.0, 127.0, 0.0 } }, midi), decibels);
+        ok = ok && sameNumbers (ys (inDecibels), { -20.0, 0.0, 20.0 }) && near (inDecibels[1].slope, 0.3)
+             && edition::inWords (command ("slot.copyTo"), { { "to", 3.0 } }) == "to slot 3" && edition::inWords (command ("slot.copyTo"), {}) == "no slot chosen";
+        checkRow (ok, "From slot to slot: \"Copy to Another Slot\" puts the curve of slot 2 into slot 3 of the same note, replacing what slot 3 held; done again it changes nothing, "
+                      "and says so. \"Move to Another Slot\" empties slot 2 as well. A locked note is left alone. With no slot chosen, the slot itself, or a slot that is no curve, "
+                      "nothing is done. Between slots that count differently the curve keeps its place in the range: 0, 63.5, 127 of a slot from 0 to 127 become -20, 0, 20 "
+                      "in one from -20 to 20");
+    }
+
+    // --- Kept between uses ---
+    {
+        const auto file = work.getChildFile ("edition of the test, 9b.json");
+        file.deleteFile();
+        edition::Memory memory (file);
+        memory.load();
+        memory.curveB = edition::toUnit (curve, frame);
+        memory.curveBFrom = "C5, slot 2 in \"curves\"";
+        memory.setValues (command ("curve.repeat"), { { "times", 0.0 } });                  // at least once
+        memory.setValues (command ("curve.shuffleValues"), { { "seed", -4.0 } });           // a seed is not negative
+        memory.setValues (command ("pair.morph"), { { "amount", 1.7 } });
+        memory.setValues (command ("slot.copyTo"), { { "to", 3.0 } });
+        bool ok = memory.save().wasOk();
+        edition::Memory again (file);
+        ok = ok && again.load().wasOk() && same (again.curveB, edition::toUnit (curve, frame)) && again.curveBFrom == "C5, slot 2 in \"curves\""
+             && near (again.valuesOf (command ("curve.repeat")).at ("times"), 1.0) && near (again.valuesOf (command ("curve.shuffleValues")).at ("seed"), 0.0)
+             && near (again.valuesOf (command ("pair.morph")).at ("amount"), 1.0) && near (again.valuesOf (command ("slot.copyTo")).at ("to"), 3.0);
+        file.deleteFile();
+        checkRow (ok, "Curve B, with the words on where it came from, is kept in `edition.json` with the settings, and read back the same after a restart. "
+                      "The new settings are held to what they can be: a curve is repeated at least once, a seed is not negative, an amount is not more than the whole");
+    }
+
+    folder.deleteRecursively();
     line();
 }

@@ -35,6 +35,7 @@ public:
     void setAudioOn (bool on);
 
     PanelButton listButton      { "List", PanelButton::Side::left };
+    PanelButton editionButton   { "Edition panel", PanelButton::Side::rightInner };       // stage 9b
     PanelButton inspectorButton { "Inspector", PanelButton::Side::right };
 
     void paint (juce::Graphics&) override;

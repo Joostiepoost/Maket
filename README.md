@@ -97,8 +97,9 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 8c.2 | What slot 1 sends on VSTi/MIDI: a name, and a list per instrument that says what the name sends just before the note (a keyswitch by its MIDI note number, a program change, a bank, a controller); it lasts until another name | tested 15 Dec |
 | 8c.3 | A curve can go to a dial of the plugin itself: picked from the plugin's list, or learnt by turning the dial in the plugin's window | tested 15 Dec |
 | 8e | The closing test of step 8: a plugin plays quarter tones and a glide with two controller curves; a project to do it with; an instrument keeps its channel while it has no port | tested by Joost on 15 Dec: **step 8 is closed** |
-| 9a | Step 9, edition. 9a: the Edition menu and the Edition panel beside the roll; a command is chosen, set and applied to the selected notes, with one undo, a key of its own if wanted, and its result as a new snippet if wanted; the first seven commands, on a curve in a slot: reverse the values, reverse the spacing, play the curve backwards, turn upside down, rotate the values, rotate the spacing, scale the values | built 15 Dec |
-| 9 | Edition: editing commands and scripting. Then 9b the other commands on slot content, 9c commands on notes, 9d stretch, warp, transpose, offset and length, 9e the missing bach messages and Trajet's curve tools, 9f saved commands, 9g scripts, 9h the closing test | under way |
+| 9a | Step 9, edition. 9a: the Edition menu and the Edition panel beside the roll; a command is chosen, set and applied to the selected notes, with one undo, a key of its own if wanted, and its result as a new snippet if wanted; the first seven commands, on a curve in a slot: reverse the values, reverse the spacing, play the curve backwards, turn upside down, rotate the values, rotate the spacing, scale the values | tested by Joost on 15 Dec |
+| 9b | Ten more Edition commands: shuffle the values, shuffle the spacing, repeat the curve, repeat in rising steps, thin the curve; keep a curve as Curve B, join with it, morph towards it; copy or move a curve to another slot. A seed for chance. A button for the Edition panel in the tab row. No word of ScAst in the interface | built 15 Dec |
+| 9 | Edition: editing commands and scripting. Then 9c commands on notes, 9d stretch, warp, transpose, offset and length, 9e the missing bach messages and Trajet's curve tools, 9f saved commands, 9g scripts, 9h the closing test | under way |
 | 10 | Interchange: MIDI files, OpenMusic instances, SPEAR, then the bach shelf | laid out; Joost's words of 15 Dec |
 | 11 | Quantize, musical time and MusicXML export: quantizer, engraved preview; bach.score items turned into rolls | laid out; Joost's words of 15 Dec |
 | 12 | BPF snippets: curve editor, curves on the surface, baking into slots | |
@@ -2678,6 +2679,62 @@ Step 9 brings the commands that change a whole curve, or many notes, in one go: 
 3. The checklist "Stage 9a" in the Claude doc "Maket — step 9: edition, sign-off checklists".
 
 Tried here on the virtual screen: the panel beside the roll with ⌘E, a command chosen and its settings typed (a comma or a point for decimals), Apply on one note and on all, the slot window that stays open and shows the changed curve, "again" by its key, a double click on a command, the result as a new snippet that opens with its notice, the notice with nothing selected, and everything kept over a restart. Not tried here: the Edition menu in the Mac's menu bar (the virtual screen has no menu bar), a key given to a command under Keys and mouse, and any comparison with ScAst.
+
+### After the test of 9a (15 Dec)
+
+All 479 checks passed on Joost's Mac and every row he tried was OK. His words: a menu item or a key applying its command at once is "OK as is"; the names: "Plain names, textual references to ScAst can be discared"; the panel's place is OK, with "in the right upper corner maybe also a button that shows the editor", next to the buttons of the list and the inspector. The test beside ScAst could not be done as planned ("the different nature of the slot-editor in bach: it doesn't have a temporal value"); checking by hand "seems to show correct results". He put the ScAst patch into the repository (`Max/ScAst patches`), and wants `INVERT_X`, `CONCAT_A+B` and the A/B interpolation "if possible".
+
+**What the patch says about the commands of 9a** (read on 15 Dec; section 44 of the report has it as a check). Every slot module of EDITION splits the curve into three lists (times, values, bends), changes one list, and puts the points together again by their place in the lists; bach then has them in the order of their times.
+
+| Module | What it does to its list | Which makes it, in Maket |
+|---|---|---|
+| `REV_Y` | the values turned round | Reverse the Values, exactly |
+| `ROT_Y` | the values rotated (`bach.rot`, to the left) | Rotate the Values, exactly |
+| `INVERT_Y` | values through `bach.scale 0. 1. 1. 0.` | Turn Upside Down within the slot's whole range, exactly |
+| `SCALE_Y` | values through `bach.scale 0. 1. min max` | Scale the Values **from the slot's whole range**: a choice added in 9b (the standard way stays "from the curve's own lowest and highest", as Joost tested it) |
+| `REV_X` | the times turned round, paired anew with the values | the values of Reverse the Values at the same times, the bends travelling with their values |
+| `ROT_X` | the times rotated, paired anew | the values of Rotate the Values the other way, the bends travelling along |
+| `INVERT_X` | times through `bach.scale 0. 1. 1. 0.` | the times and values of Play the Curve Backwards. Maket hands each line's bend to the point it now leads to, so that the curve sounds exactly mirrored; the patch (and the script "full retrograde v1") leaves each bend on its point, which shifts the bends by one line |
+
+So "Reverse the Spacing" and "Rotate the Spacing" are Maket's own: the patch has nothing that changes the distances between the points. They stay, as tested. `SLOT_DUMP` only fills the three lists and is no command.
+
+## Using stage 9b: ten more commands, a seed, Curve B, and from slot to slot
+
+**Changed in what 9a built.**
+
+- **No word of ScAst in the interface.** The panel no longer names a module, and the lines under Keys and mouse carry the plain names only.
+- **A button for the Edition panel** in the tab row at the top right, between the buttons of the list and the inspector: a window with a bar of three lines. It does what ⌘E does, and is grey on the tabs that have no roll.
+- **Scale the Values** has a choice: "from the curve's own lowest and highest" (as it was), or "from the slot's whole range" (the patch's `SCALE_Y`).
+
+**On one curve** (heading "A curve in a slot"):
+
+| Command | Setting | What it does | The test curve (0, 127, 32, 96, 64 at 0, 100, 300, 700, 1000 ms) becomes |
+|---|---|---|---|
+| Shuffle the Values | Seed | The values in an order left to chance; every point keeps its time and bend (`SCRM_Y`; `SCRM_X` gives the same with the bends travelling) | seed 1: 32, 127, 64, 96, 0 |
+| Shuffle the Spacing | Seed | The distances between the points in an order left to chance; the values stay in their order (Maket's own) | seed 1: points at 0, 400, 500, 800, 1000 ms |
+| Repeat the Curve | Times | The curve so many times in a row, squeezed into the note (`REPEAT`) | twice: the curve from 0 to 500 ms and again from 500 to 1000 ms |
+| Repeat in Rising Steps | Times | The same, each copy a step higher: the copies share the slot's range, the first at the bottom (`SERIES`) | twice: 0 to 63.5 in the first half, 63.5 to 127 in the second |
+| Thin the Curve | Tolerance | Points are left out as long as the curve stays within the tolerance of what it was; the first and the last point stay (`REDUCE`; Trajet's "thin") | at 2 % all five stay; at the whole range two are left |
+
+**Chance and its seed.** A command that uses chance shows its seed in the panel. The same seed gives the same result again, on any machine; "New" beside it takes another one. With several notes selected each note gets its own order from the one seed.
+
+**Two curves** (heading "Two curves"). ScAst has three slot editors: the active one, A and B. Maket has the curves in the notes themselves, so it keeps one curve aside, **Curve B**:
+
+- **Keep as Curve B** keeps the curve of the selected note (the first selected one that holds a curve in the slot). No note is changed. The panel says what Curve B holds and where it came from. It is kept over a restart, and it is kept free of its note and slot: it fits a note of any length and a slot of any range.
+- **Join with Curve B** squeezes the note's own curve into the first half of the note and lets Curve B follow in the second half (`CONCAT_A+B`).
+- **Morph towards Curve B**, with an amount: 0 % leaves the curve, 100 % makes it Curve B. When both have as many points, each point goes towards the point with its number, in time, value and bend (the patch's "interp A/B", which needs as many points in both). With other numbers of points the result has a point wherever either curve has one, at the blended height.
+
+**From slot to slot** (heading "From slot to slot"): **Copy to Another Slot** and **Move to Another Slot** put the curve into another curve slot of the same note, chosen in the panel ("to slot 3 · …"), at the same places of the note and the same heights of that slot's range. What the other slot held is replaced; "Move" empties the slot the curve came from.
+
+**Not built, and why.** `RANDOM_SLOTS` writes a number left to chance into slot 1 of every chord of the edit roll. In Maket slot 1 holds the name of the sound, so I do not know what it should become: a question in the checklist.
+
+### Testing stage 9b
+
+1. `git pull`, then `./build.sh` and `./build.sh tests`; the tests should end with "All 488 checks passed"; please push the report. Section 44 is new.
+2. The project of stage 9a serves again: `Temp/written by Maket/Edition test of 9a by Maket/Edition project of 9a by Maket`.
+3. The checklist "Stage 9b" in the Claude doc "Maket — step 9: edition, sign-off checklists".
+
+Tried here on the virtual screen: the new button in the tab row showing and hiding the panel; the list of seventeen commands, which scrolls; "Shuffle the Values" with seed 1 and "Repeat the Curve" twice, each seen in the slot window; "Keep as Curve B" and the line that says what it holds; "Join with Curve B" on another note; "Copy to Another Slot" before and after a slot is chosen. In code: everything in section 44. Not tried here: the "New" button's result, the keys page, the Mac's menu bar, voices on conTimbre and VSTi/MIDI.
 
 ## The repository
 

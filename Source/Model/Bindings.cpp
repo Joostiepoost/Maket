@@ -299,7 +299,7 @@ const std::vector<BindingInfo>& Bindings::all()
     {
         static std::vector<std::string> words;      // what the entries point at: filled once, never changed after
         const auto& commands = edition::commands();
-        words.reserve (commands.size() * 3);
+        words.reserve (commands.size() * 2);
         std::vector<BindingInfo> edition
         {
             { "edition.panel", "Edition", "Hide or show the Edition panel", K::key, P::roll, "", "cmd+E", "",
@@ -311,11 +311,9 @@ const std::vector<BindingInfo>& Bindings::all()
         {
             words.push_back (std::string ("edition.") + c.id);
             const char* id = words.back().c_str();
-            words.push_back (std::string (c.label) + (juce::String (c.module).isNotEmpty() ? std::string (" (ScAst: ") + c.module + ")" : std::string()));
-            const char* label = words.back().c_str();
             words.push_back (std::string (c.help) + " Applied at once to the selected notes, with the settings the Edition panel shows for it.");
             const char* help = words.back().c_str();
-            edition.push_back ({ id, "Edition", label, K::key, P::roll, "", "", "", help });
+            edition.push_back ({ id, "Edition", c.label, K::key, P::roll, "", "", "", help });
         }
 
         std::vector<BindingInfo> whole;

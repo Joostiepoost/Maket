@@ -35,6 +35,21 @@ void PanelButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 
     // The bar on the panel's side: filled while the panel shows.
     auto inner = frame.reduced (2.2f);
+    if (side == Side::rightInner)
+    {
+        // The Edition panel: a wider bar a little in from the right, with three lines across it.
+        inner.removeFromRight (1.6f);
+        const auto bar = inner.removeFromRight (7.0f);
+        if (panelShown && isEnabled())
+        {
+            g.fillRoundedRectangle (bar, 1.0f);
+            g.setColour (Theme::panel2);
+        }
+        else g.drawRoundedRectangle (bar.reduced (0.5f), 1.0f, 1.0f);
+        for (int i = 0; i < 3; ++i)
+            g.fillRect (bar.getX() + 1.6f, bar.getY() + 1.9f + (float) i * 2.4f, bar.getWidth() - 3.2f, 0.9f);
+        return;
+    }
     const auto bar = side == Side::left ? inner.removeFromLeft (4.5f) : inner.removeFromRight (4.5f);
     if (panelShown && isEnabled()) g.fillRoundedRectangle (bar, 1.0f);
     else                           g.drawRoundedRectangle (bar.reduced (0.5f), 1.0f, 1.0f);

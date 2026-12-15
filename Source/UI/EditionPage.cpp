@@ -3172,8 +3172,43 @@ void EditionPage::runEdition (const juce::String& commandId)
     auto& memory = maket::edition::memory();
     const auto values = memory.valuesOf (*command);
     const int slot = state.slot;
+
+    // Stage 9b. "Keep as Curve B" changes no note: it keeps the curve of the first selected note that holds one.
+    if (command->needs == maket::edition::Command::readsOnly)
+    {
+        maket::NoteRef from;
+        const auto curve = maket::edition::firstCurve (*document, notes, slot, &from);
+        if (curve.empty()) { tell (label + ": the selected notes hold no curve in slot " + juce::String (slot) + "."); return; }
+        juce::String pitch;
+        if (const auto* note = maket::edit::noteAt (*document, from))
+            pitch = maket::notation::shortName (maket::notation::spellAs (note->pitchName, note->cents, view.toneDivision()));
+        memory.curveB = curve;
+        memory.curveBFrom = pitch + ", slot " + juce::String (slot) + " in \"" + title + "\"";
+        memory.save();
+        tell ("Kept as Curve B: " + juce::String ((int) curve.size()) + (curve.size() == 1 ? " point" : " points") + " from " + memory.curveBFrom + ".");
+        if (onEditionChanged) onEditionChanged();
+        return;
+    }
+    maket::edition::Extra extra;
+    if (command->needs == maket::edition::Command::curveB)
+    {
+        if (memory.curveB.empty()) { tell (label + ": no Curve B is kept yet. Select a note and apply \"Keep as Curve B\" first."); return; }
+        extra.curveB = memory.curveB;
+    }
+    // A command from slot to slot needs the slot it goes to: another curve slot of these notes' voices.
+    for (const auto& setting : command->settings)
+        if (setting.kind == maket::edition::Setting::slot)
+        {
+            const int to = juce::roundToInt (values.at (setting.id));
+            bool offered = false;
+            for (const auto& choice : state.slots) offered = offered || (choice.number == to && to != slot);
+            if (! offered) { tell (label + ": choose in the Edition panel which slot the curve of slot " + juce::String (slot) + " goes to."); return; }
+        }
+
     const auto setAs = editionSettingsInWords (commandId);
-    const juce::String what = label + (setAs.isNotEmpty() ? " (" + setAs + ")" : juce::String()) + ", slot " + juce::String (slot);
+    const bool goesToSlot = juce::String (command->id).startsWith ("slot.");       // ("…, slot 2 to slot 3")
+    const juce::String what = label + (setAs.isNotEmpty() && ! goesToSlot ? " (" + setAs + ")" : juce::String()) + ", slot " + juce::String (slot)
+                              + (goesToSlot ? " " + setAs : juce::String());
     if (memory.slot != slot) { memory.slot = slot; memory.save(); }
 
     maket::edition::Outcome outcome;
@@ -3181,7 +3216,7 @@ void EditionPage::runEdition (const juce::String& commandId)
     {
         // The snippet that is open stays as it is: the result goes into a new one beside it.
         maket::Roll copy = *document;
-        outcome = maket::edition::apply (copy, notes, slot, *command, values);
+        outcome = maket::edition::apply (copy, notes, slot, *command, values, extra);
         if (outcome.changed == 0) { tell (what + ": nothing changed (" + outcome.inWords (slot) + "). No snippet was made."); return; }
         const auto done = what + ": " + outcome.inWords (slot) + ".";
         const auto trouble = makeSnippetOf (copy, title + " (" + label.toLowerCase() + ")", done + " This is the new snippet; \"" + title + "\" is as it was.");
@@ -3195,7 +3230,7 @@ void EditionPage::runEdition (const juce::String& commandId)
     keepSlotWindow = curveSlot > 0;
     change (what, [&] (maket::Roll& roll, maket::RollSelection&)
     {
-        outcome = maket::edition::apply (roll, notes, slot, *command, values);
+        outcome = maket::edition::apply (roll, notes, slot, *command, values, extra);
         return outcome.changed > 0;
     });
     keepSlotWindow = false;

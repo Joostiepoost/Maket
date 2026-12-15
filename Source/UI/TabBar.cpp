@@ -22,6 +22,7 @@ TabBar::TabBar()
 {
     setOpaque (true);
     addAndMakeVisible (listButton);
+    addAndMakeVisible (editionButton);
     addAndMakeVisible (inspectorButton);
 
     audioButton.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff2e7d4f));       // the green of Trajet's switch
@@ -40,9 +41,11 @@ void TabBar::setAudioOn (bool on)
 
 void TabBar::resized()
 {
-    // The two panel buttons at the far right, in the order of their panels.
+    // The panel buttons at the far right, in the order of their panels: the list, the Edition panel, the inspector.
     auto right = getLocalBounds().reduced (0, 5).withTrimmedRight (10);
     inspectorButton.setBounds (right.removeFromRight (30));
+    right.removeFromRight (2);
+    editionButton.setBounds (right.removeFromRight (30));
     right.removeFromRight (2);
     listButton.setBounds (right.removeFromRight (30));
     right.removeFromRight (12);

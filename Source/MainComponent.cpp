@@ -21,6 +21,7 @@ MainComponent::MainComponent()
     tabBar.onSelect = [this] (int index) { showTab (index); };
     tabBar.listButton.onClick      = [this] { setListShown (! listShown); };
     tabBar.inspectorButton.onClick = [this] { setInspectorShown (! inspectorShown); };
+    tabBar.editionButton.onClick = [this] { commandManager.invokeDirectly (cmdEditionPanel, true); };      // stage 9b
     tabBar.audioButton.onClick     = [this] { setAudioOn (! isAudioOn()); };
     addAndMakeVisible (tabBar);
 
@@ -175,7 +176,7 @@ MainComponent::MainComponent()
             auto page = std::make_unique<LibraryPage> (settings, bindings, windowState, oscScheduler, synth, audioOutput, soundPlayer);
             page->setInspector (&inspector);
             page->showInspectorPanel = [this] { if (! inspectorShown) setInspectorShown (true); };
-            page->onCommandsChanged = [this] { commandManager.commandStatusChanged(); };
+            page->onCommandsChanged = [this] { commandManager.commandStatusChanged(); updatePanelButtons(); };
             PreferencesPage::audioOutputNames = [this] { return audioOutput.outputNames(); };
             PreferencesPage::audioOutputState = [this] { return audioOutput.describe(); };
             library = page.get();
@@ -507,6 +508,15 @@ void MainComponent::updatePanelButtons()
     list.setPanelShown (listShown);
     list.setTooltip (! currentTabHasList() ? juce::String ("This tab has no list yet")
                                            : (listShown ? "Hide the list" : "Show the list") + keys::hint (bindings, "view.list"));
+
+    // Stage 9b: the Edition panel belongs to the rolls of the Library tab.
+    auto& edition = tabBar.editionButton;
+    const bool onLibrary = tabBar.getCurrent() == Tabs::library && library != nullptr;
+    const bool editionShown = library != nullptr && library->editionPanelShown();
+    edition.setEnabled (onLibrary);
+    edition.setPanelShown (editionShown);
+    edition.setTooltip (! onLibrary ? juce::String ("The Edition panel stands beside a roll, on the Library tab")
+                                    : (editionShown ? "Hide the Edition panel" : "Show the Edition panel") + keys::hint (bindings, "edition.panel"));
 
     auto& insp = tabBar.inspectorButton;
     insp.setPanelShown (inspectorShown);
@@ -1063,6 +1073,7 @@ bool MainComponent::perform (const InvocationInfo& info)
     {
         if (library != nullptr) library->setEditionPanelShown (! library->editionPanelShown());
         commandManager.commandStatusChanged();
+        updatePanelButtons();
         return true;
     }
     if (info.commandID >= cmdEdition && info.commandID < cmdEdition + (int) maket::edition::commands().size())

@@ -1,14 +1,16 @@
 // Edition.h — step 9: the commands that change a whole curve, or many
-// notes, in one go (the modules of EDITION in ScAst, the cage functions of
-// BUILD, and what bach.roll and Trajet have besides).
+// notes, in one go (what EDITION does in Joost's Max patch ScAst, the cage
+// functions of BUILD, and what bach.roll and Trajet have besides).
 //
 // Stage 9a: the frame, and the first commands on a curve in a slot.
+// Stage 9b: the other commands on a curve (shuffle, repeat, thin), two
+// curves together (a kept "Curve B": join, morph), a curve copied or moved
+// to another slot, and a seed for the commands that use chance.
 //
 // A command is declared once, in commands(): its name, the group it stands
-// under, the ScAst module it comes from, and its settings. The menu
-// "Edition", the Edition panel, the keys of the preferences and the checks
-// all read that one table; a new command is one more entry there, and its
-// case in applyTo().
+// under and its settings. The menu "Edition", the Edition panel, the keys
+// of the preferences and the checks all read that one table; a new command
+// is one more entry there, and its case in applyTo().
 //
 // A command on slot content acts on ONE slot of the notes it is given, and
 // only on notes that hold a curve there. A note that is locked is left as it
@@ -19,6 +21,11 @@
 //     ~/Library/Application Support/Maket/edition.json
 //
 // so that a key or a menu item can apply the command again as it was set.
+// Curve B is kept there too.
+//
+// How the commands relate to the modules of ScAst (read from the patch,
+// `Max/ScAst patches`, on 15 Dec 2026) is told in the README; the interface
+// does not name ScAst (Joost, 15 Dec).
 //
 // No interface code.
 
@@ -42,7 +49,12 @@ struct Setting
     enum Kind
     {
         steps,      // a whole number, negative too
+        count,      // a whole number from 1 (how many times)
         height,     // a place in the slot's range, kept as 0 (its bottom) to 1 (its top), shown in the slot's own unit
+        span,       // a distance in the slot's range, kept as a part of it (0 to 1), shown in the slot's own unit
+        amount,     // a part, kept as 0 to 1, shown as a percentage
+        seed,       // a whole number from 0: what a command with chance starts from
+        slot,       // another curve slot of the same notes, by its number (0: none chosen yet)
         choice      // one of a few, by its place in `choices`
     };
 
@@ -58,9 +70,11 @@ struct Command
     const char* id;             // "curve.reverseValues"; its key in the preferences is "edition." + id
     const char* group;          // the heading it stands under
     const char* label;
-    const char* module;         // the module of ScAst it comes from, or ""
     const char* help;           // one or two sentences
     std::vector<Setting> settings;
+    /** What it needs besides the curve of the note: nothing, Curve B, or only to read (it changes no note). */
+    enum Needs { nothing, curveB, readsOnly };
+    Needs needs = nothing;
 };
 
 /** Every command, in the order of the menu and the panel. */
@@ -77,30 +91,69 @@ Values complete (const Command&, const Values& given);
     Heights are told in `unit` (as a percentage of the slot's range when it is not given). */
 juce::String inWords (const Command&, const Values&, const slots::Unit* unit = nullptr);
 
+using Row = std::vector<curves::Point>;
+
 // --- What the commands of 9a do to a row of points (as CurveEdit keeps them, in the order of their x) ---
 
 /** The values change places, the last first; every point keeps its time and the bend of the line that leads to it
     (Joost's own script "y-axis retrograde"). */
-std::vector<curves::Point> reverseValues (std::vector<curves::Point>);
+Row reverseValues (Row);
 /** The distances between the points change places, the last first; the values stay in their order. The first and
     the last point stay where they are. */
-std::vector<curves::Point> reverseSpacing (std::vector<curves::Point>);
+Row reverseSpacing (Row);
 /** The curve backwards in time, mirrored between `low` and `high` across: the last point becomes the first, and
     every line keeps its bend as it is heard backwards (it moves to the neighbouring point and changes its sign). */
-std::vector<curves::Point> retrograde (const std::vector<curves::Point>&, double low, double high);
+Row retrograde (const Row&, double low, double high);
 /** Upside down between `low` and `high`: what was at `low` comes at `high`. */
-std::vector<curves::Point> invert (std::vector<curves::Point>, double low, double high);
+Row invert (Row, double low, double high);
 /** Every value moves `steps` points earlier, those at the front going round to the end (negative: later). Times
     and bends stay. */
-std::vector<curves::Point> rotateValues (std::vector<curves::Point>, int steps);
+Row rotateValues (Row, int steps);
 /** The distances between the points move `steps` places earlier, going round. The values stay in their order. */
-std::vector<curves::Point> rotateSpacing (std::vector<curves::Point>, int steps);
-/** The curve's own lowest value goes to `toLow`, its highest to `toHigh`, everything between in proportion.
-    A flat curve cannot be stretched: it is returned as it is, and `wasFlat` says so. */
-std::vector<curves::Point> scale (std::vector<curves::Point>, double toLow, double toHigh, bool& wasFlat);
+Row rotateSpacing (Row, int steps);
+/** What lies at `fromLow` goes to `toLow`, what lies at `fromHigh` to `toHigh`, everything else in proportion.
+    When `fromLow` and `fromHigh` are the same there is nothing to stretch: the row is returned as it is, and
+    `wasFlat` says so. */
+Row scale (Row, double fromLow, double fromHigh, double toLow, double toHigh, bool& wasFlat);
 
-/** The command on one curve that lies in `frame`. */
-std::vector<curves::Point> applyTo (const Command&, const Values&, const std::vector<curves::Point>&, const curves::Frame&);
+// --- Stage 9b ---
+
+/** The numbers 0 to count-1 in an order that depends on the seed alone: the same on every machine. */
+std::vector<int> shuffled (int count, juce::int64 seed);
+/** The values in the order `shuffled` gives; times and bends stay. */
+Row shuffleValues (Row, juce::int64 seed);
+/** The distances between the points in the order `shuffled` gives; the values stay in their order. */
+Row shuffleSpacing (Row, juce::int64 seed);
+/** The curve `times` times in a row, squeezed into the stretch from `low` to `high` across. With `rise` every
+    copy is squeezed in height too and stands a step above the one before, the steps filling `bottom` to `top`. */
+Row repeated (const Row&, int times, double low, double high, bool rise = false, double bottom = 0.0, double top = 1.0);
+/** Points are left out as long as the curve stays within `tolerance` of what it was, everywhere. The first and
+    the last point stay; a line keeps its bend when both its ends stay, otherwise it becomes straight. */
+Row thinned (const Row&, double tolerance);
+
+/** A curve freed from its note and its slot: across from 0 (the note's start) to 1 (its end), in height from 0
+    (the bottom of the slot's range) to 1 (its top). Curve B is kept so, to serve notes of any length and slots
+    of any range. */
+Row toUnit (const Row&, const curves::Frame&);
+Row fromUnit (const Row&, const curves::Frame&);
+/** `first` in the first half of the stretch from `low` to `high`, `second` in the other half (both as they lie
+    in that stretch). */
+Row joined (const Row& first, const Row& second, double low, double high);
+/** `amount` of the way from `from` to `to` (0: `from` as it is; 1: `to`). With as many points in both, each
+    point goes towards the point with its number: time, value and bend. Otherwise the result has a point wherever
+    either has one, at the blended height, with straight lines. */
+Row morphed (const Row& from, const Row& to, double amount);
+
+/** What a command may need besides the note's own curve. */
+struct Extra
+{
+    Row curveB;             // as toUnit gives it; empty: none kept
+    int order = 0;          // the note's place among those the command is applied to (so that chance differs from note to note)
+};
+
+/** The command on one curve that lies in `frame`. (Not for the commands that go from slot to slot, nor for one
+    that only reads.) */
+Row applyTo (const Command&, const Values&, const Row&, const curves::Frame&, const Extra& = {});
 
 // --- A command on the notes of a roll ---
 
@@ -116,11 +169,14 @@ struct Outcome
     juce::String inWords (int slot) const;
 };
 
-/** Applies a command on slot content to slot `slot` of those notes. */
-Outcome apply (Roll&, const std::set<NoteRef>& notes, int slot, const Command&, const Values&);
+/** Applies a command to slot `slot` of those notes. For a command from slot to slot the curve goes to the slot
+    its setting "to" names (which must be another curve slot of the roll: nothing is done otherwise). */
+Outcome apply (Roll&, const std::set<NoteRef>& notes, int slot, const Command&, const Values&, const Extra& = {});
 
 /** How many of those notes hold a curve in that slot. */
 int holding (const Roll&, const std::set<NoteRef>& notes, int slot);
+/** The curve of the first of those notes that holds one in that slot, as toUnit gives it; `from` is that note. */
+Row firstCurve (const Roll&, const std::set<NoteRef>& notes, int slot, NoteRef* from = nullptr);
 
 // --- What is kept between uses ---
 
@@ -146,6 +202,9 @@ public:
     bool asNewSnippet = false;
     /** Whether the Edition panel shows. */
     bool panelShown = false;
+    /** Curve B (as toUnit gives it), and where it was taken from, in words. */
+    Row curveB;
+    juce::String curveBFrom;
 
 private:
     juce::File file;
