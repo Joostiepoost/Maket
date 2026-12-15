@@ -913,7 +913,8 @@ juce::Result Project::writeProjectFile() const
             kept->setProperty ("port", one.port);
         if (one.engine == slots::VoiceEngine::midi && one.pluginOf.isNotEmpty())   // stage 8a.1
             kept->setProperty ("pluginOf", one.pluginOf);
-        if (one.engine == slots::VoiceEngine::midi && (one.port.isNotEmpty() || one.plugin.isNotEmpty() || one.pluginOf.isNotEmpty()))
+        // (Stage 8e: also while it has neither a port nor a plugin, so that the channel it was given is still there when it gets one.)
+        if (one.engine == slots::VoiceEngine::midi && (one.port.isNotEmpty() || one.plugin.isNotEmpty() || one.pluginOf.isNotEmpty() || one.channel != 1))
             kept->setProperty ("channel", one.channel);
         if (one.engine == slots::VoiceEngine::midi && (one.pitch != PlayPitch() || one.leadByHand))       // stage 8b.1
         {

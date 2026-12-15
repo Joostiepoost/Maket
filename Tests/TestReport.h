@@ -135,3 +135,5 @@ void testPitch (const juce::File& workFolder, const juce::File& tempFolder);
 void testRoutes (const juce::File& workFolder);
 /** Stage 8c.2: what slot 1 sends (Tests/PitchTests.cpp). */
 void testSounds (const juce::File& workFolder);
+/** Stage 8e: the closing test of step 8 (Tests/ClosingStep8Tests.cpp). */
+void testClosingStep8 (const juce::File& tempFolder);

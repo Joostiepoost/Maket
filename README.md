@@ -95,7 +95,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 8b.2 | Exact pitch, second part: a row of channels in which every note finds a channel with its deviation and a glide has one to itself; the same by the rules of MPE | tested 14 Dec |
 | 8c.1 | The routing table of the curves: each curve slot of an instrument on VSTi/MIDI goes to a controller, to the channel's pressure or to nothing, with a from and a to | tested 14 Dec |
 | 8c.2 | What slot 1 sends on VSTi/MIDI: a name, and a list per instrument that says what the name sends just before the note (a keyswitch by its MIDI note number, a program change, a bank, a controller); it lasts until another name | tested 15 Dec |
-| 8c.3 | A curve can go to a dial of the plugin itself: picked from the plugin's list, or learnt by turning the dial in the plugin's window | built 15 Dec |
+| 8c.3 | A curve can go to a dial of the plugin itself: picked from the plugin's list, or learnt by turning the dial in the plugin's window | tested 15 Dec |
+| 8e | The closing test of step 8: a plugin plays quarter tones and a glide with two controller curves; a project to do it with; an instrument keeps its channel while it has no port | built 15 Dec |
 | 8 | Plugins and MIDI: MIDI ports (8d) and plugins inside Maket (8a) are built; then exact pitch (8b), the routing table (8c), the closing test (8e) | under way |
 | 9 | BPF snippets: curve editor, curves on the surface, baking into slots | |
 | 10 | Edition: editing commands and scripting | |
@@ -2589,6 +2590,28 @@ Then:
 2. The checklist "Stage 8c.3" in the Claude doc "Maket — step 8: plugins and MIDI, sign-off checklists".
 
 Tried here on the virtual screen with the test instrument: the list of its dials in the menu, choosing one, the line and its "0 to 100 %", the project's file; and a play of a note whose curve goes to the dial: the plugin's kept settings differ after no play, after 1.3 seconds and after the whole curve, so the dial was turned. In code (section 40): the settings a curve makes and what the rack does with them. Not tried here: turning a dial in a plugin's window to have it taken (the test instrument's window cannot be driven on the virtual screen), Audio Units, and any sound.
+
+### After the test of 8c.3 (15 Dec)
+
+All rows he tried are OK on Joost's Mac: his plugins show their dials, a curve turns one, and a dial is taken by turning it in the plugin's window. A dial set before its audio block, and a dial that keeps its place after the note, are fine as built.
+
+## Stage 8e: the closing test of step 8
+
+The plan's words for the end of step 8: "a plugin plays quarter tones and a glide with two controller curves". Nothing new is built for playing; this stage gives the test its material and closes what was left open.
+
+- **A project to do the test with**, left by every test run: `Temp/written by Maket/Closing project of step 8 by Maket`. Its roll "Closing test of step 8" has:
+  - on the voice "solo": a scale in quarter tones from C (eight notes, half a second apart, the first saying "arco" in slot 1), then a glide from D up three quarter tones over three seconds, with a rising curve in slot 2 and a swell in slot 3, saying "sul tasto";
+  - on the voice "chord": C, E a quarter tone high and G an eighth tone high together.
+  - The instrument "solo" is on one channel with a bend before each note (range 2 semitones), with the names arco (key 24) and sul tasto (key 26, cc 20 100) in its list for slot 1. The instrument "chord" has a row of four channels. Both go to the port "Maket 1" until you give them a plugin.
+- **The same walk in code** (section 42 of the report): the roll is played through the transport into the plugin rack, where a made-up plugin writes down what it is given, block by block: the eight notes at their samples with their bends just before them, the glide as a rising bend while controller 1 rises and controller 11 swells, the chord on three channels of the row, a play from the middle of the glide, and a Stop.
+- **Left open, now closed:** an instrument on VSTi/MIDI that loses its port or plugin keeps the channel it was given (it was 1 again after the project was reopened).
+
+### Testing stage 8e
+
+1. `git pull`, then `./build.sh` and `./build.sh tests`; the tests should end with "All 469 checks passed"; please push the report. Section 42 is new.
+2. The checklist "Stage 8e" in the Claude doc "Maket — step 8: plugins and MIDI, sign-off checklists": the closing test by ear with one of your plugins, and the rows of earlier stages that have no verdict yet.
+
+Tried here on the virtual screen: the project opens, and its roll shows the scale, the glide with its two curves and the chord, without a mark. In code: section 42. Not tried here: any sound, and a real plugin.
 
 ## The repository
 
