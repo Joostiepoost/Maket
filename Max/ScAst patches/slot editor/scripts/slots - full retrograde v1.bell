@@ -1,0 +1,18 @@
+## --- inputs ---
+
+$src_slot = trans($x2.$x1);
+$dstnum = $x3:1;
+
+$xax = $src_slot:1;
+print($xax);
+$xax_rev = wrap(rev(flat(1. - $xax)));
+print($xax_rev);
+
+$yax_rev = wrap(rev(flat($src_slot:2)));
+print($yax_rev);
+
+$zax = $src_slot:3;
+print($zax)
+$zax_rev = wrap(rev(flat($zax))) * -1.;
+print($zax_rev);
+`setslot wrap($dstnum trans($xax_rev $yax_rev $zax_rev))
