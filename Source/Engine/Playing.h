@@ -35,7 +35,7 @@ constexpr double catchUpTime = 20.0;
 
 /** What sounds a voice. Stage 4e.1: every voice of a snippet has its engine, kept with the snippet. A voice on
     VSTi/MIDI goes to a MIDI port from stage 8d (MidiMapping.h); plugins inside Maket (later in step 8) and the
-    custom engine (step 14) do not sound yet: their voices are kept and shown, and stay silent when played. */
+    custom engine (step 15) do not sound yet: their voices are kept and shown, and stay silent when played. */
 enum class VoiceEngine { conTimbre, synth, silent, soundfont, midi, open };
 
 /** The engine each voice gets when nothing is chosen: a voice whose notes name a technique (slot 1) plays on

@@ -14,9 +14,9 @@ namespace
     const PageEntry pageList[] =
     {
         { "Instruments",  ""        },
-        { "Plugins",      "step 8"  },
-        { "Orchestra",    "step 15" },
-        { "Capture",      "step 14" },
+        { "Plugins",      "on Instruments" },      // (since stage 8a a plugin is chosen there, per instrument)
+        { "Orchestra",    "step 16" },              // (the numbers of Joost's order of 15 Dec 2026)
+        { "Capture",      "step 15" },
         { "Quantize",     "step 11" },
         { "Preferences",  ""        },
         { "Keys and mouse", ""      },

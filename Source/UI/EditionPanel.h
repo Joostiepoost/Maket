@@ -1,0 +1,104 @@
+// EditionPanel.h — stage 9a: the panel beside the roll that lists the
+// Edition commands (Model/Edition), with the settings of the chosen one and
+// the button that applies it to what is selected.
+//
+// The panel knows nothing of the roll. The page that owns it tells it what
+// is selected (State) and is told when Apply is pressed; the command's
+// settings are read from and kept in the Edition memory, so that the menu
+// and the keys use the same ones.
+
+#pragma once
+
+#include <JuceHeader.h>
+#include <functional>
+#include <vector>
+
+#include "../Model/Edition.h"
+
+class EditionPanel : public juce::Component
+{
+public:
+    EditionPanel();
+
+    static constexpr int width = 256;
+
+    /** A curve slot the selected notes can hold. */
+    struct SlotChoice
+    {
+        int number = 0;
+        juce::String label;
+        int holding = 0;                // how many of the selected notes hold a curve there
+        maket::slots::Unit unit;        // what its heights are shown in
+    };
+
+    /** What the page tells the panel about the roll and the selection. */
+    struct State
+    {
+        bool hasRoll = false;
+        int notes = 0;                      // notes selected
+        std::vector<SlotChoice> slots;      // the curve slots of their voices
+        int slot = 0;                       // the one the command would act on
+        bool canMakeSnippet = false;        // the roll is a snippet of a project
+        juce::String applyKey;              // the key of "again", as shown
+    };
+    void setState (const State&);
+
+    /** The command in the list that is chosen (the one used last, at first). */
+    juce::String chosenCommand() const              { return chosen; }
+    void choose (const juce::String& commandId);
+    /** What is typed in a field but not yet entered is taken over (before a command is applied). */
+    void takeTyped();
+    /** A line under the button: what the last command did. */
+    void setResult (const juce::String& text, bool isProblem);
+
+    std::function<void()> onApply;
+    std::function<void (int slot)> onSlotChosen;
+    /** A setting or the chosen command changed (the menu names them). */
+    std::function<void()> onChanged;
+    /** The keys go back to the roll. */
+    std::function<void()> onDone;
+    std::function<void()> onClose;
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+private:
+    class List : public juce::Component
+    {
+    public:
+        explicit List (EditionPanel& p) : owner (p) {}
+        void paint (juce::Graphics&) override;
+        void mouseDown (const juce::MouseEvent&) override;
+        void mouseDoubleClick (const juce::MouseEvent&) override;
+        struct Row { bool heading = false; juce::String text, id; };
+        std::vector<Row> rows;
+        static constexpr int rowHeight = 22;
+        int rowAt (int y) const         { return y / rowHeight; }
+        EditionPanel& owner;
+    };
+
+    void fillList();
+    void showSettings();
+    void takeField (int index);
+    const SlotChoice* slotChoice() const;
+
+    juce::String chosen;
+    State state;
+    juce::String result;
+    bool resultIsProblem = false;
+
+    List list { *this };
+    juce::Viewport listView;
+    juce::TextButton closeButton { "x" }, applyButton { "Apply" };
+    juce::ComboBox slotBox;
+    juce::ToggleButton asNewButton { "As a new snippet" };
+    static constexpr int maxSettings = 3;
+    juce::TextEditor fields[maxSettings];
+    juce::ComboBox choices[maxSettings];
+    juce::String fieldLabels[maxSettings], fieldSuffixes[maxSettings];
+    int numSettings = 0;
+    juce::Rectangle<int> headerArea, aboutArea, slotLabelArea, settingAreas[maxSettings], actsOnArea, resultArea;
+    bool filling = false;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EditionPanel)
+};

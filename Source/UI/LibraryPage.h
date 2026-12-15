@@ -113,6 +113,9 @@ public:
     std::function<void()> showInspectorPanel;
     /** Fills the inspector from the editor in front (after this tab came in front). */
     void refreshInspector()                 { if (auto* page = front()) page->refreshInspector(); }
+    /** Stage 9a: the Edition panel, shown or hidden in every roll that is open and in those opened later. */
+    void setEditionPanelShown (bool);
+    bool editionPanelShown() const          { return maket::edition::memory().panelShown; }
     /** Only what the menus show changed (a selection, undo): lighter than `onChanged`. */
     std::function<void()> onCommandsChanged;
     /** The keys were changed in the preferences. */

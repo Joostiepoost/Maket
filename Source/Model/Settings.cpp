@@ -36,7 +36,7 @@ const std::vector<SettingInfo>& Settings::all()
         { "contimbreDataFolder", "Folders", "conTimbre search data", SettingKind::folder, "", true,
           "The search_data folder inside conTimbre's \"algorithmic orchestration\" folder. The orchestra "
           "generator reads names, pitches and key maps from it; the samples are never opened. "
-          "Needed from step 15." },
+          "Needed from step 16." },
 
         { "ePlayerHost", "conTimbre ePlayer (OSC)", "Host", SettingKind::host, "127.0.0.1", false,
           "The computer on which Max runs with the conTimbre ePlayer. 127.0.0.1 is this Mac itself. "

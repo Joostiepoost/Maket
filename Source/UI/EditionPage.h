@@ -30,6 +30,8 @@
 #include "../Model/VoiceEdit.h"
 #include "../Model/MarkerEdit.h"
 #include "SlotWindow.h"
+#include "EditionPanel.h"
+#include "../Model/Edition.h"
 #include "ChordField.h"
 #include "../Model/Bindings.h"
 #include "../Model/RollEdit.h"
@@ -247,6 +249,28 @@ public:
     /** Stage 8b.1: an instrument of the project was changed: the marks on notes that cannot be played with their exact pitch are found again. */
     void instrumentsChanged();
 
+    // --- Stage 9a: the Edition commands (Model/Edition) ---
+
+    /** Shows or hides the Edition panel beside the roll. */
+    void setEditionPanelShown (bool);
+    bool editionPanelShown() const      { return editionPanel.isVisible(); }
+    /** From the Edition menu, a key or the panel's Apply: the command is chosen in the panel and applied at once to
+        the selected notes, with the settings it has there. One step for undo. */
+    void runEdition (const juce::String& commandId);
+    /** The Edition command used last, again. */
+    void editionAgain()                 { runEdition (maket::edition::memory().last); }
+    /** The Edition command chosen in the panel, with its settings in a few words (for the menu). */
+    juce::String editionSettingsInWords (const juce::String& commandId) const;
+    /** Makes a new snippet of the project that holds that roll, under that name, and opens it; returns what went
+        wrong, or nothing. Not set for a roll outside a project. */
+    std::function<juce::String (const maket::Roll&, const juce::String& name, const juce::String& notice)> makeSnippetOf;
+    /** Asks for the Edition panel to be shown or hidden in every roll that is open (set by the library). */
+    std::function<void (bool)> wantEditionPanel;
+    /** A command was chosen or a setting changed in the panel: the Edition menu names them. */
+    std::function<void()> onEditionChanged;
+    /** Says something in the roll's bar and in the Edition panel. */
+    void showNotice (const juce::String& text)      { setNotice (text); editionPanel.setResult (text, false); }
+
     void toggleDrawingTimes()           { view.setShowTimes (! view.showsTimes()); }
     bool showsDrawingTimes() const      { return view.showsTimes(); }
 
@@ -334,6 +358,15 @@ private:
     maket::RollSelection dragSelection;
     int velocityDragged = 0;        // stage 4c.1: steps of velocity in the drag under way, for the inspector
     SlotWindow slotWindow;              // stage 4e.3
+    // Stage 9a.
+    EditionPanel editionPanel;
+    int editionSlot = 0;                // the slot chosen by hand in the panel for this roll (0: Maket's guess)
+    std::set<maket::NoteRef> editionNotes() const;
+    EditionPanel::State editionState() const;       // (worked out once after every change of the roll or the selection)
+    mutable EditionPanel::State editionStateKept;
+    mutable bool editionStateKnown = false;
+    void refreshEditionPanel();
+    maket::slots::Unit unitShown (int voice, int number) const;
     // Stage 4e.6: the field for a chord's dynamics, lyrics or annotation.
     ChordField chordField;
     maket::TextRef chordFieldOf;

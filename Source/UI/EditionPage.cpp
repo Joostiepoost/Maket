@@ -226,7 +226,16 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
     {
         if (enterSlot (slotWindow.slotNumber(), {}, false)) showSlot (slotWindow.slotNumber(), false);
     };
-    slotWindow.onClosed = [this] { if (view.isShowing()) view.grabKeyboardFocus(); };
+    slotWindow.onClosed = [this] { if (view.isShowing()) view.grabKeyboardFocus(); refreshEditionPanel(); };
+
+    // Stage 9a: the Edition panel.
+    addChildComponent (editionPanel);
+    editionPanel.setVisible (maket::edition::memory().panelShown);
+    editionPanel.onApply = [this] { runEdition (editionPanel.chosenCommand()); if (view.isShowing()) view.grabKeyboardFocus(); };
+    editionPanel.onSlotChosen = [this] (int slot) { editionSlot = slot; refreshEditionPanel(); };
+    editionPanel.onChanged = [this] { if (onEditionChanged) onEditionChanged(); };
+    editionPanel.onDone = [this] { if (view.isShowing()) view.grabKeyboardFocus(); };
+    editionPanel.onClose = [this] { if (wantEditionPanel) wantEditionPanel (false); else setEditionPanelShown (false); };
     slotWindow.setBindings (&bindings);
     slotWindow.onCurveChanged = [this] (const std::vector<maket::curves::Point>& points, const juce::String& what) { return takeCurve (points, what); };
     slotWindow.onPointValuesWanted = [this] (int index) { typeCurvePoint (index); };
@@ -296,6 +305,7 @@ EditionPage::~EditionPage()
 
 void EditionPage::keysChanged()
 {
+    refreshEditionPanel();          // stage 9a: its Apply button names the key of "again"
     // The tooltips name the keys as they stand in the preferences (stage 4a).
     const auto key = [this] (const char* id) { return keys::hint (bindings, id); };
     const auto mouse = [this] (const char* id) { return bindings.get (id).toDisplay(); };
@@ -397,6 +407,9 @@ void EditionPage::take (const maket::Roll& roll)
     resized();
     repaint();
     refreshInspector();
+    editionSlot = 0;                // stage 9a: another roll, the Edition panel starts anew
+    editionPanel.setResult ({}, false);
+    refreshEditionPanel();
     if (onEditStateChanged) onEditStateChanged();
 }
 
@@ -492,7 +505,43 @@ void EditionPage::openSlot (int number)
         return;
     }
     slotOwner = owner;
+    editionSlot = 0;                // stage 9a: the Edition panel follows the slot whose window opens
     showSlot (number, true);
+    refreshEditionPanel();
+}
+
+maket::slots::Unit EditionPage::unitShown (int voiceIndex, int number) const
+{
+    auto unit = maket::slots::unitOf (*document, voiceIndex, plan(), number);
+    if (voiceIndex < 0 || voiceIndex >= (int) document->voices.size()) return unit;
+    const auto& voice = document->voices[(size_t) voiceIndex];
+    // Stage 8b.1: the lane an instrument takes its bend from is shown in cents, the middle being no bend.
+    if (projectMidiDestinations && maket::slots::enginesOf (*document)[(size_t) voiceIndex] == maket::slots::VoiceEngine::midi)
+    {
+        const auto destinations = projectMidiDestinations();
+        const auto found = destinations.find (voice.playsOn());
+        if (found != destinations.end() && found->second.pitch.way == maket::PlayPitch::fromLane && found->second.pitch.lane == number)
+        {
+            const double reach = found->second.pitch.bendRange * 100.0;
+            unit.low = -reach;
+            unit.high = reach;
+            unit.suffix = "ct";       // (cents; the window's margin has room for a short word)
+            unit.step = reach > 300.0 ? 50.0 : 12.5;
+        }
+        else if (found != destinations.end())
+        {
+            // Stage 8c.1: a slot whose route was set by hand is shown as what it sends, from its "from" to its "to".
+            for (const auto& route : found->second.routes)
+                if (route.slot == number && route.kind != maket::PlayRoute::nothing && std::abs (route.to - route.from) > 0.5)
+                {
+                    unit.low = route.from;
+                    unit.high = route.to;
+                    unit.suffix = {};
+                    unit.step = 1.0;
+                }
+        }
+    }
+    return unit;
 }
 
 void EditionPage::showSlot (int number, bool typing)
@@ -522,33 +571,7 @@ void EditionPage::showSlot (int number, bool typing)
         content.graph.points = maket::curves::pointsOf (*note, number);
         // A note that was made shorter may hold points after its end: the window reaches as far as they go.
         if (! content.graph.points.empty()) content.graph.frame.xHigh = juce::jmax (frame.xHigh, content.graph.points.back().x);
-        content.graph.unit = maket::slots::unitOf (*document, slotOwner.voice, plan(), number);
-        // Stage 8b.1: the lane an instrument takes its bend from is shown in cents, the middle being no bend.
-        if (projectMidiDestinations && maket::slots::enginesOf (*document)[(size_t) slotOwner.voice] == maket::slots::VoiceEngine::midi)
-        {
-            const auto destinations = projectMidiDestinations();
-            const auto found = destinations.find (voice.playsOn());
-            if (found != destinations.end() && found->second.pitch.way == maket::PlayPitch::fromLane && found->second.pitch.lane == number)
-            {
-                const double reach = found->second.pitch.bendRange * 100.0;
-                content.graph.unit.low = -reach;
-                content.graph.unit.high = reach;
-                content.graph.unit.suffix = "ct";       // (cents; the window's margin has room for a short word)
-                content.graph.unit.step = reach > 300.0 ? 50.0 : 12.5;
-            }
-            else if (found != destinations.end())
-            {
-                // Stage 8c.1: a slot whose route was set by hand is shown as what it sends, from its "from" to its "to".
-                for (const auto& route : found->second.routes)
-                    if (route.slot == number && route.kind != maket::PlayRoute::nothing && std::abs (route.to - route.from) > 0.5)
-                    {
-                        content.graph.unit.low = route.from;
-                        content.graph.unit.high = route.to;
-                        content.graph.unit.suffix = {};
-                        content.graph.unit.step = 1.0;
-                    }
-            }
-        }
+        content.graph.unit = unitShown (slotOwner.voice, number);
         content.graph.snapTo = maket::slots::snapHeights (frame, content.graph.unit);
         content.graph.noteLength = note->duration;
     }
@@ -816,9 +839,11 @@ void EditionPage::stepSlot (int step)
     if (! slotWindow.isOpen() || document == nullptr) return;
     const int next = maket::slots::neighbourSlot (*document, slotOwner.voice, plan(), slotWindow.slotNumber(), step);
     if (next <= 0) return;
+    editionSlot = 0;                // stage 9a
     // The window at once, its field a moment later: on the Mac the Tab of the key press that came here would
     // otherwise still be typed into the field that opens (Joost at the test of 4e.3).
     showSlot (next, false);
+    refreshEditionPanel();
     juce::Component::SafePointer<EditionPage> safe (this);
     juce::MessageManager::callAsync ([safe, next]
     {
@@ -1753,6 +1778,8 @@ void EditionPage::resized()
 {
     auto area = getLocalBounds();
     barArea = area.removeFromTop (barHeight);
+    if (editionPanel.isVisible())       // stage 9a: beside the roll, at its right
+        editionPanel.setBounds (area.removeFromRight (juce::jmin ((int) EditionPanel::width, area.getWidth() / 2)));
     view.setBounds (area);
 
     auto bar = barArea.withHeight (rowHeight).reduced (10, 7);
@@ -3015,7 +3042,172 @@ void EditionPage::selectionChanged()
     if (slotWindow.isOpen() && ! (slotNote (now) && now == slotOwner)) slotWindow.close();
     updateBar();
     refreshInspector();
+    refreshEditionPanel();
     if (onEditStateChanged) onEditStateChanged();
+}
+
+// --- Stage 9a: the Edition commands ---------------------------------------------------------
+
+std::set<maket::NoteRef> EditionPage::editionNotes() const
+{
+    std::set<maket::NoteRef> notes;
+    if (document == nullptr) return notes;
+    notes = selection.notes;
+    auto wholeChord = [this, &notes] (int voice, int chord)
+    {
+        if (const auto* c = maket::edit::chordAt (*document, voice, chord))
+            for (int n = 0; n < (int) c->notes.size(); ++n) notes.insert ({ voice, chord, n });
+    };
+    for (const auto& text : selection.texts) wholeChord (text.voice, text.chord);
+    for (const auto& point : selection.points) notes.insert (point.owner());
+    for (int voice : selection.allVoices())
+        if (voice >= 0 && voice < (int) document->voices.size())
+            for (int c = 0; c < (int) document->voices[(size_t) voice].chords.size(); ++c) wholeChord (voice, c);
+    return notes;
+}
+
+EditionPanel::State EditionPage::editionState() const
+{
+    if (editionStateKnown) return editionStateKept;
+    editionStateKnown = true;
+    auto& state = editionStateKept;
+    state = EditionPanel::State();
+    state.hasRoll = view.hasRoll() && document != nullptr;
+    state.applyKey = bindings.get ("edition.again").toDisplay();
+    if (! state.hasRoll) return state;
+    state.canMakeSnippet = makeSnippetOf != nullptr;
+
+    const auto notes = editionNotes();
+    state.notes = (int) notes.size();
+    // The curve slots of the voices of the selected notes (with nothing selected: of the first voice, so that the
+    // list is never empty for no reason).
+    std::set<int> voices;
+    for (const auto& note : notes) voices.insert (note.voice);
+    if (voices.empty() && ! document->voices.empty()) voices.insert (0);
+    const auto table = plan();
+    for (int voice : voices)
+        for (const auto& shown : maket::slots::shownSlots (*document, voice, table))
+        {
+            if (shown.kind != "function" || ! maket::curves::frameOf (*document, shown.number, 1000.0).isCurve) continue;
+            bool known = false;
+            for (const auto& choice : state.slots) known = known || choice.number == shown.number;
+            if (known) continue;
+            EditionPanel::SlotChoice choice;
+            choice.number = shown.number;
+            choice.label = shown.label;
+            choice.holding = maket::edition::holding (*document, notes, shown.number);
+            choice.unit = unitShown (voice, shown.number);
+            state.slots.push_back (choice);
+        }
+    std::sort (state.slots.begin(), state.slots.end(), [] (const EditionPanel::SlotChoice& a, const EditionPanel::SlotChoice& b) { return a.number < b.number; });
+
+    // Which slot: the one chosen by hand in the panel; else the one whose window is open; else the one used last,
+    // when a selected note holds a curve there; else the first that any selected note holds a curve in.
+    auto find = [&state] (int number) -> const EditionPanel::SlotChoice*
+    {
+        for (const auto& choice : state.slots)
+            if (choice.number == number) return &choice;
+        return nullptr;
+    };
+    const int last = maket::edition::memory().slot;
+    if (find (editionSlot) != nullptr)                                                                  state.slot = editionSlot;
+    else if (slotWindow.isOpen() && slotWindow.showsCurve() && find (slotWindow.slotNumber()) != nullptr) state.slot = slotWindow.slotNumber();
+    else if (find (last) != nullptr && find (last)->holding > 0)                                        state.slot = last;
+    else
+    {
+        for (const auto& choice : state.slots)
+            if (state.slot == 0 && choice.holding > 0) state.slot = choice.number;
+        if (state.slot == 0 && find (last) != nullptr) state.slot = last;
+        if (state.slot == 0 && ! state.slots.empty()) state.slot = state.slots.front().number;
+    }
+    return state;
+}
+
+void EditionPage::refreshEditionPanel()
+{
+    editionStateKnown = false;
+    if (editionPanel.isVisible()) editionPanel.setState (editionState());
+}
+
+void EditionPage::setEditionPanelShown (bool shouldShow)
+{
+    if (editionPanel.isVisible() == shouldShow) return;
+    editionPanel.setVisible (shouldShow);
+    resized();
+    refreshEditionPanel();
+    placeSlotWindow();
+    repaint();
+}
+
+juce::String EditionPage::editionSettingsInWords (const juce::String& commandId) const
+{
+    const auto* command = maket::edition::find (commandId);
+    if (command == nullptr || command->settings.empty()) return {};
+    const auto state = editionState();
+    const maket::slots::Unit* unit = nullptr;
+    for (const auto& choice : state.slots)
+        if (choice.number == state.slot) unit = &choice.unit;
+    return maket::edition::inWords (*command, maket::edition::memory().valuesOf (*command), unit);
+}
+
+void EditionPage::runEdition (const juce::String& commandId)
+{
+    auto tell = [this] (const juce::String& text, bool isProblem = false)
+    {
+        setNotice (text, isProblem);
+        editionPanel.setResult (text, isProblem);
+    };
+    const auto* command = maket::edition::find (commandId);
+    if (command == nullptr) { tell ("No Edition command was used yet: choose one in the Edition menu or in the Edition panel."); return; }
+    editionPanel.takeTyped();
+    editionPanel.choose (commandId);            // (it is the one used last from now on)
+    if (! view.hasRoll() || document == nullptr) return;
+
+    const juce::String label (command->label);
+    const auto notes = editionNotes();
+    if (notes.empty()) { tell (label + ": select the notes first. An Edition command changes the selected notes only."); return; }
+    const auto state = editionState();
+    if (state.slot == 0) { tell (label + ": the voice of the selected notes shows no curve slot."); return; }
+
+    auto& memory = maket::edition::memory();
+    const auto values = memory.valuesOf (*command);
+    const int slot = state.slot;
+    const auto setAs = editionSettingsInWords (commandId);
+    const juce::String what = label + (setAs.isNotEmpty() ? " (" + setAs + ")" : juce::String()) + ", slot " + juce::String (slot);
+    if (memory.slot != slot) { memory.slot = slot; memory.save(); }
+
+    maket::edition::Outcome outcome;
+    if (memory.asNewSnippet && makeSnippetOf)
+    {
+        // The snippet that is open stays as it is: the result goes into a new one beside it.
+        maket::Roll copy = *document;
+        outcome = maket::edition::apply (copy, notes, slot, *command, values);
+        if (outcome.changed == 0) { tell (what + ": nothing changed (" + outcome.inWords (slot) + "). No snippet was made."); return; }
+        const auto done = what + ": " + outcome.inWords (slot) + ".";
+        const auto trouble = makeSnippetOf (copy, title + " (" + label.toLowerCase() + ")", done + " This is the new snippet; \"" + title + "\" is as it was.");
+        if (trouble.isNotEmpty()) tell (trouble, true);
+        else                      tell (done + " The result is in a new snippet; this one is as it was.");
+        return;
+    }
+
+    // The window of a curve stays open over the change when its note is among the changed ones (as over an undo).
+    const int curveSlot = slotWindow.showsCurve() ? slotWindow.slotNumber() : 0;
+    keepSlotWindow = curveSlot > 0;
+    change (what, [&] (maket::Roll& roll, maket::RollSelection&)
+    {
+        outcome = maket::edition::apply (roll, notes, slot, *command, values);
+        return outcome.changed > 0;
+    });
+    keepSlotWindow = false;
+    if (curveSlot > 0)
+    {
+        maket::NoteRef now;
+        if (slotNote (now) && now == slotOwner) showSlot (curveSlot, false);
+        else slotWindow.close();
+    }
+    tell (outcome.changed > 0 ? what + ": " + outcome.inWords (slot) + "."
+                              : what + ": nothing changed (" + outcome.inWords (slot) + ").");
+    if (onEditionChanged) onEditionChanged();
 }
 
 void EditionPage::selectAll()

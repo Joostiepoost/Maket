@@ -137,3 +137,5 @@ void testRoutes (const juce::File& workFolder);
 void testSounds (const juce::File& workFolder);
 /** Stage 8e: the closing test of step 8 (Tests/ClosingStep8Tests.cpp). */
 void testClosingStep8 (const juce::File& tempFolder);
+/** Stage 9a: the Edition commands, their frame and the first ones on a curve (Tests/EditionTests.cpp). */
+void testEdition (const juce::File& workFolder, const juce::File& tempFolder);

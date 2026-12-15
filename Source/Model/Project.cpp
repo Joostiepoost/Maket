@@ -1296,6 +1296,31 @@ juce::Result Project::newRoll (const juce::String& wantedName, const std::vector
     return writeProjectFile();
 }
 
+juce::Result Project::addRoll (const juce::String& wantedName, const Roll& roll, juce::String& idOut)
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    if (wantedName.trim().isEmpty()) return juce::Result::fail ("The snippet needs a name.");
+
+    SnippetInfo s;
+    s.id = newId();
+    s.name = cleanName (wantedName);
+    s.added = juce::Time::getCurrentTime().toISO8601 (true);
+    measure (s, roll);
+
+    if (! rollFile (s.id).getParentDirectory().createDirectory().wasOk()) return juce::Result::fail ("The project's Snippets folder could not be made.");
+    const auto wrote = writeBachRollFile (rollFile (s.id), roll);
+    if (wrote.failed()) return wrote;
+    const auto info = writeInfo (s);
+    if (info.failed()) return info;
+
+    idOut = s.id;
+    snippets.push_back (std::move (s));
+    // Keeping it once more does what keeping any roll does: its engines, its instruments, the voices for the ePlayer.
+    const auto kept = saveRoll (idOut, roll);
+    if (kept.failed()) return kept;
+    return writeProjectFile();
+}
+
 juce::Result Project::importSoundfont (const juce::File& file)
 {
     if (! isOpen()) return juce::Result::fail ("No project is open.");

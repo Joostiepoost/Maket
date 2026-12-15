@@ -584,6 +584,10 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
         c.add (id);
     for (int slot = 1; slot <= 30; ++slot)
         c.add (cmdSlotOpen + slot);
+    c.add (cmdEditionPanel);        // stage 9a
+    c.add (cmdEditionAgain);
+    for (int i = 0; i < (int) maket::edition::commands().size(); ++i)
+        c.add (cmdEdition + i);
 }
 
 bool MainComponent::openRollFile (const juce::File& file)
@@ -650,6 +654,37 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             info.setInfo (juce::String::fromUTF8 (about->label), juce::String::fromUTF8 (about->help), "Notes", 0);
         addKey (info, binding);
         info.setActive (rollInFront && editor()->canEditChordText());
+        return;
+    }
+    // Stage 9a: the Edition menu.
+    if (id == cmdEditionPanel)
+    {
+        const bool shown = library != nullptr && library->editionPanelShown();
+        info.setInfo (shown ? "Hide the Edition Panel" : "Show the Edition Panel",
+                      "The panel beside the roll that lists the Edition commands, with the settings of the chosen one.", "Edition", 0);
+        addKey (info, "edition.panel");
+        info.setActive (library != nullptr && tabBar.getCurrent() == Tabs::library);
+        return;
+    }
+    if (id == cmdEditionAgain)
+    {
+        const auto* last = maket::edition::find (maket::edition::memory().last);
+        info.setInfo (last != nullptr ? "Again: " + juce::String (last->label) : juce::String ("Again"),
+                      "The Edition command used last, with the settings it has now, on what is selected now.", "Edition", 0);
+        addKey (info, "edition.again");
+        info.setActive (rollInFront && last != nullptr);
+        return;
+    }
+    if (id >= cmdEdition && id < cmdEdition + (int) maket::edition::commands().size())
+    {
+        const auto& command = maket::edition::commands()[(size_t) (id - cmdEdition)];
+        // The item names the settings the command would be applied with.
+        const auto setAs = rollInFront ? editor()->editionSettingsInWords (command.id)
+                                       : maket::edition::inWords (command, maket::edition::memory().valuesOf (command));
+        info.setInfo (juce::String (command.label) + (setAs.isNotEmpty() ? juce::String::fromUTF8 ("  \xc2\xb7  ") + setAs : juce::String()),
+                      juce::String (command.help), "Edition", 0);
+        addKey (info, ("edition." + juce::String (command.id)).toRawUTF8());
+        info.setActive (rollInFront);       // (with nothing selected the roll's bar says so, as for the dynamics)
         return;
     }
     if (id == cmdDynamicsToVelocities || id == cmdDynamicsToLevelCurve)
@@ -1024,6 +1059,19 @@ bool MainComponent::perform (const InvocationInfo& info)
     }
     if (info.commandID == cmdToggleList)      { setListShown (! listShown); return true; }
     if (info.commandID == cmdToggleInspector) { setInspectorShown (! inspectorShown); return true; }
+    if (info.commandID == cmdEditionPanel)      // stage 9a
+    {
+        if (library != nullptr) library->setEditionPanelShown (! library->editionPanelShown());
+        commandManager.commandStatusChanged();
+        return true;
+    }
+    if (info.commandID >= cmdEdition && info.commandID < cmdEdition + (int) maket::edition::commands().size())
+    {
+        if (auto* edition = editor())
+            edition->runEdition (maket::edition::commands()[(size_t) (info.commandID - cmdEdition)].id);
+        commandManager.commandStatusChanged();
+        return true;
+    }
     if (info.commandID == cmdToggleAudio)     { setAudioOn (! isAudioOn()); return true; }
 
     if (library != nullptr)
@@ -1107,6 +1155,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdSlotCopyAll:        edition->copyAllSlots();                            commandManager.commandStatusChanged(); return true;
             case cmdEditDynamics:       edition->editChordText (0);                         return true;
             case cmdEditLyrics:         edition->editChordText (1);                         return true;
+            case cmdEditionAgain:       edition->editionAgain();                            commandManager.commandStatusChanged(); return true;
             case cmdDynamicsToVelocities: edition->dynamicsToVelocities();                  return true;
             case cmdDynamicsToLevelCurve: edition->dynamicsToLevelCurve();                  return true;
             case cmdSlotPasteKeeping:   edition->pasteKeeping();                            commandManager.commandStatusChanged(); return true;
@@ -1167,7 +1216,7 @@ bool MainComponent::perform (const InvocationInfo& info)
 
 juce::StringArray MainComponent::getMenuBarNames()
 {
-    return { "File", "Edit", "Notes", "View", "Transport" };
+    return { "File", "Edit", "Notes", "Edition", "View", "Transport" };
 }
 
 bool MainComponent::KeyLogger::keyPressed (const juce::KeyPress& key, juce::Component* from)
@@ -1301,6 +1350,24 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
     }
     else if (menuIndex == 3)
     {
+        // Stage 9a: the Edition commands, under the headings of the panel.
+        m.addCommandItem (&commandManager, cmdEditionPanel);
+        m.addCommandItem (&commandManager, cmdEditionAgain);
+        juce::String group;
+        const auto& commands = maket::edition::commands();
+        for (int i = 0; i < (int) commands.size(); ++i)
+        {
+            if (group != commands[(size_t) i].group)
+            {
+                group = commands[(size_t) i].group;
+                m.addSeparator();
+                m.addSectionHeader (group);
+            }
+            m.addCommandItem (&commandManager, cmdEdition + i);
+        }
+    }
+    else if (menuIndex == 4)
+    {
         for (auto id : { cmdZoomAcrossIn, cmdZoomAcrossOut, cmdZoomDownIn, cmdZoomDownOut, cmdZoomToFit })
             m.addCommandItem (&commandManager, id);
         m.addCommandItem (&commandManager, cmdDrawingTimes);
@@ -1312,7 +1379,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addCommandItem (&commandManager, cmdToggleList);
         m.addCommandItem (&commandManager, cmdToggleInspector);
     }
-    else if (menuIndex == 4)
+    else if (menuIndex == 5)
     {
         for (auto id : { cmdPlayStop, cmdPlayPrescheduled, cmdPlayOn, cmdPlaySelection })
             m.addCommandItem (&commandManager, id);

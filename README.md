@@ -96,16 +96,17 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 8c.1 | The routing table of the curves: each curve slot of an instrument on VSTi/MIDI goes to a controller, to the channel's pressure or to nothing, with a from and a to | tested 14 Dec |
 | 8c.2 | What slot 1 sends on VSTi/MIDI: a name, and a list per instrument that says what the name sends just before the note (a keyswitch by its MIDI note number, a program change, a bank, a controller); it lasts until another name | tested 15 Dec |
 | 8c.3 | A curve can go to a dial of the plugin itself: picked from the plugin's list, or learnt by turning the dial in the plugin's window | tested 15 Dec |
-| 8e | The closing test of step 8: a plugin plays quarter tones and a glide with two controller curves; a project to do it with; an instrument keeps its channel while it has no port | built 15 Dec |
-| 8 | Plugins and MIDI: MIDI ports (8d) and plugins inside Maket (8a) are built; then exact pitch (8b), the routing table (8c), the closing test (8e) | under way |
-| 9 | Edition: editing commands and scripting | laid out for Joost's word |
-| 10 | Interchange and sharing: bach shelf, MIDI files, OpenMusic instances, SPEAR, a build for colleagues | laid out for Joost's word |
-| 11 | Quantize, musical time and MusicXML export: quantizer, engraved preview | laid out for Joost's word |
+| 8e | The closing test of step 8: a plugin plays quarter tones and a glide with two controller curves; a project to do it with; an instrument keeps its channel while it has no port | tested by Joost on 15 Dec: **step 8 is closed** |
+| 9a | Step 9, edition. 9a: the Edition menu and the Edition panel beside the roll; a command is chosen, set and applied to the selected notes, with one undo, a key of its own if wanted, and its result as a new snippet if wanted; the first seven commands, on a curve in a slot: reverse the values, reverse the spacing, play the curve backwards, turn upside down, rotate the values, rotate the spacing, scale the values | built 15 Dec |
+| 9 | Edition: editing commands and scripting. Then 9b the other commands on slot content, 9c commands on notes, 9d stretch, warp, transpose, offset and length, 9e the missing bach messages and Trajet's curve tools, 9f saved commands, 9g scripts, 9h the closing test | under way |
+| 10 | Interchange: MIDI files, OpenMusic instances, SPEAR, then the bach shelf | laid out; Joost's words of 15 Dec |
+| 11 | Quantize, musical time and MusicXML export: quantizer, engraved preview; bach.score items turned into rolls | laid out; Joost's words of 15 Dec |
 | 12 | BPF snippets: curve editor, curves on the surface, baking into slots | |
 | 13 | Build surface, second part: containers and nesting, stretch, window, warp, transposition, voice map; a proportional ruler beside the time ruler, as in Projet | |
 | 14 | Render and freeze | |
 | 15 | Custom engine: playout over OSC | |
 | 16 | Orchestra generator for conTimbre | |
+| 17 | Sharing: a build for colleagues, when the whole first version stands (Joost, 15 Dec) | |
 
 The plan's steps 5 and 6 (the slots) were built inside step 4 and closed with it. The steps from 9 on are in the order Joost set on 15 Dec 2026; their numbers are new (see "The order of the steps from 15 Dec" below).
 
@@ -2308,13 +2309,16 @@ On 15 Dec 2026, while testing stage 8e and starting a new piece in Maket, Joost 
 |---|---|---|---|
 | 8 | Plugins and MIDI | 8 | 8 |
 | 9 | Edition: editing commands and scripting | 10 | 16 |
-| 10 | Interchange and sharing | part of 14 | 15 and 17 |
+| 10 | Interchange | part of 14 | 15 |
 | 11 | Quantize, musical time and MusicXML export | 11 | 13 |
 | 12 | BPF snippets | 9 | 11 |
 | 13 | Build surface, second part, with a proportional ruler beside the time ruler, as in Projet | 12 | 9 |
 | 14 | Render and freeze | 13 | 10 |
 | 15 | Custom engine | part of 14 | 12 |
 | 16 | The conTimbre orchestra generator | 15 | 14 |
+| 17 | Sharing | part of 14 | 17 |
+
+Later the same day Joost moved sharing out of step 10 to the very end, as a step after the whole first version: his colleagues are coders who can build Maket from a clone of this repository. Step 10 is interchange alone, with the bach shelf last in it.
 
 Notes written from 13 to 15 Dec, the sign-off doc of step 8 among them, call BPF snippets step 9. The stages of steps 9, 10 and 11 are laid out in the proposal doc (section 17), with points for Joost's word; nothing of them is built before that.
 
@@ -2631,6 +2635,49 @@ The plan's words for the end of step 8: "a plugin plays quarter tones and a glid
 2. The checklist "Stage 8e" in the Claude doc "Maket — step 8: plugins and MIDI, sign-off checklists": the closing test by ear with one of your plugins, and the rows of earlier stages that have no verdict yet.
 
 Tried here on the virtual screen: the project opens, and its roll shows the scale, the glide with its two curves and the chord, without a mark. In code: section 42. Not tried here: any sound, and a real plugin.
+
+### After the test of 8e (15 Dec): step 8 is closed
+
+All 469 checks passed on Joost's Mac, and every row he tried by ear with his own plugins was OK: the quarter-tone scale, the glide with its two curves, the keyswitches, a play from the middle and a Stop, and everything back after a restart. The rows of earlier stages that had no verdict (a forced quit with a plugin's window open; Option held while a project opens) "both turned out OK", and Pianoteq in MPE mode "seems to perform fine so far". One row has no verdict: the chord on a row of four channels. Plugins running apart from Maket stay at the end of the whole plan. **Step 8 is closed.**
+
+## Using stage 9a: the Edition menu, the Edition panel, and the first commands on a curve
+
+Step 9 brings the commands that change a whole curve, or many notes, in one go: the modules of EDITION in ScAst, the cage functions of BUILD, what is missing from bach.roll's messages, Trajet's tools for curves, and scripts. This stage builds the frame they all stand in, and the first seven commands.
+
+**The frame.**
+
+- **The Edition panel** stands beside the roll, at its right: Edition > Show the Edition Panel, or ⌘E. It lists the commands under their headings. A click chooses one: under the list stand its name, the ScAst module it comes from, what it does, and its settings. The panel shows in every roll that is open, and Maket remembers whether it was shown.
+- **Apply** acts on the selected notes, and only on those (a selected voice counts as all its notes). With nothing selected nothing happens, and the roll's bar says so. A double click on a command in the list applies it too.
+- **The slot.** A command on a curve changes ONE slot of the selected notes: the one the panel's "Slot" names. It follows the slot window that is open; otherwise it is the slot used last, or the first one a selected note holds a curve in. The list beside it says how many of the selected notes hold a curve there ("3 of 4"). Notes without a curve in that slot, and locked notes, are left alone; the line under Apply and the roll's bar say how many were changed.
+- **One undo** takes a command back, whatever number of notes it changed.
+- **The Edition menu** has every command, with the settings it would use ("Rotate the Values · 2 steps"). An item applies the command at once with those settings; they are changed in the panel. "Again" (⌘R) applies the command used last once more, to what is selected now.
+- **Keys.** Every command has a line under Utilities > Keys and mouse, heading "Edition", without a key at first: give the ones you use a key of their own. A key applies the command at once, as the menu does.
+- **As a new snippet.** With this ticked in the panel, the snippet that is open stays as it is and the result goes into a new snippet beside it in the library, named after the command ("phrase (reverse the values)"), which opens. Not ticked (the standard way): the notes are changed in place. In a roll opened from a file outside a project the tick is not offered.
+- **What is kept:** the settings each command was last used with, the command used last, the tick and whether the panel shows, in `~/Library/Application Support/Maket/edition.json`.
+
+**The seven commands on a curve in a slot.** The numbers are those of the test curve, which has five points at 0, 100, 300, 700 and 1000 ms with the values 0, 127, 32, 96 and 64 as ScAst counts slot 2.
+
+| Command | In ScAst | What it does | The test curve becomes |
+|---|---|---|---|
+| Reverse the Values | `REV_Y` | The values change places, the last first. Every point keeps its time and the bend of its line. As Joost's own script "y-axis retrograde" | 64, 96, 32, 127, 0 at the same times |
+| Reverse the Spacing | `REV_X` | The distances between the points change places, the last first. The values stay in their order | the same values at 0, 300, 700, 900, 1000 ms |
+| Play the Curve Backwards | none | Both at once, and every line keeps its bend as it is heard backwards: the curve mirrored in time within the note | 64, 96, 32, 127, 0 at 0, 300, 700, 900, 1000 ms |
+| Turn Upside Down | `INVERT_Y` | Every value mirrored, within the slot's whole range or within the curve's own lowest and highest (a choice in the panel) | 127, 0, 95, 31, 63 |
+| Rotate the Values | `ROT_Y` | Every value moves to the point before it, the first going round to the end; so many steps, a negative number the other way | by 1: 127, 32, 96, 64, 0 |
+| Rotate the Spacing | `ROT_X` | The distances between the points move one place earlier, going round; the values stay in their order | by 1: points at 0, 200, 600, 900, 1000 ms |
+| Scale the Values | `SCALE_Y` | The curve's lowest value goes to "Lowest", its highest to "Highest", the others in proportion; typed in the slot's own unit | to 32 … 96: 32, 96, 48.1, 80.4, 64.3 |
+
+**What is certain and what is not.** "Reverse the Values" follows Joost's own bell script. For the other modules I have their names and their common skeleton from my reading of the ScAst patch in November (the curve is split into times, values and bends, one of the three is changed, and they are put together again), but the patch itself is no longer on the cloud machine, so the exact wiring of each module could not be read again for this stage. The commands above are what the names and the skeleton say. Two things settle it: the test beside ScAst below, and the patch itself, if Joost attaches `ScAst v4 - main v1d.maxpat` and the folder `edition/slot editor/scripts` again. November's notes also name three modules the plan's list does not have: `INVERT_X`, `CONCAT_A+B` and the interpolation between the slot editors A and B; they are asked about for stage 9b.
+
+**Not in this stage:** a seed for commands that use chance (none of the seven does; it comes with the first that does, in 9b); a preview before Apply (the slot window shows the result at once, and one undo takes it back).
+
+### Testing stage 9a
+
+1. `git pull`, then `./build.sh` and `./build.sh tests`; the tests should end with "All 479 checks passed"; please push the report. Section 43 is new.
+2. The test run leaves a folder `Temp/written by Maket/Edition test of 9a by Maket` with three things: a project to try the commands in (`Edition project of 9a by Maket`), the test curve alone in one note for ScAst (`Edition test curve (for ScAst).txt`, slot 2 from 0 to 127), and what Maket makes of that curve with each command (`Maket's results on the test curve.txt`).
+3. The checklist "Stage 9a" in the Claude doc "Maket — step 9: edition, sign-off checklists".
+
+Tried here on the virtual screen: the panel beside the roll with ⌘E, a command chosen and its settings typed (a comma or a point for decimals), Apply on one note and on all, the slot window that stays open and shows the changed curve, "again" by its key, a double click on a command, the result as a new snippet that opens with its notice, the notice with nothing selected, and everything kept over a restart. Not tried here: the Edition menu in the Mac's menu bar (the virtual screen has no menu bar), a key given to a command under Keys and mouse, and any comparison with ScAst.
 
 ## The repository
 

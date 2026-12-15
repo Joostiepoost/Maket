@@ -1,6 +1,9 @@
 // Bindings.cpp
 
 #include "Bindings.h"
+#include "Edition.h"
+
+#include <string>
 
 namespace maket
 {
@@ -78,7 +81,7 @@ const std::vector<BindingInfo>& Bindings::all()
 {
     using K = BindingKind;
     using P = BindingPlace;
-    static const std::vector<BindingInfo> table
+    static const std::vector<BindingInfo> fixed
     {
         // --- File ---
         { "file.openRoll",      "File", "Open a bach roll",                 K::key, P::everywhere, "", "cmd+O",        "",    "Opens a single bach.roll text file, outside any project." },
@@ -289,6 +292,42 @@ const std::vector<BindingInfo>& Bindings::all()
         { "mouse.surface.snap",     "Mouse: the build surface", "Snapping the other way round",     K::mouse, P::surfaceBlocks, "while dragging a block, an edge or the playhead", "cmd",   "", "With snapping on, the drag is free while the key is held; with snapping off, it snaps." },
         { "mouse.surface.fine",     "Mouse: the build surface", "Fine change of a block's level",   K::mouse, P::surfaceBlocks, "while dragging a block's level",                  "shift", "", "A tenth of the usual change per pixel." },
     };
+
+    // Step 9: the Edition panel, "again", and one key for every Edition command (none at first; set in the
+    // preferences). They stand before the mouse gestures.
+    static const std::vector<BindingInfo> table = []
+    {
+        static std::vector<std::string> words;      // what the entries point at: filled once, never changed after
+        const auto& commands = edition::commands();
+        words.reserve (commands.size() * 3);
+        std::vector<BindingInfo> edition
+        {
+            { "edition.panel", "Edition", "Hide or show the Edition panel", K::key, P::roll, "", "cmd+E", "",
+              "The panel beside the roll that lists the Edition commands, with the settings of the chosen one and Apply." },
+            { "edition.again", "Edition", "Apply the last Edition command again", K::key, P::roll, "", "cmd+R", "",
+              "The Edition command used last, with the settings it has now, on what is selected now." }
+        };
+        for (const auto& c : commands)
+        {
+            words.push_back (std::string ("edition.") + c.id);
+            const char* id = words.back().c_str();
+            words.push_back (std::string (c.label) + (juce::String (c.module).isNotEmpty() ? std::string (" (ScAst: ") + c.module + ")" : std::string()));
+            const char* label = words.back().c_str();
+            words.push_back (std::string (c.help) + " Applied at once to the selected notes, with the settings the Edition panel shows for it.");
+            const char* help = words.back().c_str();
+            edition.push_back ({ id, "Edition", label, K::key, P::roll, "", "", "", help });
+        }
+
+        std::vector<BindingInfo> whole;
+        bool placed = false;
+        for (const auto& b : fixed)
+        {
+            if (! placed && b.kind == K::mouse) { whole.insert (whole.end(), edition.begin(), edition.end()); placed = true; }
+            whole.push_back (b);
+        }
+        if (! placed) whole.insert (whole.end(), edition.begin(), edition.end());
+        return whole;
+    }();
     return table;
 }
 

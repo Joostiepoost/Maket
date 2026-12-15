@@ -477,6 +477,15 @@ void LibraryPage::instrumentRenamed (const juce::String& was, maket::playing::Vo
     if (list != nullptr) list->refresh();
 }
 
+void LibraryPage::setEditionPanelShown (bool shouldShow)
+{
+    auto& memory = maket::edition::memory();
+    if (memory.panelShown != shouldShow) { memory.panelShown = shouldShow; memory.save(); }
+    for (auto& o : open)
+        if (o.page != nullptr) o.page->setEditionPanelShown (shouldShow);
+    if (onCommandsChanged) onCommandsChanged();
+}
+
 void LibraryPage::keepRoll (const juce::String& id, const maket::Roll& roll)
 {
     // The snippet's file is bach.roll text: after every change it holds the roll as bach would save it.
@@ -904,6 +913,8 @@ LibraryPage::Open& LibraryPage::addEditor()
         asking = nullptr;
         return trouble;
     };
+    page->wantEditionPanel = [this] (bool on) { setEditionPanelShown (on); };         // stage 9a
+    page->onEditionChanged = [this] { if (onCommandsChanged) onCommandsChanged(); };
     page->onWillPlay = [this, page] { stopAllBut (page); };
     page->onPlayStateChanged = [this] { tabs->repaint(); if (onChanged) onChanged(); };
     addChildComponent (*page);
@@ -970,6 +981,24 @@ void LibraryPage::openSnippet (const juce::String& id)
     o.page->projectExportPlan = [this] { return project.getExportPlan(); };
     o.page->keepExportPlan = [this] (const maket::transfer::ExportPlan& plan) { if (project.isOpen()) project.setExportPlan (plan); };
     o.page->programNames = [this] (const juce::String& voiceName) { return programsOf (voiceName); };
+    // Stage 9a: an Edition command whose result is asked "as a new snippet".
+    o.page->makeSnippetOf = [this] (const maket::Roll& changedRoll, const juce::String& name, const juce::String& toSay)
+    {
+        juce::String newId;
+        const auto made = project.addRoll (name, changedRoll, newId);
+        if (made.failed()) return "The new snippet could not be made: " + made.getErrorMessage();
+        refreshMiniature (newId);
+        changed();
+        // Opened a moment later: the command that asked for it is still at work in the editor that is in front now.
+        juce::Component::SafePointer<LibraryPage> safe (this);
+        juce::MessageManager::callAsync ([safe, newId, toSay]
+        {
+            if (safe == nullptr) return;
+            safe->openSnippet (newId);
+            if (auto* page = safe->front()) page->showNotice (toSay);
+        });
+        return juce::String();
+    };
     o.page->showRoll (roll, info->name);
     bringToFront ((int) open.size() - 1);
 }

@@ -33,7 +33,7 @@ namespace maket
 struct SnippetInfo
 {
     juce::String id;                // eight hex digits, never changed
-    juce::String kind = "notes";    // notes; audio from 3c; curve from step 9
+    juce::String kind = "notes";    // notes; audio from 3c; curve from step 12
     juce::String name;
     juce::String sourcePath;        // the file it was imported from, for "update from file"; may be empty
     juce::int64 sourceModified = 0; // that file's time of change when it was read, ms
@@ -282,6 +282,9 @@ public:
     struct NewVoice { juce::String name, clef; };
     /** Makes an empty note snippet with the project's slot table and these voices, every one on `engine`. */
     juce::Result newRoll (const juce::String& name, const std::vector<NewVoice>& voices, playing::VoiceEngine engine, juce::String& newId);
+    /** Stage 9a: a roll joins the library as a new snippet of that name, with everything it holds (the copy an
+        Edition command makes when its result is asked "as a new snippet"). */
+    juce::Result addRoll (const juce::String& name, const Roll&, juce::String& newId);
     /** The clefs offered for a new voice, as bach names them. */
     static juce::StringArray clefs()
     {
