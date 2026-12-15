@@ -1,6 +1,6 @@
 # Maket: test report
 
-Maket 0.0.1, stage 8c.3. Machine: Intel(R) Xeon(R) Processor @ 2.30GHz, Linux. Date: 15 Dec 2026 12:52:49am.
+Maket 0.0.1, stage 8e. Machine: Intel(R) Xeon(R) Processor @ 2.30GHz, Linux. Date: 15 Dec 2026 1:31:10pm.
 
 ## 1. The test program
 
@@ -9,7 +9,7 @@ This program builds Maket's sources that hold no interface code (model, file for
 | Check | Passed |
 | --- | --- |
 | The version reads as three numbers (`0.0.1`) | yes |
-| The build stage reads as a step number and a letter, with the number of a part where there is one (`8c.3`) | yes |
+| The build stage reads as a step number and a letter, with the number of a part where there is one (`8e`) | yes |
 | A work folder can be made in the system's temporary folder and removed again | yes |
 | A text file of 4114 bytes with accents and both kinds of line ending reads back byte for byte | yes |
 | The report folder can be written | yes |
@@ -307,7 +307,7 @@ A listener inside the test program takes the place of Max. This shows that the m
 | Without a target nothing is sent; with one, 50 messages arrive at the listener one by one, each as it was sent | yes |
 | 200 messages, one every 5 ms, all leave and all arrive, in order | yes |
 | None leaves before its time (the earliest: -0.027 ms) | yes |
-| 95 in 100 leave within 2 ms after their time (within 0.012 ms; the latest of all: 3.895 ms, a measurement and not a check, since a busy computer can hold any program up for a moment) | yes |
+| 95 in 100 leave within 2 ms after their time (within 0.005 ms; the latest of all: 0.179 ms, a measurement and not a check, since a busy computer can hold any program up for a moment) | yes |
 | Six messages with the same time (a chord) leave in the order they were given | yes |
 | A note-off that is due in a minute is sent at once when asked; and what still waits can be dropped and `all_notes_off` sent in its place (as when Maket quits) | yes |
 
@@ -315,8 +315,8 @@ How punctual the send thread was in the run of 200 messages, in milliseconds aft
 
 | | Half of them within | 95 in 100 within | The latest |
 | --- | --- | --- | --- |
-| Left Maket | -0.007 | 0.012 | 3.895 |
-| Arrived at the listener in this program | 0.090 | 0.156 | 4.019 |
+| Left Maket | -0.010 | 0.005 | 0.179 |
+| Arrived at the listener in this program | 0.035 | 0.112 | 0.631 |
 
 ### A command from a typed line (stage 1f.5)
 
@@ -371,14 +371,14 @@ The first three seconds of the dense passage go through the send thread to a lis
 | Check | Passed |
 | --- | --- |
 | All 240 messages are found in the listener's log, none out of order | yes |
-| 95 in 100 arrive within 2 ms of their time (within 0.10 ms; the farthest 0.86 ms) | yes |
+| 95 in 100 arrive within 2 ms of their time (within 0.06 ms; the farthest 0.58 ms) | yes |
 
 ```
 Arrived: 240 of 240 messages; out of order: 0.
-All messages: half within 0.03 ms of their time, 95 in 100 within 0.10 ms, 99 in 100 within 0.53 ms; the farthest 0.86 ms (earliest -0.08, latest +0.86).
-The note-ons alone: half within 0.03 ms of their time, 95 in 100 within 0.07 ms, 99 in 100 within 0.32 ms; the farthest 0.86 ms (earliest -0.08, latest +0.86).
-  Part 1 (a line, 40 notes a second): 95 in 100 within 0.10 ms, the farthest 0.86 ms.
-Leaving Maket: 95 in 100 within 0.02 ms of their time, the latest 0.26 ms after it.
+All messages: half within 0.02 ms of their time, 95 in 100 within 0.06 ms, 99 in 100 within 0.14 ms; the farthest 0.58 ms (earliest -0.06, latest +0.58).
+The note-ons alone: half within 0.03 ms of their time, 95 in 100 within 0.05 ms, 99 in 100 within 0.06 ms; the farthest 0.58 ms (earliest -0.06, latest +0.58).
+  Part 1 (a line, 40 notes a second): 95 in 100 within 0.06 ms, the farthest 0.58 ms.
+Leaving Maket: 95 in 100 within 0.03 ms of their time, the latest 0.59 ms after it.
 ```
 
 ### The takes of 22 Nov on Joost's Mac
@@ -731,26 +731,26 @@ A roll far larger than Joost's own is written into `Temp/written by Maket` and t
 
 | What | Time here |
 | --- | --- |
-| The roll: 24 voices, 20 minutes, 41191 chords, 74157 notes, 7518 of them gliding, 239 markers; as a file 5.9 MB | made in 64 ms |
-| Writing it as a bach.roll text | 193 ms |
-| Reading the file | 234 ms |
-| Working out staves, spelling, heads, accidentals and glides for every note | 69 ms |
-| Preparing a play of the whole roll: 106273 commands for the ePlayer, 37220 notes for the synth | 351 ms |
-| Making the roll ready for the transport (once after opening, and after a change of who plays a voice) | 182 ms |
-| After that: a play from the middle to the end | 55 ms |
-| After that: one round of a loop of 10 s (963 commands, 322 synth notes) | 5.0 ms |
-| From the press of Play to everything being scheduled | 302 ms |
-| Stop: taking back what was scheduled | 75 ms |
-| The synth with 128 gliding notes at once: 10 s of sound | 997 ms (10.0 % of the time it lasts) |
-| One block of sound (10.7 ms long) while 37220 synth notes wait their turn | 0.169 ms |
+| The roll: 24 voices, 20 minutes, 41191 chords, 74157 notes, 7518 of them gliding, 239 markers; as a file 5.9 MB | made in 56 ms |
+| Writing it as a bach.roll text | 190 ms |
+| Reading the file | 217 ms |
+| Working out staves, spelling, heads, accidentals and glides for every note | 48 ms |
+| Preparing a play of the whole roll: 106273 commands for the ePlayer, 37220 notes for the synth | 367 ms |
+| Making the roll ready for the transport (once after opening, and after a change of who plays a voice) | 199 ms |
+| After that: a play from the middle to the end | 58 ms |
+| After that: one round of a loop of 10 s (963 commands, 322 synth notes) | 5.8 ms |
+| From the press of Play to everything being scheduled | 233 ms |
+| Stop: taking back what was scheduled | 45 ms |
+| The synth with 128 gliding notes at once: 10 s of sound | 725 ms (7.3 % of the time it lasts) |
+| One block of sound (10.7 ms long) while 37220 synth notes wait their turn | 0.190 ms |
 
 | Check | Passed |
 | --- | --- |
 | `Temp/written by Maket/Large roll by Maket.txt` is written (74157 notes) and, read back, holds the same | yes |
 | Writing, reading and working out the notation each take seconds at most, far less on a fast machine | yes |
 | A play of the whole roll, and of a part of it, is prepared in seconds at most | yes |
-| A round of a loop is worked out from its own ten seconds, not from the whole roll (5.0 ms), and gives the same commands as the plain way | yes |
-| However long the preparing takes, the first note keeps its lead: when everything is scheduled, the start of the roll still lies ahead (here 89 ms), so the opening is not played late or bunched together | yes |
+| A round of a loop is worked out from its own ten seconds, not from the whole roll (5.8 ms), and gives the same commands as the plain way | yes |
+| However long the preparing takes, the first note keeps its lead: when everything is scheduled, the start of the roll still lies ahead (here 93 ms), so the opening is not played late or bunched together | yes |
 | The synth at full load makes sound several times faster than it is heard, and waiting notes cost next to nothing | yes |
 
 ## 12. The window's state and the two clocks (stage 3a)
@@ -808,8 +808,8 @@ Blocks of sound on tracks, played many at once. The sounds here are made by the 
 | The project's voices for the ePlayer: every roll adds the names of its conTimbre voices that are new, so the first roll's conTimbre voices count 1, 2, 3 (stage 7h; a list from before, with its numbers by place, stays as it is); learnt at import, kept in project.json, changed by hand, and made from its rolls for a project that has no list yet | yes |
 | Note blocks as one roll: a voice plays on the ePlayer voice that carries its name in the project's list, whichever snippet it comes from (flute on voice 1, cello on voice 3); notes of the synth go to one voice of their own; times are the surface's; a block that uses a part of its roll plays the remainder of a note sounding at its start; a solo inside one snippet does not silence another; a voice the list lacks is named and does not play | yes |
 | One project, one orchestra: without a list a roll's cello and flute play on the ePlayer's voices 1 and 2 (their places in the roll); with the list Flute, (none), Cello they play on voices 3 and 1 (the places of their names); a voice set to the synth by its tag sends no command; a voice the list lacks is named; a `cpe` marker is sent either way | yes |
-| Two projects are written into `Temp/written by Maket`: **Timing project by Maket** (a sound with clicks on the very moments of the roll's notes, sound and roll both at the start of the surface) and **Large surface by Maket** (25 tracks, ten minutes, 2188 blocks). The large one is made ready to play in 0.5 ms, and ten seconds of it play in 0.6 % of real time | yes |
-| 24 tracks of stereo sound at once take 0.4 % of real time through a device at the project's rate, and 11.2 % through a device at 96 kHz (where every sample is worked out anew) | yes |
+| Two projects are written into `Temp/written by Maket`: **Timing project by Maket** (a sound with clicks on the very moments of the roll's notes, sound and roll both at the start of the surface) and **Large surface by Maket** (25 tracks, ten minutes, 2188 blocks). The large one is made ready to play in 0.3 ms, and ten seconds of it play in 0.4 % of real time | yes |
+| 24 tracks of stereo sound at once take 0.2 % of real time through a device at the project's rate, and 10.5 % through a device at 96 kHz (where every sample is worked out anew) | yes |
 
 ## 16. Editing a roll: keys and mouse, selecting, changes and the way back (stage 4a)
 
@@ -1056,14 +1056,14 @@ A voice on the soundfont engine plays presets of SoundFont 2 files (.sf2) inside
 | A soundfont voice's note carries the soundfont and preset of slot 1, which last from note to note as well; slot 2 is its level, slot 3 the voice's volume in dB (it stays where the last curve ended), slots 4 to 6 the filter. The notes of synth and soundfont voices come in one list, by time | yes |
 | On the build surface a snippet's sound stays inside it: a later snippet that names none starts as a sine, or with the soundfont's first preset, whatever sounded before it; and a synth voice's waveshape curve is not taken for a gain there | yes |
 | A soundfont is read with its presets by name (GeneralUser GS: 287). Slot 1 finds file and preset whatever the capitals; a preset alone is looked for in every file; a preset that is not found gives the file's first; a file that is no soundfont is refused in words | yes |
-| Reading GeneralUser GS (32 MB) from the disk and making it ready took 31.699 ms | (measured) |
+| Reading GeneralUser GS (32 MB) from the disk and making it ready took 34.172 ms | (measured) |
 | A project has a folder Soundfonts; a .sf2 file that is brought in is copied there under its own name, and the project's soundfonts are read from it when the project opens. Their level is a preference (-12 dB) | yes |
 | Every note sounds at its exact pitch: middle C, a quarter tone above it and a sixth tone under the D are each within a few cents of where they belong (the soundfont's own tuning allowed for), on the standard pitch of the project | yes |
 | A glide is followed: a note that rises two semitones is at a fifth of the way, halfway and nearly there when it should be | yes |
 | Loudness: the level curve of slot 2 scales the note along its length (half is half), slot 3 is the voice's volume in dB, the velocity is given to the soundfont, and the preference sets the level of all soundfonts | yes |
 | The filter of slots 4 to 6 works on a soundfont's note as on the synth's: low pass takes the high overtones away, high pass the low ones, on both sides of the stereo sound | yes |
 | A note begins at its own moment whatever the audio block's length; after its end the soundfont's own release sounds and the note is gone; Stop silences all within a few hundredths of a second without a click; eighty notes in quick succession do not break anything | yes |
-| One second of 32 organ notes sounding together took 9.4 ms to make (0.9 % of the time it lasts) | (measured) |
+| One second of 32 organ notes sounding together took 9.2 ms to make (0.9 % of the time it lasts) | (measured) |
 | The notes of soundfont voices travel with the synth's and are passed on to the soundfont player: both sound in the same output, on the same clock, and Stop ends both | yes |
 
 ## 34. The closing of step 4: a passage written from scratch (stage 4h)
@@ -1183,7 +1183,19 @@ On an instrument on VSTi/MIDI, slot 1 of a note holds a name, and the instrument
 | Where an instrument has a row of channels, what slot 1 sends goes to every channel of the row (here channels 3 and 4); by the rules of MPE only to the row's first channel, which is there for what concerns all notes. The voices of one instrument share what slot 1 said: a name on one voice holds for the notes of another | yes |
 | The project keeps, per instrument on VSTi/MIDI, the list of names with what each sends, in the order they were added, and how far ahead of the note it goes (10 ms until it is changed). A name given again, capitals not counting, gets the new commands. Refused: commands that are not understood, a name that is itself a command, an empty name. A list can be taken over from another instrument; after that the two are changed apart. The list is back after the project is opened again; a name can be taken away | yes |
 
-## 42. Test material
+## 42. The closing of step 8: a plugin plays quarter tones and a glide with two controller curves (stage 8e)
+
+The plan's closing test of step 8. Joost does it by ear with one of his plugins; here the same walk goes through the code under the app, with a made-up plugin that writes down what it is given, block by block, and a project is left to open: `Temp/written by Maket/Closing project of step 8 by Maket`.
+
+| Check | Result |
+|---|---|
+| A project is left to open, `Temp/written by Maket/Closing project of step 8 by Maket`: the instrument "solo" on one channel with a bend before each note, with the names arco and sul tasto for slot 1, and the instrument "chord" with a row of four channels, both on the port "Maket 1" until they are given a plugin. Its roll has a scale in quarter tones, a glide with a curve in slot 2 and one in slot 3, and a chord of three deviations. Opened again, everything is there and no note carries a mark. An instrument that loses its port keeps the channel it was given | yes |
+| The scale in quarter tones reaches the plugin as eight notes at their moments (sample for sample: a note every 500 ms, the first one the "Synth timing" delay after the roll's start is due), each on its nearest key with the bend for the rest just before it in the same block: no bend, a quarter tone down from the key above, and so on. Before the first note the plugin gets the bend range and the keyswitch of "arco" | yes |
+| The glide reaches the plugin as one note of three seconds on the key D, with a bend that rises from none to three quarter tones, each value once, while controller 1 rises from 0 to 127 (the curve of slot 2) and controller 11 swells from 25 to 127 and falls back to 38 (the curve of slot 3): three things move at once while the note sounds, and nothing of them before or after it. Slot 1's "sul tasto" is pressed 10 ms before the note, with its controller | yes |
+| The chord of three deviations reaches its plugin on three channels of the row, each bent for its own note: C without a bend, E a quarter tone high as the key F bent a quarter tone down, G an eighth tone high bent an eighth tone up. Each instrument's plugin got its own notes only, and after the roll nothing waits | yes |
+| A play from the middle of the glide first presses the keyswitch that holds there, then strikes the note with the bend and the curve it has at that place (half a second in: 25 of the 150 cents, 21 of 127). Stop takes back everything that waited and ends the sound with "all notes off" in the next block | yes |
+
+## 43. Test material
 
 The files Joost puts in the repository's `Temp` folder are what the coming steps are tested on. This section lists what the program finds there; nothing is read yet. A missing file is not a failed check at this stage.
 
@@ -1354,47 +1366,50 @@ The files Joost puts in the repository's `Temp` folder are what the coming steps
 | `written by Maket/Accidentals by Maket.txt` | 4.9 KB |
 | `written by Maket/Clicks for Synth and conTimbre by Maket.wav` | 1.6 MB |
 | `written by Maket/Closing passage by Maket (for ScAst).txt` | 12.7 KB |
-| `written by Maket/Closing project by Maket/Snippets/e681445e.json` | 296 bytes |
-| `written by Maket/Closing project by Maket/Snippets/e681445e.roll.txt` | 12.7 KB |
+| `written by Maket/Closing project by Maket/Snippets/e6b5cca2.json` | 296 bytes |
+| `written by Maket/Closing project by Maket/Snippets/e6b5cca2.roll.txt` | 12.7 KB |
 | `written by Maket/Closing project by Maket/Soundfonts/GeneralUser-GS.sf2` | 30.8 MB |
 | `written by Maket/Closing project by Maket/project.json` | 540 bytes |
-| `written by Maket/Closing project of step 7 by Maket/Snippets/6dc8501a.json` | 5.7 KB |
-| `written by Maket/Closing project of step 7 by Maket/Snippets/7fbf8bb0.json` | 613 bytes |
-| `written by Maket/Closing project of step 7 by Maket/Snippets/7fbf8bb0.roll.txt` | 17.2 KB |
-| `written by Maket/Closing project of step 7 by Maket/Sounds/6dc8501a.flac` | 149.6 KB |
+| `written by Maket/Closing project of step 7 by Maket/Snippets/7a6cb1dd.json` | 5.7 KB |
+| `written by Maket/Closing project of step 7 by Maket/Snippets/f4eafd9e.json` | 612 bytes |
+| `written by Maket/Closing project of step 7 by Maket/Snippets/f4eafd9e.roll.txt` | 17.2 KB |
+| `written by Maket/Closing project of step 7 by Maket/Sounds/7a6cb1dd.flac` | 149.6 KB |
 | `written by Maket/Closing project of step 7 by Maket/Surfaces/main.json` | 844 bytes |
 | `written by Maket/Closing project of step 7 by Maket/project.json` | 1.2 KB |
-| `written by Maket/Exact pitch by Maket/Snippets/0a0531f2.json` | 307 bytes |
-| `written by Maket/Exact pitch by Maket/Snippets/0a0531f2.roll.txt` | 13.0 KB |
+| `written by Maket/Closing project of step 8 by Maket/Snippets/9b6a8e4b.json` | 258 bytes |
+| `written by Maket/Closing project of step 8 by Maket/Snippets/9b6a8e4b.roll.txt` | 11.2 KB |
+| `written by Maket/Closing project of step 8 by Maket/project.json` | 829 bytes |
+| `written by Maket/Exact pitch by Maket/Snippets/749634bc.json` | 307 bytes |
+| `written by Maket/Exact pitch by Maket/Snippets/749634bc.roll.txt` | 13.0 KB |
 | `written by Maket/Exact pitch by Maket/project.json` | 2.2 KB |
 | `written by Maket/Glides and markers by Maket.txt` | 3.1 KB |
 | `written by Maket/Large roll by Maket.txt` | 5.7 MB |
-| `written by Maket/Large surface by Maket/Snippets/031edf7c.json` | 5.6 KB |
-| `written by Maket/Large surface by Maket/Snippets/0d79e9ed.json` | 5.6 KB |
-| `written by Maket/Large surface by Maket/Snippets/4b36ad94.json` | 5.6 KB |
-| `written by Maket/Large surface by Maket/Snippets/5f238935.json` | 5.6 KB |
-| `written by Maket/Large surface by Maket/Snippets/71665b54.json` | 284 bytes |
-| `written by Maket/Large surface by Maket/Snippets/71665b54.roll.txt` | 11.1 KB |
-| `written by Maket/Large surface by Maket/Snippets/d6b13e3c.json` | 5.6 KB |
-| `written by Maket/Large surface by Maket/Snippets/f8eead4c.json` | 5.6 KB |
-| `written by Maket/Large surface by Maket/Sounds/031edf7c.flac` | 179.8 KB |
-| `written by Maket/Large surface by Maket/Sounds/0d79e9ed.flac` | 352.7 KB |
-| `written by Maket/Large surface by Maket/Sounds/4b36ad94.flac` | 678.0 KB |
-| `written by Maket/Large surface by Maket/Sounds/5f238935.flac` | 473.7 KB |
-| `written by Maket/Large surface by Maket/Sounds/d6b13e3c.flac` | 261.1 KB |
-| `written by Maket/Large surface by Maket/Sounds/f8eead4c.flac` | 101.3 KB |
+| `written by Maket/Large surface by Maket/Snippets/5e8e4bb5.json` | 5.6 KB |
+| `written by Maket/Large surface by Maket/Snippets/6049d1e8.json` | 5.6 KB |
+| `written by Maket/Large surface by Maket/Snippets/786c5fca.json` | 5.6 KB |
+| `written by Maket/Large surface by Maket/Snippets/950d565b.json` | 283 bytes |
+| `written by Maket/Large surface by Maket/Snippets/950d565b.roll.txt` | 11.1 KB |
+| `written by Maket/Large surface by Maket/Snippets/b2ba333a.json` | 5.6 KB |
+| `written by Maket/Large surface by Maket/Snippets/c341d44d.json` | 5.6 KB |
+| `written by Maket/Large surface by Maket/Snippets/eabc7975.json` | 5.6 KB |
+| `written by Maket/Large surface by Maket/Sounds/5e8e4bb5.flac` | 261.1 KB |
+| `written by Maket/Large surface by Maket/Sounds/6049d1e8.flac` | 179.8 KB |
+| `written by Maket/Large surface by Maket/Sounds/786c5fca.flac` | 352.7 KB |
+| `written by Maket/Large surface by Maket/Sounds/b2ba333a.flac` | 473.7 KB |
+| `written by Maket/Large surface by Maket/Sounds/c341d44d.flac` | 678.0 KB |
+| `written by Maket/Large surface by Maket/Sounds/eabc7975.flac` | 101.3 KB |
 | `written by Maket/Large surface by Maket/Surfaces/main.json` | 525.3 KB |
 | `written by Maket/Large surface by Maket/project.json` | 460 bytes |
 | `written by Maket/Synth and conTimbre by Maket.txt` | 11.1 KB |
-| `written by Maket/Synth sounds by Maket/Snippets/7306e42a.json` | 239 bytes |
-| `written by Maket/Synth sounds by Maket/Snippets/7306e42a.roll.txt` | 11.6 KB |
-| `written by Maket/Synth sounds by Maket/Snippets/899e9a97.json` | 238 bytes |
-| `written by Maket/Synth sounds by Maket/Snippets/899e9a97.roll.txt` | 11.5 KB |
+| `written by Maket/Synth sounds by Maket/Snippets/d9fb46e2.json` | 238 bytes |
+| `written by Maket/Synth sounds by Maket/Snippets/d9fb46e2.roll.txt` | 11.5 KB |
+| `written by Maket/Synth sounds by Maket/Snippets/e9ba8fc9.json` | 239 bytes |
+| `written by Maket/Synth sounds by Maket/Snippets/e9ba8fc9.roll.txt` | 11.6 KB |
 | `written by Maket/Synth sounds by Maket/project.json` | 299 bytes |
-| `written by Maket/Timing project by Maket/Snippets/ca6c4cff.json` | 4.6 KB |
-| `written by Maket/Timing project by Maket/Snippets/eff38a85.json` | 284 bytes |
-| `written by Maket/Timing project by Maket/Snippets/eff38a85.roll.txt` | 11.1 KB |
-| `written by Maket/Timing project by Maket/Sounds/ca6c4cff.flac` | 10.9 KB |
+| `written by Maket/Timing project by Maket/Snippets/0b5b65bd.json` | 4.6 KB |
+| `written by Maket/Timing project by Maket/Snippets/42764c52.json` | 283 bytes |
+| `written by Maket/Timing project by Maket/Snippets/42764c52.roll.txt` | 11.1 KB |
+| `written by Maket/Timing project by Maket/Sounds/0b5b65bd.flac` | 10.9 KB |
 | `written by Maket/Timing project by Maket/Surfaces/main.json` | 821 bytes |
 | `written by Maket/Timing project by Maket/project.json` | 380 bytes |
 | `written by Maket/doodsbed final v1c.txt` | 56.1 KB |
@@ -1414,4 +1429,4 @@ Needed for the coming stages:
 | 1c maket log | 1d: Maket's send log of 22 Nov, to check the measuring | yes, as `support materials/1c maket log.txt` |
 | 1c max log | 1d: the Max patch's log of 22 Nov, to check the measuring | yes, as `support materials/1c max log.txt` |
 
-All 464 checks passed.
+All 469 checks passed.
