@@ -596,6 +596,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
         c.add (cmdSlotOpen + slot);
     c.add (cmdEditionPanel);        // stage 9a
     c.add (cmdEditionAgain);
+    c.add (cmdEditionAgainNewSeed);     // stage 9d.1
     for (int i = 0; i < (int) maket::edition::commands().size(); ++i)
         c.add (cmdEdition + i);
 }
@@ -683,6 +684,17 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
                       "The Edition command used last, with the settings it has now, on what is selected now.", "Edition", 0);
         addKey (info, "edition.again");
         info.setActive (rollInFront && last != nullptr);
+        return;
+    }
+    if (id == cmdEditionAgainNewSeed)
+    {
+        // Stage 9d.1: for a command that uses chance.
+        const auto* last = maket::edition::find (maket::edition::memory().last);
+        const bool byChance = last != nullptr && maket::edition::usesChance (*last);
+        info.setInfo (byChance ? "Again with a New Seed: " + juce::String (last->label) : juce::String ("Again with a New Seed"),
+                      "The Edition command used last, if it uses chance: it takes a new seed and is applied at once.", "Edition", 0);
+        addKey (info, "edition.againNewSeed");
+        info.setActive (rollInFront && byChance);
         return;
     }
     if (id >= cmdEdition && id < cmdEdition + (int) maket::edition::commands().size())
@@ -1168,6 +1180,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdEditDynamics:       edition->editChordText (0);                         return true;
             case cmdEditLyrics:         edition->editChordText (1);                         return true;
             case cmdEditionAgain:       edition->editionAgain();                            commandManager.commandStatusChanged(); return true;
+            case cmdEditionAgainNewSeed: edition->editionAgainNewSeed();                    commandManager.commandStatusChanged(); return true;
             case cmdDynamicsToVelocities: edition->dynamicsToVelocities();                  return true;
             case cmdDynamicsToLevelCurve: edition->dynamicsToLevelCurve();                  return true;
             case cmdSlotPasteKeeping:   edition->pasteKeeping();                            commandManager.commandStatusChanged(); return true;
@@ -1365,6 +1378,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         // Stage 9a: the Edition commands, under the headings of the panel.
         m.addCommandItem (&commandManager, cmdEditionPanel);
         m.addCommandItem (&commandManager, cmdEditionAgain);
+        m.addCommandItem (&commandManager, cmdEditionAgainNewSeed);
         juce::String group;
         const auto& commands = maket::edition::commands();
         for (int i = 0; i < (int) commands.size(); ++i)

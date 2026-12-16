@@ -305,7 +305,9 @@ const std::vector<BindingInfo>& Bindings::all()
             { "edition.panel", "Edition", "Hide or show the Edition panel", K::key, P::roll, "", "cmd+E", "",
               "The panel beside the roll that lists the Edition commands, with the settings of the chosen one and Apply." },
             { "edition.again", "Edition", "Apply the last Edition command again", K::key, P::roll, "", "cmd+R", "",
-              "The Edition command used last, with the settings it has now, on what is selected now." }
+              "The Edition command used last, with the settings it has now, on what is selected now." },
+            { "edition.againNewSeed", "Edition", "Apply the last Edition command again with a new seed", K::key, P::roll, "", "shift+cmd+R", "",
+              "For a command that uses chance: it takes a new seed and is applied at once, another throw of the dice each time." }
         };
         for (const auto& c : commands)
         {

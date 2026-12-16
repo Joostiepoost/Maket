@@ -9,6 +9,9 @@
 // Stage 9c: the commands on notes (backwards, mirrored pitches, notes to one
 // gliding note, varied by chance), sounds by chance in slot 1, and the
 // choice to let the bends travel with the values.
+// Stage 9d.1: time and pitch of the selected notes by an amount (stretch,
+// move, transpose, shift the frequencies, rotate in time), and "apply with a
+// new seed" for the commands that use chance.
 //
 // A command is declared once, in commands(): its name, the group it stands
 // under and its settings. The menu "Edition", the Edition panel, the keys
@@ -66,7 +69,12 @@ struct Setting
         cents,      // a stretch of pitch in cents, from 0
         velocity,   // a stretch of velocity, 0 to 127
         pitch,      // a pitch in midicents (6000: middle C)
-        text        // words: kept beside the numbers (see Texts); `standard` is not used
+        text,       // words: kept beside the numbers (see Texts); `standard` is not used
+        // Stage 9d.1:
+        percent,    // 1 to 10000 %
+        shift,      // a stretch of time in ms, forwards or backwards
+        interval,   // a stretch of pitch in cents, up or down
+        hertz       // a stretch of frequency in Hz, up or down
     };
 
     const char* id;
@@ -99,6 +107,9 @@ const Command* find (const juce::String& id);
 using Values = std::map<juce::String, double>;
 /** Stage 9c: the settings that are words, by their ids. */
 using Texts = std::map<juce::String, juce::String>;
+/** Stage 9d.1: the command has a seed, so its result is left to chance. */
+bool usesChance (const Command&);
+
 /** A command's settings as they are when it was never set. */
 Values standardValues (const Command&);
 /** `given`, with what it does not name at its standard value and every value made one the setting can have. */
@@ -188,6 +199,8 @@ struct NotesContext
     std::function<juce::StringArray (int voice)> soundsOf;
     /** The kind of slot 1 in that voice ("text" mostly; "" when the voice shows no slot 1). */
     std::function<juce::String (int voice)> soundKindOf;
+    /** Stage 9d.1: the frequency of A4, for a shift in Hz (the project's standard pitch). */
+    double standardPitch = 440.0;
 };
 
 /** The command on one curve that lies in `frame`. (Not for the commands that go from slot to slot, nor for one
@@ -241,6 +254,9 @@ public:
     /** The settings a command was last used with (complete; its standard ones when it was never set). */
     Values valuesOf (const Command&) const;
     void setValues (const Command&, const Values&);
+    /** Stage 9d.1: gives a command that uses chance another seed (1 to 999999, not the one it had); returns it,
+        or -1 for a command without a seed. */
+    juce::int64 newSeed (const Command&);
     /** Stage 9c: the settings that are words. */
     Texts textsOf (const Command&) const;
     void setText (const Command&, const juce::String& settingId, const juce::String& text);

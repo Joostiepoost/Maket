@@ -99,8 +99,9 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 8e | The closing test of step 8: a plugin plays quarter tones and a glide with two controller curves; a project to do it with; an instrument keeps its channel while it has no port | tested by Joost on 15 Dec: **step 8 is closed** |
 | 9a | Step 9, edition. 9a: the Edition menu and the Edition panel beside the roll; a command is chosen, set and applied to the selected notes, with one undo, a key of its own if wanted, and its result as a new snippet if wanted; the first seven commands, on a curve in a slot: reverse the values, reverse the spacing, play the curve backwards, turn upside down, rotate the values, rotate the spacing, scale the values | tested by Joost on 15 Dec |
 | 9b | Ten more Edition commands: shuffle the values, shuffle the spacing, repeat the curve, repeat in rising steps, thin the curve; keep a curve as Curve B, join with it, morph towards it; copy or move a curve to another slot. A seed for chance. A button for the Edition panel in the tab row. No word of ScAst in the interface | tested by Joost on 16 Dec |
-| 9c | Commands on notes: play the notes backwards, mirror the pitches, notes to one gliding note, vary by chance. Sounds by chance in slot 1. The choice "the bends travel with the values" for Reverse, Rotate and Shuffle the Values | built 16 Dec |
-| 9 | Edition: editing commands and scripting. Then 9d stretch, warp, transpose, offset and length, 9e the missing bach messages and Trajet's curve tools, 9f saved commands, 9g scripts, 9h the closing test | under way |
+| 9c | Commands on notes: play the notes backwards, mirror the pitches, notes to one gliding note, vary by chance. Sounds by chance in slot 1. The choice "the bends travel with the values" for Reverse, Rotate and Shuffle the Values | tested by Joost on 16 Dec |
+| 9d.1 | Time and pitch of the selected notes by an amount: stretch in time, move in time, transpose, shift the frequencies, rotate in time. "Apply with new seed" for the commands that use chance | built 16 Dec |
+| 9 | Edition: editing commands and scripting. Then 9d.2 time and pitch along a curve (velocities, the warp of speed, transposition, frequency shift) and "rubato repetitions", 9e the missing bach messages and Trajet's curve tools, 9f saved commands, 9g scripts, 9h the closing test | under way |
 | 10 | Interchange: MIDI files, OpenMusic instances, SPEAR, then the bach shelf | laid out; Joost's words of 15 Dec |
 | 11 | Quantize, musical time and MusicXML export: quantizer, engraved preview; bach.score items turned into rolls | laid out; Joost's words of 15 Dec |
 | 12 | BPF snippets: curve editor, curves on the surface, baking into slots | |
@@ -2774,6 +2775,40 @@ In the patch the list of names was typed into a slot editor and the whole edit r
 3. The checklist "Stage 9c" in the Claude doc "Maket — step 9: edition, sign-off checklists".
 
 Tried here on the virtual screen, in that project: the two new headings in the list; "Sounds by Chance" with "List all" (the synth's ten sounds filled in) and Apply on everything (29 notes changed, the locked one left, the names showing behind the notes); "Play the Notes Backwards" on everything; "Notes to One Gliding Note" on the voice "line"; "Vary by Chance" on the voice "sounds" with amounts typed in three fields; "Mirror the Pitches" around the middle of the selected notes; undo after each. In code: everything in section 45, among it the bends that travel. Not tried here: the sound of any of it, the Mac's menu bar, a conTimbre or VSTi/MIDI voice (their lists of sounds come through the same code as the slot window's), the markers turning along on screen, "As a new snippet" with a command on notes.
+
+### After the test of 9c (16 Dec)
+
+Joost: all checks passed (498 on his Mac), every row OK. On the open points: "Play the Notes Backwards" keeps Maket's way and leaves the markers where they are unless chosen otherwise; "Notes to One Gliding Note" stays as built, the octave in the patch being a bug there; the others "your suggestion". And a wish: **for operations by chance, two versions of Apply**: one as it works now, and a second that applies with a new seed, "so you don't have to click new seed always for a new aleatoric result". It is in stage 9d.1.
+
+## Using stage 9d.1: time and pitch by an amount, and "Apply with new seed"
+
+**Apply with new seed.** When the chosen command uses chance (Shuffle the Values, Shuffle the Spacing, Vary by Chance, Sounds by Chance), the panel shows two buttons side by side: **Apply**, as before, and **Apply with new seed**. The second takes a new seed first and then applies, so the seed shown in the panel is always the one the result came from: plain Apply (after an undo) gives that same result again. The Edition menu has "Again with a New Seed" for the command used last, with the key ⇧⌘R (changeable under Utilities > Keys and mouse); ⌘R stays "again, as it is set".
+
+It applies to the notes as they are at that moment. For "Sounds by Chance" and the two shuffles every press simply gives another throw. "Vary by Chance" pressed several times moves the notes further and further from where they began, each throw starting from the last: ⌘Z first if the throw before should not count.
+
+**Time and pitch** is a new heading in the panel and the menu, with five commands on notes. Each takes an amount that is typed; a negative amount goes the other way. They follow the cage functions the patch uses, on the selected notes where the patch takes a whole roll.
+
+| Command | What it does | Its settings | In the patch |
+|---|---|---|---|
+| Stretch in Time | Starts and lengths of the selected notes stretched or squeezed, from the start of the first of them. A glide keeps its shape along its note; a curve in a slot is stretched with its note | *To a percentage* (100 % changes nothing) or *to a length* in ms (the span from the first start to the last end becomes that long) | `cage.timestretch` in BUILD, where the factor comes from the block's length |
+| Move in Time | The selected notes begin that much later (earlier with a negative amount). Nothing can begin before the start of the roll: the first note stops there and the others keep their distances | An amount in ms | `cage.offset` in BUILD |
+| Transpose | That many cents higher (lower with a negative amount). 100 is a semitone, 50 a quarter tone, 25 an eighth tone; any number is taken | An amount in cents | `cage.transp` in BUILD |
+| Shift the Frequencies | Every pitch moves by the same number of Hz. Low notes move further on the staff than high ones, so intervals change; the results lie off the tone grid. A glide is shifted point by point | An amount in Hz | `cage.freqshift` in EDITION, there along a curve |
+| Rotate in Time | The selected notes go round a circle of time: with a positive amount each begins that much earlier, and one that would begin before the start of the circle comes in at its end. Lengths stay | An amount in ms; *within the span of the selected notes* (standard) or *within the whole roll* | "rotate" (`cage.rot`: positive rotates left) |
+
+Some things to know. For "Shift the Frequencies", A4 is the project's standard pitch (442 Hz in a new project): the patch's `cage.freqshift` has 440 Hz unless told otherwise. In "Rotate in Time" the circle is the span from the first start to the last end as it is at that moment; a note that comes to stand near the end keeps its whole length (cage cuts the roll at the end of the circle), so rotating back by the same amount does not always give the notes as they were: ⌘Z does. Arrow keys and drags already move and transpose by steps; these commands are for amounts no step gives, and for use in saved commands and scripts later in this step.
+
+**Still to come in 9d.2:** the same along a curve: velocities ("apply vel env"), speed ("apply tempo env", the warp), transposition and frequency shift following a curve over the span of the selection, with Curve B as the curve; and "rubato repetitions" (`cage.agogics`).
+
+### Testing stage 9d.1
+
+1. `git pull`, then `./build.sh` and `./build.sh tests`; the tests should end with "All 505 checks passed"; please push the report. Section 46 is new.
+2. The project of stage 9c serves again: `Temp/written by Maket/Edition test of 9c by Maket/Edition project of 9c by Maket`.
+3. The checklist "Stage 9d.1" in the Claude doc "Maket — step 9: edition, sign-off checklists".
+
+Tried here on the virtual screen, in that project: the new heading with its five commands; the two buttons for "Sounds by Chance"; "Apply with new seed" pressed twice (another seed and another row of sounds each time, the seed shown in the panel and in the notice); the same by its key; "Stretch in Time" to 150 % and "Transpose" by -350 cents on the voice "sounds", each with the amount typed. In code: everything in section 46. Not tried here: the sound of any of it, the Mac's menu bar, "Move in Time", "Shift the Frequencies" and "Rotate in Time" on screen.
+
+(The cloud machine these stages are built on was set up anew on 16 Dec; nothing in the repository depends on it.)
 
 ## The repository
 

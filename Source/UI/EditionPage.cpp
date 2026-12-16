@@ -232,6 +232,7 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
     addChildComponent (editionPanel);
     editionPanel.setVisible (maket::edition::memory().panelShown);
     editionPanel.onApply = [this] { runEdition (editionPanel.chosenCommand()); if (view.isShowing()) view.grabKeyboardFocus(); };
+    editionPanel.onApplyNewSeed = [this] { runEditionNewSeed (editionPanel.chosenCommand()); if (view.isShowing()) view.grabKeyboardFocus(); };
     editionPanel.onSlotChosen = [this] (int slot) { editionSlot = slot; refreshEditionPanel(); };
     editionPanel.onChanged = [this] { if (onEditionChanged) onEditionChanged(); };
     editionPanel.onDone = [this] { if (view.isShowing()) view.grabKeyboardFocus(); };
@@ -3085,6 +3086,7 @@ EditionPanel::State EditionPage::editionState() const
     state = EditionPanel::State();
     state.hasRoll = view.hasRoll() && document != nullptr;
     state.applyKey = bindings.get ("edition.again").toDisplay();
+    state.newSeedKey = bindings.get ("edition.againNewSeed").toDisplay();
     if (! state.hasRoll) return state;
     state.canMakeSnippet = makeSnippetOf != nullptr;
 
@@ -3265,6 +3267,19 @@ void EditionPage::runEdition (const juce::String& commandId)
     if (onEditionChanged) onEditionChanged();
 }
 
+void EditionPage::runEditionNewSeed (const juce::String& commandId)
+{
+    // Stage 9d.1 (Joost, 16 Dec 2026): a new seed first, then applied, so that the seed shown is the one of the result.
+    if (const auto* command = maket::edition::find (commandId))
+        if (maket::edition::usesChance (*command) && view.hasRoll() && ! editionNotes().empty())
+        {
+            maket::edition::memory().newSeed (*command);
+            maket::edition::memory().save();
+            if (onEditionChanged) onEditionChanged();
+        }
+    runEdition (commandId);
+}
+
 void EditionPage::runEditionOnNotes (const maket::edition::Command& command, const std::set<maket::NoteRef>& notes)
 {
     // Stage 9c: a command that changes the notes themselves; no slot is asked.
@@ -3278,6 +3293,7 @@ void EditionPage::runEditionOnNotes (const maket::edition::Command& command, con
     maket::edition::NotesContext context;
     context.texts = memory.textsOf (command);
     context.soundsOf = [this] (int voice) { return soundNames (voice); };
+    context.standardPitch = standardPitch();
     const auto table = plan();
     context.soundKindOf = [this, table] (int voice)
     {

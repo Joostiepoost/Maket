@@ -76,6 +76,7 @@ public:
         cmdEditDynamics = 0x3128, cmdEditLyrics,          // stage 4e.6
         cmdDynamicsToVelocities = 0x312C, cmdDynamicsToLevelCurve,       // stage 4e.7
         cmdEditionPanel = 0x3140, cmdEditionAgain,                       // stage 9a
+        cmdEditionAgainNewSeed = 0x3144,                                 // stage 9d.1
         cmdEdition = 0x3150,            // stage 9a: + the command's place in maket::edition::commands()
         cmdNoteKey = 0x3090                 // stage 4c.1: one command for every EditionPage::NoteKey, in their order (28 of them)
     };

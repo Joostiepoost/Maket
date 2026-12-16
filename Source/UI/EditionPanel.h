@@ -5,6 +5,9 @@
 // Stage 9c: commands on notes (no slot is asked), up to five settings, and a
 // list of sounds typed as words, with a button that fills in all the sounds
 // the voice offers.
+// Stage 9d.1: fields for a percentage, and for amounts of ms, cents and Hz
+// that may be negative; and, for a command that uses chance, a second button
+// that takes a new seed and applies at once.
 //
 // The panel knows nothing of the roll. The page that owns it tells it what
 // is selected (State) and is told when Apply is pressed; the command's
@@ -44,6 +47,7 @@ public:
         int slot = 0;                       // the one the command would act on
         bool canMakeSnippet = false;        // the roll is a snippet of a project
         juce::String applyKey;              // the key of "again", as shown
+        juce::String newSeedKey;            // stage 9d.1: the key of "again with a new seed", as shown
         // Stage 9c: the sounds the voice of the selected notes offers for slot 1 (of the first voice, when several).
         juce::StringArray sounds;
         juce::String soundsOf;              // that voice's name
@@ -59,6 +63,8 @@ public:
     void setResult (const juce::String& text, bool isProblem);
 
     std::function<void()> onApply;
+    /** Stage 9d.1: the button "Apply with new seed" was pressed (the page takes the new seed, then applies). */
+    std::function<void()> onApplyNewSeed;
     std::function<void (int slot)> onSlotChosen;
     /** A setting or the chosen command changed (the menu names them). */
     std::function<void()> onChanged;
@@ -98,7 +104,7 @@ private:
 
     List list { *this };
     juce::Viewport listView;
-    juce::TextButton closeButton { "x" }, applyButton { "Apply" };
+    juce::TextButton closeButton { "x" }, applyButton { "Apply" }, newSeedButton { "Apply with new seed" };
     juce::ComboBox slotBox;
     juce::ToggleButton asNewButton { "As a new snippet" };
     static constexpr int maxSettings = 5;

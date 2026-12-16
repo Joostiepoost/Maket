@@ -38,6 +38,9 @@ EditionPanel::EditionPanel()
     applyButton.setWantsKeyboardFocus (false);
     applyButton.onClick = [this] { takeTyped(); if (onApply) onApply(); };
     addAndMakeVisible (applyButton);
+    newSeedButton.setWantsKeyboardFocus (false);
+    newSeedButton.onClick = [this] { takeTyped(); if (onApplyNewSeed) onApplyNewSeed(); };
+    addChildComponent (newSeedButton);
 
     slotBox.setWantsKeyboardFocus (false);
     slotBox.setTooltip ("The slot whose curve the command changes, in every selected note that holds one there");
@@ -133,6 +136,11 @@ void EditionPanel::setState (const State& s)
     applyButton.setEnabled (state.hasRoll && state.notes > 0 && (onNotes() || (choice != nullptr && choice->holding > 0)));
     applyButton.setTooltip ("Applies the chosen command to the selected notes. The same from the Edition menu"
                             + (state.applyKey.isNotEmpty() ? "; again with " + state.applyKey : juce::String()));
+    // Stage 9d.1: for a command that uses chance, a second button: a new seed, and applied at once.
+    newSeedButton.setVisible (chosenNow != nullptr && maket::edition::usesChance (*chosenNow));
+    newSeedButton.setEnabled (applyButton.isEnabled());
+    newSeedButton.setTooltip ("Takes a new seed and applies the command with it: another throw of the dice each time. The seed shown is the one of the result, so it can be had again"
+                              + (state.newSeedKey.isNotEmpty() ? ". The same with " + state.newSeedKey : juce::String()));
     showSettings();
     repaint();
 }
@@ -242,8 +250,21 @@ void EditionPanel::showSettings()
                 fields[i].setText (juce::String (juce::roundToInt (value)), false);
                 break;
             case Kind::ms:
+            case Kind::shift:
                 fields[i].setText (plain (value), false);
                 fieldSuffixes[i] = "ms";
+                break;
+            case Kind::percent:
+                fields[i].setText (plain (value), false);
+                fieldSuffixes[i] = "%";
+                break;
+            case Kind::interval:
+                fields[i].setText (plain (value), false);
+                fieldSuffixes[i] = "cents";
+                break;
+            case Kind::hertz:
+                fields[i].setText (plain (value), false);
+                fieldSuffixes[i] = "Hz";
                 break;
             case Kind::cents:
             case Kind::pitch:
@@ -292,7 +313,8 @@ void EditionPanel::takeField (int index)
         if (! isNumber) {}
         else if (setting.kind == Kind::steps || setting.kind == Kind::count || setting.kind == Kind::seed || setting.kind == Kind::velocity) value = (double) typed.getIntValue();
         else if (setting.kind == Kind::ms || setting.kind == Kind::cents) value = std::abs (typed.getDoubleValue());
-        else if (setting.kind == Kind::pitch) value = typed.getDoubleValue();
+        else if (setting.kind == Kind::pitch || setting.kind == Kind::percent || setting.kind == Kind::shift || setting.kind == Kind::interval || setting.kind == Kind::hertz)
+            value = typed.getDoubleValue();
         else if (setting.kind == Kind::amount) value = typed.getDoubleValue() / 100.0;
         else if (setting.kind == Kind::span)
         {
@@ -378,7 +400,14 @@ void EditionPanel::resized()
     }
     curveBArea = showsCurveB ? area.removeFromTop (36) : juce::Rectangle<int>();
     asNewButton.setBounds (area.removeFromTop (30).withTrimmedTop (3).withTrimmedBottom (3));
-    applyButton.setBounds (area.removeFromTop (40).withTrimmedTop (6).withTrimmedBottom (4));
+    auto applyRow = area.removeFromTop (40).withTrimmedTop (6).withTrimmedBottom (4);
+    if (newSeedButton.isVisible())
+    {
+        // Two ways to apply, side by side: as it is set, or with a new seed.
+        newSeedButton.setBounds (applyRow.removeFromRight (applyRow.getWidth() * 58 / 100));
+        applyRow.removeFromRight (6);
+    }
+    applyButton.setBounds (applyRow);
     actsOnArea = area.removeFromTop (44);
     resultArea = area.removeFromTop (juce::jmin (64, area.getHeight()));
 }

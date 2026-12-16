@@ -143,3 +143,5 @@ void testEdition (const juce::File& workFolder, const juce::File& tempFolder);
 void testEditionMore (const juce::File& workFolder);
 /** Stage 9c: the commands on notes, sounds by chance, and bends that travel with the values. */
 void testEditionNotes (const juce::File& workFolder, const juce::File& tempFolder);
+/** Stage 9d.1: time and pitch of the selected notes by an amount, and a new seed with Apply. */
+void testEditionTime (const juce::File& workFolder);

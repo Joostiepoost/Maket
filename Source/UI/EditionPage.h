@@ -259,6 +259,9 @@ public:
     void runEdition (const juce::String& commandId);
     /** The Edition command used last, again. */
     void editionAgain()                 { runEdition (maket::edition::memory().last); }
+    /** Stage 9d.1: gives that command a new seed and applies it at once; a command without chance is only applied. */
+    void runEditionNewSeed (const juce::String& commandId);
+    void editionAgainNewSeed()          { runEditionNewSeed (maket::edition::memory().last); }
     /** The Edition command chosen in the panel, with its settings in a few words (for the menu). */
     juce::String editionSettingsInWords (const juce::String& commandId) const;
     /** Makes a new snippet of the project that holds that roll, under that name, and opens it; returns what went

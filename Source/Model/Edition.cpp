@@ -17,6 +17,7 @@ const std::vector<Command>& commands()
     static const char* slotToSlot = "From slot to slot";
     static const char* onNotes = "Notes";
     static const char* sounds = "Sounds";
+    static const char* timeAndPitch = "Time and pitch";
     static const char* bends = "the bends stay with their lines|the bends travel with the values";
     static const std::vector<Command> all =
     {
@@ -93,6 +94,30 @@ const std::vector<Command>& commands()
             { "seed", "Seed", Setting::seed, 1.0, "" } },
           Command::nothing, Command::onNotes },
 
+        // Stage 9d.1: time and pitch of the selected notes, by an amount.
+        { "notes.stretch", timeAndPitch, "Stretch in Time",
+          "The selected notes are stretched or squeezed in time, from the start of the first: their starts and their lengths alike. 100 % changes nothing.",
+          { { "how", "How", Setting::choice, 0.0, "to a percentage|to a length" },
+            { "percent", "Percent", Setting::percent, 100.0, "" }, { "length", "Length", Setting::ms, 1000.0, "" } },
+          Command::nothing, Command::onNotes },
+        { "notes.move", timeAndPitch, "Move in Time",
+          "The selected notes begin that much later, or earlier with a negative amount.",
+          { { "by", "By", Setting::shift, 0.0, "" } },
+          Command::nothing, Command::onNotes },
+        { "notes.transpose", timeAndPitch, "Transpose",
+          "The selected notes sound that many cents higher, or lower with a negative amount. 100 cents is a semitone, 25 an eighth tone.",
+          { { "by", "By", Setting::interval, 0.0, "" } },
+          Command::nothing, Command::onNotes },
+        { "notes.freqShift", timeAndPitch, "Shift the Frequencies",
+          "Every pitch moves by the same number of Hz, not of cents: low notes move further on the staff than high ones, and intervals change. A glide is shifted point by point.",
+          { { "by", "By", Setting::hertz, 0.0, "" } },
+          Command::nothing, Command::onNotes },
+        { "notes.rotate", timeAndPitch, "Rotate in Time",
+          "The selected notes move round in a circle of time: with a positive amount they begin that much earlier, and what would begin before the start comes in at the end.",
+          { { "by", "By", Setting::shift, 0.0, "" },
+            { "within", "Turned", Setting::choice, 0.0, "within the span of the selected notes|within the whole roll" } },
+          Command::nothing, Command::onNotes },
+
         { "sound.random", sounds, "Sounds by Chance",
           "Every selected note gets a sound in slot 1, drawn by chance from the names typed here, with commas between them. Nothing typed: from all the sounds its voice offers.",
           { { "sounds", "From these sounds", Setting::text, 0.0, "" },
@@ -132,6 +157,10 @@ static double made (const Setting& s, double value)
         case Setting::velocity: return juce::jlimit (0.0, 127.0, std::round (value));
         case Setting::pitch:    return juce::jlimit (0.0, 14400.0, value);
         case Setting::text:     return 0.0;
+        case Setting::percent:  return juce::jlimit (1.0, 10000.0, value);
+        case Setting::shift:    return juce::jlimit (-600000.0, 600000.0, value);
+        case Setting::interval: return juce::jlimit (-14400.0, 14400.0, value);
+        case Setting::hertz:    return juce::jlimit (-20000.0, 20000.0, value);
     }
     return value;
 }
@@ -160,9 +189,19 @@ static juce::String plainNumber (double value)
     return juce::String (value, 2).trimCharactersAtEnd ("0").trimCharactersAtEnd (".");
 }
 
+bool usesChance (const Command& c)
+{
+    for (const auto& s : c.settings)
+        if (s.kind == Setting::seed) return true;
+    return false;
+}
+
 juce::String inWords (const Command& c, const Values& given, const slots::Unit* unit, const Texts* texts)
 {
     const auto v = complete (c, given);
+    // (The stretch has two ways and says only the one chosen.)
+    if (juce::String (c.id) == "notes.stretch")
+        return juce::roundToInt (v.at ("how")) == 1 ? "to a length of " + plainNumber (v.at ("length")) + " ms" : "to " + plainNumber (v.at ("percent")) + " %";
     const juce::String dots = juce::String::fromUTF8 (" \xe2\x80\xa6 ");
     auto height = [unit] (double part)
     {
@@ -199,6 +238,10 @@ juce::String inWords (const Command& c, const Values& given, const slots::Unit* 
             case Setting::pitch:
                 if (! (v.count ("around") > 0 && juce::roundToInt (v.at ("around")) != 0)) words.add (plainNumber (value) + " cents");
                 break;
+            case Setting::percent:  words.add (plainNumber (value) + " %"); break;
+            case Setting::shift:    words.add ("by " + plainNumber (value) + " ms"); break;
+            case Setting::interval: words.add ("by " + plainNumber (value) + " cents"); break;
+            case Setting::hertz:    words.add ("by " + plainNumber (value) + " Hz"); break;
             case Setting::text:
             {
                 const auto names = texts != nullptr && texts->count (s.id) > 0 ? namesIn (texts->at (s.id)) : juce::StringArray();
@@ -978,6 +1021,122 @@ Outcome applyToNotes (Roll& roll, std::set<NoteRef>& notes, const Command& comma
         });
         moveMarked (roll, [&goesTo] (const Chord& chord, const Note&) { return goesTo.at (&chord); });
     }
+    else if (id == "notes.stretch" && free > 0)
+    {
+        // From the start of the first selected note; lengths and starts alike (cage.timestretch, which stretches a whole roll from 0).
+        const double span = last - first;
+        const double factor = choice ("how") == 1 ? (span > 0.0 ? v.at ("length") / span : 1.0) : v.at ("percent") / 100.0;
+        if (factor <= 0.0) outcome.remarks.add ("a length of 0 ms cannot be made: type a length first");
+        else
+        {
+            const double from = first;
+            forMarked (roll, [&] (int, Voice& voice, Chord& chord, Note& note)
+            {
+                if (! isFree (voice, chord, note)) return;
+                const double length = std::max (1.0, note.duration * factor);
+                const bool moves = std::abs ((from + (chord.onset - from) * factor) - chord.onset) > 1.0e-9;
+                if (moves || std::abs (length - note.duration) > 1.0e-9) ++outcome.changed; else ++outcome.same;
+                // A curve whose times are in ms is stretched with its note (one whose times are a share of the note follows by itself).
+                const double ratio = length / note.duration;
+                if (std::abs (ratio - 1.0) > 1.0e-12)
+                    for (int slot = 1; slot <= 30; ++slot)
+                    {
+                        const auto frame = curves::frameOf (roll, slot, note.duration);
+                        if (! frame.isCurve || frame.time != curves::Frame::Time::milliseconds) continue;
+                        auto points = curves::pointsOf (note, slot);
+                        if (points.empty()) continue;
+                        for (auto& point : points) point.x *= ratio;
+                        curves::setPoints (note, slot, points);
+                    }
+                note.duration = length;
+            });
+            moveMarked (roll, [from, factor] (const Chord& chord, const Note&) { return from + (chord.onset - from) * factor; });
+        }
+    }
+    else if (id == "notes.move" && free > 0)
+    {
+        double by = v.at ("by");
+        if (first + by < 0.0)
+        {
+            by = -first;
+            outcome.remarks.add ("the first note stopped at the start of the roll, and the others moved as far");
+        }
+        const int moved = moveMarked (roll, [by] (const Chord& chord, const Note&) { return chord.onset + by; });
+        outcome.changed = moved;
+        outcome.same = free - moved;
+    }
+    else if (id == "notes.transpose" && free > 0)
+    {
+        const double by = v.at ("by");
+        int atEdge = 0;
+        forMarked (roll, [&] (int, Voice& voice, Chord& chord, Note& note)
+        {
+            if (! isFree (voice, chord, note)) return;
+            const double wanted = note.cents + by;
+            const double there = juce::jlimit (0.0, 14400.0, wanted);
+            if (std::abs (there - wanted) > 1.0e-9) ++atEdge;
+            if (std::abs (there - note.cents) > 1.0e-9) { note.cents = there; note.pitchName.clear(); ++outcome.changed; }
+            else ++outcome.same;
+        });
+        if (atEdge > 0) outcome.remarks.add (juce::String (atEdge) + (atEdge == 1 ? " pitch" : " pitches") + " would have left the range and stopped at its edge");
+    }
+    else if (id == "notes.freqShift" && free > 0)
+    {
+        // cage.freqshift: every frequency moves by the same number of Hz. A4 is the project's standard pitch.
+        const double a4 = context.standardPitch > 0.0 ? context.standardPitch : 440.0;
+        const double by = v.at ("by");
+        auto hzOf = [a4] (double cents)     { return a4 * std::pow (2.0, (cents - 6900.0) / 1200.0); };
+        auto centsOf = [a4] (double hz)     { return 6900.0 + 1200.0 * std::log2 (hz / a4); };
+        const double lowestHz = hzOf (0.0);
+        int atEdge = 0;
+        auto shifted = [&] (double cents)
+        {
+            const double hz = hzOf (cents) + by;
+            if (hz <= lowestHz) { ++atEdge; return 0.0; }
+            const double wanted = std::round (centsOf (hz) * 1000.0) / 1000.0;
+            if (wanted > 14400.0) { ++atEdge; return 14400.0; }
+            return wanted;
+        };
+        forMarked (roll, [&] (int, Voice& voice, Chord& chord, Note& note)
+        {
+            if (! isFree (voice, chord, note)) return;
+            const double was = note.cents;
+            const double there = shifted (was);
+            bool changed = std::abs (there - was) > 1.0e-9;
+            for (auto& point : note.breakpoints)
+            {
+                // (The head of a glide is the note's own pitch.)
+                const double delta = point.position <= 0.0 ? 0.0 : shifted (was + point.cents) - there;
+                if (std::abs (delta - point.cents) > 1.0e-9) { point.cents = delta; changed = true; }
+            }
+            if (changed) { note.cents = there; note.pitchName.clear(); ++outcome.changed; }
+            else ++outcome.same;
+        });
+        if (atEdge > 0) outcome.remarks.add (juce::String (atEdge) + (atEdge == 1 ? " pitch" : " pitches") + " would have left the range and stopped at its edge");
+    }
+    else if (id == "notes.rotate" && free > 0)
+    {
+        // cage.rot: a circular shift in time; a positive amount rotates left (earlier).
+        double from = first, to = last;
+        if (choice ("within") == 1)
+        {
+            from = 0.0;
+            to = roll.length();
+        }
+        const double span = to - from, by = v.at ("by");
+        if (span > 0.0)
+        {
+            const int moved = moveMarked (roll, [from, span, by] (const Chord& chord, const Note&)
+            {
+                double at = std::fmod (chord.onset - from - by, span);
+                if (at < 0.0) at += span;
+                return from + at;
+            });
+            outcome.changed = moved;
+            outcome.same = free - moved;
+        }
+        else outcome.same = free;
+    }
     else if (id == "sound.random" && free > 0)
     {
         const auto typed = namesIn (context.texts.count ("sounds") > 0 ? context.texts.at ("sounds") : juce::String());
@@ -1148,6 +1307,18 @@ Values Memory::valuesOf (const Command& c) const
 void Memory::setValues (const Command& c, const Values& v)
 {
     kept[c.id] = complete (c, v);
+}
+
+juce::int64 Memory::newSeed (const Command& c)
+{
+    if (! usesChance (c)) return -1;
+    auto values = valuesOf (c);
+    const auto before = (juce::int64) juce::roundToInt (values.at ("seed"));
+    juce::int64 seed = before;
+    while (seed == before) seed = juce::Random::getSystemRandom().nextInt (999999) + 1;
+    values["seed"] = (double) seed;
+    setValues (c, values);
+    return seed;
 }
 
 Texts Memory::textsOf (const Command& c) const
