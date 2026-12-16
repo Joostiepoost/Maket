@@ -114,8 +114,8 @@ void testEdition (const juce::File& work, const juce::File& temp)
         const bool given = keys.set ("edition.curve.reverseValues", maket::KeyChord::fromText ("alt+cmd+R")).wasOk()
                            && keys.get ("edition.curve.reverseValues").toText() == "alt+cmd+R"
                            && keys.set ("edition.curve.invert", maket::KeyChord::fromText ("cmd+R")).failed();
-        checkRow (whole && edition::commands().size() == 27 && own && given && edition::find ("curve.nothing") == nullptr,
-                  "The commands stand in one table (twenty-seven since stage 9d.1), each with a name, a heading, a word of help and its settings. Each has an entry under Keys and mouse "
+        checkRow (whole && edition::commands().size() == 32 && own && given && edition::find ("curve.nothing") == nullptr,
+                  "The commands stand in one table (thirty-two since stage 9d.2), each with a name, a heading, a word of help and its settings. Each has an entry under Keys and mouse "
                   "(heading \"Edition\"), without a key at first; the Edition panel has " + maket::KeyChord::fromText ("cmd+E").toDisplay() + " and \"again\" "
                   + maket::KeyChord::fromText ("cmd+R").toDisplay() + ", and no two keys of Maket clash. A command takes a key that is free and is refused one that is taken");
     }
@@ -774,7 +774,7 @@ void testEditionNotes (const juce::File& work, const juce::File& temp)
         for (const auto& c : edition::commands())
         {
             const juce::String group (c.group);
-            if (group == "Time and pitch") continue;        // (stage 9d.1 has its own section)
+            if (group == "Time and pitch" || group == "Along Curve B") continue;        // (stages 9d.1 and 9d.2 have their own sections)
             groups.addIfNotAlreadyThere (group);
             if (c.acts == edition::Command::onNotes) ++onNotes; else ++onCurves;
         }
@@ -851,7 +851,7 @@ void testEditionNotes (const juce::File& work, const juce::File& temp)
         ok = ok && ! edition::retrogradeGlide (plain) && plain.breakpoints.empty();
         // The sounding pitch at any moment is what it was at the mirrored moment.
         ok = ok && near (once.cents + once.breakpoints[1].cents, note.cents + note.breakpoints[1].cents) && near (once.cents + once.breakpoints[2].cents, note.cents);
-        checkRow (ok, "A glide backwards: a note on C4 that rises 200 cents in its first quarter and ends 100 cents under its pitch begins, turned round, 100 cents lower (B3), "
+        checkRow (ok, "A glide backwards: a note on C5 that rises 200 cents in its first quarter and ends 100 cents under its pitch begins, turned round, 100 cents lower (B4), "
                       "is at 300 cents above that three quarters along, and ends on what was its own pitch. Every line keeps its bend as it is heard backwards. "
                       "Turned round twice it is as it was; a note without a glide is left alone");
     }
@@ -1207,7 +1207,7 @@ void testEditionNotes (const juce::File& work, const juce::File& temp)
                  && tryBack.markers.size() == 3 && sameGlide (tryBack.voices[0].chords[1].notes[0].breakpoints, noteOf (roll, b).breakpoints);
         }
         checkRow (ok, "Left to try the commands in, in `Temp/written by Maket/Edition test of 9c by Maket`: the project `Edition project of 9c by Maket` with the snippet "
-                      "\"Edition test of 9c\". Its voice \"line\" has the three notes of these checks (C4 at 0 ms; D4 at 1 s with a glide; E4 at 2.5 s with a curve in slot 2), "
+                      "\"Edition test of 9c\". Its voice \"line\" has the three notes of these checks (C5 at 0 ms; D5 at 1 s with a glide; E5 at 2.5 s with a curve in slot 2), "
                       "a chord of a short and a long note at 3.5 s, a locked note at 5 s, and markers at 0.2, 1.8 and 2.9 s; its voice \"sounds\" has 24 short notes for "
                       "\"Sounds by Chance\", on Maket's own synth, which offers its ten sounds");
     }
@@ -1229,7 +1229,7 @@ void testEditionTime (const juce::File& work)
     line ("| Check | Result |");
     line ("|---|---|");
 
-    // The three notes of section 45: C4 at 0 ms (500 long), D4 at 1000 (1000 long, with a glide), E4 at 2500 (500 long, with a curve in slot 2).
+    // The three notes of section 45: C5 at 0 ms (500 long), D5 at 1000 (1000 long, with a glide), E5 at 2500 (500 long, with a curve in slot 2).
     const auto folder = work.getChildFile ("Edition project of 9d");
     folder.deleteRecursively();
     maket::Project project;
@@ -1259,13 +1259,16 @@ void testEditionTime (const juce::File& work)
     {
         juce::StringArray groups, byChance;
         int inGroup = 0;
+        int counted = 0;
         for (const auto& one : edition::commands())
         {
+            if (juce::String (one.group) == "Along Curve B" || juce::String (one.id) == "notes.agogics") continue;      // (stage 9d.2 has its own section)
+            ++counted;
             groups.addIfNotAlreadyThere (one.group);
             if (juce::String (one.group) == "Time and pitch") { ++inGroup; if (one.acts != edition::Command::onNotes) inGroup = -100; }
             if (edition::usesChance (one)) byChance.add (one.id);
         }
-        bool ok = edition::commands().size() == 27 && inGroup == 5
+        bool ok = counted == 27 && inGroup == 5
                   && groups == juce::StringArray { "A curve in a slot", "Two curves", "From slot to slot", "Notes", "Time and pitch", "Sounds" }
                   && byChance == juce::StringArray { "curve.shuffleValues", "curve.shuffleSpacing", "notes.vary", "sound.random" };
         ok = ok && edition::inWords (command ("notes.stretch"), {}) == "to 100 %"
@@ -1279,7 +1282,7 @@ void testEditionTime (const juce::File& work)
         ok = ok && near (held.at ("percent"), 1.0) && near (held.at ("length"), 0.0)
              && near (edition::complete (command ("notes.freqShift"), { { "by", -1.0e6 } }).at ("by"), -20000.0)
              && near (edition::complete (command ("notes.transpose"), { { "by", -350.5 } }).at ("by"), -350.5);
-        checkRow (ok, "Twenty-seven commands under six headings: \"Time and pitch\" is new, with five commands on notes. Their amounts may be negative (earlier, lower), "
+        checkRow (ok, "With this stage, twenty-seven commands under six headings: \"Time and pitch\" is new, with five commands on notes. Their amounts may be negative (earlier, lower), "
                       "and a menu item reads \"to 150 %\", \"to a length of 3000 ms\", \"by -250 ms\", \"by 350 cents\", \"by 100 Hz\". Four commands use chance and have a seed: "
                       "Shuffle the Values, Shuffle the Spacing, Vary by Chance and Sounds by Chance");
     }
@@ -1372,8 +1375,8 @@ void testEditionTime (const juce::File& work)
         if (made)
         {
             base.voices[0].chords.clear();
-            const auto low = maket::edit::insertChord (base, 0, 0.0, 5700.0, 500.0, 90);       // A3
-            const auto mid = maket::edit::insertChord (base, 0, 1000.0, 6900.0, 500.0, 90);    // A4, with a glide an octave up
+            const auto low = maket::edit::insertChord (base, 0, 0.0, 5700.0, 500.0, 90);       // A4
+            const auto mid = maket::edit::insertChord (base, 0, 1000.0, 6900.0, 500.0, 90);    // A5, with a glide an octave up
             noteOf (base, mid).breakpoints = { glidePoint (0.0, 0.0, 0.0), glidePoint (1.0, 1200.0, 0.0) };
             juce::ignoreUnused (low);
         }
@@ -1382,7 +1385,7 @@ void testEditionTime (const juce::File& work)
         at442.standardPitch = 442.0;
         Roll shifted = base;
         const auto outcome = run (shifted, allOf (shifted, 0), "notes.freqShift", { { "by", 440.0 } }, at440);
-        // With A4 at 440 Hz: A3 (220 Hz) + 440 = 660 Hz, a fifth above A4; A4 (440) + 440 = 880 Hz, A5; the glide's end A5 (880) + 440 = 1320 Hz, a fifth above A5.
+        // With A5 at 440 Hz: A4 (220 Hz) + 440 = 660 Hz, a fifth above A5; A5 (440) + 440 = 880 Hz, A6; the glide's end A6 (880) + 440 = 1320 Hz, a fifth above A6.
         const double fifth = 1200.0 * std::log2 (1.5);
         ok = ok && outcome.changed == 2;
         if (ok)
@@ -1397,7 +1400,7 @@ void testEditionTime (const juce::File& work)
         if (ok)
             ok = near (shifted.voices[0].chords[0].notes[0].cents, 5700.0, 0.003) && near (shifted.voices[0].chords[1].notes[0].cents, 6900.0, 0.003)
                  && near (shifted.voices[0].chords[1].notes[0].breakpoints[1].cents, 1200.0, 0.003);
-        // A4 is the project's standard pitch: at 442 Hz the same 440 Hz are a little less than an octave for A4.
+        // A5 is the project's standard pitch: at 442 Hz the same 440 Hz are a little less than an octave for A5.
         Roll other = base;
         run (other, allOf (other, 0), "notes.freqShift", { { "by", 440.0 } }, at442);
         if (ok) ok = near (other.voices[0].chords[1].notes[0].cents, 6900.0 + 1200.0 * std::log2 (882.0 / 442.0), 0.002) && other.voices[0].chords[1].notes[0].cents < 8100.0;
@@ -1409,9 +1412,9 @@ void testEditionTime (const juce::File& work)
         ok = ok && stopped.changed == 2 && near (noteOf (down, { 0, 0, 0 }).cents, 0.0) && stopped.inWords (0).contains ("stopped at its edge")
              && near (noteOf (down, { 0, 1, 0 }).cents, 6900.0 + 1200.0 * std::log2 (140.0 / 440.0), 0.002)
              && nothing.changed == 0 && nothing.same == 2;
-        checkRow (ok, "\"Shift the Frequencies\": by 440 Hz, with A4 at 440 Hz, A3 (220 Hz) becomes 660 Hz, a fifth above A4, and A4 becomes A5: the octave between them is a fourth now. "
-                      "A glide from A4 to A5 goes from A5 to the fifth above it (1320 Hz): every point is shifted. The same shift back gives the pitches as they were, "
-                      "within a few thousandths of a cent. A4 is the project's standard pitch: at 442 Hz the same shift takes A4 to 882 Hz, a little under the octave. "
+        checkRow (ok, "\"Shift the Frequencies\": by 440 Hz, with A5 at 440 Hz, A4 (220 Hz) becomes 660 Hz, a fifth above A5, and A5 becomes A6: the octave between them is a fourth now. "
+                      "A glide from A5 to A6 goes from A6 to the fifth above it (1320 Hz): every point is shifted. The same shift back gives the pitches as they were, "
+                      "within a few thousandths of a cent. A5 is the project's standard pitch: at 442 Hz the same shift takes A5 to 882 Hz, a little under the octave. "
                       "A pitch that would fall below the range stops at its edge; 0 Hz changes nothing");
     }
 
@@ -1436,7 +1439,8 @@ void testEditionTime (const juce::File& work)
              && lineOf (wide, 0) == "500.0 6200.0 1000.0 80 | 2500.0 6000.0 500.0 90 | 2500.0 6400.0 500.0 70";
         checkRow (ok, "\"Rotate in Time\": by 1000 ms, within their span of 3000 ms, the notes at 0, 1000 and 2500 ms begin at 2000, 0 and 1500 ms: each 1000 ms earlier, and the one "
                       "that would begin before the start comes in at the end (cage.rot: a positive amount rotates left). By -1000 ms they go the other way: 1000, 2000 and 500 ms. "
-                      "A full circle of 3000 ms changes nothing. With two of the three selected the circle is their own span, or the whole roll when chosen. Lengths stay as they are");
+                      "A full circle of 3000 ms changes nothing. With two of the three selected the circle is their own span, or the whole roll when chosen. "
+                      "(None of these notes crosses the end of its circle; one that does is cut: section 47)");
     }
 
     // --- A new seed ---
@@ -1486,6 +1490,308 @@ void testEditionTime (const juce::File& work)
                       "then it is applied. The seed is the one that is kept and shown, so the result can be had again with plain Apply: the same seed gives the same notes, "
                       "the next new seed others. A command without chance has no seed to renew. \"Again with a new seed\" has a key of its own, "
                       + juce::String::fromUTF8 ("\xe2\x87\xa7\xe2\x8c\x98R") + ", which clashes with no other");
+    }
+
+    folder.deleteRecursively();
+    line();
+}
+
+// --- Stage 9d.2 ----------------------------------------------------------------------------
+
+void testEditionAlong (const juce::File& work, const juce::File& temp)
+{
+    line ("## 47. Edition: the rotation that cuts, repetitions faster or slower, and time and pitch along Curve B (stage 9d.2)");
+    line();
+    line ("\"Rotate in Time\" turns the selected notes round a circle that stays where it is: a note that crosses the end of the circle is cut there, and the rest comes in at the "
+          "start as a note of its own (Joost, 16 Dec 2026, with screenshots of the patch's \"rotate\"). \"Repeat, Faster or Slower\" is the patch's \"rubato repetitions\" "
+          "(`cage.agogics`). And four commands follow Curve B over the span of the selected notes: velocities, speed, transposition and frequency shift "
+          "(the patch's \"apply vel env\", \"apply tempo env\", \"transpose\" and \"frequency shift\", which take their curve from its slot editor).");
+    line();
+    line ("| Check | Result |");
+    line ("|---|---|");
+
+    const auto folder = work.getChildFile ("Edition project of 9d.2");
+    folder.deleteRecursively();
+    maket::Project project;
+    juce::String id;
+    Roll roll;
+    juce::StringArray remarks;
+    const bool made = maket::Project::create (folder, 48000.0, 440.0, project).wasOk()
+                      && project.newRoll ("notes", { { "line", "G" }, { "cell", "G" }, { "three", "G" } }, VoiceEngine::synth, id).wasOk()
+                      && project.loadRoll (id, roll, remarks).wasOk();
+    // "line": the five notes of Joost's screenshots, E5 to B5 from 200 ms on, each 500 ms long, the last 550.
+    // "cell": C5 and D5, 250 ms each, from 1000 ms. "three": A5 three times, 1000 ms each, velocity 100.
+    if (made)
+    {
+        const double pitches[] = { 6400.0, 6500.0, 6700.0, 6900.0, 7100.0 };
+        for (int i = 0; i < 5; ++i) maket::edit::insertChord (roll, 0, 200.0 + i * 500.0, pitches[i], i == 4 ? 550.0 : 500.0, 100);
+        maket::edit::insertChord (roll, 1, 1000.0, 6000.0, 250.0, 90);
+        maket::edit::insertChord (roll, 1, 1250.0, 6200.0, 250.0, 90);
+        for (int i = 0; i < 3; ++i) maket::edit::insertChord (roll, 2, i * 1000.0, 6900.0, 1000.0, 100);
+    }
+    auto run = [made] (Roll& r, std::set<maket::NoteRef>& chosen, const char* commandId, const edition::Values& values, const edition::NotesContext& context = {})
+    {
+        return made ? edition::applyToNotes (r, chosen, command (commandId), values, context) : edition::Outcome();
+    };
+    const Row ramp { { 0.0, 0.0, 0.0 }, { 1.0, 1.0, 0.0 } };          // Curve B for these checks: a straight line from bottom left to top right
+    edition::NotesContext along;
+    along.curveB = ramp;
+    along.standardPitch = 440.0;
+
+    // --- The table ---
+    {
+        juce::StringArray groups;
+        int alongB = 0, timeAndPitch = 0;
+        for (const auto& one : edition::commands())
+        {
+            groups.addIfNotAlreadyThere (one.group);
+            if (juce::String (one.group) == "Time and pitch") ++timeAndPitch;
+            if (juce::String (one.group) == "Along Curve B") { ++alongB; if (one.needs != edition::Command::curveB || one.acts != edition::Command::onNotes) alongB = -100; }
+        }
+        bool ok = edition::commands().size() == 32 && alongB == 4 && timeAndPitch == 6
+                  && groups == juce::StringArray { "A curve in a slot", "Two curves", "From slot to slot", "Notes", "Time and pitch", "Along Curve B", "Sounds" };
+        ok = ok && edition::inWords (command ("notes.agogics"), {}) == "4 times, to 2 times the speed"
+             && edition::inWords (command ("notes.agogics"), { { "times", 1.0 }, { "how", 1.0 }, { "length", 3000.0 } }) == "1 time, to a length of 3000 ms"
+             && edition::inWords (command ("notes.velocityCurve"), {}) == "from 0 to 2"
+             && edition::inWords (command ("notes.speedCurve"), {}) == "from 0.2 to 5"
+             && edition::inWords (command ("notes.transposeCurve"), {}) == "from -1200 to 1200 cents"
+             && edition::inWords (command ("notes.freqShiftCurve"), { { "low", 0.0 }, { "high", 660.0 } }) == "from 0 to 660 Hz"
+             && near (edition::complete (command ("notes.velocityCurve"), { { "low", -3.0 }, { "high", 500.0 } }).at ("low"), 0.0)
+             && near (edition::complete (command ("notes.velocityCurve"), { { "low", -3.0 }, { "high", 500.0 } }).at ("high"), 100.0);
+        checkRow (ok, "Thirty-two commands under seven headings. \"Repeat, Faster or Slower\" joins \"Time and pitch\"; the new heading \"Along Curve B\" has four commands on notes, "
+                      "each of which needs a Curve B. Their two numbers say what the bottom and the top of Curve B stand for, in the patch's ranges at first: velocities times 0 to 2, "
+                      "speed 0.2 to 5, transposition -1200 to 1200 cents, shift -900 to 900 Hz");
+    }
+
+    // --- A note cut in two ---
+    {
+        bool ok = made;
+        Roll scratch = roll;
+        const auto ref = made ? maket::edit::insertChord (scratch, 0, 5000.0, 6000.0, 1000.0, 80) : maket::NoteRef();
+        if (made)
+        {
+            auto& note = noteOf (scratch, ref);
+            note.breakpoints = { glidePoint (0.0, 0.0, 0.0), glidePoint (1.0, 1000.0, 0.0) };            // a straight glide of 1000 cents
+            maket::curves::setPoints (note, 2, { { 0.0, 0.0, 0.0 }, { 1000.0, 1.0, 0.0 } });             // a straight curve from bottom to top
+            bool changed = false;
+            maket::slots::setContent (scratch, { ref }, 1, "text", "bell", changed);
+            const auto parts = edition::splitNote (scratch, noteOf (scratch, ref), 250.0);
+            const auto headCurve = maket::curves::pointsOf (parts.first, 2), tailCurve = maket::curves::pointsOf (parts.second, 2);
+            ok = near (parts.first.duration, 250.0) && near (parts.second.duration, 750.0) && near (parts.first.cents, 6000.0) && near (parts.second.cents, 6250.0)
+                 && sameGlide (parts.first.breakpoints, { glidePoint (0.0, 0.0, 0.0), glidePoint (1.0, 250.0, 0.0) })
+                 && sameGlide (parts.second.breakpoints, { glidePoint (0.0, 0.0, 0.0), glidePoint (1.0, 750.0, 0.0) })
+                 && headCurve.size() == 2 && near (headCurve[1].x, 250.0, 1.0e-6) && near (headCurve[1].y, 0.25, 1.0e-9)
+                 && tailCurve.size() == 2 && near (tailCurve[0].x, 0.0, 1.0e-6) && near (tailCurve[0].y, 0.25, 1.0e-9) && near (tailCurve[1].x, 750.0, 1.0e-6) && near (tailCurve[1].y, 1.0)
+                 && soundOf (parts.first) == "bell" && soundOf (parts.second) == "bell" && parts.first.velocity == 80 && parts.second.velocity == 80;
+            // A point of the glide just at the cut: the first part ends on it, the second begins there.
+            note.breakpoints = { glidePoint (0.0, 0.0, 0.0), glidePoint (0.5, 400.0, 0.3), glidePoint (1.0, 0.0, 0.0) };
+            const auto atPoint = edition::splitNote (scratch, note, 500.0);
+            ok = ok && near (atPoint.second.cents, 6400.0) && sameGlide (atPoint.first.breakpoints, { glidePoint (0.0, 0.0, 0.0), glidePoint (1.0, 400.0, 0.3) })
+                 && sameGlide (atPoint.second.breakpoints, { glidePoint (0.0, 0.0, 0.0), glidePoint (1.0, -400.0, 0.0) });
+            // A note without a glide or a curve: two plain notes on the same pitch.
+            maket::Note plain;
+            plain.cents = 6700.0;
+            plain.duration = 500.0;
+            const auto two = edition::splitNote (scratch, plain, 200.0);
+            ok = ok && near (two.first.duration, 200.0) && near (two.second.duration, 300.0) && near (two.second.cents, 6700.0) && two.first.breakpoints.empty() && two.second.breakpoints.empty();
+        }
+        checkRow (ok, "A note cut in two: one of 1000 ms cut at 250 ms gives a note of 250 and one of 750 ms. A glide is cut where it is: a note that glides 1000 cents up ends "
+                      "its first part 250 cents up, and the second part begins on that pitch and glides the other 750. A curve in a slot is cut at the same place, each part "
+                      "keeping its piece. The sound named in slot 1 and the velocity go with both parts");
+    }
+
+    // --- The rotation that cuts ---
+    {
+        bool ok = made;
+        // Joost's screenshots: the whole roll (2750 ms long, 200 ms of silence before the first note) rotated by 1000 ms, and again.
+        Roll whole = roll;
+        whole.voices[1].chords.clear();
+        whole.voices[2].chords.clear();
+        auto chosen = allOf (whole, 0);
+        const auto once = run (whole, chosen, "notes.rotate", { { "by", 1000.0 }, { "within", 1.0 } });
+        ok = ok && once.changed == 5 && chosen.size() == 6 && once.inWords (0).contains ("1 note was cut at the end of the circle")
+             && lineOf (whole, 0) == "0.0 6500.0 200.0 100 | 200.0 6700.0 500.0 100 | 700.0 6900.0 500.0 100 | 1200.0 7100.0 550.0 100 | 1950.0 6400.0 500.0 100 | 2450.0 6500.0 300.0 100";
+        run (whole, chosen, "notes.rotate", { { "by", 1000.0 }, { "within", 1.0 } });
+        ok = ok && chosen.size() == 7
+             && lineOf (whole, 0) == "0.0 6900.0 200.0 100 | 200.0 7100.0 550.0 100 | 950.0 6400.0 500.0 100 | 1450.0 6500.0 300.0 100 | 1750.0 6500.0 200.0 100 | 1950.0 6700.0 500.0 100 | 2450.0 6900.0 300.0 100";
+        // Within the span of the selected notes (200 to 2750 ms): the circle begins and ends where it did.
+        Roll own = roll;
+        chosen = allOf (own, 0);
+        const auto legato = run (own, chosen, "notes.rotate", { { "by", 1000.0 } });
+        ok = ok && legato.changed == 5 && chosen.size() == 5
+             && lineOf (own, 0) == "200.0 6700.0 500.0 100 | 700.0 6900.0 500.0 100 | 1200.0 7100.0 550.0 100 | 1750.0 6400.0 500.0 100 | 2250.0 6500.0 500.0 100";
+        Roll cutting = roll;
+        chosen = allOf (cutting, 0);
+        const auto cut = run (cutting, chosen, "notes.rotate", { { "by", 1200.0 } });
+        ok = ok && cut.changed == 5 && chosen.size() == 6
+             && lineOf (cutting, 0) == "200.0 6700.0 300.0 100 | 500.0 6900.0 500.0 100 | 1000.0 7100.0 550.0 100 | 1550.0 6400.0 500.0 100 | 2050.0 6500.0 500.0 100 | 2550.0 6700.0 200.0 100";
+        // Back by the same amount: every note where it was; the one that was cut stays in its two parts, one after the other.
+        run (cutting, chosen, "notes.rotate", { { "by", -1200.0 } });
+        ok = ok && chosen.size() == 6
+             && lineOf (cutting, 0) == "200.0 6400.0 500.0 100 | 700.0 6500.0 500.0 100 | 1200.0 6700.0 200.0 100 | 1400.0 6700.0 300.0 100 | 1700.0 6900.0 500.0 100 | 2200.0 7100.0 550.0 100";
+        // A whole turn changes nothing; the other voices were never touched.
+        Roll turn = roll;
+        chosen = allOf (turn, 0);
+        const auto full = run (turn, chosen, "notes.rotate", { { "by", 2550.0 } });
+        ok = ok && full.changed == 0 && full.same == 5 && maket::writeBachRollText (turn) == maket::writeBachRollText (roll) && lineOf (cutting, 1) == lineOf (roll, 1);
+        checkRow (ok, "\"Rotate in Time\" as in Joost's screenshots: five notes from 200 ms on, the whole roll (2750 ms) rotated by 1000 ms. The second note, which sounds across "
+                      "the cut, comes out in two parts: its last 200 ms at the very start, its first 300 ms at the very end; the 200 ms of silence turn along. Rotated once more, "
+                      "the fourth note is cut likewise. Within the span of the selected notes (the standard way) the circle begins at 200 ms and ends at 2750 ms before and after: "
+                      "by 1000 ms nothing needs cutting, by 1200 ms the third note is cut in parts of 200 and 300 ms. Back by the same amount every note is where it was, "
+                      "the cut note in its two parts one after the other. A whole turn changes nothing");
+    }
+
+    // --- Repetitions, faster or slower ---
+    {
+        bool ok = made;
+        Roll faster = roll;
+        auto chosen = allOf (faster, 1);
+        const auto outcome = run (faster, chosen, "notes.agogics", { { "times", 4.0 }, { "speed", 2.0 } });
+        // The cell is 500 ms long; four of them are 2000 ms; a moment t comes at 2000 * log (1 + t / 2000).
+        auto at = [] (double t) { return 1000.0 + 2000.0 * std::log1p (t / 2000.0); };
+        ok = ok && outcome.changed == 2 && chosen.size() == 8 && faster.voices[1].chords.size() == 8 && outcome.inWords (0).contains ("6 notes made by repeating");
+        if (ok)
+        {
+            const auto& chords = faster.voices[1].chords;
+            double gapBefore = 1.0e9;
+            for (int k = 0; k < 8; ++k)
+            {
+                const auto& chord = chords[(size_t) k];
+                ok = ok && near (chord.onset, at (k * 250.0), 1.0e-6) && near (chord.notes[0].cents, k % 2 == 0 ? 6000.0 : 6200.0)
+                     && near (chord.notes[0].duration, at ((k + 1) * 250.0) - at (k * 250.0), 1.0e-6) && chord.notes[0].duration < gapBefore;
+                gapBefore = chord.notes[0].duration;
+            }
+            ok = ok && near (chords[7].onset + chords[7].notes[0].duration, 1000.0 + 2000.0 * std::log (2.0), 1.0e-6);       // 1386.3 ms for the four
+        }
+        // Slower: half the speed at the end; and at the same speed: plain repetitions.
+        Roll slower = roll, plainRoll = roll, toLength = roll, nothing = roll;
+        chosen = allOf (slower, 1);
+        run (slower, chosen, "notes.agogics", { { "times", 4.0 }, { "speed", 0.5 } });
+        chosen = allOf (plainRoll, 1);
+        run (plainRoll, chosen, "notes.agogics", { { "times", 3.0 }, { "speed", 1.0 } });
+        if (ok)
+        {
+            const auto& last = slower.voices[1].chords.back();
+            ok = slower.voices[1].chords.size() == 8 && near (last.onset + last.notes[0].duration, 1000.0 + 2000.0 * std::log (0.5) / -0.5, 1.0e-6)     // 2772.6 ms
+                 && lineOf (plainRoll, 1) == "1000.0 6000.0 250.0 90 | 1250.0 6200.0 250.0 90 | 1500.0 6000.0 250.0 90 | 1750.0 6200.0 250.0 90 | 2000.0 6000.0 250.0 90 | 2250.0 6200.0 250.0 90";
+        }
+        // To a length of the whole: the speed at the end is worked out (cage needs Lambert's W for it; here it is found by halving).
+        chosen = allOf (toLength, 1);
+        const auto byLength = run (toLength, chosen, "notes.agogics", { { "times", 4.0 }, { "how", 1.0 }, { "length", 2000.0 * std::log (2.0) } });
+        chosen = allOf (nothing, 1);
+        const auto none = run (nothing, chosen, "notes.agogics", { { "times", 1.0 }, { "speed", 1.0 } });
+        ok = ok && near (edition::endingSpeedFor (4, 500.0, 2000.0 * std::log (2.0)), 2.0, 1.0e-6) && near (edition::endingSpeedFor (4, 500.0, 2000.0), 1.0, 1.0e-6)
+             && near (edition::endingSpeedFor (4, 500.0, 2000.0 * std::log (0.5) / -0.5), 0.5, 1.0e-6)
+             && byLength.inWords (0).contains ("the speed at the end is 2 times") && lineOf (toLength, 1) == lineOf (faster, 1)
+             && none.changed == 0 && none.same == 2 && maket::writeBachRollText (nothing) == maket::writeBachRollText (roll);
+        checkRow (ok, "\"Repeat, Faster or Slower\": a cell of two notes of 250 ms, repeated 4 times to twice the speed at the end, gives eight notes, each shorter than the one "
+                      "before, at the moments 2000 * log (1 + t / 2000) that cage.agogics gives; the four cells take 1386 ms where they would take 2000. To half the speed they "
+                      "take 2773 ms; at the same speed they are plain repetitions. \"To a length of the whole\" works the end speed out: 1386.3 ms gives a speed of 2 again, "
+                      "and the same notes. The first cell stays where it began; once, at speed 1, changes nothing");
+    }
+
+    // --- Velocities and pitch along Curve B ---
+    {
+        bool ok = made;
+        // "three": notes at 0, 1000 and 2000 ms, a span of 3000 ms; the line from bottom left to top right says 0, a third and two thirds at their starts.
+        Roll loud = roll, narrow = roll, noCurve = roll;
+        auto chosen = allOf (loud, 2);
+        const auto outcome = run (loud, chosen, "notes.velocityCurve", {}, along);
+        chosen = allOf (narrow, 2);
+        run (narrow, chosen, "notes.velocityCurve", { { "low", 0.5 }, { "high", 1.25 } }, along);
+        chosen = allOf (noCurve, 2);
+        const auto without = run (noCurve, chosen, "notes.velocityCurve", {});
+        ok = ok && outcome.changed == 3 && lineOf (loud, 2) == "0.0 6900.0 1000.0 1 | 1000.0 6900.0 1000.0 67 | 2000.0 6900.0 1000.0 127"
+             && lineOf (narrow, 2) == "0.0 6900.0 1000.0 50 | 1000.0 6900.0 1000.0 75 | 2000.0 6900.0 1000.0 100"
+             && without.changed == 0 && without.inWords (0).contains ("no Curve B is kept yet") && maket::writeBachRollText (noCurve) == maket::writeBachRollText (roll);
+        Roll higher = roll, shifted = roll;
+        chosen = allOf (higher, 2);
+        const auto up = run (higher, chosen, "notes.transposeCurve", {}, along);
+        chosen = allOf (shifted, 2);
+        const auto hz = run (shifted, chosen, "notes.freqShiftCurve", { { "low", 0.0 }, { "high", 660.0 } }, along);
+        ok = ok && up.changed == 3 && lineOf (higher, 2) == "0.0 5700.0 1000.0 100 | 1000.0 6500.0 1000.0 100 | 2000.0 7300.0 1000.0 100" && hz.changed == 2 && hz.same == 1;
+        if (ok)
+        {
+            // A5 at 440 Hz: +0, +220 and +440 Hz: A5, the fifth above it (660 Hz), A6 (880 Hz).
+            const auto& chords = shifted.voices[2].chords;
+            ok = near (chords[0].notes[0].cents, 6900.0) && near (chords[1].notes[0].cents, 6900.0 + 1200.0 * std::log2 (1.5), 0.002) && near (chords[2].notes[0].cents, 8100.0, 0.002);
+        }
+        checkRow (ok, "Along Curve B (here a straight line from bottom left to top right, over three notes of 1 s at 0, 1 and 2 s): \"Velocities along Curve B\" with the patch's range "
+                      "(times 0 to 2) turns velocities of 100 into 1, 67 and 127 (a velocity cannot be 0 or more than 127); from 0.5 to 1.25 into 50, 75 and 100. "
+                      "\"Transpose along Curve B\" from -1200 to 1200 cents moves the three A5 by -1200, -400 and +400 cents. \"Shift the Frequencies along Curve B\" from 0 to 660 Hz "
+                      "leaves the first, takes the second to 660 Hz and the third to A6. Without a Curve B nothing happens, and the notice says so");
+    }
+
+    // --- Speed along Curve B ---
+    {
+        bool ok = made;
+        // A level Curve B at half height, with 1 at the bottom and 3 at the top: twice as fast everywhere.
+        edition::NotesContext level = along;
+        level.curveB = { { 0.0, 0.5, 0.0 }, { 1.0, 0.5, 0.0 } };
+        Roll twice = roll, same = roll, rising = roll;
+        auto chosen = allOf (twice, 2);
+        const auto outcome = run (twice, chosen, "notes.speedCurve", { { "low", 1.0 }, { "high", 3.0 } }, level);
+        chosen = allOf (same, 2);
+        const auto none = run (same, chosen, "notes.speedCurve", { { "low", 1.0 }, { "high", 1.0 } }, along);
+        ok = ok && outcome.changed == 3 && lineOf (twice, 2) == "0.0 6900.0 500.0 100 | 500.0 6900.0 500.0 100 | 1000.0 6900.0 500.0 100"
+             && none.changed == 0 && none.same == 3 && maket::writeBachRollText (same) == maket::writeBachRollText (roll);
+        // The speed rising evenly from 1 to 3 over the 3000 ms: a moment x comes at 1500 * log (1 + x / 1500).
+        chosen = allOf (rising, 2);
+        run (rising, chosen, "notes.speedCurve", { { "low", 1.0 }, { "high", 3.0 } }, along);
+        if (ok)
+        {
+            const auto& chords = rising.voices[2].chords;
+            auto at = [] (double x) { return 1500.0 * std::log1p (x / 1500.0); };
+            ok = chords.size() == 3;
+            for (int k = 0; ok && k < 3; ++k)
+                ok = near (chords[(size_t) k].onset, at (k * 1000.0), 0.01) && near (chords[(size_t) k].notes[0].duration, at ((k + 1) * 1000.0) - at (k * 1000.0), 0.01);
+            ok = ok && near (chords[2].onset + chords[2].notes[0].duration, 1500.0 * std::log (3.0), 0.01);        // 1647.9 ms in the place of 3000
+        }
+        // A curve in a slot of a warped note is stretched with it.
+        Roll withCurve = roll;
+        if (made) maket::curves::setPoints (withCurve.voices[2].chords[0].notes[0], 2, { { 0.0, 0.0, 0.0 }, { 1000.0, 1.0, 0.0 } });
+        chosen = allOf (withCurve, 2);
+        run (withCurve, chosen, "notes.speedCurve", { { "low", 1.0 }, { "high", 3.0 } }, level);
+        if (ok)
+        {
+            const auto points = maket::curves::pointsOf (withCurve.voices[2].chords[0].notes[0], 2);
+            ok = points.size() == 2 && near (points[1].x, 500.0, 1.0e-6);
+        }
+        checkRow (ok, "\"Speed along Curve B\" (the patch's tempo envelope, cage.timewarp with the curve as the speed): a level curve that says 2 makes everything twice as fast, "
+                      "the notes at 0, 1000 and 2000 ms beginning at 0, 500 and 1000 ms and half as long, a curve in a slot stretched with its note. A speed of 1 everywhere changes "
+                      "nothing. A speed rising evenly from 1 to 3 puts a moment x at 1500 * log (1 + x / 1500), within a hundredth of a ms: the three seconds take 1648 ms, "
+                      "each note shorter than the one before");
+    }
+
+    // --- A project to try the commands in ---
+    {
+        const auto out = temp.getChildFile ("written by Maket").getChildFile ("Edition test of 9d by Maket");
+        out.deleteRecursively();
+        bool ok = made && out.createDirectory().wasOk();
+        const auto tryFolder = out.getChildFile ("Edition project of 9d by Maket");
+        maket::Project tryIn;
+        juce::String tryId;
+        Roll tryRoll;
+        juce::StringArray said;
+        ok = ok && maket::Project::create (tryFolder, 48000.0, 442.0, tryIn).wasOk()
+             && tryIn.newRoll ("Edition test of 9d", { { "line", "G" }, { "cell", "G" }, { "three", "G" }, { "curve", "G" } }, VoiceEngine::synth, tryId).wasOk()
+             && tryIn.loadRoll (tryId, tryRoll, said).wasOk();
+        if (ok)
+        {
+            for (int v = 0; v < 3; ++v) tryRoll.voices[(size_t) v].chords = roll.voices[(size_t) v].chords;
+            // "curve": one long, soft note whose slot 2 holds a straight line from bottom to top, to keep as Curve B.
+            const auto ref = maket::edit::insertChord (tryRoll, 3, 0.0, 4800.0, 3000.0, 30);
+            maket::curves::setPoints (noteOf (tryRoll, ref), 2, { { 0.0, 0.0, 0.0 }, { 3000.0, 1.0, 0.0 } });
+            ok = tryIn.saveRoll (tryId, tryRoll).wasOk();
+            maket::Project reopened;
+            Roll tryBack;
+            ok = ok && maket::Project::open (tryFolder, reopened, said).wasOk() && reopened.loadRoll (tryId, tryBack, said).wasOk() && tryBack.numNotes() == 5 + 2 + 3 + 1
+                 && maket::curves::pointsOf (tryBack.voices[3].chords[0].notes[0], 2).size() == 2;
+        }
+        checkRow (ok, "Left to try the commands in, in `Temp/written by Maket/Edition test of 9d by Maket`: the project `Edition project of 9d by Maket` with the snippet "
+                      "\"Edition test of 9d\". Voice \"line\": the five notes of the screenshots (E5, F5, G5, A5, B5 from 0.2 s on, half a second each). Voice \"cell\": C5 and D5, "
+                      "a quarter of a second each, from 1 s. Voice \"three\": A5 three times, a second each. Voice \"curve\": one long low note whose slot 2 holds a straight "
+                      "line from bottom to top, to keep as Curve B");
     }
 
     folder.deleteRecursively();

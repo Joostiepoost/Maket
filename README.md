@@ -100,8 +100,9 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 9a | Step 9, edition. 9a: the Edition menu and the Edition panel beside the roll; a command is chosen, set and applied to the selected notes, with one undo, a key of its own if wanted, and its result as a new snippet if wanted; the first seven commands, on a curve in a slot: reverse the values, reverse the spacing, play the curve backwards, turn upside down, rotate the values, rotate the spacing, scale the values | tested by Joost on 15 Dec |
 | 9b | Ten more Edition commands: shuffle the values, shuffle the spacing, repeat the curve, repeat in rising steps, thin the curve; keep a curve as Curve B, join with it, morph towards it; copy or move a curve to another slot. A seed for chance. A button for the Edition panel in the tab row. No word of ScAst in the interface | tested by Joost on 16 Dec |
 | 9c | Commands on notes: play the notes backwards, mirror the pitches, notes to one gliding note, vary by chance. Sounds by chance in slot 1. The choice "the bends travel with the values" for Reverse, Rotate and Shuffle the Values | tested by Joost on 16 Dec |
-| 9d.1 | Time and pitch of the selected notes by an amount: stretch in time, move in time, transpose, shift the frequencies, rotate in time. "Apply with new seed" for the commands that use chance | built 16 Dec |
-| 9 | Edition: editing commands and scripting. Then 9d.2 time and pitch along a curve (velocities, the warp of speed, transposition, frequency shift) and "rubato repetitions", 9e the missing bach messages and Trajet's curve tools, 9f saved commands, 9g scripts, 9h the closing test | under way |
+| 9d.1 | Time and pitch of the selected notes by an amount: stretch in time, move in time, transpose, shift the frequencies, rotate in time. "Apply with new seed" for the commands that use chance | tested by Joost on 16 Dec |
+| 9d.2 | "Rotate in Time" cuts the note that crosses the end of the circle and brings the rest in at the start. "Repeat, Faster or Slower" (rubato repetitions). Along Curve B: velocities, speed, transposition, frequency shift | built 16 Dec |
+| 9 | Edition: editing commands and scripting. Then 9e the missing bach messages and Trajet's curve tools, 9f saved commands, 9g scripts, 9h the closing test | under way |
 | 10 | Interchange: MIDI files, OpenMusic instances, SPEAR, then the bach shelf | laid out; Joost's words of 15 Dec |
 | 11 | Quantize, musical time and MusicXML export: quantizer, engraved preview; bach.score items turned into rolls | laid out; Joost's words of 15 Dec |
 | 12 | BPF snippets: curve editor, curves on the surface, baking into slots | |
@@ -2771,7 +2772,7 @@ In the patch the list of names was typed into a slot editor and the whole edit r
 ### Testing stage 9c
 
 1. `git pull`, then `./build.sh` and `./build.sh tests`; the tests should end with "All 498 checks passed"; please push the report. Section 45 is new.
-2. The test run leaves a project to try the commands in: `Temp/written by Maket/Edition test of 9c by Maket/Edition project of 9c by Maket`, with the snippet "Edition test of 9c". Its voice "line" has C4 at 0 s, D4 at 1 s with a glide, E4 at 2.5 s with a curve in slot 2, a chord of a short and a long note at 3.5 s and a locked note at 5 s, with markers at 0.2, 1.8 and 2.9 s. Its voice "sounds" has 24 short notes, on Maket's own synth, so that "Sounds by Chance" can be heard at once.
+2. The test run leaves a project to try the commands in: `Temp/written by Maket/Edition test of 9c by Maket/Edition project of 9c by Maket`, with the snippet "Edition test of 9c". Its voice "line" has C5 at 0 s, D5 at 1 s with a glide, E5 at 2.5 s with a curve in slot 2, a chord of a short and a long note at 3.5 s and a locked note at 5 s, with markers at 0.2, 1.8 and 2.9 s. Its voice "sounds" has 24 short notes, on Maket's own synth, so that "Sounds by Chance" can be heard at once.
 3. The checklist "Stage 9c" in the Claude doc "Maket — step 9: edition, sign-off checklists".
 
 Tried here on the virtual screen, in that project: the two new headings in the list; "Sounds by Chance" with "List all" (the synth's ten sounds filled in) and Apply on everything (29 notes changed, the locked one left, the names showing behind the notes); "Play the Notes Backwards" on everything; "Notes to One Gliding Note" on the voice "line"; "Vary by Chance" on the voice "sounds" with amounts typed in three fields; "Mirror the Pitches" around the middle of the selected notes; undo after each. In code: everything in section 45, among it the bends that travel. Not tried here: the sound of any of it, the Mac's menu bar, a conTimbre or VSTi/MIDI voice (their lists of sounds come through the same code as the slot window's), the markers turning along on screen, "As a new snippet" with a command on notes.
@@ -2796,7 +2797,7 @@ It applies to the notes as they are at that moment. For "Sounds by Chance" and t
 | Shift the Frequencies | Every pitch moves by the same number of Hz. Low notes move further on the staff than high ones, so intervals change; the results lie off the tone grid. A glide is shifted point by point | An amount in Hz | `cage.freqshift` in EDITION, there along a curve |
 | Rotate in Time | The selected notes go round a circle of time: with a positive amount each begins that much earlier, and one that would begin before the start of the circle comes in at its end. Lengths stay | An amount in ms; *within the span of the selected notes* (standard) or *within the whole roll* | "rotate" (`cage.rot`: positive rotates left) |
 
-Some things to know. For "Shift the Frequencies", A4 is the project's standard pitch (442 Hz in a new project): the patch's `cage.freqshift` has 440 Hz unless told otherwise. In "Rotate in Time" the circle is the span from the first start to the last end as it is at that moment; a note that comes to stand near the end keeps its whole length (cage cuts the roll at the end of the circle), so rotating back by the same amount does not always give the notes as they were: ⌘Z does. Arrow keys and drags already move and transpose by steps; these commands are for amounts no step gives, and for use in saved commands and scripts later in this step.
+Some things to know. For "Shift the Frequencies", A5 is the project's standard pitch (442 Hz in a new project): the patch's `cage.freqshift` has 440 Hz unless told otherwise. In "Rotate in Time" the circle is the span from the first start to the last end as it is at that moment; a note that comes to stand near the end keeps its whole length (cage cuts the roll at the end of the circle), so rotating back by the same amount does not always give the notes as they were: ⌘Z does. Arrow keys and drags already move and transpose by steps; these commands are for amounts no step gives, and for use in saved commands and scripts later in this step.
 
 **Still to come in 9d.2:** the same along a curve: velocities ("apply vel env"), speed ("apply tempo env", the warp), transposition and frequency shift following a curve over the span of the selection, with Curve B as the curve; and "rubato repetitions" (`cage.agogics`).
 
@@ -2809,6 +2810,47 @@ Some things to know. For "Shift the Frequencies", A4 is the project's standard p
 Tried here on the virtual screen, in that project: the new heading with its five commands; the two buttons for "Sounds by Chance"; "Apply with new seed" pressed twice (another seed and another row of sounds each time, the seed shown in the panel and in the notice); the same by its key; "Stretch in Time" to 150 % and "Transpose" by -350 cents on the voice "sounds", each with the amount typed. In code: everything in section 46. Not tried here: the sound of any of it, the Mac's menu bar, "Move in Time", "Shift the Frequencies" and "Rotate in Time" on screen.
 
 (The cloud machine these stages are built on was set up anew on 16 Dec; nothing in the repository depends on it.)
+
+### After the test of 9d.1 (16 Dec)
+
+Joost: all checks passed (505 on his Mac), rows 1 to 12 and 15, 16 OK; "Apply with new seed" working on the notes as they are "can stay as is"; ⇧⌘R OK; the other calls "your suggestion". One thing was not as it should be, **the rotation**: "the selection should rotate circular, relative to a point within itself; that means it should always start at the same timepoint, and the bit of note that is cut off at the end, should appear back in the beginning as a new note with the same pitch as the cut off one and the length that was cut off", with three screenshots of the patch's "rotate". Stage 9d.2 rebuilds it so.
+
+## Using stage 9d.2: the rotation that cuts, repetitions faster or slower, and time and pitch along Curve B
+
+(Note names in these sections are Maket's and bach's: middle C, 6000 cents, is C5, and the A of the standard pitch, 6900 cents, is A5. The sections of 9c and 9d.1 above were written with C4 for middle C at first; they are put right.)
+
+**Rotate in Time, as it is now.** The circle of time stays where it is: it begins at the first start of the selected notes and ends at their last end (or it is the whole roll, when chosen), before and after. With a positive amount every note begins that much earlier; what falls off the start comes in at the end. A note that would reach across the end of the circle is **cut** there: its first part stays at the end, and the rest comes in at the very start as a note of its own, on the same pitch, as long as what was cut off. A glide is cut where it is (the second part begins on the pitch the glide had reached), a curve in a slot likewise; the sound named in slot 1 and the velocity go with both parts. The bar says how many notes were cut.
+
+With "within the whole roll" this is the patch's "rotate" exactly: the five notes of Joost's screenshots (from 0.2 s on, in a roll of 2.75 s), rotated by 1000 ms, come out as in his picture, the second note in two parts (200 ms at the start, 300 ms at the end) and the silence before the first note turning along; rotated once more, as in his second picture. This is a check in section 47. Rotating back by the same amount puts every note where it was; a note that was cut stays in its two parts, one right after the other (⌘Z gives the one note back).
+
+**Repeat, Faster or Slower** (heading "Time and pitch") is the patch's "rubato repetitions" (`cage.agogics`). The selected notes, as one cell from the first start to the last end, are repeated a number of times, one cell after the other, and the speed changes evenly from the first note to the last: an accelerando or a rallentando. The first cell begins where it began.
+
+- **Times**: how many cells in all (4: the notes and three repetitions).
+- **To a speed at the end**: 2 is twice as fast at the end as at the start, 0.5 half as fast, 1 gives plain repetitions.
+- **To a length of the whole**: the length in ms that all the cells together must take; Maket works out the speed at the end and names it in the bar. (As in cage, two of the three numbers fix the third.)
+
+The repetitions are new notes with everything the notes hold; all of them are selected afterwards. Notes that already stand where the repetitions come are not moved out of the way.
+
+**Along Curve B** is a new heading with four commands. Each needs a Curve B ("Keep as Curve B", under "Two curves": any curve of any note serves). The curve is laid over the span of the selected notes, its left end at the first start and its right end at the last end, and every note takes what the curve says **at its start**. Two numbers say what the bottom and the top of the curve stand for; at first they are the ranges of the patch's slot editor.
+
+| Command | What it does | Bottom and top at first | In the patch |
+|---|---|---|---|
+| Velocities along Curve B | Every velocity is multiplied by what the curve says (1 leaves it as it is). A velocity stays between 1 and 127 | times 0 to 2 | "apply vel env" (`cage.volume`, slot 4 of the slot editor) |
+| Speed along Curve B | Time is warped: the curve is the speed at every moment. 2 is twice as fast there, so notes come closer and get shorter; 0.5 half as fast. Starts and lengths follow, and a curve in a slot is stretched with its note | 0.2 to 5 | "apply tempo env" (`cage.timewarp`, the curve as speed; slot 5) |
+| Transpose along Curve B | Every note is transposed by what the curve says, in cents | -1200 to 1200 cents | "transpose" (`cage.transp`, slot 6) |
+| Shift the Frequencies along Curve B | Every note is shifted by what the curve says, in Hz | -900 to 900 Hz | "frequency shift" (`cage.freqshift`, slot 7) |
+
+Some things to know. A level Curve B at half height says the middle of the range: with the first ranges that is a velocity factor of 1, no transposition and no shift, but a speed of 2.6; for the speed, set bottom and top so that the middle is what is wanted (0.5 and 1.5, say). The first selected note begins where it began. In "Transpose along Curve B" a note moves as a whole, by the amount at its start; its own glide goes along as it is.
+
+**Still open from the patch's menu:** "apply mod-env selection (midi / norm)", which lays one envelope over the selected notes and writes each note its piece into a slot. It comes with the curve tools in stage 9e, as "Curve B over the notes"; say if it should come sooner.
+
+### Testing stage 9d.2
+
+1. `git pull`, then `./build.sh` and `./build.sh tests`; the tests should end with "All 512 checks passed"; please push the report. Section 47 is new.
+2. The test run leaves a new project: `Temp/written by Maket/Edition test of 9d by Maket/Edition project of 9d by Maket`, snippet "Edition test of 9d". Voice "line": the five notes of the screenshots (E5, F5, G5, A5, B5 from 0.2 s on, half a second each). Voice "cell": C5 and D5, a quarter of a second each, from 1 s. Voice "three": A5 three times, a second each. Voice "curve": one long low note whose slot 2 holds a straight line from bottom to top, to keep as Curve B.
+3. The checklist "Stage 9d.2" in the Claude doc "Maket — step 9: edition, sign-off checklists".
+
+Tried here on the virtual screen, in that project: the list with "Repeat, Faster or Slower" and the heading "Along Curve B"; "Rotate in Time" by 1200 ms on the voice "line" (six notes afterwards, still from 200 to 2750 ms, the bar naming the cut); "Keep as Curve B" on the note of the voice "curve"; "Velocities along Curve B" on the voice "three" (velocities 1, 67, 127 in the inspector); "Repeat, Faster or Slower" on the voice "cell" (eight notes, each shorter than the one before). In code: everything in section 47, among it the numbers of the screenshots. Not tried here: the sound of any of it, the Mac's menu bar, the other three commands along Curve B on screen, undo in this stage.
 
 ## The repository
 

@@ -266,6 +266,10 @@ void EditionPanel::showSettings()
                 fields[i].setText (plain (value), false);
                 fieldSuffixes[i] = "Hz";
                 break;
+            case Kind::factor:
+                fields[i].setText (plain (value), false);
+                fieldSuffixes[i] = "times";
+                break;
             case Kind::cents:
             case Kind::pitch:
                 fields[i].setText (plain (value), false);
@@ -313,7 +317,8 @@ void EditionPanel::takeField (int index)
         if (! isNumber) {}
         else if (setting.kind == Kind::steps || setting.kind == Kind::count || setting.kind == Kind::seed || setting.kind == Kind::velocity) value = (double) typed.getIntValue();
         else if (setting.kind == Kind::ms || setting.kind == Kind::cents) value = std::abs (typed.getDoubleValue());
-        else if (setting.kind == Kind::pitch || setting.kind == Kind::percent || setting.kind == Kind::shift || setting.kind == Kind::interval || setting.kind == Kind::hertz)
+        else if (setting.kind == Kind::pitch || setting.kind == Kind::percent || setting.kind == Kind::shift || setting.kind == Kind::interval || setting.kind == Kind::hertz
+                 || setting.kind == Kind::factor)
             value = typed.getDoubleValue();
         else if (setting.kind == Kind::amount) value = typed.getDoubleValue() / 100.0;
         else if (setting.kind == Kind::span)

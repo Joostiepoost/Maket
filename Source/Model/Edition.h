@@ -12,6 +12,10 @@
 // Stage 9d.1: time and pitch of the selected notes by an amount (stretch,
 // move, transpose, shift the frequencies, rotate in time), and "apply with a
 // new seed" for the commands that use chance.
+// Stage 9d.2: "Rotate in Time" cuts the note that crosses the end of the
+// circle and brings the rest in at the start (Joost, 16 Dec 2026); time and
+// pitch along Curve B (velocities, speed, transposition, frequency shift);
+// and repetitions that get faster or slower (cage.agogics).
 //
 // A command is declared once, in commands(): its name, the group it stands
 // under and its settings. The menu "Edition", the Edition panel, the keys
@@ -74,7 +78,9 @@ struct Setting
         percent,    // 1 to 10000 %
         shift,      // a stretch of time in ms, forwards or backwards
         interval,   // a stretch of pitch in cents, up or down
-        hertz       // a stretch of frequency in Hz, up or down
+        hertz,      // a stretch of frequency in Hz, up or down
+        // Stage 9d.2:
+        factor      // a number to multiply by, 0 to 100 (1 changes nothing)
     };
 
     const char* id;
@@ -201,7 +207,20 @@ struct NotesContext
     std::function<juce::String (int voice)> soundKindOf;
     /** Stage 9d.1: the frequency of A4, for a shift in Hz (the project's standard pitch). */
     double standardPitch = 440.0;
+    /** Stage 9d.2: Curve B, as toUnit gives it (across and up both from 0 to 1); empty: none kept. */
+    Row curveB;
 };
+
+// --- Stage 9d.2 ---
+
+/** A note cut in two at `at` ms after its start (inside it): the first part is that long, the second is the rest
+    and begins on the pitch the note had reached there. A glide and the curves of the slots are cut at the same
+    place; what a slot holds otherwise (a sound's name, a text) goes with both parts. */
+std::pair<Note, Note> splitNote (const Roll&, const Note&, double at);
+
+/** The speed at the end of `times` repetitions of a cell of `cell` ms that together last `length` ms, the speed
+    changing evenly from 1 (cage.agogics: (vE - 1) tF = times * cell * log (vE)). */
+double endingSpeedFor (int times, double cell, double length);
 
 /** The command on one curve that lies in `frame`. (Not for the commands that go from slot to slot, nor for one
     that only reads.) */

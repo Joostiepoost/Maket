@@ -18,6 +18,7 @@ const std::vector<Command>& commands()
     static const char* onNotes = "Notes";
     static const char* sounds = "Sounds";
     static const char* timeAndPitch = "Time and pitch";
+    static const char* alongB = "Along Curve B";
     static const char* bends = "the bends stay with their lines|the bends travel with the values";
     static const std::vector<Command> all =
     {
@@ -113,10 +114,34 @@ const std::vector<Command>& commands()
           { { "by", "By", Setting::hertz, 0.0, "" } },
           Command::nothing, Command::onNotes },
         { "notes.rotate", timeAndPitch, "Rotate in Time",
-          "The selected notes move round in a circle of time: with a positive amount they begin that much earlier, and what would begin before the start comes in at the end.",
+          "The selected notes go round a circle of time that stays where it is; a positive amount is earlier. A note that crosses the end is cut: the rest comes in at the start as a new note.",
           { { "by", "By", Setting::shift, 0.0, "" },
             { "within", "Turned", Setting::choice, 0.0, "within the span of the selected notes|within the whole roll" } },
           Command::nothing, Command::onNotes },
+        { "notes.agogics", timeAndPitch, "Repeat, Faster or Slower",
+          "The selected notes repeated, the speed changing evenly to the end: an accelerando or a rallentando. Give the speed at the end (2 is twice as fast) or the length of the whole.",
+          { { "times", "Times", Setting::count, 4.0, "" },
+            { "how", "How", Setting::choice, 0.0, "to a speed at the end|to a length of the whole" },
+            { "speed", "End speed", Setting::factor, 2.0, "" }, { "length", "Length", Setting::ms, 4000.0, "" } },
+          Command::nothing, Command::onNotes },
+
+        // Stage 9d.2: along Curve B, which lies over the span of the selected notes: its left end at the first start, its right end at the last end.
+        { "notes.velocityCurve", alongB, "Velocities along Curve B",
+          "Every velocity is multiplied by what Curve B says at the note's start: its bottom stands for the first number, its top for the second. 1 leaves a velocity as it is.",
+          { { "low", "Bottom", Setting::factor, 0.0, "" }, { "high", "Top", Setting::factor, 2.0, "" } },
+          Command::curveB, Command::onNotes },
+        { "notes.speedCurve", alongB, "Speed along Curve B",
+          "Time is warped: Curve B gives the speed at every moment. 2 is twice as fast there (notes closer and shorter), 0.5 half as fast; 1 changes nothing.",
+          { { "low", "Bottom", Setting::factor, 0.2, "" }, { "high", "Top", Setting::factor, 5.0, "" } },
+          Command::curveB, Command::onNotes },
+        { "notes.transposeCurve", alongB, "Transpose along Curve B",
+          "Every note is transposed by what Curve B says at its start, in cents.",
+          { { "low", "Bottom", Setting::interval, -1200.0, "" }, { "high", "Top", Setting::interval, 1200.0, "" } },
+          Command::curveB, Command::onNotes },
+        { "notes.freqShiftCurve", alongB, "Shift the Frequencies along Curve B",
+          "Every note is shifted by what Curve B says at its start, in Hz.",
+          { { "low", "Bottom", Setting::hertz, -900.0, "" }, { "high", "Top", Setting::hertz, 900.0, "" } },
+          Command::curveB, Command::onNotes },
 
         { "sound.random", sounds, "Sounds by Chance",
           "Every selected note gets a sound in slot 1, drawn by chance from the names typed here, with commas between them. Nothing typed: from all the sounds its voice offers.",
@@ -161,6 +186,7 @@ static double made (const Setting& s, double value)
         case Setting::shift:    return juce::jlimit (-600000.0, 600000.0, value);
         case Setting::interval: return juce::jlimit (-14400.0, 14400.0, value);
         case Setting::hertz:    return juce::jlimit (-20000.0, 20000.0, value);
+        case Setting::factor:   return juce::jlimit (0.0, 100.0, value);
     }
     return value;
 }
@@ -202,6 +228,16 @@ juce::String inWords (const Command& c, const Values& given, const slots::Unit* 
     // (The stretch has two ways and says only the one chosen.)
     if (juce::String (c.id) == "notes.stretch")
         return juce::roundToInt (v.at ("how")) == 1 ? "to a length of " + plainNumber (v.at ("length")) + " ms" : "to " + plainNumber (v.at ("percent")) + " %";
+    if (juce::String (c.id) == "notes.agogics")
+        return plainNumber (v.at ("times")) + (juce::roundToInt (v.at ("times")) == 1 ? " time, " : " times, ")
+               + (juce::roundToInt (v.at ("how")) == 1 ? "to a length of " + plainNumber (v.at ("length")) + " ms" : "to " + plainNumber (v.at ("speed")) + " times the speed");
+    // (Along Curve B: what its bottom and its top stand for.)
+    if (c.needs == Command::curveB && c.acts == Command::onNotes)
+    {
+        const juce::String id (c.id);
+        const juce::String unitWord = id == "notes.transposeCurve" ? " cents" : id == "notes.freqShiftCurve" ? " Hz" : juce::String();
+        return "from " + plainNumber (v.at ("low")) + " to " + plainNumber (v.at ("high")) + unitWord;
+    }
     const juce::String dots = juce::String::fromUTF8 (" \xe2\x80\xa6 ");
     auto height = [unit] (double part)
     {
@@ -242,6 +278,7 @@ juce::String inWords (const Command& c, const Values& given, const slots::Unit* 
             case Setting::shift:    words.add ("by " + plainNumber (value) + " ms"); break;
             case Setting::interval: words.add ("by " + plainNumber (value) + " cents"); break;
             case Setting::hertz:    words.add ("by " + plainNumber (value) + " Hz"); break;
+            case Setting::factor:   words.add ("times " + plainNumber (value)); break;
             case Setting::text:
             {
                 const auto names = texts != nullptr && texts->count (s.id) > 0 ? namesIn (texts->at (s.id)) : juce::StringArray();
@@ -785,13 +822,15 @@ namespace
         }
     }
 
-    /** Every marked note that is not locked goes to the onset `newOnset (chord, note)` gives. A chord that goes
-        as a whole stays the chord it was (with its group); notes that leave a chord become chords of their own,
-        those that go to the same onset together. Returns how many notes moved. */
-    template <typename NewOnset>
-    int moveMarked (Roll& roll, NewOnset&& newOnset)
+    /** Every marked note that is not locked is replaced by the pieces `piecesOf (chord, note)` gives: notes with
+        the onsets they go to (one piece for a note that only moves, several for one that is cut or repeated, none
+        for one that stays as it is). A chord that goes as a whole to one onset stays the chord it was (with its
+        group); pieces that go elsewhere become chords of their own, those of one chord with the same onset
+        together. Returns how many notes were replaced. */
+    template <typename PiecesOf>
+    int placeMarked (Roll& roll, PiecesOf&& piecesOf)
     {
-        int moved = 0;
+        int placed = 0;
         for (auto& voice : roll.voices)
         {
             std::vector<Chord> made;
@@ -803,13 +842,17 @@ namespace
                 {
                     if ((note.flags & flagMark) && isFree (voice, chord, note))
                     {
-                        const double to = std::max (0.0, (double) newOnset (chord, note));
-                        if (std::abs (to - chord.onset) > 1.0e-9) { leaving.push_back ({ to, note }); continue; }
+                        std::vector<std::pair<double, Note>> pieces = piecesOf (chord, note);
+                        if (! pieces.empty())
+                        {
+                            ++placed;
+                            for (auto& piece : pieces) leaving.push_back ({ std::max (0.0, piece.first), std::move (piece.second) });
+                            continue;
+                        }
                     }
                     staying.push_back (note);
                 }
                 if (leaving.empty()) continue;
-                moved += (int) leaving.size();
                 std::stable_sort (leaving.begin(), leaving.end(), [] (const auto& a, const auto& b) { return a.first < b.first; });
                 const Chord empty = chord.withoutNotes();
                 size_t from = 0;
@@ -832,7 +875,73 @@ namespace
             for (auto& one : made) voice.chords.push_back (std::move (one));
         }
         inOrder (roll);
-        return moved;
+        return placed;
+    }
+
+    /** Every marked note that is not locked goes to the onset `newOnset (chord, note)` gives (see placeMarked).
+        Returns how many notes moved. */
+    template <typename NewOnset>
+    int moveMarked (Roll& roll, NewOnset&& newOnset)
+    {
+        return placeMarked (roll, [&newOnset] (const Chord& chord, const Note& note)
+        {
+            std::vector<std::pair<double, Note>> pieces;
+            const double to = std::max (0.0, (double) newOnset (chord, note));
+            if (std::abs (to - chord.onset) > 1.0e-9) pieces.push_back ({ to, note });
+            return pieces;
+        });
+    }
+
+    /** The curves of a note whose times are in ms, stretched for a new length of the note (a curve whose times
+        are a share of the note follows by itself). Call it BEFORE the note gets its new length. */
+    void stretchCurves (const Roll& roll, Note& note, double newLength)
+    {
+        if (note.duration <= 0.0) return;
+        const double ratio = newLength / note.duration;
+        if (std::abs (ratio - 1.0) <= 1.0e-12) return;
+        for (int slot = 1; slot <= 30; ++slot)
+        {
+            const auto frame = curves::frameOf (roll, slot, note.duration);
+            if (! frame.isCurve || frame.time != curves::Frame::Time::milliseconds) continue;
+            auto points = curves::pointsOf (note, slot);
+            if (points.empty()) continue;
+            for (auto& point : points) point.x *= ratio;
+            curves::setPoints (note, slot, points);
+        }
+    }
+
+    /** A note's pitch moved by `by` Hz, every point of its glide too (cage.freqshift). True when anything changed. */
+    bool shiftFrequency (Note& note, double by, double a4, int& atEdge)
+    {
+        auto hzOf = [a4] (double cents)     { return a4 * std::pow (2.0, (cents - 6900.0) / 1200.0); };
+        auto centsOf = [a4] (double hz)     { return 6900.0 + 1200.0 * std::log2 (hz / a4); };
+        const double lowestHz = hzOf (0.0);
+        auto shifted = [&] (double cents)
+        {
+            const double hz = hzOf (cents) + by;
+            if (hz <= lowestHz) { ++atEdge; return 0.0; }
+            const double wanted = std::round (centsOf (hz) * 1000.0) / 1000.0;
+            if (wanted > 14400.0) { ++atEdge; return 14400.0; }
+            return wanted;
+        };
+        const double was = note.cents;
+        const double there = shifted (was);
+        bool changed = std::abs (there - was) > 1.0e-9;
+        for (auto& point : note.breakpoints)
+        {
+            // (The head of a glide is the note's own pitch.)
+            const double delta = point.position <= 0.0 ? 0.0 : shifted (was + point.cents) - there;
+            if (std::abs (delta - point.cents) > 1.0e-9) { point.cents = delta; changed = true; }
+        }
+        if (changed) { note.cents = there; note.pitchName.clear(); }
+        return changed;
+    }
+
+    /** What Curve B says at a share of the span (0 at its left end, 1 at its right), between `low` and `high`. */
+    double alongCurve (const Row& curveB, double share, double low, double high)
+    {
+        if (curveB.empty()) return low;
+        return low + juce::jlimit (0.0, 1.0, curves::valueAt (curveB, juce::jlimit (0.0, 1.0, share))) * (high - low);
     }
 
     /** A number from 0 up to (not with) 1 out of the row that `state` stands in. */
@@ -870,6 +979,117 @@ namespace
         }
         return changed;
     }
+}
+
+std::pair<Note, Note> splitNote (const Roll& roll, const Note& note, double at)
+{
+    Note head = note, tail = note;
+    const double whole = note.duration;
+    at = juce::jlimit (0.0, whole, at);
+    head.duration = at;
+    tail.duration = whole - at;
+    if (whole <= 0.0 || at <= 0.0 || at >= whole) return { head, tail };
+    const double share = at / whole;
+
+    // The glide: the head ends on the pitch reached at the cut, the tail begins there.
+    if (note.breakpoints.size() >= 2)
+    {
+        Row glide;
+        for (const auto& p : note.breakpoints) glide.push_back ({ p.position, p.cents, p.slope });
+        const double reached = curves::valueAt (glide, share);
+        head.breakpoints.clear();
+        tail.breakpoints.clear();
+        Breakpoint first;                       // (the head of a glide: at the note's start, on its own pitch)
+        tail.breakpoints.push_back (first);
+        double bendAtCut = 0.0;
+        bool cutHasBend = false;
+        for (const auto& p : note.breakpoints)
+        {
+            if (p.position < share - 1.0e-9)
+            {
+                Breakpoint one = p;
+                one.position = p.position / share;
+                head.breakpoints.push_back (one);
+            }
+            else if (p.position <= share + 1.0e-9) { bendAtCut = p.slope; cutHasBend = true; }     // a point just at the cut: the head ends with its bend
+            else
+            {
+                if (! cutHasBend) { bendAtCut = p.slope; cutHasBend = true; }     // the line that is cut keeps its bend on both sides
+                Breakpoint one = p;
+                one.position = (p.position - share) / (1.0 - share);
+                one.cents = p.cents - reached;
+                tail.breakpoints.push_back (one);
+            }
+        }
+        Breakpoint end;
+        end.position = 1.0;
+        end.cents = reached;
+        end.slope = bendAtCut;
+        head.breakpoints.push_back (end);
+        if (head.breakpoints.front().position > 0.0) head.breakpoints.insert (head.breakpoints.begin(), first);
+        tail.breakpoints.back().position = 1.0;
+        tail.cents = juce::jlimit (0.0, 14400.0, note.cents + reached);
+        if (std::abs (reached) > 1.0e-9) tail.pitchName.clear();
+        auto flat = [] (const std::vector<Breakpoint>& points)
+        {
+            for (const auto& p : points)
+                if (std::abs (p.cents) > 1.0e-9) return false;
+            return true;
+        };
+        if (flat (head.breakpoints)) head.breakpoints.clear();
+        if (flat (tail.breakpoints)) tail.breakpoints.clear();
+    }
+
+    // The curves of the slots that run along the note: cut at the same share of it.
+    for (int slot = 1; slot <= 30; ++slot)
+    {
+        const auto frame = curves::frameOf (roll, slot, whole);
+        if (! frame.isCurve || frame.time == curves::Frame::Time::none) continue;
+        const auto points = curves::pointsOf (note, slot);
+        if (points.empty() || frame.xHigh <= frame.xLow) continue;
+        const auto headFrame = curves::frameOf (roll, slot, head.duration), tailFrame = curves::frameOf (roll, slot, tail.duration);
+        auto shareOf = [&frame] (double x) { return (x - frame.xLow) / (frame.xHigh - frame.xLow); };
+        const double cutX = frame.xLow + share * (frame.xHigh - frame.xLow);
+        const double reached = curves::valueAt (points, cutX);
+        Row headRow, tailRow;
+        double bendAtCut = 0.0;
+        bool cutHasBend = false;
+        for (const auto& p : points)
+        {
+            const double place = shareOf (p.x);
+            if (place < share - 1.0e-9)
+                headRow.push_back ({ headFrame.xLow + (place / share) * (headFrame.xHigh - headFrame.xLow), p.y, p.slope });
+            else if (place <= share + 1.0e-9) { bendAtCut = p.slope; cutHasBend = true; }
+            else
+            {
+                if (! cutHasBend) { bendAtCut = p.slope; cutHasBend = true; }
+                tailRow.push_back ({ tailFrame.xLow + ((place - share) / (1.0 - share)) * (tailFrame.xHigh - tailFrame.xLow), p.y, p.slope });
+            }
+        }
+        // (A curve that ends before the cut, or begins after it, is not drawn out to the cut.)
+        if (shareOf (points.back().x) >= share - 1.0e-9 && ! headRow.empty()) headRow.push_back ({ headFrame.xHigh, reached, bendAtCut });
+        if (shareOf (points.front().x) <= share + 1.0e-9 && ! tailRow.empty()) tailRow.insert (tailRow.begin(), curves::Point { tailFrame.xLow, reached, 0.0 });
+        curves::setPoints (head, slot, headRow);
+        curves::setPoints (tail, slot, tailRow);
+    }
+    return { head, tail };
+}
+
+double endingSpeedFor (int times, double cell, double length)
+{
+    // (vE - 1) tF = times * cell * log (vE): the length falls as the speed at the end rises; found by halving, in the logarithm.
+    const double logic = (double) juce::jmax (1, times) * cell;
+    if (logic <= 0.0 || length <= 0.0) return 1.0;
+    auto lengthFor = [logic] (double speed) { return std::abs (speed - 1.0) < 1.0e-12 ? logic : logic * std::log (speed) / (speed - 1.0); };
+    double low = std::log (0.001), high = std::log (1000.0);
+    if (length >= lengthFor (0.001)) return 0.001;
+    if (length <= lengthFor (1000.0)) return 1000.0;
+    for (int i = 0; i < 200; ++i)
+    {
+        const double middle = 0.5 * (low + high);
+        if (lengthFor (std::exp (middle)) > length) low = middle; else high = middle;
+    }
+    return std::exp (0.5 * (low + high));
 }
 
 Outcome applyToNotes (Roll& roll, std::set<NoteRef>& notes, const Command& command, const Values& values, const NotesContext& context)
@@ -1036,18 +1256,7 @@ Outcome applyToNotes (Roll& roll, std::set<NoteRef>& notes, const Command& comma
                 const double length = std::max (1.0, note.duration * factor);
                 const bool moves = std::abs ((from + (chord.onset - from) * factor) - chord.onset) > 1.0e-9;
                 if (moves || std::abs (length - note.duration) > 1.0e-9) ++outcome.changed; else ++outcome.same;
-                // A curve whose times are in ms is stretched with its note (one whose times are a share of the note follows by itself).
-                const double ratio = length / note.duration;
-                if (std::abs (ratio - 1.0) > 1.0e-12)
-                    for (int slot = 1; slot <= 30; ++slot)
-                    {
-                        const auto frame = curves::frameOf (roll, slot, note.duration);
-                        if (! frame.isCurve || frame.time != curves::Frame::Time::milliseconds) continue;
-                        auto points = curves::pointsOf (note, slot);
-                        if (points.empty()) continue;
-                        for (auto& point : points) point.x *= ratio;
-                        curves::setPoints (note, slot, points);
-                    }
+                stretchCurves (roll, note, length);
                 note.duration = length;
             });
             moveMarked (roll, [from, factor] (const Chord& chord, const Note&) { return from + (chord.onset - from) * factor; });
@@ -1085,32 +1294,11 @@ Outcome applyToNotes (Roll& roll, std::set<NoteRef>& notes, const Command& comma
         // cage.freqshift: every frequency moves by the same number of Hz. A4 is the project's standard pitch.
         const double a4 = context.standardPitch > 0.0 ? context.standardPitch : 440.0;
         const double by = v.at ("by");
-        auto hzOf = [a4] (double cents)     { return a4 * std::pow (2.0, (cents - 6900.0) / 1200.0); };
-        auto centsOf = [a4] (double hz)     { return 6900.0 + 1200.0 * std::log2 (hz / a4); };
-        const double lowestHz = hzOf (0.0);
         int atEdge = 0;
-        auto shifted = [&] (double cents)
-        {
-            const double hz = hzOf (cents) + by;
-            if (hz <= lowestHz) { ++atEdge; return 0.0; }
-            const double wanted = std::round (centsOf (hz) * 1000.0) / 1000.0;
-            if (wanted > 14400.0) { ++atEdge; return 14400.0; }
-            return wanted;
-        };
         forMarked (roll, [&] (int, Voice& voice, Chord& chord, Note& note)
         {
             if (! isFree (voice, chord, note)) return;
-            const double was = note.cents;
-            const double there = shifted (was);
-            bool changed = std::abs (there - was) > 1.0e-9;
-            for (auto& point : note.breakpoints)
-            {
-                // (The head of a glide is the note's own pitch.)
-                const double delta = point.position <= 0.0 ? 0.0 : shifted (was + point.cents) - there;
-                if (std::abs (delta - point.cents) > 1.0e-9) { point.cents = delta; changed = true; }
-            }
-            if (changed) { note.cents = there; note.pitchName.clear(); ++outcome.changed; }
-            else ++outcome.same;
+            if (shiftFrequency (note, by, a4, atEdge)) ++outcome.changed; else ++outcome.same;
         });
         if (atEdge > 0) outcome.remarks.add (juce::String (atEdge) + (atEdge == 1 ? " pitch" : " pitches") + " would have left the range and stopped at its edge");
     }
@@ -1126,14 +1314,144 @@ Outcome applyToNotes (Roll& roll, std::set<NoteRef>& notes, const Command& comma
         const double span = to - from, by = v.at ("by");
         if (span > 0.0)
         {
-            const int moved = moveMarked (roll, [from, span, by] (const Chord& chord, const Note&)
+            // Joost, 16 Dec 2026 (and cage.rot, which cuts the roll at the end of the circle): the circle stays where it is;
+            // a note that crosses its end is cut there, and the rest comes in at the start as a note of its own.
+            int cut = 0;
+            const int moved = placeMarked (roll, [&] (const Chord& chord, const Note& note)
             {
+                std::vector<std::pair<double, Note>> pieces;
                 double at = std::fmod (chord.onset - from - by, span);
                 if (at < 0.0) at += span;
-                return from + at;
+                if (span - at < 1.0e-6) at = 0.0;                                      // (as good as a whole turn)
+                const double room = span - at;                                         // from where it begins to the end of the circle
+                if (note.duration > room + 1.0e-6 && room > 1.0e-6 && chord.onset >= from - 1.0e-6 && chord.onset + note.duration <= to + 1.0e-6)
+                {
+                    auto parts = splitNote (roll, note, room);
+                    pieces.push_back ({ from + at, std::move (parts.first) });
+                    pieces.push_back ({ from, std::move (parts.second) });
+                    ++cut;
+                }
+                else if (std::abs (from + at - chord.onset) > 1.0e-9) pieces.push_back ({ from + at, note });
+                return pieces;
             });
             outcome.changed = moved;
             outcome.same = free - moved;
+            if (cut > 0)
+                outcome.remarks.add (juce::String (cut) + (cut == 1 ? " note was" : " notes were") + " cut at the end of the circle, the rest coming in at the start");
+        }
+        else outcome.same = free;
+    }
+    else if (id == "notes.agogics" && free > 0)
+    {
+        // cage.agogics: the cell repeated, the speed changing evenly (in the cell's own time) from 1 to the speed at the end;
+        // a moment t of the repeated cells comes at log (1 + a t) / a, with a = (vE - 1) / (times * cell).
+        const int times = juce::jmax (1, choice ("times"));
+        const double cell = last - first;
+        double endSpeed = std::max (0.01, v.at ("speed"));
+        if (choice ("how") == 1)
+        {
+            endSpeed = endingSpeedFor (times, cell, v.at ("length"));
+            if (endSpeed <= 0.0011 || endSpeed >= 999.0) outcome.remarks.add ("that length is out of reach for these repetitions: the nearest was taken");
+        }
+        if (cell > 0.0 && ! (times == 1 && std::abs (endSpeed - 1.0) < 1.0e-9))
+        {
+            const double a = (endSpeed - 1.0) / ((double) times * cell);
+            auto warped = [a] (double t) { return std::abs (a) < 1.0e-15 ? t : std::log1p (a * t) / a; };
+            const double from = first;
+            const int placed = placeMarked (roll, [&] (const Chord& chord, const Note& note)
+            {
+                std::vector<std::pair<double, Note>> pieces;
+                for (int k = 0; k < times; ++k)
+                {
+                    const double begins = (chord.onset - from) + (double) k * cell;
+                    const double length = std::max (1.0, warped (begins + note.duration) - warped (begins));
+                    Note one = note;
+                    stretchCurves (roll, one, length);
+                    one.duration = length;
+                    pieces.push_back ({ from + warped (begins), std::move (one) });
+                }
+                return pieces;
+            });
+            outcome.changed = placed;
+            outcome.same = free - placed;
+            if (times > 1) outcome.remarks.add (juce::String (placed * (times - 1)) + (placed * (times - 1) == 1 ? " note" : " notes") + " made by repeating");
+            if (choice ("how") == 1) outcome.remarks.add ("the speed at the end is " + plainNumber (std::round (endSpeed * 1000.0) / 1000.0) + " times that at the start");
+        }
+        else outcome.same = free;
+    }
+    else if (command.needs == Command::curveB && free > 0)
+    {
+        // Along Curve B, which lies over the span of the selected notes (cage's functions with "normalize": time from 0 to 1).
+        const double span = last - first, low = v.at ("low"), high = v.at ("high");
+        const auto& curveB = context.curveB;
+        auto shareOf = [first, span] (double time) { return span > 0.0 ? (time - first) / span : 0.0; };
+        if (curveB.empty()) outcome.remarks.add ("no Curve B is kept yet");
+        else if (id == "notes.velocityCurve")
+        {
+            forMarked (roll, [&] (int, Voice& voice, Chord& chord, Note& note)
+            {
+                if (! isFree (voice, chord, note)) return;
+                const int velocity = juce::jlimit (1, 127, juce::roundToInt ((double) note.velocity * alongCurve (curveB, shareOf (chord.onset), low, high)));
+                if (velocity != note.velocity) { note.velocity = velocity; ++outcome.changed; } else ++outcome.same;
+            });
+        }
+        else if (id == "notes.transposeCurve")
+        {
+            int atEdge = 0;
+            forMarked (roll, [&] (int, Voice& voice, Chord& chord, Note& note)
+            {
+                if (! isFree (voice, chord, note)) return;
+                const double wanted = note.cents + std::round (alongCurve (curveB, shareOf (chord.onset), low, high) * 1000.0) / 1000.0;
+                const double there = juce::jlimit (0.0, 14400.0, wanted);
+                if (std::abs (there - wanted) > 1.0e-9) ++atEdge;
+                if (std::abs (there - note.cents) > 1.0e-9) { note.cents = there; note.pitchName.clear(); ++outcome.changed; }
+                else ++outcome.same;
+            });
+            if (atEdge > 0) outcome.remarks.add (juce::String (atEdge) + (atEdge == 1 ? " pitch" : " pitches") + " would have left the range and stopped at its edge");
+        }
+        else if (id == "notes.freqShiftCurve")
+        {
+            const double a4 = context.standardPitch > 0.0 ? context.standardPitch : 440.0;
+            int atEdge = 0;
+            forMarked (roll, [&] (int, Voice& voice, Chord& chord, Note& note)
+            {
+                if (! isFree (voice, chord, note)) return;
+                if (shiftFrequency (note, alongCurve (curveB, shareOf (chord.onset), low, high), a4, atEdge)) ++outcome.changed; else ++outcome.same;
+            });
+            if (atEdge > 0) outcome.remarks.add (juce::String (atEdge) + (atEdge == 1 ? " pitch" : " pitches") + " would have left the range and stopped at its edge");
+        }
+        else if (id == "notes.speedCurve" && span > 0.0)
+        {
+            // cage.timewarp with order 1: the curve is the speed; a moment comes at the sum of 1 / speed up to it.
+            // Summed in steps of a quarter of a ms at most (cage: 100 steps a second), with the trapezoid rule.
+            const int steps = juce::jlimit (2000, 2000000, (int) std::ceil (span * 4.0));
+            const double step = span / (double) steps;
+            std::vector<double> sum ((size_t) steps + 1, 0.0);
+            auto slowness = [&] (int k) { return 1.0 / std::max (0.01, alongCurve (curveB, (double) k / (double) steps, low, high)); };
+            double before = slowness (0);
+            for (int k = 1; k <= steps; ++k)
+            {
+                const double here = slowness (k);
+                sum[(size_t) k] = sum[(size_t) k - 1] + 0.5 * (before + here) * step;
+                before = here;
+            }
+            auto warped = [&] (double time)
+            {
+                const double place = juce::jlimit (0.0, (double) steps, (time - first) / step);
+                const int k = juce::jmin (steps - 1, (int) place);
+                return first + sum[(size_t) k] + (place - (double) k) * (sum[(size_t) k + 1] - sum[(size_t) k]);
+            };
+            forMarked (roll, [&] (int, Voice& voice, Chord& chord, Note& note)
+            {
+                if (! isFree (voice, chord, note)) return;
+                const double begins = std::round (warped (chord.onset) * 1000.0) / 1000.0;
+                const double length = std::max (1.0, std::round ((warped (chord.onset + note.duration) - warped (chord.onset)) * 1000.0) / 1000.0);
+                if (std::abs (begins - chord.onset) > 1.0e-9 || std::abs (length - note.duration) > 1.0e-9) ++outcome.changed; else ++outcome.same;
+                stretchCurves (roll, note, length);
+                note.duration = length;
+            });
+            // (The lengths are set; now the starts. The chords still have their old onsets here.)
+            moveMarked (roll, [&] (const Chord& chord, const Note&) { return std::round (warped (chord.onset) * 1000.0) / 1000.0; });
         }
         else outcome.same = free;
     }

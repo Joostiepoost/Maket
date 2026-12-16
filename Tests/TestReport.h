@@ -145,3 +145,5 @@ void testEditionMore (const juce::File& workFolder);
 void testEditionNotes (const juce::File& workFolder, const juce::File& tempFolder);
 /** Stage 9d.1: time and pitch of the selected notes by an amount, and a new seed with Apply. */
 void testEditionTime (const juce::File& workFolder);
+/** Stage 9d.2: the rotation that cuts, repetitions faster or slower, and time and pitch along Curve B. */
+void testEditionAlong (const juce::File& workFolder, const juce::File& tempFolder);
