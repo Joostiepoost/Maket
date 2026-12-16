@@ -15,10 +15,14 @@ const std::vector<Command>& commands()
     static const char* onCurve = "A curve in a slot";
     static const char* twoCurves = "Two curves";
     static const char* slotToSlot = "From slot to slot";
+    static const char* onNotes = "Notes";
+    static const char* sounds = "Sounds";
+    static const char* bends = "the bends stay with their lines|the bends travel with the values";
     static const std::vector<Command> all =
     {
         { "curve.reverseValues", onCurve, "Reverse the Values",
-          "The values of the curve change places, the last first. Every point stays at its time.", {} },
+          "The values of the curve change places, the last first. Every point stays at its time.",
+          { { "bends", "Bends", Setting::choice, 0.0, bends } } },
         { "curve.reverseSpacing", onCurve, "Reverse the Spacing",
           "The distances between the points change places, the last first. The values stay in their order.", {} },
         { "curve.retrograde", onCurve, "Play the Curve Backwards",
@@ -28,7 +32,7 @@ const std::vector<Command>& commands()
           { { "within", "Mirrored", Setting::choice, 0.0, "within the slot's whole range|within the curve's own lowest and highest" } } },
         { "curve.rotateValues", onCurve, "Rotate the Values",
           "Every value moves to the point before it, the first going round to the end. A negative number of steps goes the other way.",
-          { { "steps", "Steps", Setting::steps, 1.0, "" } } },
+          { { "steps", "Steps", Setting::steps, 1.0, "" }, { "bends", "Bends", Setting::choice, 0.0, bends } } },
         { "curve.rotateSpacing", onCurve, "Rotate the Spacing",
           "The distances between the points move one place earlier, the first going round to the end. The values stay in their order.",
           { { "steps", "Steps", Setting::steps, 1.0, "" } } },
@@ -38,7 +42,7 @@ const std::vector<Command>& commands()
             { "low", "Lowest", Setting::height, 0.0, "" }, { "high", "Highest", Setting::height, 1.0, "" } } },
         { "curve.shuffleValues", onCurve, "Shuffle the Values",
           "The values come in an order left to chance. Every point stays at its time. The same seed gives the same order again.",
-          { { "seed", "Seed", Setting::seed, 1.0, "" } } },
+          { { "seed", "Seed", Setting::seed, 1.0, "" }, { "bends", "Bends", Setting::choice, 0.0, bends } } },
         { "curve.shuffleSpacing", onCurve, "Shuffle the Spacing",
           "The distances between the points come in an order left to chance. The values stay in their order.",
           { { "seed", "Seed", Setting::seed, 1.0, "" } } },
@@ -65,7 +69,36 @@ const std::vector<Command>& commands()
           { { "to", "To", Setting::slot, 0.0, "" } } },
         { "slot.moveTo", slotToSlot, "Move to Another Slot",
           "The curve goes to another slot of the same note, and the slot it came from is emptied.",
-          { { "to", "To", Setting::slot, 0.0, "" } } }
+          { { "to", "To", Setting::slot, 0.0, "" } } },
+
+        // Stage 9c: on the notes themselves.
+        { "notes.retrograde", onNotes, "Play the Notes Backwards",
+          "The selected notes backwards in time: the note that ended last begins first. The glide and the curves of every note are turned round with it.",
+          { { "within", "Turned", Setting::choice, 0.0, "within the span of the selected notes|within the whole roll" },
+            { "markers", "Markers", Setting::choice, 0.0, "the markers stay|the markers in that span turn along" } },
+          Command::nothing, Command::onNotes },
+        { "notes.invert", onNotes, "Mirror the Pitches",
+          "Every pitch is mirrored around an axis: what lay above it comes as far below. A glide is mirrored with its note.",
+          { { "around", "Around", Setting::choice, 0.0, "around the pitch typed below|around the first selected note|around the middle of the selected notes" },
+            { "axis", "Axis", Setting::pitch, 6000.0, "" } },
+          Command::nothing, Command::onNotes },
+        { "notes.toGlide", onNotes, "Notes to One Gliding Note",
+          "The selected notes of a voice become one note that glides from pitch to pitch: it begins as the first note and reaches every next pitch where that note began.",
+          { { "ends", "Ends", Setting::choice, 0.0, "it ends where the last note ended|it ends where the last note began" } },
+          Command::nothing, Command::onNotes },
+        { "notes.vary", onNotes, "Vary by Chance",
+          "Every selected note is moved a little, by chance: its start, pitch, length and velocity each by at most the amount given. 0 leaves that one as it is.",
+          { { "onsets", "Starts", Setting::ms, 0.0, "" }, { "pitches", "Pitches", Setting::cents, 0.0, "" },
+            { "lengths", "Lengths", Setting::ms, 0.0, "" }, { "velocities", "Velocities", Setting::velocity, 0.0, "" },
+            { "seed", "Seed", Setting::seed, 1.0, "" } },
+          Command::nothing, Command::onNotes },
+
+        { "sound.random", sounds, "Sounds by Chance",
+          "Every selected note gets a sound in slot 1, drawn by chance from the names typed here, with commas between them. Nothing typed: from all the sounds its voice offers.",
+          { { "sounds", "From these sounds", Setting::text, 0.0, "" },
+            { "repeats", "Repeats", Setting::choice, 0.0, "a sound may come twice in a row|never the same sound twice in a row" },
+            { "seed", "Seed", Setting::seed, 1.0, "" } },
+          Command::nothing, Command::onNotes }
     };
     return all;
 }
@@ -94,6 +127,11 @@ static double made (const Setting& s, double value)
             const int count = juce::StringArray::fromTokens (s.choices, "|", "").size();
             return (double) juce::jlimit (0, juce::jmax (0, count - 1), juce::roundToInt (value));
         }
+        case Setting::ms:       return juce::jlimit (0.0, 600000.0, value);
+        case Setting::cents:    return juce::jlimit (0.0, 14400.0, value);
+        case Setting::velocity: return juce::jlimit (0.0, 127.0, std::round (value));
+        case Setting::pitch:    return juce::jlimit (0.0, 14400.0, value);
+        case Setting::text:     return 0.0;
     }
     return value;
 }
@@ -122,7 +160,7 @@ static juce::String plainNumber (double value)
     return juce::String (value, 2).trimCharactersAtEnd ("0").trimCharactersAtEnd (".");
 }
 
-juce::String inWords (const Command& c, const Values& given, const slots::Unit* unit)
+juce::String inWords (const Command& c, const Values& given, const slots::Unit* unit, const Texts* texts)
 {
     const auto v = complete (c, given);
     const juce::String dots = juce::String::fromUTF8 (" \xe2\x80\xa6 ");
@@ -132,6 +170,7 @@ juce::String inWords (const Command& c, const Values& given, const slots::Unit* 
         return unit->text (unit->low + part * (unit->high - unit->low));
     };
     const bool isScale = juce::String (c.id) == "curve.scale";
+    const juce::String plusMinus = juce::String::fromUTF8 (" \xc2\xb1");
     juce::StringArray words;
     for (const auto& s : c.settings)
     {
@@ -149,10 +188,25 @@ juce::String inWords (const Command& c, const Values& given, const slots::Unit* 
                                                          : plainNumber (value * std::abs (unit->high - unit->low)) + (unit->suffix.isNotEmpty() ? " " + unit->suffix : juce::String())));
                 break;
             case Setting::choice:
-                if (! (isScale && n == 0))      // (the scale's usual way is not said every time)
+                if (! ((isScale || juce::String (s.id) == "bends") && n == 0))      // (the usual way is not said every time)
                     words.add (juce::StringArray::fromTokens (s.choices, "|", "")[n]);
                 break;
             case Setting::height:   break;      // (told below, both together)
+            // Stage 9c. An amount of 0 changes nothing and is not said.
+            case Setting::ms:       if (value > 0.0) words.add (juce::String (s.label).toLowerCase() + plusMinus + plainNumber (value) + " ms"); break;
+            case Setting::cents:    if (value > 0.0) words.add (juce::String (s.label).toLowerCase() + plusMinus + plainNumber (value) + " cents"); break;
+            case Setting::velocity: if (n > 0) words.add (juce::String (s.label).toLowerCase() + plusMinus + juce::String (n)); break;
+            case Setting::pitch:
+                if (! (v.count ("around") > 0 && juce::roundToInt (v.at ("around")) != 0)) words.add (plainNumber (value) + " cents");
+                break;
+            case Setting::text:
+            {
+                const auto names = texts != nullptr && texts->count (s.id) > 0 ? namesIn (texts->at (s.id)) : juce::StringArray();
+                if (names.isEmpty())        words.add ("from all the voice offers");
+                else if (names.size() <= 4) words.add ("from " + names.joinIntoString (", "));
+                else                        words.add ("from " + juce::String (names.size()) + " sounds");
+                break;
+            }
         }
     }
     if (isScale)
@@ -169,10 +223,14 @@ static int wrapped (int index, int count)
     return r < 0 ? r + count : r;
 }
 
-Row reverseValues (Row points)
+Row reverseValues (Row points, bool bendsTravel)
 {
     const size_t n = points.size();
-    for (size_t i = 0; i < n / 2; ++i) std::swap (points[i].y, points[n - 1 - i].y);
+    for (size_t i = 0; i < n / 2; ++i)
+    {
+        std::swap (points[i].y, points[n - 1 - i].y);
+        if (bendsTravel) std::swap (points[i].slope, points[n - 1 - i].slope);
+    }
     return points;
 }
 
@@ -215,12 +273,17 @@ Row invert (Row points, double low, double high)
     return points;
 }
 
-Row rotateValues (Row points, int steps)
+Row rotateValues (Row points, int steps, bool bendsTravel)
 {
     const int n = (int) points.size();
     if (n < 2) return points;
     const Row was = points;
-    for (int k = 0; k < n; ++k) points[(size_t) k].y = was[(size_t) wrapped (k + steps, n)].y;
+    for (int k = 0; k < n; ++k)
+    {
+        const auto& from = was[(size_t) wrapped (k + steps, n)];
+        points[(size_t) k].y = from.y;
+        if (bendsTravel) points[(size_t) k].slope = from.slope;
+    }
     return points;
 }
 
@@ -268,11 +331,15 @@ std::vector<int> shuffled (int count, juce::int64 seed)
     return order;
 }
 
-Row shuffleValues (Row points, juce::int64 seed)
+Row shuffleValues (Row points, juce::int64 seed, bool bendsTravel)
 {
     const Row was = points;
     const auto order = shuffled ((int) points.size(), seed);
-    for (size_t k = 0; k < points.size(); ++k) points[k].y = was[(size_t) order[k]].y;
+    for (size_t k = 0; k < points.size(); ++k)
+    {
+        points[k].y = was[(size_t) order[k]].y;
+        if (bendsTravel) points[k].slope = was[(size_t) order[k]].slope;
+    }
     return points;
 }
 
@@ -471,9 +538,10 @@ Row applyTo (const Command& c, const Values& given, const Row& points, const cur
         for (const auto& p : points) { low = std::min (low, p.y); high = std::max (high, p.y); }
     };
     auto chance = [&v, &extra]     { return (juce::int64) juce::roundToInt (v.at ("seed")) + (juce::int64) extra.order * 1000003; };
+    auto travel = [&v]             { return v.count ("bends") > 0 && juce::roundToInt (v.at ("bends")) == 1; };
     Row result = points;
 
-    if (id == "curve.reverseValues")        result = reverseValues (points);
+    if (id == "curve.reverseValues")        result = reverseValues (points, travel());
     else if (id == "curve.reverseSpacing")  result = reverseSpacing (points);
     else if (id == "curve.retrograde")      result = retrograde (points, across0, across1);
     else if (id == "curve.invert")
@@ -482,7 +550,7 @@ Row applyTo (const Command& c, const Values& given, const Row& points, const cur
         if (juce::roundToInt (v.at ("within")) == 1) ownExtremes (low, high);
         result = invert (points, low, high);
     }
-    else if (id == "curve.rotateValues")    result = rotateValues (points, juce::roundToInt (v.at ("steps")));
+    else if (id == "curve.rotateValues")    result = rotateValues (points, juce::roundToInt (v.at ("steps")), travel());
     else if (id == "curve.rotateSpacing")   result = rotateSpacing (points, juce::roundToInt (v.at ("steps")));
     else if (id == "curve.scale")
     {
@@ -491,7 +559,7 @@ Row applyTo (const Command& c, const Values& given, const Row& points, const cur
         bool flat = false;
         result = scale (points, low, high, frame.yLow + v.at ("low") * range, frame.yLow + v.at ("high") * range, flat);
     }
-    else if (id == "curve.shuffleValues")   result = shuffleValues (points, chance());
+    else if (id == "curve.shuffleValues")   result = shuffleValues (points, chance(), travel());
     else if (id == "curve.shuffleSpacing")  result = shuffleSpacing (points, chance());
     else if (id == "curve.repeat")          result = repeated (points, juce::roundToInt (v.at ("times")), across0, across1);
     else if (id == "curve.repeatRising")    result = repeated (points, juce::roundToInt (v.at ("times")), across0, across1, true, frame.yLow, frame.yHigh);
@@ -523,7 +591,7 @@ static bool sameRow (const Row& a, const Row& b)
 Outcome apply (Roll& roll, const std::set<NoteRef>& notes, int slot, const Command& command, const Values& values, const Extra& given)
 {
     Outcome outcome;
-    if (command.needs == Command::readsOnly) return outcome;
+    if (command.needs == Command::readsOnly || command.acts == Command::onNotes) return outcome;
     const bool isCurve = curves::frameOf (roll, slot, 1000.0).isCurve;      // what the roll's table says of that slot
 
     // From slot to slot: the slot the curve goes to must be another curve slot.
@@ -592,10 +660,378 @@ juce::String Outcome::inWords (int slot) const
     auto notes = [] (int n) { return juce::String (n) + (n == 1 ? " note" : " notes"); };
     juce::StringArray parts;
     if (changed > 0) parts.add (notes (changed) + " changed");
+    if (removed > 0) parts.add (notes (removed) + " went into " + (changed == 1 ? "it" : "them"));
     if (same > 0)    parts.add (notes (same) + (same == 1 ? " came out as it was" : " came out as they were"));
-    if (without > 0) parts.add (notes (without) + (without == 1 ? " holds" : " hold") + " no curve in slot " + juce::String (slot));
+    if (without > 0 && slot > 0) parts.add (notes (without) + (without == 1 ? " holds" : " hold") + " no curve in slot " + juce::String (slot));
+    if (without > 0 && slot <= 0) parts.add (notes (without) + (without == 1 ? " has" : " have") + " no sounds to draw from");
     if (locked > 0)  parts.add (notes (locked) + (locked == 1 ? " is locked" : " are locked"));
+    if (markers > 0) parts.add (juce::String (markers) + (markers == 1 ? " marker" : " markers") + " turned along");
+    parts.addArray (remarks);
     return parts.joinIntoString ("; ");
+}
+
+// --- Stage 9c: on the notes themselves ----------------------------------------------------
+
+juce::StringArray namesIn (const juce::String& typed)
+{
+    juce::StringArray names;
+    for (auto name : juce::StringArray::fromTokens (typed, ",;\r\n", ""))
+    {
+        name = name.trim();
+        if (name.isNotEmpty()) names.add (name);        // (the same name twice makes it twice as likely)
+    }
+    return names;
+}
+
+bool retrogradeGlide (Note& note)
+{
+    auto& b = note.breakpoints;
+    const int n = (int) b.size();
+    if (n < 2) return false;
+    Row row;
+    for (const auto& p : b) row.push_back ({ p.position, p.cents, p.slope });
+    const double end = b.back().cents;      // where the glide ended: the note begins there now
+    const auto turned = retrograde (row, 0.0, 1.0);
+    const auto was = b;
+    bool changed = std::abs (end) > 1.0e-9;
+    for (int k = 0; k < n; ++k)
+    {
+        auto& p = b[(size_t) k];
+        const auto& from = was[(size_t) (n - 1 - k)];
+        p.position = juce::jlimit (0.0, 1.0, turned[(size_t) k].x);
+        p.cents = turned[(size_t) k].y - end;
+        p.slope = turned[(size_t) k].slope;
+        p.hasVelocity = from.hasVelocity;
+        p.velocity = from.velocity;
+        const auto& before = was[(size_t) k];
+        changed = changed || std::abs (p.position - before.position) > 1.0e-9 || std::abs (p.cents - before.cents) > 1.0e-9
+                  || std::abs (p.slope - before.slope) > 1.0e-9 || p.hasVelocity != before.hasVelocity || p.velocity != before.velocity;
+    }
+    b.front().position = 0.0;
+    b.front().cents = 0.0;
+    b.front().slope = 0.0;
+    b.back().position = 1.0;
+    if (std::abs (end) > 1.0e-9)
+    {
+        note.cents = juce::jlimit (0.0, 14400.0, note.cents + end);
+        note.pitchName.clear();
+    }
+    return changed;
+}
+
+namespace
+{
+    // Marks that live only inside applyToNotes (RollEdit.cpp has its own two, on other bits).
+    constexpr int flagMark = 1 << 22;       // the note is one of those the command was given
+    constexpr int flagGone = 1 << 23;       // the note went into another
+
+    bool isFree (const Voice& voice, const Chord& chord, const Note& note)
+    {
+        return ((voice.flags | chord.flags | note.flags) & flagLocked) == 0;
+    }
+
+    /** The chords of every voice in the order of their onsets; notes marked "gone" and chords without notes go. */
+    void inOrder (Roll& roll)
+    {
+        for (auto& voice : roll.voices)
+        {
+            for (auto& chord : voice.chords)
+                chord.notes.erase (std::remove_if (chord.notes.begin(), chord.notes.end(), [] (const Note& n) { return (n.flags & flagGone) != 0; }), chord.notes.end());
+            voice.chords.erase (std::remove_if (voice.chords.begin(), voice.chords.end(), [] (const Chord& c) { return c.notes.empty(); }), voice.chords.end());
+            std::stable_sort (voice.chords.begin(), voice.chords.end(), [] (const Chord& a, const Chord& b) { return a.onset < b.onset; });
+        }
+    }
+
+    /** Every marked note that is not locked goes to the onset `newOnset (chord, note)` gives. A chord that goes
+        as a whole stays the chord it was (with its group); notes that leave a chord become chords of their own,
+        those that go to the same onset together. Returns how many notes moved. */
+    template <typename NewOnset>
+    int moveMarked (Roll& roll, NewOnset&& newOnset)
+    {
+        int moved = 0;
+        for (auto& voice : roll.voices)
+        {
+            std::vector<Chord> made;
+            for (auto& chord : voice.chords)
+            {
+                std::vector<std::pair<double, Note>> leaving;
+                std::vector<Note> staying;
+                for (auto& note : chord.notes)
+                {
+                    if ((note.flags & flagMark) && isFree (voice, chord, note))
+                    {
+                        const double to = std::max (0.0, (double) newOnset (chord, note));
+                        if (std::abs (to - chord.onset) > 1.0e-9) { leaving.push_back ({ to, note }); continue; }
+                    }
+                    staying.push_back (note);
+                }
+                if (leaving.empty()) continue;
+                moved += (int) leaving.size();
+                std::stable_sort (leaving.begin(), leaving.end(), [] (const auto& a, const auto& b) { return a.first < b.first; });
+                const Chord empty = chord.withoutNotes();
+                size_t from = 0;
+                if (staying.empty())
+                {
+                    // The chord itself goes with the first of them.
+                    chord.onset = leaving.front().first;
+                    chord.notes.clear();
+                    while (from < leaving.size() && std::abs (leaving[from].first - chord.onset) < 1.0e-9) chord.notes.push_back (leaving[from++].second);
+                }
+                else chord.notes = staying;
+                while (from < leaving.size())
+                {
+                    Chord one = empty;
+                    one.onset = leaving[from].first;
+                    while (from < leaving.size() && std::abs (leaving[from].first - one.onset) < 1.0e-9) one.notes.push_back (leaving[from++].second);
+                    made.push_back (std::move (one));
+                }
+            }
+            for (auto& one : made) voice.chords.push_back (std::move (one));
+        }
+        inOrder (roll);
+        return moved;
+    }
+
+    /** A number from 0 up to (not with) 1 out of the row that `state` stands in. */
+    double unitOf (juce::uint64& state)
+    {
+        return (double) (nextOf (state) >> 11) * (1.0 / 9007199254740992.0);
+    }
+
+    /** Calls back for every marked note, in the order of the voices, the chords and the notes. */
+    template <typename Each>
+    void forMarked (Roll& roll, Each&& each)
+    {
+        for (int v = 0; v < (int) roll.voices.size(); ++v)
+        {
+            auto& voice = roll.voices[(size_t) v];
+            for (auto& chord : voice.chords)
+                for (auto& note : chord.notes)
+                    if (note.flags & flagMark) each (v, voice, chord, note);
+        }
+    }
+
+    bool turnCurves (const Roll& roll, Note& note)
+    {
+        bool changed = false;
+        for (int slot = 1; slot <= 30; ++slot)
+        {
+            const auto frame = curves::frameOf (roll, slot, note.duration);
+            if (! frame.isCurve) continue;
+            const auto points = curves::pointsOf (note, slot);
+            if (points.empty()) continue;
+            const auto turned = retrograde (points, std::min (frame.xLow, points.front().x), std::max (frame.xHigh, points.back().x));
+            if (sameRow (points, turned)) continue;
+            curves::setPoints (note, slot, turned);
+            changed = true;
+        }
+        return changed;
+    }
+}
+
+Outcome applyToNotes (Roll& roll, std::set<NoteRef>& notes, const Command& command, const Values& values, const NotesContext& context)
+{
+    Outcome outcome;
+    if (command.acts != Command::onNotes) return outcome;
+    const auto v = complete (command, values);
+    const juce::String id (command.id);
+    auto choice = [&v] (const char* name) { return juce::roundToInt (v.at (name)); };
+
+    for (const auto& ref : notes)
+        if (auto* note = edit::noteAt (roll, ref)) note->flags |= flagMark;
+
+    // The notes it may change, and what they span.
+    int free = 0;
+    double first = 0.0, last = 0.0, lowest = 0.0, highest = 0.0, firstCents = 0.0;
+    forMarked (roll, [&] (int, Voice& voice, Chord& chord, Note& note)
+    {
+        if (! isFree (voice, chord, note)) { ++outcome.locked; return; }
+        const double end = chord.onset + note.duration;
+        if (free == 0 || chord.onset < first) { first = chord.onset; firstCents = note.cents; }
+        last = free == 0 ? end : std::max (last, end);
+        lowest = free == 0 ? note.cents : std::min (lowest, note.cents);
+        highest = free == 0 ? note.cents : std::max (highest, note.cents);
+        ++free;
+    });
+
+    if (id == "notes.retrograde" && free > 0)
+    {
+        double from = first, to = last;
+        if (choice ("within") == 1)
+        {
+            from = 0.0;
+            to = roll.length();
+            for (const auto& marker : roll.markers) to = std::max (to, marker.position);
+        }
+        forMarked (roll, [&] (int, Voice& voice, Chord& chord, Note& note)
+        {
+            if (! isFree (voice, chord, note)) return;
+            const bool glide = retrogradeGlide (note);
+            const bool curves = turnCurves (roll, note);
+            const bool moves = std::abs ((from + to - (chord.onset + note.duration)) - chord.onset) > 1.0e-9;
+            if (glide || curves || moves) ++outcome.changed; else ++outcome.same;
+        });
+        moveMarked (roll, [from, to] (const Chord& chord, const Note& note) { return from + to - (chord.onset + note.duration); });
+        if (choice ("markers") == 1)
+        {
+            for (auto& marker : roll.markers)
+                if (marker.position >= from - 1.0e-9 && marker.position <= to + 1.0e-9)
+                {
+                    const double there = from + to - marker.position;
+                    if (std::abs (there - marker.position) > 1.0e-9) ++outcome.markers;
+                    marker.position = there;
+                }
+            std::stable_sort (roll.markers.begin(), roll.markers.end(), [] (const Marker& a, const Marker& b) { return a.position < b.position; });
+        }
+    }
+    else if (id == "notes.invert" && free > 0)
+    {
+        const int around = choice ("around");
+        const double axis = around == 1 ? firstCents : around == 2 ? 0.5 * (lowest + highest) : v.at ("axis");
+        int atEdge = 0;
+        forMarked (roll, [&] (int, Voice& voice, Chord& chord, Note& note)
+        {
+            if (! isFree (voice, chord, note)) return;
+            const double wanted = 2.0 * axis - note.cents;
+            const double there = juce::jlimit (0.0, 14400.0, wanted);
+            if (std::abs (there - wanted) > 1.0e-9) ++atEdge;
+            bool changed = std::abs (there - note.cents) > 1.0e-9;
+            if (changed) { note.cents = there; note.pitchName.clear(); }
+            for (auto& point : note.breakpoints)
+                if (std::abs (point.cents) > 1.0e-9) { point.cents = -point.cents; changed = true; }
+            if (changed) ++outcome.changed; else ++outcome.same;
+        });
+        if (atEdge > 0) outcome.remarks.add (juce::String (atEdge) + (atEdge == 1 ? " pitch" : " pitches") + " would have left the range and stopped at its edge");
+    }
+    else if (id == "notes.toGlide" && free > 0)
+    {
+        const bool toLastStart = choice ("ends") == 1;
+        int together = 0;
+        for (auto& voice : roll.voices)
+        {
+            // The marked notes of this voice, one for every onset, in time.
+            struct One { Chord* chord; Note* note; };
+            std::vector<One> row;
+            for (auto& chord : voice.chords)
+            {
+                bool taken = false;
+                for (auto& note : chord.notes)
+                {
+                    if (! (note.flags & flagMark) || ! isFree (voice, chord, note)) continue;        // (a locked note stays out of it)
+                    if (taken || (! row.empty() && chord.onset - row.back().chord->onset < 1.0e-6)) { ++together; continue; }
+                    row.push_back ({ &chord, &note });
+                    taken = true;
+                }
+            }
+            if (row.size() < 2) { outcome.same += (int) row.size(); continue; }
+
+            auto& head = *row.front().note;
+            const double begins = row.front().chord->onset;
+            const double length = (toLastStart ? row.back().chord->onset : row.back().chord->onset + row.back().note->duration) - begins;
+            std::vector<Breakpoint> glide;
+            glide.push_back ({});
+            for (size_t k = 1; k < row.size(); ++k)
+            {
+                Breakpoint point;
+                point.position = juce::jlimit (0.0, 1.0, (row[k].chord->onset - begins) / length);
+                point.cents = row[k].note->cents - head.cents;
+                glide.push_back (point);
+                row[k].note->flags |= flagGone;
+                ++outcome.removed;
+            }
+            if (toLastStart) glide.back().position = 1.0;
+            else
+            {
+                Breakpoint tail = glide.back();
+                tail.position = 1.0;
+                glide.push_back (tail);
+            }
+            head.duration = std::max (1.0, length);
+            head.breakpoints = glide;
+            ++outcome.changed;
+        }
+        inOrder (roll);
+        if (together > 0)
+            outcome.remarks.add (juce::String (together) + (together == 1 ? " note that begins together with another was" : " notes that begin together with another were") + " left as " + (together == 1 ? "it is" : "they are"));
+    }
+    else if (id == "notes.vary" && free > 0)
+    {
+        auto state = (juce::uint64) juce::roundToInt (v.at ("seed"));
+        auto draw = [&state] (double amount) { return (2.0 * unitOf (state) - 1.0) * amount; };     // (always drawn, so that one amount does not change what another gives)
+        const double onsets = v.at ("onsets"), pitches = v.at ("pitches"), lengths = v.at ("lengths"), velocities = v.at ("velocities");
+        std::map<const Chord*, double> goesTo;
+        forMarked (roll, [&] (int, Voice& voice, Chord& chord, Note& note)
+        {
+            // One throw for the start of a chord: its notes stay together.
+            if (goesTo.count (&chord) == 0) goesTo[&chord] = std::max (0.0, chord.onset + std::round (draw (onsets)));
+            const double byCents = std::round (draw (pitches)), byMs = std::round (draw (lengths));
+            const int byVelocity = juce::roundToInt (draw (velocities));
+            if (! isFree (voice, chord, note)) return;
+            bool any = std::abs (goesTo[&chord] - chord.onset) > 1.0e-9;
+            const double cents = juce::jlimit (0.0, 14400.0, note.cents + byCents);
+            if (std::abs (cents - note.cents) > 1.0e-9) { note.cents = cents; note.pitchName.clear(); any = true; }
+            const double duration = std::max (1.0, note.duration + byMs);
+            if (std::abs (duration - note.duration) > 1.0e-9) { note.duration = duration; any = true; }
+            const int velocity = juce::jlimit (1, 127, note.velocity + byVelocity);
+            if (velocity != note.velocity) { note.velocity = velocity; any = true; }
+            if (any) ++outcome.changed; else ++outcome.same;
+        });
+        moveMarked (roll, [&goesTo] (const Chord& chord, const Note&) { return goesTo.at (&chord); });
+    }
+    else if (id == "sound.random" && free > 0)
+    {
+        const auto typed = namesIn (context.texts.count ("sounds") > 0 ? context.texts.at ("sounds") : juce::String());
+        const bool mayRepeat = choice ("repeats") == 0;
+        auto state = (juce::uint64) juce::roundToInt (v.at ("seed"));
+        for (int vi = 0; vi < (int) roll.voices.size(); ++vi)
+        {
+            auto& voice = roll.voices[(size_t) vi];
+            std::vector<NoteRef> row;
+            for (int c = 0; c < (int) voice.chords.size(); ++c)
+                for (int n = 0; n < (int) voice.chords[(size_t) c].notes.size(); ++n)
+                {
+                    const auto& note = voice.chords[(size_t) c].notes[(size_t) n];
+                    if ((note.flags & flagMark) && isFree (voice, voice.chords[(size_t) c], note)) row.push_back ({ vi, c, n });
+                }
+            if (row.empty()) continue;
+            const auto kind = context.soundKindOf ? context.soundKindOf (vi) : juce::String ("text");
+            const auto pool = ! typed.isEmpty() ? typed : context.soundsOf ? context.soundsOf (vi) : juce::StringArray();
+            if (pool.isEmpty() || ! slots::isTyped (kind)) { outcome.without += (int) row.size(); continue; }
+            if (typed.isEmpty())
+                outcome.remarks.add ("drawn from the " + juce::String (pool.size()) + (pool.size() == 1 ? " sound" : " sounds") + " of \""
+                                     + (voice.name.trim().isNotEmpty() ? voice.name.trim() : "voice " + juce::String (vi + 1)) + "\"");
+            int before = -1;
+            for (const auto& ref : row)
+            {
+                int pick = (int) (nextOf (state) % (juce::uint64) pool.size());
+                if (! mayRepeat && pool.size() > 1 && before >= 0 && pool[pick] == pool[before])
+                {
+                    // Another one: a step of 1 to size-1 further, by chance, until the name differs.
+                    const int step = 1 + (int) (nextOf (state) % (juce::uint64) (pool.size() - 1));
+                    for (int tries = 0; tries < pool.size() && pool[pick] == pool[before]; ++tries) pick = (pick + step) % pool.size();
+                }
+                before = pick;
+                bool changed = false;
+                slots::setContent (roll, { ref }, 1, kind, pool[pick], changed);
+                if (changed) ++outcome.changed; else ++outcome.same;
+            }
+        }
+    }
+
+    // Where the notes are now.
+    notes.clear();
+    for (int vi = 0; vi < (int) roll.voices.size(); ++vi)
+    {
+        auto& chords = roll.voices[(size_t) vi].chords;
+        for (int c = 0; c < (int) chords.size(); ++c)
+            for (int n = 0; n < (int) chords[(size_t) c].notes.size(); ++n)
+            {
+                auto& note = chords[(size_t) c].notes[(size_t) n];
+                if (note.flags & flagMark) notes.insert ({ vi, c, n });
+                note.flags &= ~(flagMark | flagGone);
+            }
+    }
+    return outcome;
 }
 
 // --- The memory ---------------------------------------------------------------------------
@@ -614,6 +1050,7 @@ Memory::Memory (const juce::File& fileToUse) : file (fileToUse) {}
 juce::Result Memory::load()
 {
     kept.clear();
+    keptTexts.clear();
     last = {};
     slot = 0;
     asNewSnippet = false;
@@ -648,7 +1085,10 @@ juce::Result Memory::load()
                 {
                     Values v;
                     for (const auto& value : one->getProperties())
+                    {
                         if (value.value.isDouble() || value.value.isInt() || value.value.isInt64()) v[value.name.toString()] = (double) value.value;
+                        else if (value.value.isString()) keptTexts[command->id][value.name.toString()] = value.value.toString();
+                    }
                     kept[command->id] = complete (*command, v);
                 }
     return juce::Result::ok();
@@ -680,7 +1120,16 @@ juce::Result Memory::save() const
     for (const auto& entry : kept)
     {
         auto* one = new juce::DynamicObject();
-        for (const auto& value : entry.second) one->setProperty (value.first, value.second);
+        const auto* command = find (entry.first);
+        for (const auto& value : entry.second)
+        {
+            bool isText = false;
+            if (command != nullptr)
+                for (const auto& setting : command->settings) isText = isText || (value.first == setting.id && setting.kind == Setting::text);
+            if (! isText) one->setProperty (value.first, value.second);
+        }
+        if (const auto texts = keptTexts.find (entry.first); texts != keptTexts.end())
+            for (const auto& text : texts->second) one->setProperty (text.first, text.second);
         all->setProperty (entry.first, juce::var (one));
     }
     root->setProperty ("settings", juce::var (all));
@@ -699,6 +1148,22 @@ Values Memory::valuesOf (const Command& c) const
 void Memory::setValues (const Command& c, const Values& v)
 {
     kept[c.id] = complete (c, v);
+}
+
+Texts Memory::textsOf (const Command& c) const
+{
+    Texts texts;
+    const auto found = keptTexts.find (c.id);
+    for (const auto& setting : c.settings)
+        if (setting.kind == Setting::text)
+            texts[setting.id] = found != keptTexts.end() && found->second.count (setting.id) > 0 ? found->second.at (setting.id) : juce::String();
+    return texts;
+}
+
+void Memory::setText (const Command& c, const juce::String& settingId, const juce::String& text)
+{
+    if (kept.count (c.id) == 0) kept[c.id] = standardValues (c);       // (so that the command has its entry in the file)
+    keptTexts[c.id][settingId] = text.trim();
 }
 
 Memory& memory()

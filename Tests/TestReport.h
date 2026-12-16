@@ -141,3 +141,5 @@ void testClosingStep8 (const juce::File& tempFolder);
 void testEdition (const juce::File& workFolder, const juce::File& tempFolder);
 /** Stage 9b: shuffle, repeat, thin, two curves, from slot to slot, and what the ScAst patch's modules do. */
 void testEditionMore (const juce::File& workFolder);
+/** Stage 9c: the commands on notes, sounds by chance, and bends that travel with the values. */
+void testEditionNotes (const juce::File& workFolder, const juce::File& tempFolder);

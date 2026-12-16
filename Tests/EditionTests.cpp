@@ -7,6 +7,7 @@
 
 #include "TestReport.h"
 #include "../Source/Formats/BachRoll.h"
+#include "../Source/Formats/LlllText.h"
 #include "../Source/Model/Bindings.h"
 #include "../Source/Model/CurveEdit.h"
 #include "../Source/Model/Edition.h"
@@ -113,8 +114,8 @@ void testEdition (const juce::File& work, const juce::File& temp)
         const bool given = keys.set ("edition.curve.reverseValues", maket::KeyChord::fromText ("alt+cmd+R")).wasOk()
                            && keys.get ("edition.curve.reverseValues").toText() == "alt+cmd+R"
                            && keys.set ("edition.curve.invert", maket::KeyChord::fromText ("cmd+R")).failed();
-        checkRow (whole && edition::commands().size() == 17 && own && given && edition::find ("curve.nothing") == nullptr,
-                  "The commands stand in one table (seventeen since stage 9b), each with a name, a heading, a word of help and its settings. Each has an entry under Keys and mouse "
+        checkRow (whole && edition::commands().size() == 22 && own && given && edition::find ("curve.nothing") == nullptr,
+                  "The commands stand in one table (twenty-two since stage 9c), each with a name, a heading, a word of help and its settings. Each has an entry under Keys and mouse "
                   "(heading \"Edition\"), without a key at first; the Edition panel has " + maket::KeyChord::fromText ("cmd+E").toDisplay() + " and \"again\" "
                   + maket::KeyChord::fromText ("cmd+R").toDisplay() + ", and no two keys of Maket clash. A command takes a key that is free and is refused one that is taken");
     }
@@ -699,6 +700,514 @@ void testEditionMore (const juce::File& work)
         file.deleteFile();
         checkRow (ok, "Curve B, with the words on where it came from, is kept in `edition.json` with the settings, and read back the same after a restart. "
                       "The new settings are held to what they can be: a curve is repeated at least once, a seed is not negative, an amount is not more than the whole");
+    }
+
+    folder.deleteRecursively();
+    line();
+}
+
+// --- Stage 9c ------------------------------------------------------------------------------
+
+namespace
+{
+    /** The sound named in slot 1 of a note. */
+    juce::String soundOf (const maket::Note& note)      { return maket::slots::contentText (note, 1, "text"); }
+
+    /** The notes of a voice as "onset pitch length", one after the other, for comparing two rolls. */
+    juce::String lineOf (const Roll& roll, int voice)
+    {
+        juce::StringArray parts;
+        for (const auto& chord : roll.voices[(size_t) voice].chords)
+            for (const auto& note : chord.notes)
+                parts.add (juce::String (chord.onset, 1) + " " + juce::String (note.cents, 1) + " " + juce::String (note.duration, 1) + " " + juce::String (note.velocity));
+        return parts.joinIntoString (" | ");
+    }
+
+    std::set<maket::NoteRef> allOf (const Roll& roll, int voice)
+    {
+        std::set<maket::NoteRef> refs;
+        for (int c = 0; c < (int) roll.voices[(size_t) voice].chords.size(); ++c)
+            for (int n = 0; n < (int) roll.voices[(size_t) voice].chords[(size_t) c].notes.size(); ++n) refs.insert ({ voice, c, n });
+        return refs;
+    }
+
+    maket::Breakpoint glidePoint (double position, double cents, double slope)
+    {
+        maket::Breakpoint p;
+        p.position = position;
+        p.cents = cents;
+        p.slope = slope;
+        return p;
+    }
+
+    bool sameGlide (const std::vector<maket::Breakpoint>& a, const std::vector<maket::Breakpoint>& b)
+    {
+        if (a.size() != b.size()) return false;
+        for (size_t i = 0; i < a.size(); ++i)
+            if (! near (a[i].position, b[i].position, 1.0e-9) || ! near (a[i].cents, b[i].cents, 1.0e-9) || ! near (a[i].slope, b[i].slope, 1.0e-9)) return false;
+        return true;
+    }
+}
+
+void testEditionNotes (const juce::File& work, const juce::File& temp)
+{
+    line ("## 45. Edition: commands on notes, sounds by chance, and bends that travel (stage 9c)");
+    line();
+    line ("The commands of this stage change the notes themselves and ask for no slot: the selected notes backwards in time, their pitches mirrored, "
+          "several notes made into one gliding note, and starts, pitches, lengths and velocities varied by chance. \"Sounds by Chance\" writes a sound's name, "
+          "drawn by chance, into slot 1 of every selected note (Joost, 16 Dec 2026: to mimic improvisation). And three commands of the earlier stages can let the "
+          "bends travel with the values, as the patch's modules on the list of times do.");
+    line();
+    line ("| Check | Result |");
+    line ("|---|---|");
+
+    const Row curve = testCurve();
+    maket::curves::Frame frame;
+    frame.isCurve = true;
+    frame.xLow = 0.0;
+    frame.xHigh = 1000.0;
+
+    // --- The table ---
+    {
+        int onNotes = 0, onCurves = 0;
+        juce::StringArray groups;
+        for (const auto& c : edition::commands())
+        {
+            groups.addIfNotAlreadyThere (c.group);
+            if (c.acts == edition::Command::onNotes) ++onNotes; else ++onCurves;
+        }
+        const auto& vary = command ("notes.vary");
+        const auto held = edition::complete (vary, { { "onsets", -20.0 }, { "velocities", 300.0 }, { "pitches", 25.4 } });
+        bool ok = onNotes == 5 && onCurves == 17 && groups == juce::StringArray { "A curve in a slot", "Two curves", "From slot to slot", "Notes", "Sounds" }
+                  && near (held.at ("onsets"), 0.0) && near (held.at ("velocities"), 127.0) && near (held.at ("pitches"), 25.4) && near (held.at ("lengths"), 0.0);
+        const juce::String pm = juce::String::fromUTF8 (" \xc2\xb1");
+        ok = ok && edition::inWords (vary, { { "onsets", 50.0 }, { "velocities", 10.0 }, { "seed", 3.0 } }) == "starts" + pm + "50 ms, velocities" + pm + "10, seed 3"
+             && edition::inWords (command ("notes.invert"), { { "around", 0.0 }, { "axis", 6000.0 } }) == "around the pitch typed below, 6000 cents"
+             && edition::inWords (command ("notes.invert"), { { "around", 2.0 } }) == "around the middle of the selected notes";
+        const edition::Texts typed { { "sounds", "clbat, pizz , pizz cl,,pizzBartok" } }, none { { "sounds", "" } };
+        ok = ok && edition::namesIn (typed.at ("sounds")) == juce::StringArray { "clbat", "pizz", "pizz cl", "pizzBartok" }
+             && edition::inWords (command ("sound.random"), {}, nullptr, &typed) == "from clbat, pizz, pizz cl, pizzBartok, a sound may come twice in a row, seed 1"
+             && edition::inWords (command ("sound.random"), { { "repeats", 1.0 } }, nullptr, &none) == "from all the voice offers, never the same sound twice in a row, seed 1"
+             && edition::inWords (command ("curve.reverseValues"), {}).isEmpty()
+             && edition::inWords (command ("curve.rotateValues"), { { "steps", 2.0 }, { "bends", 1.0 } }) == "2 steps, the bends travel with the values";
+        // A command on notes is not for one slot's curve, and the other way round.
+        Roll empty;
+        std::set<maket::NoteRef> nothing;
+        ok = ok && edition::apply (empty, nothing, 2, vary, {}).asked() == 0 && edition::applyToNotes (empty, nothing, command ("curve.invert"), {}).asked() == 0;
+        checkRow (ok, "Twenty-two commands under five headings: the seventeen on curves, four under \"Notes\" and one under \"Sounds\". A command on notes says so, and asks for no slot. "
+                      "Its settings are amounts in ms, cents and velocity (never negative, a velocity at most 127), a pitch, or words; in a menu item they read as "
+                      "\"starts" + pm + "50 ms, velocities" + pm + "10, seed 3\", an amount of 0 not being said. A list of sounds is read by its commas, so that a name of two words "
+                      "(\"pizz cl\") stays one name");
+    }
+
+    // --- Bends that travel ---
+    {
+        // The patch's way: the list of times changed, joined again by place with the values and the bends, and put in time order.
+        auto byTimes = [&curve] (std::vector<double> times)
+        {
+            Row row;
+            for (size_t i = 0; i < curve.size(); ++i) row.push_back ({ times[i], curve[i].y, curve[i].slope });
+            std::stable_sort (row.begin(), row.end(), [] (const Point& a, const Point& b) { return a.x < b.x; });
+            return row;
+        };
+        const auto turnedTimes = turned (xs (curve));
+        std::vector<double> rotated = xs (curve);
+        std::rotate (rotated.begin(), rotated.begin() + 1, rotated.end());              // bach.rot, one step to the left
+        const auto order = edition::shuffled (5, 7);
+        bool ok = same (edition::reverseValues (curve, true), byTimes (turnedTimes))
+                  && same (edition::rotateValues (curve, -1, true), byTimes (rotated))
+                  && same (edition::reverseValues (edition::reverseValues (curve, true), true), curve)
+                  && same (edition::rotateValues (edition::rotateValues (curve, 2, true), -2, true), curve);
+        const auto shuffledWith = edition::shuffleValues (curve, 7, true), shuffledWithout = edition::shuffleValues (curve, 7);
+        for (size_t k = 0; k < curve.size(); ++k)
+            ok = ok && near (shuffledWith[k].y, curve[(size_t) order[k]].y) && near (shuffledWith[k].slope, curve[(size_t) order[k]].slope) && near (shuffledWith[k].x, curve[k].x)
+                 && near (shuffledWithout[k].y, shuffledWith[k].y) && near (shuffledWithout[k].slope, curve[k].slope);
+        // Without the choice everything is as it was tested in 9a and 9b; through a command, the choice is a setting.
+        ok = ok && sameNumbers (slopes (edition::reverseValues (curve)), slopes (curve)) && sameNumbers (slopes (edition::rotateValues (curve, 1)), slopes (curve))
+             && same (edition::applyTo (command ("curve.reverseValues"), {}, curve, frame), edition::reverseValues (curve))
+             && same (edition::applyTo (command ("curve.reverseValues"), { { "bends", 1.0 } }, curve, frame), edition::reverseValues (curve, true))
+             && same (edition::applyTo (command ("curve.rotateValues"), { { "steps", -1.0 }, { "bends", 1.0 } }, curve, frame), byTimes (rotated))
+             && same (edition::applyTo (command ("curve.shuffleValues"), { { "seed", 7.0 }, { "bends", 1.0 } }, curve, frame), shuffledWith);
+        checkRow (ok, "\"The bends travel with the values\" (Joost, 16 Dec 2026), a choice of Reverse, Rotate and Shuffle the Values: every value moves together with the bend of the line "
+                      "that leads to it. So Reverse gives exactly what the patch's `REV_X` gives (the list of times turned round and joined again with the values and bends), "
+                      "and Rotate by -1 step what `ROT_X` gives with a shift of 1. Without the choice the bends stay with their lines, as tested in 9a and 9b; "
+                      "each of them done and undone gives the curve as it was");
+    }
+
+    // --- A glide backwards ---
+    {
+        maket::Note note;
+        note.cents = 6000.0;
+        note.duration = 1000.0;
+        note.breakpoints = { glidePoint (0.0, 0.0, 0.0), glidePoint (0.25, 200.0, 0.5), glidePoint (1.0, -100.0, -0.3) };
+        maket::Note once = note;
+        bool ok = edition::retrogradeGlide (once) && near (once.cents, 5900.0)
+                  && sameGlide (once.breakpoints, { glidePoint (0.0, 0.0, 0.0), glidePoint (0.75, 300.0, 0.3), glidePoint (1.0, 100.0, -0.5) });
+        maket::Note twice = once;
+        ok = ok && edition::retrogradeGlide (twice) && near (twice.cents, 6000.0) && sameGlide (twice.breakpoints, note.breakpoints);
+        maket::Note plain;
+        ok = ok && ! edition::retrogradeGlide (plain) && plain.breakpoints.empty();
+        // The sounding pitch at any moment is what it was at the mirrored moment.
+        ok = ok && near (once.cents + once.breakpoints[1].cents, note.cents + note.breakpoints[1].cents) && near (once.cents + once.breakpoints[2].cents, note.cents);
+        checkRow (ok, "A glide backwards: a note on C4 that rises 200 cents in its first quarter and ends 100 cents under its pitch begins, turned round, 100 cents lower (B3), "
+                      "is at 300 cents above that three quarters along, and ends on what was its own pitch. Every line keeps its bend as it is heard backwards. "
+                      "Turned round twice it is as it was; a note without a glide is left alone");
+    }
+
+    // --- The notes of a roll ---
+    const auto folder = work.getChildFile ("Edition project of 9c");
+    folder.deleteRecursively();
+    maket::Project project;
+    juce::String id;
+    Roll roll;
+    juce::StringArray remarks;
+    const bool made = maket::Project::create (folder, 48000.0, 442.0, project).wasOk()
+                      && project.newRoll ("notes", { { "line", "G" }, { "sounds", "G" } }, VoiceEngine::synth, id).wasOk()
+                      && project.loadRoll (id, roll, remarks).wasOk();
+    maket::NoteRef a, b, c;
+    if (made)
+    {
+        a = maket::edit::insertChord (roll, 0, 0.0, 6000.0, 500.0, 90);
+        b = maket::edit::insertChord (roll, 0, 1000.0, 6200.0, 1000.0, 80);
+        c = maket::edit::insertChord (roll, 0, 2500.0, 6400.0, 500.0, 70);
+        noteOf (roll, b).breakpoints = { glidePoint (0.0, 0.0, 0.0), glidePoint (0.25, 200.0, 0.5), glidePoint (1.0, -100.0, -0.3) };
+        maket::curves::setPoints (noteOf (roll, c), 2, { { 0.0, 0.0, 0.0 }, { 100.0, 1.0, 0.5 }, { 500.0, 0.25, 0.0 } });
+        for (double at : { 200.0, 1800.0, 2900.0 })
+        {
+            maket::Marker marker;
+            marker.position = at;
+            roll.markers.push_back (marker);
+        }
+    }
+
+    // --- Backwards ---
+    {
+        bool ok = made;
+        const auto& backwards = command ("notes.retrograde");
+        Roll whole = roll;
+        auto chosen = allOf (whole, 0);
+        const auto outcome = made ? edition::applyToNotes (whole, chosen, backwards, {}) : edition::Outcome();
+        ok = ok && outcome.changed == 3 && outcome.markers == 0 && outcome.inWords (0) == "3 notes changed" && chosen.size() == 3;
+        if (ok)
+        {
+            const auto& chords = whole.voices[0].chords;
+            ok = chords.size() == 3 && near (chords[0].onset, 0.0) && near (chords[0].notes[0].cents, 6400.0)           // the last note first
+                 && near (chords[1].onset, 1000.0) && near (chords[1].notes[0].cents, 6100.0)                           // the glide begins where it ended
+                 && sameGlide (chords[1].notes[0].breakpoints, { glidePoint (0.0, 0.0, 0.0), glidePoint (0.75, 300.0, 0.3), glidePoint (1.0, 100.0, -0.5) })
+                 && near (chords[2].onset, 2500.0) && near (chords[2].notes[0].cents, 6000.0)
+                 && same (maket::curves::pointsOf (chords[0].notes[0], 2), edition::retrograde ({ { 0.0, 0.0, 0.0 }, { 100.0, 1.0, 0.5 }, { 500.0, 0.25, 0.0 } }, 0.0, 500.0))
+                 && near (whole.markers[0].position, 200.0);
+            // Twice: the roll as it was.
+            auto again = chosen;
+            edition::applyToNotes (whole, again, backwards, {});
+            ok = ok && maket::writeBachRollText (whole) == maket::writeBachRollText (roll);
+        }
+        // Two of the three: within their own span, or within the whole roll; the markers of that span along, when asked.
+        Roll part = roll;
+        std::set<maket::NoteRef> two { a, b };
+        const auto own = made ? edition::applyToNotes (part, two, backwards, { { "markers", 1.0 } }) : edition::Outcome();
+        ok = ok && own.changed == 2 && own.markers == 2 && own.inWords (0) == "2 notes changed; 2 markers turned along" && two.size() == 2;
+        if (ok)
+            ok = lineOf (part, 0).startsWith ("0.0 6100.0 1000.0 80 | 1500.0 6000.0 500.0 90 | 2500.0 6400.0 500.0 70")
+                 && near (part.markers[0].position, 200.0) && near (part.markers[1].position, 1800.0) && near (part.markers[2].position, 2900.0)
+                 && two.count ({ 0, 0, 0 }) == 1 && two.count ({ 0, 1, 0 }) == 1;
+        Roll wide = roll;
+        two = { a, b };
+        const auto inRoll = made ? edition::applyToNotes (wide, two, backwards, { { "within", 1.0 } }) : edition::Outcome();
+        ok = ok && inRoll.changed == 2 && lineOf (wide, 0) == "1000.0 6100.0 1000.0 80 | 2500.0 6000.0 500.0 90 | 2500.0 6400.0 500.0 70";
+        // A chord whose notes differ in length comes apart, as in the patch; a locked note stays where it is.
+        Roll chordRoll = roll;
+        chordRoll.voices[0].chords.clear();
+        const auto low = maket::edit::insertChord (chordRoll, 0, 0.0, 6000.0, 500.0, 90);
+        maket::Note upper = noteOf (chordRoll, low);
+        upper.cents = 6700.0;
+        upper.duration = 1000.0;
+        chordRoll.voices[0].chords[0].notes.push_back (upper);
+        const auto lockedOne = maket::edit::insertChord (chordRoll, 0, 3000.0, 7200.0, 500.0, 90);
+        noteOf (chordRoll, lockedOne).flags |= maket::flagLocked;
+        auto three = allOf (chordRoll, 0);
+        const auto apart = made ? edition::applyToNotes (chordRoll, three, backwards, {}) : edition::Outcome();
+        ok = ok && apart.changed == 1 && apart.same == 1 && apart.locked == 1 && lineOf (chordRoll, 0) == "0.0 6700.0 1000.0 90 | 500.0 6000.0 500.0 90 | 3000.0 7200.0 500.0 90"
+             && three.size() == 3;
+        checkRow (ok, "\"Play the Notes Backwards\": three notes at 0, 1000 and 2500 ms (the second with a glide, the third with a curve in slot 2) come in the order third, second, first, "
+                      "each beginning as long before the end of the span as it used to end after its start; the glide and the curve are turned round with their notes. "
+                      "Done twice the roll is as it was, to the letter. With two of the three selected they turn within their own span (or within the whole roll, when chosen), "
+                      "and the markers of that span turn along when asked. A chord whose notes differ in length comes apart, as in the patch; a locked note stays where it is");
+    }
+
+    // --- Mirrored pitches ---
+    {
+        bool ok = made;
+        const auto& mirror = command ("notes.invert");
+        Roll typed = roll;
+        auto chosen = allOf (typed, 0);
+        const auto outcome = made ? edition::applyToNotes (typed, chosen, mirror, { { "around", 0.0 }, { "axis", 6100.0 } }) : edition::Outcome();
+        ok = ok && outcome.changed == 3 && lineOf (typed, 0) == "0.0 6200.0 500.0 90 | 1000.0 6000.0 1000.0 80 | 2500.0 5800.0 500.0 70"
+             && sameGlide (noteOf (typed, b).breakpoints, { glidePoint (0.0, 0.0, 0.0), glidePoint (0.25, -200.0, 0.5), glidePoint (1.0, 100.0, -0.3) });
+        Roll byFirst = roll, byMiddle = roll;
+        chosen = allOf (byFirst, 0);
+        if (made) edition::applyToNotes (byFirst, chosen, mirror, { { "around", 1.0 } });
+        chosen = allOf (byMiddle, 0);
+        if (made) edition::applyToNotes (byMiddle, chosen, mirror, { { "around", 2.0 } });
+        ok = ok && lineOf (byFirst, 0) == "0.0 6000.0 500.0 90 | 1000.0 5800.0 1000.0 80 | 2500.0 5600.0 500.0 70"
+             && lineOf (byMiddle, 0) == "0.0 6400.0 500.0 90 | 1000.0 6200.0 1000.0 80 | 2500.0 6000.0 500.0 70";
+        // Twice around the same axis: as it was. A pitch that would leave the range stops at its edge, and it is said.
+        chosen = allOf (typed, 0);
+        if (made) edition::applyToNotes (typed, chosen, mirror, { { "around", 0.0 }, { "axis", 6100.0 } });
+        ok = ok && maket::writeBachRollText (typed) == maket::writeBachRollText (roll);
+        Roll edge = roll;
+        chosen = { a };
+        const auto atEdge = made ? edition::applyToNotes (edge, chosen, mirror, { { "around", 0.0 }, { "axis", 100.0 } }) : edition::Outcome();
+        ok = ok && atEdge.changed == 1 && near (noteOf (edge, a).cents, 0.0) && atEdge.inWords (0).contains ("stopped at its edge");
+        checkRow (ok, "\"Mirror the Pitches\": around 6100 cents the pitches 6000, 6200 and 6400 become 6200, 6000 and 5800, and a glide that rose now falls as far; "
+                      "around the first selected note they become 6000, 5800 and 5600; around the middle of the selected notes 6400, 6200 and 6000. "
+                      "Twice around the same axis gives the roll as it was. A pitch that would leave the range stops at its edge, and the notice says so");
+    }
+
+    // --- Notes to one gliding note ---
+    {
+        bool ok = made;
+        const auto& glide = command ("notes.toGlide");
+        Roll one = roll;
+        auto chosen = allOf (one, 0);
+        const auto outcome = made ? edition::applyToNotes (one, chosen, glide, {}) : edition::Outcome();
+        ok = ok && outcome.changed == 1 && outcome.removed == 2 && outcome.inWords (0) == "1 note changed; 2 notes went into it" && chosen.size() == 1 && one.numNotes() == 3 - 2
+             && one.voices[0].chords.size() == 1;
+        if (ok)
+        {
+            const auto& note = one.voices[0].chords[0].notes[0];
+            ok = near (one.voices[0].chords[0].onset, 0.0) && near (note.cents, 6000.0) && near (note.duration, 3000.0) && note.velocity == 90
+                 && sameGlide (note.breakpoints, { glidePoint (0.0, 0.0, 0.0), glidePoint (1.0 / 3.0, 200.0, 0.0), glidePoint (2500.0 / 3000.0, 400.0, 0.0), glidePoint (1.0, 400.0, 0.0) });
+        }
+        Roll patchWay = roll;
+        chosen = allOf (patchWay, 0);
+        if (made) edition::applyToNotes (patchWay, chosen, glide, { { "ends", 1.0 } });
+        if (ok)
+        {
+            const auto& note = patchWay.voices[0].chords[0].notes[0];
+            ok = near (note.duration, 2500.0) && sameGlide (note.breakpoints, { glidePoint (0.0, 0.0, 0.0), glidePoint (0.4, 200.0, 0.0), glidePoint (1.0, 400.0, 0.0) });
+        }
+        // One note alone is left as it is; a locked note stays out of it, and the others glide without it.
+        Roll alone = roll;
+        chosen = { b };
+        const auto single = made ? edition::applyToNotes (alone, chosen, glide, {}) : edition::Outcome();
+        Roll withLocked = roll;
+        if (made) noteOf (withLocked, c).flags |= maket::flagLocked;
+        chosen = allOf (withLocked, 0);
+        const auto kept = made ? edition::applyToNotes (withLocked, chosen, glide, {}) : edition::Outcome();
+        ok = ok && single.changed == 0 && single.same == 1 && maket::writeBachRollText (alone) == maket::writeBachRollText (roll)
+             && kept.changed == 1 && kept.removed == 1 && kept.locked == 1 && withLocked.numNotes() == 2 && chosen.size() == 2
+             && kept.inWords (0) == "1 note changed; 1 note went into it; 1 note is locked";
+        if (ok)
+        {
+            const auto& chords = withLocked.voices[0].chords;
+            ok = chords.size() == 2 && near (chords[0].notes[0].duration, 2000.0) && near (chords[1].onset, 2500.0) && near (chords[1].notes[0].cents, 6400.0)
+                 && sameGlide (chords[0].notes[0].breakpoints, { glidePoint (0.0, 0.0, 0.0), glidePoint (0.5, 200.0, 0.0), glidePoint (1.0, 200.0, 0.0) });
+        }
+        checkRow (ok, "\"Notes to One Gliding Note\": the three notes become one, on the first note's pitch and with its velocity and slots, three seconds long, "
+                      "that reaches 200 cents higher where the second note began and 400 cents higher where the third began, and holds that to the end of the third. "
+                      "With \"it ends where the last note began\" (the patch's way) it is 2500 ms long and arrives at its end. A single note is left as it is. "
+                      "A locked note among the selected stays out of it: the others glide without it");
+    }
+
+    // --- Varied by chance ---
+    {
+        bool ok = made;
+        const auto& vary = command ("notes.vary");
+        Roll base = roll;
+        // A chord of two, so that it can be seen to stay together.
+        if (made)
+        {
+            maket::Note upper = noteOf (base, a);
+            upper.cents = 6700.0;
+            base.voices[0].chords[0].notes.push_back (upper);
+        }
+        const edition::Values all { { "onsets", 80.0 }, { "pitches", 50.0 }, { "lengths", 100.0 }, { "velocities", 12.0 }, { "seed", 5.0 } };
+        Roll first = base, second = base, other = base, none = base, onlyVelocity = base, velocityAndPitch = base;
+        auto chosen = allOf (first, 0);
+        const auto outcome = made ? edition::applyToNotes (first, chosen, vary, all) : edition::Outcome();
+        chosen = allOf (second, 0);
+        if (made) edition::applyToNotes (second, chosen, vary, all);
+        chosen = allOf (other, 0);
+        auto otherSeed = all;
+        otherSeed["seed"] = 6.0;
+        if (made) edition::applyToNotes (other, chosen, vary, otherSeed);
+        chosen = allOf (none, 0);
+        const auto nothing = made ? edition::applyToNotes (none, chosen, vary, { { "seed", 5.0 } }) : edition::Outcome();
+        ok = ok && outcome.changed == 4 && chosen.size() == 4 && lineOf (first, 0) == lineOf (second, 0) && lineOf (first, 0) != lineOf (base, 0) && lineOf (other, 0) != lineOf (first, 0)
+             && nothing.changed == 0 && nothing.same == 4 && lineOf (none, 0) == lineOf (base, 0);
+        if (ok)
+        {
+            // Every change within its amount; the chord of two still one chord.
+            const auto& was = base.voices[0].chords;
+            const auto& now = first.voices[0].chords;
+            ok = now.size() == was.size() && now[0].notes.size() == 2;
+            for (size_t k = 0; ok && k < was.size(); ++k)
+                for (size_t n = 0; ok && n < was[k].notes.size(); ++n)
+                    ok = std::abs (now[k].onset - was[k].onset) <= 80.0 && std::abs (now[k].notes[n].cents - was[k].notes[n].cents) <= 50.0
+                         && std::abs (now[k].notes[n].duration - was[k].notes[n].duration) <= 100.0 && std::abs (now[k].notes[n].velocity - was[k].notes[n].velocity) <= 12;
+        }
+        // One amount alone changes that alone; and what it gives does not depend on the other amounts.
+        chosen = allOf (onlyVelocity, 0);
+        if (made) edition::applyToNotes (onlyVelocity, chosen, vary, { { "velocities", 12.0 }, { "seed", 5.0 } });
+        chosen = allOf (velocityAndPitch, 0);
+        if (made) edition::applyToNotes (velocityAndPitch, chosen, vary, { { "velocities", 12.0 }, { "pitches", 50.0 }, { "seed", 5.0 } });
+        if (ok)
+            for (size_t k = 0; k < base.voices[0].chords.size(); ++k)
+                for (size_t n = 0; n < base.voices[0].chords[k].notes.size(); ++n)
+                {
+                    const auto& was = base.voices[0].chords[k].notes[n];
+                    const auto& v = onlyVelocity.voices[0].chords[k].notes[n];
+                    ok = ok && near (onlyVelocity.voices[0].chords[k].onset, base.voices[0].chords[k].onset) && near (v.cents, was.cents) && near (v.duration, was.duration)
+                         && v.velocity == first.voices[0].chords[k].notes[n].velocity && v.velocity == velocityAndPitch.voices[0].chords[k].notes[n].velocity;
+                }
+        ok = ok && lineOf (onlyVelocity, 0) != lineOf (base, 0);
+        checkRow (ok, "\"Vary by Chance\": starts by at most 80 ms, pitches by 50 cents, lengths by 100 ms and velocities by 12, each note its own throw, no change beyond its amount. "
+                      "The same seed gives the same result again, another seed another. The notes of a chord keep one start. An amount of 0 leaves that one alone "
+                      "(all four at 0: nothing changes), and what one amount gives does not depend on the others: the velocities come out the same with or without the pitches varied");
+    }
+
+    // --- Sounds by chance ---
+    {
+        bool ok = made;
+        const auto& sounds = command ("sound.random");
+        Roll base = roll;
+        if (made)
+            for (int i = 0; i < 24; ++i) maket::edit::insertChord (base, 1, i * 250.0, 6000.0 + (i % 5) * 100.0, 200.0, 90);
+        const juce::StringArray offered { "clbat", "pizz", "pizz cl", "pizzBartok" };
+        edition::NotesContext context;
+        context.soundsOf = [&offered] (int voice) { return voice == 1 ? offered : juce::StringArray(); };
+        context.soundKindOf = [] (int) { return juce::String ("text"); };
+        auto row = [] (const Roll& r)
+        {
+            juce::StringArray names;
+            for (const auto& chord : r.voices[1].chords) names.add (soundOf (chord.notes[0]));
+            return names;
+        };
+        Roll first = base, second = base, other = base, noRepeat = base, fromTyped = base;
+        auto chosen = allOf (first, 1);
+        const auto outcome = made ? edition::applyToNotes (first, chosen, sounds, { { "seed", 3.0 } }, context) : edition::Outcome();
+        chosen = allOf (second, 1);
+        if (made) edition::applyToNotes (second, chosen, sounds, { { "seed", 3.0 } }, context);
+        chosen = allOf (other, 1);
+        if (made) edition::applyToNotes (other, chosen, sounds, { { "seed", 4.0 } }, context);
+        ok = ok && outcome.changed == 24 && outcome.inWords (0) == "24 notes changed; drawn from the 4 sounds of \"sounds\"" && row (first) == row (second) && row (first) != row (other);
+        std::set<juce::String> used;
+        bool twice = false;
+        if (ok)
+        {
+            const auto names = row (first);
+            for (int i = 0; i < names.size(); ++i)
+            {
+                ok = ok && offered.contains (names[i]);
+                used.insert (names[i]);
+                twice = twice || (i > 0 && names[i] == names[i - 1]);
+            }
+            ok = ok && used.size() == 4 && twice;           // (24 draws from four: every sound comes, and one comes twice in a row)
+        }
+        chosen = allOf (noRepeat, 1);
+        if (made) edition::applyToNotes (noRepeat, chosen, sounds, { { "seed", 3.0 }, { "repeats", 1.0 } }, context);
+        if (ok)
+        {
+            const auto names = row (noRepeat);
+            for (int i = 1; i < names.size(); ++i) ok = ok && names[i] != names[i - 1] && offered.contains (names[i]);
+        }
+        // From the names typed: only those, a name of two words whole; and a voice without sounds, a locked note.
+        context.texts["sounds"] = "pizz cl, clbat";
+        if (made) noteOf (fromTyped, { 1, 0, 0 }).flags |= maket::flagLocked;
+        chosen = allOf (fromTyped, 1);
+        for (const auto& ref : allOf (fromTyped, 0)) chosen.insert (ref);       // the three notes of "line" too: typed names serve any voice
+        const auto typed = made ? edition::applyToNotes (fromTyped, chosen, sounds, { { "seed", 3.0 } }, context) : edition::Outcome();
+        ok = ok && typed.changed == 23 + 3 && typed.locked == 1 && soundOf (noteOf (fromTyped, { 1, 0, 0 })).isEmpty();
+        if (ok)
+        {
+            for (int i = 1; i < 24; ++i)
+            {
+                const auto name = soundOf (fromTyped.voices[1].chords[(size_t) i].notes[0]);
+                ok = ok && (name == "pizz cl" || name == "clbat");
+            }
+            Roll back;
+            juce::StringArray said;
+            maket::Llll list;
+            ok = ok && maket::readLlllText (maket::writeBachRollText (fromTyped), list).wasOk() && maket::readBachRoll (list, back, said).wasOk();
+            for (int i = 1; ok && i < 24; ++i)
+                ok = soundOf (back.voices[1].chords[(size_t) i].notes[0]) == soundOf (fromTyped.voices[1].chords[(size_t) i].notes[0]);
+        }
+        context.texts["sounds"] = "";
+        Roll without = base;
+        chosen = allOf (without, 0);
+        const auto nowhere = made ? edition::applyToNotes (without, chosen, sounds, { { "seed", 3.0 } }, context) : edition::Outcome();
+        ok = ok && nowhere.changed == 0 && nowhere.without == 3 && nowhere.inWords (0) == "3 notes have no sounds to draw from" && maket::writeBachRollText (without) == maket::writeBachRollText (base);
+        checkRow (ok, "\"Sounds by Chance\": 24 notes of a voice that offers clbat, pizz, pizz cl and pizzBartok each get one of those names in slot 1, by chance; all four come, and "
+                      "one may come twice in a row. The same seed gives the same row again, another seed another row. With \"never the same sound twice in a row\" no two neighbours "
+                      "are alike. With names typed (\"pizz cl, clbat\") only those are drawn, in any voice, and a name of two words is written and read back whole in the bach file. "
+                      "A locked note keeps its slot; notes of a voice that offers no sounds, with nothing typed, are left alone, and it is said");
+    }
+
+    // --- Kept between uses ---
+    {
+        const auto file = work.getChildFile ("edition of the test, 9c.json");
+        file.deleteFile();
+        edition::Memory memory (file);
+        memory.load();
+        const auto& sounds = command ("sound.random");
+        bool ok = memory.textsOf (sounds).at ("sounds").isEmpty();
+        memory.setText (sounds, "sounds", "  clbat, pizz cl ");
+        memory.setValues (sounds, { { "seed", 41.0 }, { "repeats", 1.0 } });
+        memory.setValues (command ("notes.vary"), { { "onsets", 35.5 }, { "velocities", 8.0 } });
+        memory.setValues (command ("curve.reverseValues"), { { "bends", 1.0 } });
+        ok = ok && memory.save().wasOk();
+        edition::Memory again (file);
+        ok = ok && again.load().wasOk() && again.textsOf (sounds).at ("sounds") == "clbat, pizz cl" && near (again.valuesOf (sounds).at ("seed"), 41.0)
+             && near (again.valuesOf (sounds).at ("repeats"), 1.0) && near (again.valuesOf (command ("notes.vary")).at ("onsets"), 35.5)
+             && near (again.valuesOf (command ("notes.vary")).at ("velocities"), 8.0) && near (again.valuesOf (command ("curve.reverseValues")).at ("bends"), 1.0)
+             && again.textsOf (command ("notes.vary")).empty();
+        // A file of stage 9b (no words, no "bends") is read as before.
+        file.replaceWithText ("{ \"last\": \"curve.rotateValues\", \"settings\": { \"curve.rotateValues\": { \"steps\": 3 } } }");
+        edition::Memory older (file);
+        ok = ok && older.load().wasOk() && older.last == "curve.rotateValues" && near (older.valuesOf (command ("curve.rotateValues")).at ("steps"), 3.0)
+             && near (older.valuesOf (command ("curve.rotateValues")).at ("bends"), 0.0) && older.textsOf (sounds).at ("sounds").isEmpty();
+        file.deleteFile();
+        checkRow (ok, "The list of sounds typed for \"Sounds by Chance\" is kept in `edition.json` with the numbers, and read back the same after a restart, as are the amounts of "
+                      "\"Vary by Chance\" and the choice for the bends. A file written by stage 9b is read as before: the bends stay with their lines until chosen otherwise");
+    }
+
+    // --- A project to try the commands in ---
+    {
+        const auto out = temp.getChildFile ("written by Maket").getChildFile ("Edition test of 9c by Maket");
+        out.deleteRecursively();
+        bool ok = made && out.createDirectory().wasOk();
+        const auto tryFolder = out.getChildFile ("Edition project of 9c by Maket");
+        maket::Project tryIn;
+        juce::String tryId;
+        Roll tryRoll;
+        juce::StringArray said;
+        ok = ok && maket::Project::create (tryFolder, 48000.0, 442.0, tryIn).wasOk()
+             && tryIn.newRoll ("Edition test of 9c", { { "line", "G" }, { "sounds", "G" } }, VoiceEngine::synth, tryId).wasOk()
+             && tryIn.loadRoll (tryId, tryRoll, said).wasOk();
+        if (ok)
+        {
+            // "line": the three notes of the checks, a chord of two lengths, and a locked note. "sounds": 24 short notes.
+            tryRoll.voices[0].chords = roll.voices[0].chords;
+            tryRoll.markers = roll.markers;
+            const auto low = maket::edit::insertChord (tryRoll, 0, 3500.0, 5700.0, 500.0, 90);
+            maket::Note upper = noteOf (tryRoll, low);
+            upper.cents = 6500.0;
+            upper.duration = 1000.0;
+            tryRoll.voices[(size_t) low.voice].chords[(size_t) low.chord].notes.push_back (upper);
+            const auto lockedOne = maket::edit::insertChord (tryRoll, 0, 5000.0, 7200.0, 500.0, 90);
+            noteOf (tryRoll, lockedOne).flags |= maket::flagLocked;
+            for (int i = 0; i < 24; ++i) maket::edit::insertChord (tryRoll, 1, i * 250.0, 6000.0 + (i % 5) * 200.0, 200.0, 90);
+            ok = tryIn.saveRoll (tryId, tryRoll).wasOk();
+            maket::Project reopened;
+            Roll tryBack;
+            ok = ok && maket::Project::open (tryFolder, reopened, said).wasOk() && reopened.loadRoll (tryId, tryBack, said).wasOk() && tryBack.numNotes() == 3 + 2 + 1 + 24
+                 && tryBack.markers.size() == 3 && sameGlide (tryBack.voices[0].chords[1].notes[0].breakpoints, noteOf (roll, b).breakpoints);
+        }
+        checkRow (ok, "Left to try the commands in, in `Temp/written by Maket/Edition test of 9c by Maket`: the project `Edition project of 9c by Maket` with the snippet "
+                      "\"Edition test of 9c\". Its voice \"line\" has the three notes of these checks (C4 at 0 ms; D4 at 1 s with a glide; E4 at 2.5 s with a curve in slot 2), "
+                      "a chord of a short and a long note at 3.5 s, a locked note at 5 s, and markers at 0.2, 1.8 and 2.9 s; its voice \"sounds\" has 24 short notes for "
+                      "\"Sounds by Chance\", on Maket's own synth, which offers its ten sounds");
     }
 
     folder.deleteRecursively();

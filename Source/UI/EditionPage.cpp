@@ -577,25 +577,8 @@ void EditionPage::showSlot (int number, bool typing)
     }
     else if (! content.typed)
         content.remark = "Edited in place from a later stage on. A double click on the header shows it as text.";
-    // The programs seen for this voice: those of this roll, and those the library knows of the project.
-    if (number == 1 && engine == maket::playing::VoiceEngine::conTimbre)
-    {
-        // (Stage 7b: those of its instrument, whatever the voices that play on it are called.)
-        maket::slots::gatherPrograms (*document, voice.playsOn(), content.names);
-        if (programNames)
-            for (const auto& name : programNames (voice.playsOn())) content.names.addIfNotAlreadyThere (name);
-        content.names.sortNatural();
-    }
-    // Stage 8c.2: on VSTi/MIDI, the names of the instrument's list.
-    if (number == 1 && engine == maket::playing::VoiceEngine::midi && projectMidiDestinations)
-    {
-        const auto destinations = projectMidiDestinations();
-        if (const auto found = destinations.find (voice.playsOn()); found != destinations.end())
-            for (const auto& entry : found->second.sounds.list) content.names.add (entry.first);
-    }
-    // Stage 4g.2: what the synth and the soundfonts can be told is offered in the same list.
-    if (engine == maket::playing::VoiceEngine::synth && number == 1) content.names = maket::SynthNote::shapeNames();
-    if (engine == maket::playing::VoiceEngine::soundfont && number == 1 && synth.soundfonts() != nullptr) content.names = synth.soundfonts()->soundNames();
+    // The sounds this voice can be told in slot 1 (stage 9c: gathered in soundNames, for "Sounds by Chance" too).
+    if (number == 1) content.names = soundNames (slotOwner.voice);
     if ((engine == maket::playing::VoiceEngine::synth || engine == maket::playing::VoiceEngine::soundfont) && number == 4) content.names = { "lp", "hp", "bp" };
 
     juce::Point<float> head;
@@ -3048,6 +3031,34 @@ void EditionPage::selectionChanged()
 
 // --- Stage 9a: the Edition commands ---------------------------------------------------------
 
+juce::StringArray EditionPage::soundNames (int voiceIndex) const
+{
+    juce::StringArray names;
+    if (document == nullptr || voiceIndex < 0 || voiceIndex >= (int) document->voices.size()) return names;
+    const auto& voice = document->voices[(size_t) voiceIndex];
+    const auto engine = maket::slots::enginesOf (*document)[(size_t) voiceIndex];
+    // The programs seen for this voice: those of this roll, and those the library knows of the project.
+    if (engine == maket::playing::VoiceEngine::conTimbre)
+    {
+        // (Stage 7b: those of its instrument, whatever the voices that play on it are called.)
+        maket::slots::gatherPrograms (*document, voice.playsOn(), names);
+        if (programNames)
+            for (const auto& name : programNames (voice.playsOn())) names.addIfNotAlreadyThere (name);
+        names.sortNatural();
+    }
+    // Stage 8c.2: on VSTi/MIDI, the names of the instrument's list.
+    if (engine == maket::playing::VoiceEngine::midi && projectMidiDestinations)
+    {
+        const auto destinations = projectMidiDestinations();
+        if (const auto found = destinations.find (voice.playsOn()); found != destinations.end())
+            for (const auto& entry : found->second.sounds.list) names.add (entry.first);
+    }
+    // Stage 4g.2: what the synth and the soundfonts can be told.
+    if (engine == maket::playing::VoiceEngine::synth) names = maket::SynthNote::shapeNames();
+    if (engine == maket::playing::VoiceEngine::soundfont && synth.soundfonts() != nullptr) names = synth.soundfonts()->soundNames();
+    return names;
+}
+
 std::set<maket::NoteRef> EditionPage::editionNotes() const
 {
     std::set<maket::NoteRef> notes;
@@ -3083,6 +3094,13 @@ EditionPanel::State EditionPage::editionState() const
     // list is never empty for no reason).
     std::set<int> voices;
     for (const auto& note : notes) voices.insert (note.voice);
+    // Stage 9c: the sounds the first of those voices offers, for "Sounds by Chance".
+    if (! voices.empty())
+    {
+        state.sounds = soundNames (*voices.begin());
+        state.soundsOf = document->voices[(size_t) *voices.begin()].name.trim();
+        if (state.soundsOf.isEmpty()) state.soundsOf = "voice " + juce::String (*voices.begin() + 1);
+    }
     if (voices.empty() && ! document->voices.empty()) voices.insert (0);
     const auto table = plan();
     for (int voice : voices)
@@ -3147,7 +3165,8 @@ juce::String EditionPage::editionSettingsInWords (const juce::String& commandId)
     const maket::slots::Unit* unit = nullptr;
     for (const auto& choice : state.slots)
         if (choice.number == state.slot) unit = &choice.unit;
-    return maket::edition::inWords (*command, maket::edition::memory().valuesOf (*command), unit);
+    const auto texts = maket::edition::memory().textsOf (*command);
+    return maket::edition::inWords (*command, maket::edition::memory().valuesOf (*command), unit, &texts);
 }
 
 void EditionPage::runEdition (const juce::String& commandId)
@@ -3166,6 +3185,7 @@ void EditionPage::runEdition (const juce::String& commandId)
     const juce::String label (command->label);
     const auto notes = editionNotes();
     if (notes.empty()) { tell (label + ": select the notes first. An Edition command changes the selected notes only."); return; }
+    if (command->acts == maket::edition::Command::onNotes) { runEditionOnNotes (*command, notes); return; }
     const auto state = editionState();
     if (state.slot == 0) { tell (label + ": the voice of the selected notes shows no curve slot."); return; }
 
@@ -3242,6 +3262,63 @@ void EditionPage::runEdition (const juce::String& commandId)
     }
     tell (outcome.changed > 0 ? what + ": " + outcome.inWords (slot) + "."
                               : what + ": nothing changed (" + outcome.inWords (slot) + ").");
+    if (onEditionChanged) onEditionChanged();
+}
+
+void EditionPage::runEditionOnNotes (const maket::edition::Command& command, const std::set<maket::NoteRef>& notes)
+{
+    // Stage 9c: a command that changes the notes themselves; no slot is asked.
+    auto tell = [this] (const juce::String& text, bool isProblem = false)
+    {
+        setNotice (text, isProblem);
+        editionPanel.setResult (text, isProblem);
+    };
+    auto& memory = maket::edition::memory();
+    const auto values = memory.valuesOf (command);
+    maket::edition::NotesContext context;
+    context.texts = memory.textsOf (command);
+    context.soundsOf = [this] (int voice) { return soundNames (voice); };
+    const auto table = plan();
+    context.soundKindOf = [this, table] (int voice)
+    {
+        return document != nullptr ? maket::slots::shownSlot (*document, voice, table, 1).kind : juce::String();
+    };
+
+    const juce::String label (command.label);
+    const auto setAs = editionSettingsInWords (command.id);
+    const juce::String what = label + (setAs.isNotEmpty() ? " (" + setAs + ")" : juce::String());
+    auto said = [&what] (const maket::edition::Outcome& outcome)
+    {
+        const auto words = outcome.inWords (0);
+        return outcome.changed > 0 ? what + ": " + words + "."
+                                   : what + ": nothing changed" + (words.isNotEmpty() ? " (" + words + ")." : juce::String ("."));
+    };
+
+    maket::edition::Outcome outcome;
+    if (memory.asNewSnippet && makeSnippetOf)
+    {
+        maket::Roll copy = *document;
+        auto there = notes;
+        outcome = maket::edition::applyToNotes (copy, there, command, values, context);
+        if (outcome.changed == 0) { tell (said (outcome) + " No snippet was made."); return; }
+        const auto trouble = makeSnippetOf (copy, title + " (" + label.toLowerCase() + ")", said (outcome) + " This is the new snippet; \"" + title + "\" is as it was.");
+        if (trouble.isNotEmpty()) tell (trouble, true);
+        else                      tell (said (outcome) + " The result is in a new snippet; this one is as it was.");
+        return;
+    }
+
+    // The notes may change places: a window of one note's slot would be of another note afterwards.
+    if (slotWindow.isOpen()) slotWindow.close();
+    change (what, [&] (maket::Roll& roll, maket::RollSelection& selected)
+    {
+        auto there = notes;
+        outcome = maket::edition::applyToNotes (roll, there, command, values, context);
+        if (outcome.changed == 0) return false;
+        selected.clear();
+        selected.notes = there;
+        return true;
+    });
+    tell (said (outcome));
     if (onEditionChanged) onEditionChanged();
 }
 

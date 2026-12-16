@@ -68,12 +68,13 @@ EditionPanel::EditionPanel()
         choices[i].setWantsKeyboardFocus (false);
         choices[i].onChange = [this, i] { if (! filling) takeField (i); };
         addChildComponent (choices[i]);
-        seedButtons[i].setButtonText ("New");
-        seedButtons[i].setTooltip ("Another seed: another throw of the dice. The same seed gives the same result again");
         seedButtons[i].setWantsKeyboardFocus (false);
         seedButtons[i].onClick = [this, i]
         {
-            fields[i].setText (juce::String (juce::Random::getSystemRandom().nextInt (999999) + 1), false);
+            const auto* command = maket::edition::find (chosen);
+            const bool isText = command != nullptr && i < (int) command->settings.size() && command->settings[(size_t) i].kind == maket::edition::Setting::text;
+            // Beside a seed: another throw of the dice. Above a list of sounds: all that the voice offers, to take names out of.
+            fields[i].setText (isText ? state.sounds.joinIntoString (", ") : juce::String (juce::Random::getSystemRandom().nextInt (999999) + 1), false);
             takeField (i);
         };
         addChildComponent (seedButtons[i]);
@@ -97,6 +98,12 @@ void EditionPanel::fillList()
     list.setSize (width - 10, (int) list.rows.size() * List::rowHeight);
 }
 
+bool EditionPanel::onNotes() const
+{
+    const auto* command = maket::edition::find (chosen);
+    return command != nullptr && command->acts == maket::edition::Command::onNotes;
+}
+
 const EditionPanel::SlotChoice* EditionPanel::slotChoice() const
 {
     for (const auto& s : state.slots)
@@ -115,6 +122,7 @@ void EditionPanel::setState (const State& s)
                          choice.number);
     slotBox.setSelectedId (state.slot, juce::dontSendNotification);
     slotBox.setEnabled (! state.slots.empty());
+    slotBox.setVisible (! onNotes());
     filling = false;
 
     const auto* chosenNow = maket::edition::find (chosen);
@@ -122,7 +130,7 @@ void EditionPanel::setState (const State& s)
     asNewButton.setTooltip (state.canMakeSnippet ? "The snippet that is open stays as it is; the result goes into a new snippet beside it in the library"
                                                  : "A new snippet can be made in a project only: this roll was opened from a file outside any project");
     const auto* choice = slotChoice();
-    applyButton.setEnabled (state.hasRoll && state.notes > 0 && choice != nullptr && choice->holding > 0);
+    applyButton.setEnabled (state.hasRoll && state.notes > 0 && (onNotes() || (choice != nullptr && choice->holding > 0)));
     applyButton.setTooltip ("Applies the chosen command to the selected notes. The same from the Edition menu"
                             + (state.applyKey.isNotEmpty() ? "; again with " + state.applyKey : juce::String()));
     showSettings();
@@ -139,6 +147,7 @@ void EditionPanel::choose (const juce::String& commandId)
     if (other) { result = {}; }
     setState (state);           // (its settings, and what the tick and the button can do for this command)
     list.repaint();
+    resized();                  // (the list may get another height: a command with more settings leaves it less)
     // The chosen row is brought into view.
     for (int r = 0; r < (int) list.rows.size(); ++r)
         if (list.rows[(size_t) r].id == chosen)
@@ -148,7 +157,6 @@ void EditionPanel::choose (const juce::String& commandId)
             else if (top + List::rowHeight > listView.getViewPositionY() + listView.getViewHeight())
                 listView.setViewPosition (0, top + List::rowHeight - listView.getViewHeight());
         }
-    resized();
     repaint();
     if (other && onChanged) onChanged();
 }
@@ -159,6 +167,7 @@ void EditionPanel::showSettings()
     const auto* command = maket::edition::find (chosen);
     numSettings = command != nullptr ? juce::jmin (maxSettings, (int) command->settings.size()) : 0;
     const auto values = command != nullptr ? maket::edition::memory().valuesOf (*command) : maket::edition::Values();
+    const auto texts = command != nullptr ? maket::edition::memory().textsOf (*command) : maket::edition::Texts();
     const auto* choice = slotChoice();
 
     filling = true;
@@ -169,7 +178,23 @@ void EditionPanel::showSettings()
         const bool isBox = used && (setting->kind == Kind::choice || setting->kind == Kind::slot);
         fields[i].setVisible (used && ! isBox);
         choices[i].setVisible (isBox);
-        seedButtons[i].setVisible (used && setting->kind == Kind::seed);
+        seedButtons[i].setVisible (used && (setting->kind == Kind::seed || setting->kind == Kind::text));
+        if (used && setting->kind == Kind::text)
+        {
+            seedButtons[i].setButtonText ("List all");
+            seedButtons[i].setEnabled (! state.sounds.isEmpty());
+            seedButtons[i].setTooltip (state.sounds.isEmpty() ? juce::String ("Select notes of a voice that offers sounds for slot 1")
+                                                              : "Fills in the " + juce::String (state.sounds.size()) + (state.sounds.size() == 1 ? " sound" : " sounds") + " that \"" + state.soundsOf
+                                                                    + "\" offers, to take out those that are not wanted");
+            fields[i].setTooltip ("Names with commas between them: clbat, pizz, pizz cl. A name typed twice comes twice as often. Left empty: all the sounds the voice offers");
+        }
+        else
+        {
+            seedButtons[i].setButtonText ("New");
+            seedButtons[i].setEnabled (true);
+            seedButtons[i].setTooltip ("Another seed: another throw of the dice. The same seed gives the same result again");
+            fields[i].setTooltip ({});
+        }
         fieldLabels[i] = used ? juce::String (setting->label) : juce::String();
         fieldSuffixes[i] = {};
         if (! used) continue;
@@ -213,7 +238,20 @@ void EditionPanel::showSettings()
             case Kind::steps:
             case Kind::count:
             case Kind::seed:
+            case Kind::velocity:
                 fields[i].setText (juce::String (juce::roundToInt (value)), false);
+                break;
+            case Kind::ms:
+                fields[i].setText (plain (value), false);
+                fieldSuffixes[i] = "ms";
+                break;
+            case Kind::cents:
+            case Kind::pitch:
+                fields[i].setText (plain (value), false);
+                fieldSuffixes[i] = "cents";
+                break;
+            case Kind::text:
+                fields[i].setText (texts.count (setting->id) > 0 ? texts.at (setting->id) : juce::String(), false);
                 break;
         }
     }
@@ -227,6 +265,17 @@ void EditionPanel::takeField (int index)
     if (filling || command == nullptr || index < 0 || index >= numSettings) return;
     const auto& setting = command->settings[(size_t) index];
     auto& memory = maket::edition::memory();
+    if (setting.kind == Kind::text)
+    {
+        // Words: kept as typed, the names tidied (one comma and one space between them).
+        const auto typed = maket::edition::namesIn (fields[index].getText()).joinIntoString (", ");
+        const auto texts = memory.textsOf (*command);
+        const bool other = ! (texts.count (setting.id) > 0 && texts.at (setting.id) == typed);
+        if (other) { memory.setText (*command, setting.id, typed); memory.save(); }
+        showSettings();
+        if (other && onChanged) onChanged();
+        return;
+    }
     auto values = memory.valuesOf (*command);
     const double before = values.at (setting.id);
     double value = before;
@@ -241,7 +290,9 @@ void EditionPanel::takeField (int index)
         const bool isNumber = typed.isNotEmpty() && typed.containsOnly ("0123456789.-+") && typed.containsAnyOf ("0123456789");
         const auto* choice = slotChoice();
         if (! isNumber) {}
-        else if (setting.kind == Kind::steps || setting.kind == Kind::count || setting.kind == Kind::seed) value = (double) typed.getIntValue();
+        else if (setting.kind == Kind::steps || setting.kind == Kind::count || setting.kind == Kind::seed || setting.kind == Kind::velocity) value = (double) typed.getIntValue();
+        else if (setting.kind == Kind::ms || setting.kind == Kind::cents) value = std::abs (typed.getDoubleValue());
+        else if (setting.kind == Kind::pitch) value = typed.getDoubleValue();
         else if (setting.kind == Kind::amount) value = typed.getDoubleValue() / 100.0;
         else if (setting.kind == Kind::span)
         {
@@ -286,7 +337,11 @@ void EditionPanel::resized()
     closeButton.setBounds (headerArea.withTrimmedLeft (headerArea.getWidth() - 28).reduced (4, 5));
 
     // Everything under the list has a fixed height; the list takes what is left, and scrolls when that is not enough.
-    const int under = 92 + 30 + numSettings * 30 + (showsCurveB ? 36 : 0) + 30 + 40 + 44 + 64;
+    const bool asksSlot = ! onNotes();
+    int textRows = 0;
+    for (int i = 0; i < numSettings; ++i)
+        if (command != nullptr && command->settings[(size_t) i].kind == maket::edition::Setting::text) ++textRows;
+    const int under = 92 + (asksSlot ? 30 : 0) + (numSettings + textRows) * 30 + (showsCurveB ? 36 : 0) + 30 + 40 + 44 + 64;
     const int listHeight = juce::jlimit (juce::jmin (66, area.getHeight()), juce::jmax (66, (int) list.rows.size() * List::rowHeight + 4), juce::jmax (66, area.getHeight() - under));
     listView.setBounds (area.removeFromTop (listHeight).reduced (4, 0));
     list.setSize (listView.getMaximumVisibleWidth(), (int) list.rows.size() * List::rowHeight);
@@ -294,15 +349,27 @@ void EditionPanel::resized()
     area = area.reduced (10, 0);
     area.removeFromTop (8);
     aboutArea = area.removeFromTop (84);
-    auto row = area.removeFromTop (30).withTrimmedTop (3).withTrimmedBottom (3);
-    slotLabelArea = row.removeFromLeft (58);
-    slotBox.setBounds (row);
+    juce::Rectangle<int> row;
+    slotLabelArea = {};
+    if (asksSlot)
+    {
+        row = area.removeFromTop (30).withTrimmedTop (3).withTrimmedBottom (3);
+        slotLabelArea = row.removeFromLeft (58);
+        slotBox.setBounds (row);
+    }
     for (int i = 0; i < maxSettings; ++i)
     {
         if (i >= numSettings) { settingAreas[i] = {}; continue; }
         row = area.removeFromTop (30).withTrimmedTop (3).withTrimmedBottom (3);
         settingAreas[i] = row;
         if (choices[i].isVisible()) { choices[i].setBounds (row); settingAreas[i] = {}; }      // a choice says itself what it is
+        else if (command->settings[(size_t) i].kind == maket::edition::Setting::text)
+        {
+            // Words: the label with its button on one line, the field over the whole width under it.
+            seedButtons[i].setBounds (row.withTrimmedLeft (row.getWidth() - 64));
+            settingAreas[i] = row.withTrimmedRight (70);
+            fields[i].setBounds (area.removeFromTop (30).withTrimmedTop (1).withTrimmedBottom (5));
+        }
         else
         {
             fields[i].setBounds (row.withTrimmedLeft (86).withWidth (78));
@@ -340,11 +407,16 @@ void EditionPanel::paint (juce::Graphics& g)
 
     g.setColour (Theme::text);
     g.setFont (Theme::font (13.0f));
-    g.drawText ("Slot", slotLabelArea, juce::Justification::centredLeft, true);
+    if (! slotLabelArea.isEmpty()) g.drawText ("Slot", slotLabelArea, juce::Justification::centredLeft, true);
     for (int i = 0; i < numSettings; ++i)
     {
         if (settingAreas[i].isEmpty()) continue;
         g.setColour (Theme::text);
+        if (command->settings[(size_t) i].kind == maket::edition::Setting::text)
+        {
+            g.drawText (fieldLabels[i], settingAreas[i], juce::Justification::centredLeft, true);
+            continue;
+        }
         g.drawText (fieldLabels[i], settingAreas[i].withWidth (84), juce::Justification::centredLeft, true);
         g.setColour (Theme::textMuted);
         g.drawText (fieldSuffixes[i], settingAreas[i].withTrimmedLeft (86 + 78 + 6), juce::Justification::centredLeft, true);
@@ -367,6 +439,7 @@ void EditionPanel::paint (juce::Graphics& g)
     const auto* choice = slotChoice();
     if (! state.hasRoll)                actsOn = "Open a snippet first.";
     else if (state.notes == 0)          actsOn = "Select the notes first: a command changes the selected notes only.";
+    else if (onNotes())                 actsOn = notesWord (state.notes) + " selected.";
     else if (state.slots.empty())       actsOn = notesWord (state.notes) + " selected. Their voice shows no curve slot.";
     else if (choice != nullptr)
         actsOn = notesWord (state.notes) + " selected; " + (choice->holding == 0 ? juce::String ("none holds") : choice->holding == 1 ? juce::String ("1 holds") : juce::String (choice->holding) + " hold")

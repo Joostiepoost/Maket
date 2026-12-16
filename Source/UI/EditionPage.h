@@ -367,6 +367,9 @@ private:
     mutable bool editionStateKnown = false;
     void refreshEditionPanel();
     maket::slots::Unit unitShown (int voice, int number) const;
+    /** Stage 9c: the sounds a voice can be told in slot 1, as its slot window offers them. */
+    juce::StringArray soundNames (int voice) const;
+    void runEditionOnNotes (const maket::edition::Command&, const std::set<maket::NoteRef>& notes);
     // Stage 4e.6: the field for a chord's dynamics, lyrics or annotation.
     ChordField chordField;
     maket::TextRef chordFieldOf;

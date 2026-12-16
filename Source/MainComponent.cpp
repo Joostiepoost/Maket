@@ -689,8 +689,9 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
     {
         const auto& command = maket::edition::commands()[(size_t) (id - cmdEdition)];
         // The item names the settings the command would be applied with.
+        const auto texts = maket::edition::memory().textsOf (command);
         const auto setAs = rollInFront ? editor()->editionSettingsInWords (command.id)
-                                       : maket::edition::inWords (command, maket::edition::memory().valuesOf (command));
+                                       : maket::edition::inWords (command, maket::edition::memory().valuesOf (command), nullptr, &texts);
         info.setInfo (juce::String (command.label) + (setAs.isNotEmpty() ? juce::String::fromUTF8 ("  \xc2\xb7  ") + setAs : juce::String()),
                       juce::String (command.help), "Edition", 0);
         addKey (info, ("edition." + juce::String (command.id)).toRawUTF8());

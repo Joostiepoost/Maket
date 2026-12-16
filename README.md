@@ -98,8 +98,9 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 8c.3 | A curve can go to a dial of the plugin itself: picked from the plugin's list, or learnt by turning the dial in the plugin's window | tested 15 Dec |
 | 8e | The closing test of step 8: a plugin plays quarter tones and a glide with two controller curves; a project to do it with; an instrument keeps its channel while it has no port | tested by Joost on 15 Dec: **step 8 is closed** |
 | 9a | Step 9, edition. 9a: the Edition menu and the Edition panel beside the roll; a command is chosen, set and applied to the selected notes, with one undo, a key of its own if wanted, and its result as a new snippet if wanted; the first seven commands, on a curve in a slot: reverse the values, reverse the spacing, play the curve backwards, turn upside down, rotate the values, rotate the spacing, scale the values | tested by Joost on 15 Dec |
-| 9b | Ten more Edition commands: shuffle the values, shuffle the spacing, repeat the curve, repeat in rising steps, thin the curve; keep a curve as Curve B, join with it, morph towards it; copy or move a curve to another slot. A seed for chance. A button for the Edition panel in the tab row. No word of ScAst in the interface | built 15 Dec |
-| 9 | Edition: editing commands and scripting. Then 9c commands on notes, 9d stretch, warp, transpose, offset and length, 9e the missing bach messages and Trajet's curve tools, 9f saved commands, 9g scripts, 9h the closing test | under way |
+| 9b | Ten more Edition commands: shuffle the values, shuffle the spacing, repeat the curve, repeat in rising steps, thin the curve; keep a curve as Curve B, join with it, morph towards it; copy or move a curve to another slot. A seed for chance. A button for the Edition panel in the tab row. No word of ScAst in the interface | tested by Joost on 16 Dec |
+| 9c | Commands on notes: play the notes backwards, mirror the pitches, notes to one gliding note, vary by chance. Sounds by chance in slot 1. The choice "the bends travel with the values" for Reverse, Rotate and Shuffle the Values | built 16 Dec |
+| 9 | Edition: editing commands and scripting. Then 9d stretch, warp, transpose, offset and length, 9e the missing bach messages and Trajet's curve tools, 9f saved commands, 9g scripts, 9h the closing test | under way |
 | 10 | Interchange: MIDI files, OpenMusic instances, SPEAR, then the bach shelf | laid out; Joost's words of 15 Dec |
 | 11 | Quantize, musical time and MusicXML export: quantizer, engraved preview; bach.score items turned into rolls | laid out; Joost's words of 15 Dec |
 | 12 | BPF snippets: curve editor, curves on the surface, baking into slots | |
@@ -2735,6 +2736,44 @@ So "Reverse the Spacing" and "Rotate the Spacing" are Maket's own: the patch has
 3. The checklist "Stage 9b" in the Claude doc "Maket — step 9: edition, sign-off checklists".
 
 Tried here on the virtual screen: the new button in the tab row showing and hiding the panel; the list of seventeen commands, which scrolls; "Shuffle the Values" with seed 1 and "Repeat the Curve" twice, each seen in the slot window; "Keep as Curve B" and the line that says what it holds; "Join with Curve B" on another note; "Copy to Another Slot" before and after a slot is chosen. In code: everything in section 44. Not tried here: the "New" button's result, the keys page, the Mac's menu bar, voices on conTimbre and VSTi/MIDI.
+
+### After the test of 9b (16 Dec)
+
+Joost: all checks passed (488 on his Mac), every row OK. His words on the open points: Curve B in the place of the editors A and B is OK; "Play the Curve Backwards" keeps Maket's way (the exact mirror); Thin's tolerance and the drawing on the button are OK; for the commands on values he also wants **the option of travelling bends**; and `RANDOM_SLOTS` **should be built**: "an important function to mimic improvisation; it should not write a number but a random sound's name from the available programs in that voice in slot 1 of every selected note". Both are in stage 9c.
+
+## Using stage 9c: commands on notes, sounds by chance, bends that travel
+
+**Changed in what 9a and 9b built.** "Reverse the Values", "Rotate the Values" and "Shuffle the Values" have a choice now: *the bends stay with their lines* (as they were, and still the standard way) or *the bends travel with the values*. With the second, every value moves together with the bend of the line that leads to it, which is exactly what the patch's `REV_X`, `ROT_X` and `SCRM_X` give. The panel's list scrolls to the chosen command also when its settings take more room.
+
+**Commands on notes** stand under a new heading, "Notes". They change the notes themselves, so the panel asks for no slot. As before: they act on the selected notes (or the notes of a selected voice), a locked note is left as it is, one undo takes the command back, and "As a new snippet" puts the result beside the snippet that is open.
+
+| Command | What it does | Its settings | In the patch |
+|---|---|---|---|
+| Play the Notes Backwards | The note that ended last begins first: every note begins as long before the end of the span as it used to end after its start. The glide of a note and the curves in its slots are turned round with it. A chord whose notes differ in length comes apart | Turned *within the span of the selected notes* (standard) or *within the whole roll*; *the markers stay* (standard) or *the markers in that span turn along* | `RETROGRADE`, which always turns the whole roll with its markers |
+| Mirror the Pitches | Every pitch as far on the other side of an axis; a glide is mirrored with its note | *Around the pitch typed below* (in cents; 6000 is middle C), *around the first selected note*, or *around the middle of the selected notes* | `INVERSION_LIGHT`, around a typed pitch |
+| Notes to One Gliding Note | The selected notes of a voice become one note: it begins as the first (its pitch, velocity and slots) and glides in straight lines, reaching every next pitch where that note began | *It ends where the last note ended*, holding the last pitch (standard), or *where the last note began* | "cents2bps" (`NOTES2BREAKPOINTS`), which ends at the last note's start and puts the new note an octave lower |
+| Vary by Chance | Starts, pitches, lengths and velocities each moved by chance, by at most the amount given | Four amounts (ms, cents, ms, velocity; 0 leaves that one alone) and a seed | "randomize parameters", with its four switches and numbers |
+
+Some things to know. In "Notes to One Gliding Note" a note that begins together with one already taken (the second note of a chord) is left as it is, a glide that a note had of its own is not carried over, and the patch's octave is not copied: tell me if it was meant. In "Vary by Chance" the notes of a chord keep one start; every note has its own throw for pitch, length and velocity; pitches move by whole cents, so they leave the tone grid ("Snap pitches" brings them back). What one amount gives does not depend on the others: with the same seed the velocities come out the same whether or not the pitches are varied too.
+
+**Sounds by Chance** (heading "Sounds") is what `RANDOM_SLOTS` ("random articulations") becomes. Every selected note gets a sound's name in slot 1, drawn by chance.
+
+- **From which sounds.** The field "From these sounds" takes names with commas between them: `clbat, pizz, pizz cl, pizzBartok`. A name of two words stays one name. A name typed twice comes twice as often. Left empty, the sounds are drawn from all that the note's voice offers: the same list the slot window of slot 1 offers (on conTimbre the programs seen in the project for that instrument, on VSTi/MIDI the instrument's list of sounds, on the synth its ten sounds, on a soundfont its presets). The button **List all** fills the field with that list, to take out what is not wanted.
+- **Repeats.** *A sound may come twice in a row* (standard), or *never the same sound twice in a row*.
+- **Seed.** The same seed gives the same row of sounds again; "New" throws again.
+- The notes are gone through in time, voice by voice. With several voices selected and nothing typed, each voice draws from its own sounds; notes of a voice that offers none are left alone, and the notice says so.
+
+In the patch the list of names was typed into a slot editor and the whole edit roll got them; here the list is typed in the panel (and kept for next time), and the selected notes get them.
+
+**Where the rest of the patch's menu goes.** "rotate" (`cage.rot`), "apply vel env", "apply tempo env", "transpose", "frequency shift" and "rubato repetitions" are cage functions and come in 9d; "chords 2 single notes" (bach's `explodechords`) comes with the missing bach messages in 9e; "dyn2vel" and "dyn2mod selection" are in Maket since step 4.
+
+### Testing stage 9c
+
+1. `git pull`, then `./build.sh` and `./build.sh tests`; the tests should end with "All 498 checks passed"; please push the report. Section 45 is new.
+2. The test run leaves a project to try the commands in: `Temp/written by Maket/Edition test of 9c by Maket/Edition project of 9c by Maket`, with the snippet "Edition test of 9c". Its voice "line" has C4 at 0 s, D4 at 1 s with a glide, E4 at 2.5 s with a curve in slot 2, a chord of a short and a long note at 3.5 s and a locked note at 5 s, with markers at 0.2, 1.8 and 2.9 s. Its voice "sounds" has 24 short notes, on Maket's own synth, so that "Sounds by Chance" can be heard at once.
+3. The checklist "Stage 9c" in the Claude doc "Maket — step 9: edition, sign-off checklists".
+
+Tried here on the virtual screen, in that project: the two new headings in the list; "Sounds by Chance" with "List all" (the synth's ten sounds filled in) and Apply on everything (29 notes changed, the locked one left, the names showing behind the notes); "Play the Notes Backwards" on everything; "Notes to One Gliding Note" on the voice "line"; "Vary by Chance" on the voice "sounds" with amounts typed in three fields; "Mirror the Pitches" around the middle of the selected notes; undo after each. In code: everything in section 45, among it the bends that travel. Not tried here: the sound of any of it, the Mac's menu bar, a conTimbre or VSTi/MIDI voice (their lists of sounds come through the same code as the slot window's), the markers turning along on screen, "As a new snippet" with a command on notes.
 
 ## The repository
 

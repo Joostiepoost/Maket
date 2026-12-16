@@ -6,6 +6,9 @@
 // Stage 9b: the other commands on a curve (shuffle, repeat, thin), two
 // curves together (a kept "Curve B": join, morph), a curve copied or moved
 // to another slot, and a seed for the commands that use chance.
+// Stage 9c: the commands on notes (backwards, mirrored pitches, notes to one
+// gliding note, varied by chance), sounds by chance in slot 1, and the
+// choice to let the bends travel with the values.
 //
 // A command is declared once, in commands(): its name, the group it stands
 // under and its settings. The menu "Edition", the Edition panel, the keys
@@ -13,8 +16,9 @@
 // is one more entry there, and its case in applyTo().
 //
 // A command on slot content acts on ONE slot of the notes it is given, and
-// only on notes that hold a curve there. A note that is locked is left as it
-// is. What was done is told in an Outcome.
+// only on notes that hold a curve there. A command on notes (stage 9c) needs
+// no slot: it changes the notes themselves. A note that is locked is left as
+// it is. What was done is told in an Outcome.
 //
 // The settings a command was last used with are kept in a small file,
 //
@@ -32,6 +36,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <functional>
 #include <map>
 #include <set>
 #include <vector>
@@ -55,7 +60,13 @@ struct Setting
         amount,     // a part, kept as 0 to 1, shown as a percentage
         seed,       // a whole number from 0: what a command with chance starts from
         slot,       // another curve slot of the same notes, by its number (0: none chosen yet)
-        choice      // one of a few, by its place in `choices`
+        choice,     // one of a few, by its place in `choices`
+        // Stage 9c:
+        ms,         // a stretch of time in ms, from 0
+        cents,      // a stretch of pitch in cents, from 0
+        velocity,   // a stretch of velocity, 0 to 127
+        pitch,      // a pitch in midicents (6000: middle C)
+        text        // words: kept beside the numbers (see Texts); `standard` is not used
     };
 
     const char* id;
@@ -75,6 +86,9 @@ struct Command
     /** What it needs besides the curve of the note: nothing, Curve B, or only to read (it changes no note). */
     enum Needs { nothing, curveB, readsOnly };
     Needs needs = nothing;
+    /** Stage 9c: what it changes: the curve in one slot of the notes, or the notes themselves (no slot is asked). */
+    enum Acts { onCurve, onNotes };
+    Acts acts = onCurve;
 };
 
 /** Every command, in the order of the menu and the panel. */
@@ -83,13 +97,15 @@ const Command* find (const juce::String& id);
 
 /** The settings of a command by their ids. */
 using Values = std::map<juce::String, double>;
+/** Stage 9c: the settings that are words, by their ids. */
+using Texts = std::map<juce::String, juce::String>;
 /** A command's settings as they are when it was never set. */
 Values standardValues (const Command&);
 /** `given`, with what it does not name at its standard value and every value made one the setting can have. */
 Values complete (const Command&, const Values& given);
 /** The settings in a few words, for a menu item or a notice: "2 steps", "to 20 … 100", "" when there are none.
     Heights are told in `unit` (as a percentage of the slot's range when it is not given). */
-juce::String inWords (const Command&, const Values&, const slots::Unit* unit = nullptr);
+juce::String inWords (const Command&, const Values&, const slots::Unit* unit = nullptr, const Texts* texts = nullptr);
 
 using Row = std::vector<curves::Point>;
 
@@ -97,7 +113,7 @@ using Row = std::vector<curves::Point>;
 
 /** The values change places, the last first; every point keeps its time and the bend of the line that leads to it
     (Joost's own script "y-axis retrograde"). */
-Row reverseValues (Row);
+Row reverseValues (Row, bool bendsTravel = false);
 /** The distances between the points change places, the last first; the values stay in their order. The first and
     the last point stay where they are. */
 Row reverseSpacing (Row);
@@ -108,7 +124,7 @@ Row retrograde (const Row&, double low, double high);
 Row invert (Row, double low, double high);
 /** Every value moves `steps` points earlier, those at the front going round to the end (negative: later). Times
     and bends stay. */
-Row rotateValues (Row, int steps);
+Row rotateValues (Row, int steps, bool bendsTravel = false);
 /** The distances between the points move `steps` places earlier, going round. The values stay in their order. */
 Row rotateSpacing (Row, int steps);
 /** What lies at `fromLow` goes to `toLow`, what lies at `fromHigh` to `toHigh`, everything else in proportion.
@@ -121,7 +137,7 @@ Row scale (Row, double fromLow, double fromHigh, double toLow, double toHigh, bo
 /** The numbers 0 to count-1 in an order that depends on the seed alone: the same on every machine. */
 std::vector<int> shuffled (int count, juce::int64 seed);
 /** The values in the order `shuffled` gives; times and bends stay. */
-Row shuffleValues (Row, juce::int64 seed);
+Row shuffleValues (Row, juce::int64 seed, bool bendsTravel = false);
 /** The distances between the points in the order `shuffled` gives; the values stay in their order. */
 Row shuffleSpacing (Row, juce::int64 seed);
 /** The curve `times` times in a row, squeezed into the stretch from `low` to `high` across. With `rise` every
@@ -151,6 +167,29 @@ struct Extra
     int order = 0;          // the note's place among those the command is applied to (so that chance differs from note to note)
 };
 
+// --- Stage 9c ---
+//
+// With `bendsTravel` (Joost, 16 Dec 2026) reverseValues, rotateValues and shuffleValues move every value TOGETHER
+// with the bend of the line that leads to it, as the patch's REV_X, ROT_X and SCRM_X do; without it the bends stay
+// with their lines, as tested in 9a and 9b.
+
+/** The names in what was typed, with commas (or line ends) between them: "clbat, pizz cl" is two names. */
+juce::StringArray namesIn (const juce::String& typed);
+
+/** A note's glide backwards: it begins where it ended (the note's own pitch moves there), every point is mirrored
+    in time, and every line keeps its bend as it is heard backwards. True when anything changed. */
+bool retrogradeGlide (Note&);
+
+/** What a command on notes may need besides the roll. */
+struct NotesContext
+{
+    Texts texts;
+    /** The sounds a voice offers for slot 1 (as its slot window offers them). */
+    std::function<juce::StringArray (int voice)> soundsOf;
+    /** The kind of slot 1 in that voice ("text" mostly; "" when the voice shows no slot 1). */
+    std::function<juce::String (int voice)> soundKindOf;
+};
+
 /** The command on one curve that lies in `frame`. (Not for the commands that go from slot to slot, nor for one
     that only reads.) */
 Row applyTo (const Command&, const Values&, const Row&, const curves::Frame&, const Extra& = {});
@@ -164,14 +203,23 @@ struct Outcome
     int without = 0;        // notes that hold no curve in that slot
     int locked = 0;         // notes left alone because they are locked
 
+    // Stage 9c, for the commands on notes:
+    int removed = 0;        // notes that went into another (notes to one gliding note)
+    int markers = 0;        // markers that moved along
+    juce::StringArray remarks;      // what else is worth telling, each a part of a sentence
+
     int asked() const       { return changed + same + without + locked; }
-    /** "3 notes changed; 1 holds no curve in slot 2; 1 is locked". */
+    /** "3 notes changed; 1 holds no curve in slot 2; 1 is locked". With slot 0 (a command on notes) no slot is named. */
     juce::String inWords (int slot) const;
 };
 
 /** Applies a command to slot `slot` of those notes. For a command from slot to slot the curve goes to the slot
     its setting "to" names (which must be another curve slot of the roll: nothing is done otherwise). */
 Outcome apply (Roll&, const std::set<NoteRef>& notes, int slot, const Command&, const Values&, const Extra& = {});
+
+/** Stage 9c: a command on notes. `notes` are the selected notes; when the command returns they are where those
+    notes are now (chords may have changed places, and notes may be gone). */
+Outcome applyToNotes (Roll&, std::set<NoteRef>& notes, const Command&, const Values&, const NotesContext& = {});
 
 /** How many of those notes hold a curve in that slot. */
 int holding (const Roll&, const std::set<NoteRef>& notes, int slot);
@@ -193,6 +241,9 @@ public:
     /** The settings a command was last used with (complete; its standard ones when it was never set). */
     Values valuesOf (const Command&) const;
     void setValues (const Command&, const Values&);
+    /** Stage 9c: the settings that are words. */
+    Texts textsOf (const Command&) const;
+    void setText (const Command&, const juce::String& settingId, const juce::String& text);
 
     /** The command used or chosen last ("" at first). */
     juce::String last;
@@ -209,6 +260,7 @@ public:
 private:
     juce::File file;
     std::map<juce::String, Values> kept;
+    std::map<juce::String, Texts> keptTexts;
 };
 
 /** The one memory of the running app (read when first asked for). */

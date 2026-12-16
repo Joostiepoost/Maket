@@ -2,6 +2,9 @@
 // Edition commands (Model/Edition), with the settings of the chosen one and
 // the button that applies it to what is selected. Stage 9b: a seed with a
 // button for a new one, another slot to go to, and what Curve B holds.
+// Stage 9c: commands on notes (no slot is asked), up to five settings, and a
+// list of sounds typed as words, with a button that fills in all the sounds
+// the voice offers.
 //
 // The panel knows nothing of the roll. The page that owns it tells it what
 // is selected (State) and is told when Apply is pressed; the command's
@@ -41,6 +44,9 @@ public:
         int slot = 0;                       // the one the command would act on
         bool canMakeSnippet = false;        // the roll is a snippet of a project
         juce::String applyKey;              // the key of "again", as shown
+        // Stage 9c: the sounds the voice of the selected notes offers for slot 1 (of the first voice, when several).
+        juce::StringArray sounds;
+        juce::String soundsOf;              // that voice's name
     };
     void setState (const State&);
 
@@ -82,6 +88,8 @@ private:
     void showSettings();
     void takeField (int index);
     const SlotChoice* slotChoice() const;
+    /** Stage 9c: the chosen command changes notes themselves and asks for no slot. */
+    bool onNotes() const;
 
     juce::String chosen;
     State state;
@@ -93,10 +101,10 @@ private:
     juce::TextButton closeButton { "x" }, applyButton { "Apply" };
     juce::ComboBox slotBox;
     juce::ToggleButton asNewButton { "As a new snippet" };
-    static constexpr int maxSettings = 3;
+    static constexpr int maxSettings = 5;
     juce::TextEditor fields[maxSettings];
     juce::ComboBox choices[maxSettings];
-    juce::TextButton seedButtons[maxSettings];          // "New", beside a seed
+    juce::TextButton seedButtons[maxSettings];          // "New", beside a seed; "List all", above a list of sounds
     juce::String fieldLabels[maxSettings], fieldSuffixes[maxSettings];
     int numSettings = 0;
     juce::Rectangle<int> headerArea, aboutArea, slotLabelArea, settingAreas[maxSettings], curveBArea, actsOnArea, resultArea;
