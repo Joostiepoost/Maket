@@ -331,6 +331,8 @@ public:
     /** Stage 9c: the settings that are words. */
     Texts textsOf (const Command&) const;
     void setText (const Command&, const juce::String& settingId, const juce::String& text);
+    /** Stage 9f.2: words kept with a command under a key of their own (the settings of a script: "@script@name"). */
+    juce::String extraOf (const Command&, const juce::String& key) const;
 
     /** The command used or chosen last ("" at first). */
     juce::String last;

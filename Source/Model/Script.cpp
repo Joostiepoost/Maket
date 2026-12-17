@@ -1,11 +1,13 @@
 // Script.cpp — see Script.h.
 
 #include "Script.h"
+#include "VoiceEdit.h"
 #include "../Formats/LlllText.h"
 
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <regex>
 
 namespace maket::script
 {
@@ -15,6 +17,7 @@ namespace maket::script
 namespace
 {
     constexpr int flagMark = 1 << 22;       // lives only inside apply()
+    constexpr int flagRest = 1 << 25;       // lives only inside Engine::command(): the notes a script holds beside those it hands to a command (22 and 23 are the Edition commands' own marks)
 
     bool isFree (const Voice& voice, const Chord& chord, const Note& note)
     {
@@ -32,7 +35,17 @@ namespace
 
     slots::Unit unitFor (const Roll& roll, const Reading& reading, int voice, int slot)
     {
+        if (reading.frozen)
+            if (const auto found = reading.keptUnits.find ({ voice, slot }); found != reading.keptUnits.end()) return found->second;
         return reading.unitOf ? reading.unitOf (voice, slot) : slots::unitOf (roll, voice, reading.plan, slot);
+    }
+
+    /** The slot the roll keeps its dynamics in (0: none). */
+    int dynamicsSlot (const Roll& roll)
+    {
+        for (const auto& info : roll.slotInfo)
+            if (info.type == "dynamics") return info.number;
+        return 0;
     }
 
     juce::String kindOf (const Roll& roll, int slot)
@@ -117,6 +130,36 @@ namespace
     }
 }
 
+void Reading::freeze (const Roll& roll)
+{
+    keptSounds.clear();
+    keptSoundKinds.clear();
+    keptUnits.clear();
+    for (int v = 0; v < (int) roll.voices.size(); ++v)
+    {
+        keptSounds.push_back (soundsOf ? soundsOf (v) : juce::StringArray());
+        keptSoundKinds.push_back (soundKindOf ? soundKindOf (v) : juce::String ("text"));
+        for (int slot = 1; slot <= 30; ++slot)
+            keptUnits[{ v, slot }] = unitOf ? unitOf (v, slot) : slots::unitOf (roll, v, plan, slot);
+    }
+    soundsOf = nullptr;
+    soundKindOf = nullptr;
+    unitOf = nullptr;
+    frozen = true;
+}
+
+juce::StringArray Reading::sounds (int voice) const
+{
+    if (frozen) return voice >= 0 && voice < (int) keptSounds.size() ? keptSounds[(size_t) voice] : juce::StringArray();
+    return soundsOf ? soundsOf (voice) : juce::StringArray();
+}
+
+juce::String Reading::soundKind (int voice) const
+{
+    if (frozen) return voice >= 0 && voice < (int) keptSoundKinds.size() ? keptSoundKinds[(size_t) voice] : juce::String ("text");
+    return soundKindOf ? soundKindOf (voice) : juce::String ("text");
+}
+
 std::vector<NoteRef> given (const Roll& roll, const std::set<NoteRef>& notes, int* locked)
 {
     std::vector<NoteRef> all;
@@ -180,8 +223,7 @@ juce::String inputOf (const Roll& roll, const std::set<NoteRef>& notes, const Re
         one->setProperty ("instrument", voice.playsOn());
         one->setProperty ("engine", v < (int) engines.size() ? slots::engineLabel (engines[(size_t) v]) : juce::String());
         juce::Array<juce::var> sounds;
-        if (reading.soundsOf)
-            for (const auto& name : reading.soundsOf (v)) sounds.add (name);
+        for (const auto& name : reading.sounds (v)) sounds.add (name);
         one->setProperty ("sounds", juce::var (sounds));
         auto* shown = new juce::DynamicObject();
         for (const auto& slot : slots::shownSlots (roll, v, reading.plan))
@@ -218,6 +260,20 @@ juce::String inputOf (const Roll& roll, const std::set<NoteRef>& notes, const Re
     for (const auto& p : reading.curveB) curveB.add (triple (p.x, p.y, p.slope));
     about->setProperty ("curveB", juce::var (curveB));
     root->setProperty ("roll", juce::var (about));
+
+    // Stage 9f.2: what was copied last, for `clipboard()`.
+    juce::Array<juce::var> copied;
+    for (const auto& c : reading.clipboard)
+    {
+        auto* one = new juce::DynamicObject();
+        one->setProperty ("voice", c.voice);
+        one->setProperty ("onset", c.onset);
+        one->setProperty ("mc", c.mc);
+        one->setProperty ("dur", c.dur);
+        one->setProperty ("vel", c.vel);
+        copied.add (juce::var (one));
+    }
+    root->setProperty ("clipboard", juce::var (copied));
 
     return juce::JSON::toString (whole, true);
 }
@@ -266,37 +322,361 @@ function mapNotes(f) {
 }
 
 function __isNote(x) { return !!x && typeof x === "object" && !Array.isArray(x) && (("mc" in x) || ("id" in x)); }
-function __result(r) {
-  if (r === undefined || r === null) return "";
-  var list;
-  if (__isNote(r)) list = [r];
-  else if (Array.isArray(r)) list = r;
-  else if (typeof r === "object" && Array.isArray(r.notes)) list = r.notes;
-  else throw new Error("the script returned " + (typeof r === "object" ? "something that is no list of notes" : "a " + typeof r) + ". Return the notes (a list like the one notes() gives), or nothing");
-  for (var i = 0; i < list.length; i++)
-    if (!__isNote(list[i])) throw new Error("entry " + (i + 1) + " of what the script returned is not a note. A note is written { onset, mc, dur, vel }");
-  return JSON.stringify(list);
+function __isVoice(x) { return !!x && typeof x === "object" && !Array.isArray(x) && Array.isArray(x.notes); }
+// What a script may return, as Mikrolab reads it: notes, a voice (what chordSeq gives), voices, or midicents.
+// Gives { notes, parts }: the notes in one list; those of a returned voice carry `part`, its number in `parts`.
+function __normal(r) {
+  if (r === undefined || r === null) return null;
+  var voices = null, list = null, i;
+  if (typeof r === "object" && !Array.isArray(r) && Array.isArray(r.voices)) voices = r.voices;
+  else if (__isVoice(r)) voices = [r];
+  else if (__isNote(r)) list = [r];
+  else if (typeof r === "number") voices = [chordSeq({ mc: [r] })];
+  else if (Array.isArray(r)) {
+    if (r.length === 0) list = [];
+    else if (r.every(__isVoice)) voices = r;
+    else if (r.every(__isNote)) list = r;
+    else if (r.every(function (x) { return typeof x === "number" || Array.isArray(x); })) voices = [chordSeq({ mc: r })];
+    else {
+      for (i = 0; i < r.length; i++)
+        if (!__isNote(r[i]) && !__isVoice(r[i])) throw new Error("entry " + (i + 1) + " of what the script returned is not a note. A note is written { onset, mc, dur, vel }");
+      throw new Error("the script returned notes and voices mixed. Return a list of notes, or a list of voices");
+    }
+  }
+  else throw new Error("the script returned " + (typeof r === "object" ? "something that is no list of notes" : "a " + typeof r) + ". Return the notes (a list like the one notes() gives), a voice (what chordSeq gives), or nothing");
+  var out = [], parts = [], used = false;
+  function take(n, k) {
+    if (!__isNote(n)) throw new Error("a voice the script returned holds something that is not a note. A note is written { onset, mc, dur, vel }");
+    var c = Object.assign({}, n);
+    if (k >= 0 && c.voice === undefined && c.id === undefined) { c.part = k; used = true; }
+    if (c.dyn !== undefined) { var env = __parseDyn(c.dyn); c.dyn = env ? __dynText(env) : ""; }
+    out.push(c);
+  }
+  if (voices) voices.forEach(function (v) {
+    var k = parts.length;
+    parts.push({ name: typeof v.name === "string" ? v.name : "", clef: typeof v.clef === "string" ? v.clef : "", instrument: typeof v.instrument === "string" ? v.instrument : "" });
+    v.notes.forEach(function (n) { take(n, k); });
+  });
+  else list.forEach(function (n) { take(n, -1); });
+  return { notes: out, parts: used ? parts : [] };
 }
 
-// Where an error says it happened: the lines of a script are counted from where its text begins.
-function __place(e) {
-  var stack = String((e && e.stack) || ""), m = /:(\d+)(?::\d+)?\)?\s*$/m.exec(stack);
-  return { line: (e && typeof e.lineNumber === "number") ? e.lineNumber : 0, stackLine: m ? parseInt(m[1], 10) : 0, stack: stack };
+// Where an error says it happened: the lines of a script are counted from where its text begins. A script's own
+// frames carry the file name the engine gives to text made into a function; what Maket adds carries none.
+function __firstLine(stack, file) {
+  var lines = String(stack || "").split("\n");
+  for (var i = 0; i < lines.length; i++) {
+    var m = /\(([^():]*):(\d+)(?::\d+)?\)\s*$/.exec(lines[i]);
+    if (m && (file === null || m[1] === file)) return { file: m[1], line: parseInt(m[2], 10) };
+  }
+  return { file: "", line: 0 };
 }
-var __probeRun = (function () { try { new Function("throw new Error('probe')")(); } catch (e) { return __place(e); } return { line: 0, stackLine: 0, stack: "" }; })();
-var __probeRead = (function () { try { new Function("\n\n@"); } catch (e) { return __place(e); } return { line: 0, stackLine: 0, stack: "" }; })();
+var __probeRun = (function () { try { new Function("throw new Error('probe')")(); } catch (e) { return __firstLine(e && e.stack, null); } return { file: "", line: 0 }; })();
+var __probeRead = (function () { try { new Function("\n\n@"); } catch (e) { return (e && typeof e.lineNumber === "number") ? e.lineNumber : 0; } return 0; })();
 function __failed(e, reading) {
-  var p = __place(e), line = 0;
-  if (reading) line = p.line > 0 && __probeRead.line > 0 ? p.line - (__probeRead.line - 3) : 0;
-  else line = p.stackLine > 0 && __probeRun.stackLine > 0 ? p.stackLine - (__probeRun.stackLine - 1) : 0;
-  return JSON.stringify({ ok: false, error: String(e && e.message !== undefined ? e.message : e), name: String((e && e.name) || ""), line: line, reading: !!reading, stack: p.stack });
+  var line = 0, stack = String((e && e.stack) || "");
+  if (reading) { var l = (e && typeof e.lineNumber === "number") ? e.lineNumber : 0; line = l > 0 && __probeRead > 0 ? l - (__probeRead - 3) : 0; }
+  else { var p = __firstLine(stack, __probeRun.file); line = p.line > 0 && __probeRun.line > 0 ? p.line - (__probeRun.line - 1) : 0; }
+  return JSON.stringify({ ok: false, error: String(e && e.message !== undefined ? e.message : e), name: String((e && e.name) || ""), line: line, reading: !!reading, stack: stack });
 }
 function __run(source, isExpression) {
-  var f, r;
+  var f, r, n;
   try { f = new Function(source); } catch (e) { return __failed(e, true); }
-  try { r = f(); return JSON.stringify(isExpression ? { ok: true, value: __fmt(r) } : { ok: true, result: __result(r) }); }
-  catch (e) { return __failed(e, false); }
+  try { r = f(); } catch (e) { return __failed(e, false); }
+  try {
+    if (isExpression) return JSON.stringify({ ok: true, value: __fmt(r) });
+    if (r === undefined) r = __outValue;
+    n = __normal(r);
+    return JSON.stringify(n === null ? { ok: true, result: "", parts: "" } : { ok: true, result: JSON.stringify(n.notes), parts: n.parts.length ? JSON.stringify(n.parts) : "" });
+  } catch (e) { return JSON.stringify({ ok: false, error: String(e && e.message !== undefined ? e.message : e), name: String((e && e.name) || ""), line: 0, reading: false, stack: "" }); }
 }
+
+// Stage 9f.2: Edition commands on the notes the script holds; a value the panel shows a field for.
+function __held(list) { return list === undefined ? "" : JSON.stringify(__normal(list).notes); }
+function __after(answer) {
+  var o = JSON.parse(answer);
+  if (o.error) throw new Error(o.error);
+  __in.notes = o.input.notes;
+  roll.length = o.input.roll.length;
+  roll.selection = o.input.roll.selection;
+  roll.markers = o.input.roll.markers;
+  // (What comes back is what the command worked on; notes() gives everything the script holds.)
+  var all = notes();
+  return Array.isArray(o.worked) ? o.worked.map(function (i) { return all[i]; }) : all;
+}
+function edition(name, settings, list) {
+  if (Array.isArray(settings) && list === undefined) { list = settings; settings = {}; }
+  return __after(__maket.edition(String(name), JSON.stringify(settings || {}), __held(list)));
+}
+function preset(a, b, list) {
+  if (typeof b !== "string") { list = b; b = a; a = ""; }
+  return __after(__maket.preset(String(a), String(b), __held(list)));
+}
+function setting(name, standard) {
+  var kept = __in.settings;
+  if (kept && Object.prototype.hasOwnProperty.call(kept, name)) {
+    if (typeof standard === "number") { var x = parseFloat(String(kept[name]).replace(",", ".")); return isFinite(x) ? x : standard; }
+    return String(kept[name]);
+  }
+  return standard;
+}
+var __outValue;
+function out(x) { __outValue = x; return x; }
+)JS";
+
+    /** Mikrolab's functions (see Script.h for where they come from and what differs). */
+    const char* mikrolab = R"JS(
+var __isArr = Array.isArray;
+function __deep(x, f) { return __isArr(x) ? x.map(function (y) { return __deep(y, f); }) : f(x); }
+function __flatNums(x) { return (__isArr(x) ? x.flat(Infinity) : [x]).filter(function (v) { return typeof v === "number" && isFinite(v); }); }
+function __lastOr(list, i, def) {
+  if (!__isArr(list)) return list === undefined || list === null ? def : list;
+  if (!list.length) return def;
+  return list[Math.min(i, list.length - 1)];
+}
+function __a4() { var p = (typeof roll === "object" && roll) ? roll.standardPitch : 0; return typeof p === "number" && p > 0 ? p : 440; }
+function __mcToF1(m) { return __a4() * Math.pow(2, (m - 6900) / 1200); }
+function __fToMc1(f) { return 6900 + 1200 * Math.log2(f / __a4()); }
+var __PCN = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+function __r2(x) { return Math.round(x * 100) / 100; }
+function __r3(x) { return Math.round(x * 1000) / 1000; }
+
+// Dynamics: levels 0..11 = ppppp..fffff; an envelope is [[pos 0..1, level], ...].
+var __DYN = ["ppppp", "pppp", "ppp", "pp", "p", "mp", "mf", "f", "ff", "fff", "ffff", "fffff"];
+function __clampL(l) { return Math.max(0, Math.min(11, l)); }
+function levelToVel(l) { return Math.round(4 + (__clampL(l) * 123) / 11); }
+function velToLevel(v) { return __clampL(((Number(v) - 4) * 11) / 123); }
+function dynLevel(x) {
+  if (typeof x === "number" && isFinite(x)) return __clampL(x);
+  var i = __DYN.indexOf(String(x).trim().toLowerCase());
+  if (i < 0) throw new Error('unknown dynamic "' + x + '". Use ppppp, pppp, ppp, pp, p, mp, mf, f, ff, fff, ffff or fffff');
+  return i;
+}
+function dynName(l) { return __DYN[Math.round(__clampL(l))]; }
+function __parseDyn(x) {
+  if (x === undefined || x === null || x === "") return undefined;
+  if (typeof x === "number") return [[0, dynLevel(x)]];
+  if (typeof x === "string") {
+    var parts = x.split(/[<>\s,]+/).filter(Boolean).map(dynLevel);
+    if (!parts.length) return undefined;
+    return parts.length === 1 ? [[0, parts[0]]] : parts.map(function (l, i) { return [__r3(i / (parts.length - 1)), l]; });
+  }
+  if (__isArr(x)) {
+    if (!x.length) return undefined;
+    if (x.every(function (q) { return __isArr(q) && q.length >= 2; })) {
+      var env = x.map(function (q) { return [Math.max(0, Math.min(1, Number(q[0]))), dynLevel(q[1])]; })
+        .filter(function (q) { return isFinite(q[0]) && isFinite(q[1]); }).sort(function (a, b) { return a[0] - b[0]; });
+      return env.length ? env : undefined;
+    }
+    var lv = x.map(dynLevel);
+    return lv.length === 1 ? [[0, lv[0]]] : lv.map(function (l, i) { return [__r3(i / (lv.length - 1)), l]; });
+  }
+  return undefined;
+}
+// The marks of an envelope as Maket's dynamics slot writes them: "p< ff> p" (pppp to ffff).
+function __dynText(env) {
+  var text = "";
+  for (var i = 0; i < env.length; i++) {
+    text += __DYN[Math.max(1, Math.min(10, Math.round(__clampL(env[i][1]))))];
+    if (i < env.length - 1) text += (env[i + 1][1] > env[i][1] ? "< " : env[i + 1][1] < env[i][1] ? "> " : " ");
+  }
+  return text;
+}
+function __envAt(env, pos) {
+  if (!env || !env.length) return 6;
+  if (pos <= env[0][0]) return env[0][1];
+  for (var i = 1; i < env.length; i++) {
+    if (pos <= env[i][0]) {
+      var p0 = env[i - 1][0], l0 = env[i - 1][1], p1 = env[i][0], l1 = env[i][1];
+      return p1 === p0 ? l1 : l0 + ((pos - p0) / (p1 - p0)) * (l1 - l0);
+    }
+  }
+  return env[env.length - 1][1];
+}
+// Dynamics across a group of notes: from -> (peak at the middle) -> to.
+function __applyHairpin(list, from, peak, to) {
+  if (!list || !list.length) return list;
+  var a = dynLevel(from);
+  var m = peak === undefined || peak === null || peak === "" ? undefined : dynLevel(peak);
+  var b = to === undefined || to === null || to === "" ? undefined : dynLevel(to);
+  if (m !== undefined && b === undefined) b = a;
+  var keys = [[0, a]];
+  if (m !== undefined) keys.push([0.5, m]);
+  if (b !== undefined) keys.push([1, b]);
+  if (keys.length === 1 || keys.every(function (k) { return k[1] === a; })) {
+    list.forEach(function (n) { n.dyn = [[0, a]]; n.vel = levelToVel(a); });
+    return list;
+  }
+  var t0 = Infinity, t1 = -Infinity;
+  list.forEach(function (n) { t0 = Math.min(t0, n.onset); t1 = Math.max(t1, n.onset + n.dur); });
+  var span = t1 - t0 || 1;
+  function L(t) { return __envAt(keys, (t - t0) / span); }
+  list.forEach(function (n) {
+    var s = (n.onset - t0) / span, e = (n.onset + n.dur - t0) / span;
+    var pts = [[0, L(n.onset)]];
+    keys.forEach(function (k) { if (k[0] > s + 1e-6 && k[0] < e - 1e-6) pts.push([(k[0] - s) / (e - s || 1), k[1]]); });
+    pts.push([1, L(n.onset + n.dur)]);
+    var lo = Infinity, hi = -Infinity;
+    pts.forEach(function (q) { lo = Math.min(lo, q[1]); hi = Math.max(hi, q[1]); });
+    n.dyn = hi - lo < 0.01 ? [[0, __r2(lo)]] : pts.map(function (q) { return [__r3(q[0]), __r2(q[1])]; });
+    n.vel = levelToVel(n.dyn[0][1]);
+  });
+  return list;
+}
+
+function chordSeq(o) {
+  if (o === undefined) o = {};
+  var mcs = o.mc !== undefined ? o.mc : o.lmidic;
+  if (mcs === undefined || mcs === null) mcs = [];
+  if (!__isArr(mcs)) mcs = [mcs];
+  var n = mcs.length;
+  var onsets = o.onset !== undefined ? o.onset : o.lonset;
+  var delta = o.delta !== undefined ? o.delta : 1000;
+  if (!__isArr(onsets)) {
+    var start = typeof onsets === "number" ? onsets : o.start || 0;
+    onsets = [start];
+    for (var k = 1; k < n; k++) onsets.push(onsets[k - 1] + Number(__lastOr(delta, k - 1, 1000)));
+  }
+  var durs = o.dur !== undefined ? o.dur : o.ldur;
+  if (durs === undefined) durs = o.delta !== undefined ? delta : 1000;
+  var vels = o.vel !== undefined ? o.vel : o.lvel;
+  var dyns = o.dyn;
+  var list = [];
+  for (var i = 0; i < n; i++) {
+    var ch = __isArr(mcs[i]) ? mcs[i].flat(Infinity) : [mcs[i]];
+    var t = Number(__lastOr(onsets, i, 0));
+    var dch = __lastOr(durs, i, 1000);
+    var vch = __lastOr(vels, i, 100);
+    var ych = __isArr(dyns) ? __lastOr(dyns, i, undefined) : dyns;
+    ch.forEach(function (m, j) {
+      if (typeof m !== "number" || !isFinite(m)) return;
+      var note = { onset: t, mc: m, dur: Number(__lastOr(dch, j, 1000)), vel: Number(__lastOr(vch, j, 100)) };
+      var env = __parseDyn(__isArr(ych) ? __lastOr(ych, j, undefined) : ych);
+      if (env) { note.dyn = env; if (vels === undefined) note.vel = levelToVel(env[0][1]); }
+      list.push(note);
+    });
+  }
+  return { name: o.name, clef: o.clef, instrument: o.instrument, notes: list };
+}
+function melody(mcs, durs, opts) {
+  if (durs === undefined) durs = 500;
+  if (opts === undefined) opts = {};
+  return chordSeq(Object.assign({}, opts, { mc: mcs, delta: durs, dur: opts.dur !== undefined ? opts.dur : durs }));
+}
+function hairpin(v, from, to, peak) { __applyHairpin(__isArr(v) ? v : v.notes, from, peak, to); return v; }
+function clipboard() {
+  if (!__in.clipboard || !__in.clipboard.length) throw new Error("the clipboard is empty: select notes and copy them first");
+  return __copy(__in.clipboard);
+}
+
+function mcToF(mc) { return __deep(mc, __mcToF1); }
+function fToMc(f) { return __deep(f, __fToMc1); }
+function approxM(mc, d) { if (d === undefined) d = 8; var st = 200 / d; return __deep(mc, function (m) { return Math.round(m / st) * st; }); }
+function mcName(mc) {
+  return __deep(mc, function (m) {
+    var k = Math.round(m / 100), dev = Math.round(m - k * 100);
+    return __PCN[((k % 12) + 12) % 12] + Math.floor(k / 12) + (dev ? (dev > 0 ? "+" : "") + dev : "");
+  });
+}
+function arithmSer(begin, end, step) {
+  if (step === undefined) step = 1;
+  if (!step) return [begin];
+  var cnt = Math.floor((end - begin) / step + 1e-9) + 1, list = [];
+  for (var i = 0; i < Math.min(cnt, 100000); i++) list.push(begin + i * step);
+  return list;
+}
+function geomSer(begin, factor, n) { return Array.from({ length: n }, function (_, i) { return begin * Math.pow(factor, i); }); }
+function xToDx(xs) { return xs.slice(1).map(function (x, i) { return x - xs[i]; }); }
+function dxToX(start, dxs) { var list = [start]; dxs.forEach(function (d) { list.push(list[list.length - 1] + d); }); return list; }
+function omScale(xs, min, max, srcMin, srcMax) {
+  var f = __flatNums(xs);
+  var a = srcMin !== undefined && srcMin !== null ? srcMin : Math.min.apply(null, f), b = srcMax !== undefined && srcMax !== null ? srcMax : Math.max.apply(null, f);
+  return __deep(xs, function (v) { return b === a ? min : min + ((v - a) / (b - a)) * (max - min); });
+}
+function interpolation(a, b, n, curve) {
+  if (curve === undefined) curve = 0;
+  function sh(t) { return Math.abs(curve) < 1e-6 ? t : (Math.exp(curve * 4 * t) - 1) / (Math.exp(curve * 4) - 1); }
+  var list = [];
+  for (var i = 0; i < n; i++) {
+    var t = sh(n === 1 ? 0 : i / (n - 1));
+    list.push(__isArr(a) ? a.map(function (x, j) { return x + (Number(__lastOr(b, j, x)) - x) * t; }) : a + (b - a) * t);
+  }
+  return list;
+}
+function repeatN(f, n) { return Array.from({ length: n }, function (_, i) { return typeof f === "function" ? f(i) : f; }); }
+function rotate(l, n) { if (n === undefined) n = 1; if (!l.length) return []; var k = ((n % l.length) + l.length) % l.length; return l.slice(k).concat(l.slice(0, k)); }
+function permutRandom(l) { var a = l.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(__rnd() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function nthRandom(l) { return l[Math.floor(__rnd() * l.length)]; }
+function flat(l, depth) { return l.flat(depth === undefined ? Infinity : depth); }
+function matTrans(ls) { var n = Math.max.apply(null, [0].concat(ls.map(function (l) { return l.length; }))); return Array.from({ length: n }, function (_, i) { return ls.map(function (l) { return l[i]; }); }); }
+function group(l, sizes) { var list = [], i = 0, k = 0; while (i < l.length) { var s = Math.max(1, Number(__lastOr(sizes, k++, 1))); list.push(l.slice(i, i + s)); i += s; } return list; }
+function clip(x, lo, hi) { return __deep(x, function (v) { return Math.min(hi, Math.max(lo, v)); }); }
+function harmSeries(fundMc, n, opts) {
+  if (opts === undefined) opts = {};
+  var from = opts.from !== undefined ? opts.from : 1, dist = opts.dist !== undefined ? opts.dist : 1, f0 = __mcToF1(fundMc);
+  return Array.from({ length: n }, function (_, i) { return __fToMc1(f0 * Math.pow(from + i, dist)); });
+}
+function fmSpectrum(c, m, index) {
+  if (index === undefined) index = 1;
+  var k = Math.max(1, Math.round(index) + 1), s = new Set();
+  for (var i = -k; i <= k; i++) { var f = Math.abs(c + i * m); if (f > 16) s.add(Math.round(f * 1000) / 1000); }
+  return Array.from(s).sort(function (x, y) { return x - y; });
+}
+function rmSpectrum(a, b) {
+  var A = __flatNums(a), B = __flatNums(b), s = new Set();
+  A.forEach(function (x) { B.forEach(function (y) { s.add(Math.round((x + y) * 1000) / 1000); var d = Math.abs(x - y); if (d > 16) s.add(Math.round(d * 1000) / 1000); }); });
+  return Array.from(s).sort(function (x, y) { return x - y; });
+}
+function freqShift(fs, df) { return __flatNums(fs).map(function (f) { return f + df; }).filter(function (f) { return f > 16; }); }
+function bpf(points) {
+  var p = points.slice().sort(function (u, v) { return u[0] - v[0]; });
+  return function (x) {
+    if (x <= p[0][0]) return p[0][1];
+    for (var i = 1; i < p.length; i++) if (x <= p[i][0]) { var x0 = p[i - 1][0], y0 = p[i - 1][1], x1 = p[i][0], y1 = p[i][1]; return x1 === x0 ? y1 : y0 + ((x - x0) / (x1 - x0)) * (y1 - y0); }
+    return p[p.length - 1][1];
+  };
+}
+function bpfSample(points, n) {
+  var f = bpf(points), xs = points.map(function (q) { return q[0]; }), x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
+  return Array.from({ length: n }, function (_, i) { return f(n === 1 ? x0 : x0 + (i / (n - 1)) * (x1 - x0)); });
+}
+// The selected notes as Mikrolab's `score`: by voice.
+Object.defineProperty(globalThis, "score", { get: function () {
+  var all = notes();
+  return { voices: (roll.voices || []).map(function (v, i) { return { name: v.name, instrument: v.instrument, notes: all.filter(function (n) { return n.voice === i; }) }; }) };
+} });
+
+var __HELP = [
+  ["notes() · mapNotes(fn)", "The selected notes as a list, or changed note by note. A note is { voice, onset, mc, dur, vel, sound, glide, slots }."],
+  ["roll", "To read: name, length, playhead, standardPitch, selection, voices, markers, curveB."],
+  ["post(...) · help()", "Write a line in the console; this list."],
+  ["seed(n) · random(a, b) · randInt(a, b)", "Chance from the seed the panel shows."],
+  ["nthRandom(list) · permutRandom(list)", "Pick one element, or shuffle the list."],
+  ["edition(name, {settings}, notes) · preset(name, notes)", "Run an Edition command, or a saved preset, on the notes the script holds (or on those handed to it; the others stay as they are); gives the notes it worked on back."],
+  ["setting(name, standard)", "A value the Edition panel shows a field for."],
+  ["mcToF(mc) · fToMc(hz)", "Midicents to Hertz and back, by the project's standard pitch. Work on numbers or nested lists."],
+  ["approxM(mc, div)", "Round to the grid: div 2 = semitones, 4 = quarter tones, 8 = eighth tones."],
+  ["mcName(mc)", "Readable name, for example \"E5+25\" (6000 is C5)."],
+  ["arithmSer(begin, end, step)", "Arithmetic series, end inclusive."],
+  ["geomSer(begin, factor, n)", "Geometric series of n values."],
+  ["xToDx(list) · dxToX(start, list)", "Intervals from positions, positions from intervals."],
+  ["interpolation(a, b, n, curve)", "n steps from a to b (numbers or chords). curve 0 is linear."],
+  ["omScale(list, min, max)", "Rescale values into a new range."],
+  ["repeatN(fn | value, n)", "Call fn(i) n times, or repeat a value."],
+  ["rotate(list, n) · group(list, sizes) · flat(list) · matTrans(lists)", "Rotate a list, split it into groups, flatten it, transpose rows and columns."],
+  ["clip(x, lo, hi)", "Limit values to a range."],
+  ["harmSeries(fundMc, n, {from, dist})", "Partials of a harmonic spectrum in midicents; dist distorts (f0 · k^dist)."],
+  ["fmSpectrum(carrierHz, modHz, index)", "Frequency-modulation sidebands in Hz, folded at 0 Hz."],
+  ["rmSpectrum(hzA, hzB)", "Ring modulation: all sums and differences, in Hz."],
+  ["freqShift(hzList, shiftHz)", "Add a constant in Hz to every component."],
+  ["bpf([[x, y], ...]) · bpfSample(points, n)", "Break-point function, as a function of x or sampled n times."],
+  ["chordSeq({mc, onset | delta, dur, vel, dyn, name, clef, instrument})", "One voice. mc is a list of chords (numbers or lists). Short lists repeat their last value."],
+  ["melody(mcs, durs)", "One voice of consecutive notes."],
+  ["hairpin(voice, from, to, peak)", "Crescendo or diminuendo across a whole voice; add peak for < >."],
+  ["dynLevel(\"mp\") · dynName(5) · levelToVel · velToLevel", "Dynamic names, levels 0 to 11 and velocity."],
+  ["clipboard()", "The notes copied last, with onsets from 0: { voice, onset, mc, dur, vel }."]
+];
+function help() { __HELP.forEach(function (h) { __maket.post(h[0] + "    " + h[1]); }); return __HELP.length + " lines above: what a script can call."; }
 )JS";
 }
 
@@ -307,15 +687,279 @@ void Engine::stop()
     if (running != nullptr) running->stop();
 }
 
-void Engine::run (Run& run)
+void Engine::say (Run& run, const juce::String& line)
+{
+    if (run.posted.size() < mostPosted)
+    {
+        run.posted.add (line);
+        if (onPost) onPost (line);
+    }
+    else if (run.posted.size() == mostPosted)
+    {
+        run.posted.add ("(more lines were posted; these are the first " + juce::String (mostPosted) + ")");
+        if (onPost) onPost (run.posted[run.posted.size() - 1]);
+    }
+}
+
+namespace
+{
+    juce::String asError (const juce::String& why)
+    {
+        auto* o = new juce::DynamicObject();
+        juce::var whole (o);
+        o->setProperty ("error", why);
+        return juce::JSON::toString (whole, true);
+    }
+
+    /** An Edition command by its name as the panel shows it, or by its id; capitals aside. */
+    const edition::Command* commandNamed (const juce::String& name)
+    {
+        const auto wanted = name.trim();
+        for (const auto& c : edition::commands())
+            if (wanted.equalsIgnoreCase (c.id) || wanted.equalsIgnoreCase (c.label)) return &c;
+        return nullptr;
+    }
+
+    bool numberOf (const juce::var& v, double& number)
+    {
+        if ((v.isDouble() || v.isInt() || v.isInt64()) && std::isfinite ((double) v)) { number = (double) v; return true; }
+        if (v.isBool()) { number = (bool) v ? 1.0 : 0.0; return true; }
+        if (v.isString())
+        {
+            const auto text = v.toString().trim().replaceCharacter (',', '.');
+            if (text.isNotEmpty() && text.containsOnly ("0123456789.-+eE")) { number = text.getDoubleValue(); return std::isfinite (number); }
+        }
+        return false;
+    }
+
+    /** The settings a script wrote for a command, as the command takes them: by the names the panel shows or the
+        command's own, in the numbers the panel shows (a height in the slot's numbers, an amount in percent). What is
+        not named is at its standard. Gives "" or what is wrong. */
+    juce::String settingsFor (const edition::Command& c, const juce::var& written, const slots::Unit* unit, edition::Values& values, edition::Texts& texts, int& slot)
+    {
+        const juce::String label (c.label);
+        const auto* object = written.getDynamicObject();
+        if (object == nullptr) return {};
+        for (const auto& entry : object->getProperties())
+        {
+            const auto key = entry.name.toString();
+            if (key.equalsIgnoreCase ("slot") && c.acts != edition::Command::onNotes)
+            {
+                double number = 0.0;
+                if (! numberOf (entry.value, number) || number < 1.0 || number > 30.0) return "\"" + label + "\": the slot is a number from 1 to 30";
+                slot = juce::roundToInt (number);
+                continue;
+            }
+            const edition::Setting* setting = nullptr;
+            juce::StringArray has;
+            for (const auto& one : c.settings)
+            {
+                has.add (one.label);
+                if (key.equalsIgnoreCase (one.id) || key.equalsIgnoreCase (one.label)) setting = &one;
+            }
+            if (setting == nullptr)
+                return "\"" + label + "\" has no setting \"" + key + "\"" + (has.isEmpty() ? juce::String (" (it has none)") : ". It has: " + has.joinIntoString (", "));
+            using Kind = edition::Setting::Kind;
+            double number = 0.0;
+            if (edition::Setting::isWords (setting->kind)) { texts[setting->id] = entry.value.toString().trim(); continue; }
+            if (setting->kind == Kind::choice)
+            {
+                const auto choices = juce::StringArray::fromTokens (juce::String (setting->choices), "|", "");
+                int index = -1;
+                if (entry.value.isString())
+                {
+                    const auto wanted = entry.value.toString().trim();
+                    for (int i = 0; i < choices.size() && index < 0; ++i)
+                        if (choices[i].equalsIgnoreCase (wanted)) index = i;
+                    int found = 0, at = -1;
+                    for (int i = 0; i < choices.size() && index < 0; ++i)
+                        if (wanted.isNotEmpty() && choices[i].containsIgnoreCase (wanted)) { ++found; at = i; }
+                    if (index < 0 && found == 1) index = at;
+                }
+                else if (numberOf (entry.value, number) && number >= 0.0 && number < (double) choices.size()) index = juce::roundToInt (number);
+                if (index < 0) return "\"" + label + "\", " + juce::String (setting->label) + ": one of \"" + choices.joinIntoString ("\", \"") + "\"";
+                values[setting->id] = (double) index;
+                continue;
+            }
+            if (! numberOf (entry.value, number)) return "\"" + label + "\", " + juce::String (setting->label) + ": a number is wanted";
+            if (setting->kind == Kind::height && unit != nullptr && std::abs (unit->high - unit->low) > 1.0e-12) number = (number - unit->low) / (unit->high - unit->low);
+            else if (setting->kind == Kind::span && unit != nullptr && std::abs (unit->high - unit->low) > 1.0e-12) number = std::abs (number) / std::abs (unit->high - unit->low);
+            else if (setting->kind == Kind::amount) number /= 100.0;
+            values[setting->id] = number;
+        }
+        return {};
+    }
+}
+
+juce::String Engine::command (Session& s, Run& run, const juce::String& name, const juce::String& presetName, const juce::String& settingsJson, const juce::String& listJson)
+{
+    // Which command, and how it is set.
+    const edition::Command* c = nullptr;
+    edition::Values values;
+    edition::Texts texts;
+    int slot = 0;
+    if (presetName.isNotEmpty())
+    {
+        const edition::Preset* preset = nullptr;
+        if (name.trim().isNotEmpty())
+        {
+            c = commandNamed (name);
+            if (c == nullptr) return asError ("there is no Edition command \"" + name.trim() + "\"");
+            preset = s.presets.find (*c, presetName);
+        }
+        else
+        {
+            juce::StringArray owners;
+            for (const auto& one : edition::commands())
+                if (const auto* found = s.presets.find (one, presetName)) { owners.add (one.label); c = &one; preset = found; }
+            if (owners.size() > 1)
+                return asError ("several commands have a preset \"" + presetName.trim() + "\" (" + owners.joinIntoString (", ") + "): name the command too, as preset(\"" + owners[0] + "\", \"" + presetName.trim() + "\")");
+        }
+        if (c == nullptr || preset == nullptr) return asError ("there is no preset \"" + presetName.trim() + "\"" + (c != nullptr ? " of " + juce::String (c->label) : juce::String()));
+        values = edition::complete (*c, preset->values);
+        texts = preset->texts;
+        slot = preset->slot;
+    }
+    else
+    {
+        c = commandNamed (name);
+        if (c == nullptr) return asError ("there is no Edition command \"" + name.trim() + "\". The names are those of the Edition panel, as \"Transpose\"");
+        values = edition::standardValues (*c);
+        for (const auto& setting : c->settings)
+            if (setting.kind == edition::Setting::seed) values[setting.id] = (double) run.seed;        // (chance from the script's own seed)
+    }
+    const juce::String label (c->label);
+    if (label.isEmpty() || juce::String (c->id) == edition::scriptCommand) return asError ("a script cannot run a script");
+    if (c->needs == edition::Command::readsOnly) return asError ("\"" + label + "\" keeps something for the panel and changes no notes: it is not for a script (roll.curveB is the curve that is kept)");
+
+    // The notes the script hands over are the ones the command works on: they take their places first (changed, fewer
+    // or more, as the script made them). The other notes the script holds stay as they are, out of the command's reach;
+    // a mark keeps them findable while the roll changes around them.
+    std::set<NoteRef> working = s.notes;
+    const bool some = listJson.isNotEmpty();
+    auto restOf = [&s] ()
+    {
+        std::set<NoteRef> rest;
+        for (int v = 0; v < (int) s.roll.voices.size(); ++v)
+            for (int ch = 0; ch < (int) s.roll.voices[(size_t) v].chords.size(); ++ch)
+            {
+                auto& chord = s.roll.voices[(size_t) v].chords[(size_t) ch];
+                for (int n = 0; n < (int) chord.notes.size(); ++n)
+                    if (chord.notes[(size_t) n].flags & flagRest)
+                    {
+                        chord.notes[(size_t) n].flags &= ~flagRest;
+                        rest.insert ({ v, ch, n });
+                    }
+            }
+        return rest;
+    };
+    if (some)
+    {
+        juce::var list;
+        if (juce::JSON::parse (listJson, list).failed() || ! list.isArray()) return asError ("the notes handed to \"" + label + "\" could not be read");
+        const auto all = given (s.roll, s.notes);          // (a note's id is its place in this list)
+        std::set<int> ids;
+        for (int i = 0; i < list.size(); ++i)
+        {
+            const auto id = list[i].getProperty ("id", juce::var());
+            if ((id.isDouble() || id.isInt() || id.isInt64()) && (double) id >= 0.0 && juce::roundToInt ((double) id) < (int) all.size()) ids.insert (juce::roundToInt ((double) id));
+        }
+        std::map<int, int> rank;
+        working.clear();
+        for (int id : ids)
+        {
+            const int next = (int) rank.size();
+            rank[id] = next;
+            working.insert (all[(size_t) id]);
+        }
+        for (const auto& ref : s.notes)
+            if (working.count (ref) == 0) s.roll.voices[(size_t) ref.voice].chords[(size_t) ref.chord].notes[(size_t) ref.note].flags |= flagRest;
+        // (Among the notes handed over alone, the ids count anew.)
+        juce::Array<juce::var> renumbered;
+        for (int i = 0; i < list.size(); ++i)
+        {
+            const auto* written = list[i].getDynamicObject();
+            if (written == nullptr) continue;
+            auto* copy = new juce::DynamicObject();
+            for (const auto& property : written->getProperties())
+            {
+                if (property.name.toString() != "id") { copy->setProperty (property.name, property.value); continue; }
+                const auto& id = property.value;
+                if ((id.isDouble() || id.isInt() || id.isInt64()) && rank.count (juce::roundToInt ((double) id)) > 0) copy->setProperty (property.name, rank[juce::roundToInt ((double) id)]);
+            }
+            renumbered.add (juce::var (copy));
+        }
+        const auto placed = apply (s.roll, working, juce::JSON::toString (juce::var (renumbered), true), s.reading);
+        if (placed.problem.isNotEmpty()) return asError (placed.problem);
+    }
+    const auto held = given (s.roll, working);
+    if (presetName.isEmpty())
+    {
+        juce::var written;
+        if (settingsJson.trim().isNotEmpty() && juce::JSON::parse (settingsJson, written).failed()) return asError ("the settings of \"" + label + "\" could not be read");
+        // (A height is written as the slot window shows it: by the unit of the slot in the voice of the first note.)
+        if (const auto* object = written.getDynamicObject())
+            for (const auto& entry : object->getProperties())
+                if (entry.name.toString().equalsIgnoreCase ("slot")) { double number = 0.0; if (numberOf (entry.value, number)) slot = juce::roundToInt (number); }
+        slots::Unit unit;
+        const bool hasUnit = slot >= 1 && ! held.empty();
+        if (hasUnit) unit = unitFor (s.roll, s.reading, held.front().voice, slot);
+        const auto wrong = settingsFor (*c, written, hasUnit ? &unit : nullptr, values, texts, slot);
+        if (wrong.isNotEmpty()) return asError (wrong);
+        values = edition::complete (*c, values);
+    }
+    if (c->acts != edition::Command::onNotes && slot < 1) return asError ("\"" + label + "\" works on a slot: name it, as { slot: 2 }");
+
+    edition::Outcome outcome;
+    if (c->acts == edition::Command::onNotes)
+    {
+        edition::NotesContext context;
+        context.texts = texts;
+        context.soundsOf = [&s] (int voice) { return s.reading.sounds (voice); };
+        context.soundKindOf = [&s] (int voice) { return s.reading.soundKind (voice); };
+        context.standardPitch = s.reading.standardPitch;
+        context.curveB = s.reading.curveB;
+        context.playhead = s.reading.playhead;
+        outcome = edition::applyToNotes (s.roll, working, *c, values, context);
+    }
+    else
+    {
+        if (c->needs == edition::Command::curveB && s.reading.curveB.empty())
+            return asError ("\"" + label + "\" needs Curve B, and none is kept (\"Keep as Curve B\" in the panel keeps one)");
+        edition::Extra extra;
+        extra.curveB = s.reading.curveB;
+        extra.texts = texts;
+        outcome = edition::apply (s.roll, working, slot, *c, values, extra);
+    }
+    // What the script holds now: what the command worked on, and the notes that stood beside it.
+    s.notes = working;
+    if (some)
+        for (const auto& ref : restOf()) s.notes.insert (ref);
+    juce::String worked;
+    {
+        const auto now = given (s.roll, s.notes);
+        for (int i = 0; i < (int) now.size(); ++i)
+            if (working.count (now[(size_t) i]) > 0) worked << (worked.isEmpty() ? "" : ",") << i;
+    }
+    const auto setAs = edition::inWords (*c, values, nullptr, &texts);
+    const auto words = outcome.inWords (c->acts == edition::Command::onNotes ? 0 : slot);
+    say (run, label + (setAs.isNotEmpty() ? " (" + setAs + ")" : juce::String()) + ": " + (words.isNotEmpty() ? words : juce::String ("nothing changed")) + ".");
+    if (outcome.changed > 0 || outcome.removed > 0) s.commandsRun.add (label);
+
+    return "{\"worked\":[" + worked + "],\"input\":" + inputOf (s.roll, s.notes, s.reading) + "}";
+}
+
+void Engine::run (Run& run, Session* session)
 {
     run.ok = false;
     run.stopped = false;
     run.error = {};
     run.errorLine = 0;
     run.result = {};
+    run.parts = {};
     run.value = {};
     run.posted.clear();
+    if (session != nullptr) run.input = inputOf (session->roll, session->notes, session->reading);
     const double started = juce::Time::getMillisecondCounterHiRes();
     const double limit = juce::jlimit (0.05, 3600.0, run.limitSeconds);
     auto sayStopped = [&]
@@ -331,27 +975,67 @@ void Engine::run (Run& run)
         juce::DynamicObject::Ptr native = new juce::DynamicObject();
         native->setMethod ("post", [this, &run] (const juce::var::NativeFunctionArgs& args) -> juce::var
         {
-            const auto line = args.numArguments > 0 ? args.arguments[0].toString() : juce::String();
-            if (run.posted.size() < mostPosted)
-            {
-                run.posted.add (line);
-                if (onPost) onPost (line);
-            }
-            else if (run.posted.size() == mostPosted)
-            {
-                run.posted.add ("(more lines were posted; these are the first " + juce::String (mostPosted) + ")");
-                if (onPost) onPost (run.posted[run.posted.size() - 1]);
-            }
+            say (run, args.numArguments > 0 ? args.arguments[0].toString() : juce::String());
             return juce::var();
+        });
+        // Stage 9f.2: Edition commands and presets, on the session's roll.
+        auto text = [] (const juce::var::NativeFunctionArgs& args, int index) { return args.numArguments > index ? args.arguments[index].toString() : juce::String(); };
+        native->setMethod ("edition", [this, &run, session, text] (const juce::var::NativeFunctionArgs& args) -> juce::var
+        {
+            if (session == nullptr) return juce::var (asError ("Edition commands can be called by a script that runs on a snippet only"));
+            return juce::var (command (*session, run, text (args, 0), {}, text (args, 1), text (args, 2)));
+        });
+        native->setMethod ("preset", [this, &run, session, text] (const juce::var::NativeFunctionArgs& args) -> juce::var
+        {
+            if (session == nullptr) return juce::var (asError ("presets can be called by a script that runs on a snippet only"));
+            if (text (args, 1).trim().isEmpty()) return juce::var (asError ("name the preset, as preset(\"Up a quarter tone\")"));
+            return juce::var (command (*session, run, text (args, 0), text (args, 1), {}, text (args, 2)));
         });
         engine.registerNativeObject ("__maket", native.get());
 
         const auto input = run.input.trim().isNotEmpty() ? run.input : juce::String ("{\"notes\":[],\"roll\":{}}");
-        auto ready = engine.execute (prelude);
-        if (ready.wasOk()) ready = engine.execute ("var __in = " + input + ";\nvar roll = __in.roll;\nseed(" + juce::String (run.seed) + ");");
+        // (The script's settings as the panel holds them: any name may stand there, so the object is written by hand.)
+        juce::String settings ("{");
+        for (const auto& one : run.settings)
+            settings << (settings.length() > 1 ? "," : "") << juce::JSON::toString (juce::var (one.first), true) << ":" << juce::JSON::toString (juce::var (one.second), true);
+        settings << "}";
+        auto ready = engine.execute (juce::String::fromUTF8 (prelude));
+        if (ready.wasOk()) ready = engine.execute (juce::String::fromUTF8 (mikrolab));
+        if (ready.wasOk()) ready = engine.execute ("var __in = " + input + ";\n__in.settings = " + settings + ";\nvar roll = __in.roll || {};\nseed(" + juce::String (run.seed) + ");");
+        juce::String libraryTrouble;
+        if (ready.wasOk())
+            for (const auto& library : run.libraries)
+            {
+                // (Everything at the left margin of a library is there for every script.)
+                const auto loaded = engine.execute (library.second);
+                if (loaded.wasOk())
+                {
+                    // (What it offers is named by help(), with the comment that stands above each function.)
+                    juce::String more;
+                    for (const auto& one : helpIn (library.second))
+                        more << "__HELP.push([" << juce::JSON::toString (juce::var (one.first), true) << ", "
+                             << juce::JSON::toString (juce::var ((one.second.isNotEmpty() ? one.second + " " : juce::String()) + "(library \"" + library.first + "\")"), true) << "]);\n";
+                    if (more.isNotEmpty()) engine.execute (more);
+                    continue;
+                }
+                // Where in it: the same text read once more as a script is, which tells the line.
+                juce::Result again = juce::Result::ok();
+                juce::var told;
+                const auto answer = engine.evaluate ("__run(" + juce::JSON::toString (juce::var (library.second), true) + ", false)", &again);
+                if (again.wasOk() && answer.isString() && juce::JSON::parse (answer.toString(), told).wasOk() && told.isObject() && ! (bool) told.getProperty ("ok", true))
+                    run.libraryLine = juce::jlimit (0, juce::StringArray::fromLines (library.second).size(), (int) told.getProperty ("line", 0));
+                run.brokenLibrary = library.first;
+                libraryTrouble = "The library \"" + library.first + "\" could not be read" + (run.libraryLine > 0 ? " (line " + juce::String (run.libraryLine) + ")" : juce::String()) + ": "
+                                 + loaded.getErrorMessage().upToFirstOccurrenceOf ("\n", false, false).trimCharactersAtEnd (".");
+                break;
+            }
         if (ready.failed())
         {
             run.error = "Maket could not make the script ready: " + ready.getErrorMessage();
+        }
+        else if (libraryTrouble.isNotEmpty())
+        {
+            run.error = libraryTrouble + ". The script was not run.";
         }
         else if (stopAsked)
         {
@@ -391,6 +1075,7 @@ void Engine::run (Run& run)
             {
                 run.ok = true;
                 run.result = parsed.getProperty ("result", "").toString();
+                run.parts = parsed.getProperty ("parts", "").toString();
                 run.value = parsed.getProperty ("value", "").toString();
             }
         }
@@ -519,9 +1204,12 @@ juce::String Outcome::inWords() const
     return parts.joinIntoString ("; ");
 }
 
-Outcome apply (Roll& roll, std::set<NoteRef>& notes, const juce::String& resultJson, const Reading& reading)
+Outcome apply (Roll& roll, std::set<NoteRef>& notes, const juce::String& resultJson, const Reading& reading, const juce::String& partsJson)
 {
     Outcome outcome;
+    // (Stage 9f.2: the notes of a returned voice go to the voice of the roll that has its name, when one has.)
+    juce::var parts;
+    if (partsJson.trim().isNotEmpty()) juce::JSON::parse (partsJson, parts);
     const auto all = handed (roll, notes, &outcome.locked);
     outcome.given = (int) all.size();
 
@@ -563,7 +1251,17 @@ Outcome apply (Roll& roll, std::set<NoteRef>& notes, const juce::String& resultJ
         // Where it stands.
         const int homeVoice = one.id >= 0 ? all[(size_t) one.id].ref.voice : (all.empty() ? 0 : all.front().ref.voice);
         const auto voiceGiven = written.getProperty ("voice", juce::var());
-        if (voiceGiven.isVoid() || voiceGiven.isUndefined()) one.voice = homeVoice;
+        if (voiceGiven.isVoid() || voiceGiven.isUndefined())
+        {
+            one.voice = homeVoice;
+            const auto part = written.getProperty ("part", juce::var());
+            if (isNumber (part) && parts.isArray() && (int) part >= 0 && (int) part < parts.size())
+            {
+                const auto named = parts[(int) part].getProperty ("name", "").toString().trim();
+                for (int v = 0; v < (int) roll.voices.size() && named.isNotEmpty(); ++v)
+                    if (roll.voices[(size_t) v].name.trim() == named) { one.voice = v; break; }
+            }
+        }
         else if (isNumber (voiceGiven) && (int) std::round ((double) voiceGiven) >= 0 && (int) std::round ((double) voiceGiven) < (int) roll.voices.size()) one.voice = (int) std::round ((double) voiceGiven);
         else { leaveOut ("a voice the roll does not have"); continue; }
         if (roll.voices[(size_t) one.voice].flags & flagLocked) { leaveOut ("its voice is locked"); continue; }
@@ -686,6 +1384,20 @@ Outcome apply (Roll& roll, std::set<NoteRef>& notes, const juce::String& resultJ
             }
         }
 
+        // Stage 9f.2: dynamics, as Mikrolab's `dyn` (the script side has made the marks of it: "p< ff> p").
+        if (has (written, "dyn"))
+        {
+            const auto marks = written.getProperty ("dyn", juce::var()).toString().trim();
+            const int slot = dynamicsSlot (roll);
+            if (slot < 1) slotTrouble.addIfNotAlreadyThere ("the roll has no slot for dynamics");
+            else if (marks != slots::contentText (one.note, slot, "dynamics").trim())
+            {
+                juce::String problem;
+                if (setText (roll, one.note, slot, "dynamics", marks, problem)) one.changed = true;
+                else slotTrouble.addIfNotAlreadyThere ("dynamics: " + problem);
+            }
+        }
+
         if (one.id >= 0)
         {
             // The first that comes back with an id is that note going on; a second one is a new note made from it.
@@ -787,6 +1499,241 @@ Outcome apply (Roll& roll, std::set<NoteRef>& notes, const juce::String& resultJ
     return outcome;
 }
 
+// --- Stage 9f.2: a script's settings, and what a run comes to --------------------------------------
+
+std::vector<Asked> settingsIn (const juce::String& source)
+{
+    std::vector<Asked> all;
+    // setting("name", 50)  or  setting('name', "words"). (Written without a look-ahead that refers back to a group:
+    // the C++ library of the Mac refuses such a pattern, the one of Linux takes it. The two kinds of quotes are
+    // spelled out instead.)
+    static const std::regex pattern (R"RX(\bsetting\s*\(\s*(?:"([^"\\\n]+)"|'([^'\\\n]+)')\s*,\s*(?:(-?\d+(?:\.\d+)?)|"([^"\\\n]*)"|'([^'\\\n]*)')\s*\))RX");
+    const std::string text = source.toStdString();
+    for (std::sregex_iterator it (text.begin(), text.end(), pattern), end; it != end && all.size() < 6; ++it)
+    {
+        const auto& found = *it;
+        Asked one;
+        one.name = juce::String::fromUTF8 ((found[1].matched ? found[1].str() : found[2].str()).c_str()).trim();
+        one.isNumber = found[3].matched;
+        one.standard = juce::String::fromUTF8 ((one.isNumber ? found[3].str() : found[4].matched ? found[4].str() : found[5].str()).c_str());
+        bool known = one.name.isEmpty();
+        for (const auto& other : all) known = known || other.name == one.name;
+        if (! known) all.push_back (one);
+    }
+    return all;
+}
+
+juce::StringArray functionsIn (const juce::String& source)
+{
+    juce::StringArray names;
+    // function name(   |   const name = ...   |   let / var name = ...   — at the left margin only
+    static const std::regex pattern (R"RX(^(?:async\s+)?(?:function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(|(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=))RX");
+    for (const auto& line : juce::StringArray::fromLines (source))
+    {
+        const std::string text = line.toStdString();
+        std::smatch found;
+        if (! std::regex_search (text, found, pattern)) continue;
+        const auto name = juce::String::fromUTF8 ((found[1].matched ? found[1].str() : found[2].str()).c_str());
+        if (! name.startsWithChar ('_')) names.addIfNotAlreadyThere (name);
+    }
+    return names;
+}
+
+std::vector<std::pair<juce::String, juce::String>> helpIn (const juce::String& source)
+{
+    std::vector<std::pair<juce::String, juce::String>> all;
+    static const std::regex pattern (R"RX(^(?:async\s+)?function\s*\*?\s*([A-Za-z$][\w$]*\s*\([^)]*\)))RX");
+    juce::StringArray above;
+    for (const auto& line : juce::StringArray::fromLines (source))
+    {
+        if (line.startsWith ("//")) { above.add (line.substring (2).trim()); continue; }
+        const std::string text = line.toStdString();
+        std::smatch found;
+        if (std::regex_search (text, found, pattern))
+            all.push_back ({ juce::String::fromUTF8 (found[1].str().c_str()), above.joinIntoString (" ").trim() });
+        above.clear();
+    }
+    return all;
+}
+
+namespace
+{
+    /** New material as a roll of its own: the voices the script returned (or, for plain notes, the voices they name),
+        with the slot table of the snippet that is open. */
+    Roll newRollOf (const Session& s, const Run& run, Outcome& outcome)
+    {
+        juce::var list, parts;
+        Roll fresh = s.roll;
+        fresh.voices.clear();
+        fresh.markers.clear();
+        if (juce::JSON::parse (run.result, list).failed() || ! list.isArray()) { outcome.problem = "what the script returned could not be read"; return fresh; }
+        if (run.parts.trim().isNotEmpty()) juce::JSON::parse (run.parts, parts);
+
+        const auto synthId = slots::engineId (slots::VoiceEngine::synth);
+        std::vector<Voice> voices;
+        std::vector<juce::String> firstSound;
+        std::vector<bool> clefGiven;
+        juce::StringArray remarks;
+        auto onSynth = [&synthId] (Voice& v)
+        {
+            v.engine = synthId;
+            v.instrument = {};
+            v.midiChannel = juce::jmax (1, slots::channelOf (slots::VoiceEngine::synth));
+        };
+        // The voices the script returned.
+        const int numParts = parts.isArray() ? parts.size() : 0;
+        for (int k = 0; k < numParts; ++k)
+        {
+            Voice v;
+            const auto name = parts[k].getProperty ("name", "").toString().trim();
+            const auto clef = parts[k].getProperty ("clef", "").toString().trim();
+            const auto instrument = parts[k].getProperty ("instrument", "").toString().trim();
+            v.name = name.isNotEmpty() ? name : "voice " + juce::String (k + 1);
+            v.clef = voices::clefNames().contains (clef) ? clef : juce::String();
+            onSynth (v);
+            juce::String sound;
+            bool placed = instrument.isEmpty();
+            for (const auto& known : s.reading.instruments)
+                if (! placed && known.first.trim().equalsIgnoreCase (instrument))
+                {
+                    // It plays on that instrument of the project.
+                    const auto engine = slots::engineFromId (known.second, slots::VoiceEngine::synth);
+                    v.engine = slots::engineId (engine);
+                    v.instrument = known.first.trim();
+                    v.midiChannel = juce::jmax (1, slots::channelOf (engine));
+                    placed = true;
+                }
+            for (const auto& known : s.reading.synthSounds)
+                if (! placed && known.equalsIgnoreCase (instrument)) { sound = known; placed = true; }       // (a sound of the synth: named on its first note)
+            if (! placed) remarks.addIfNotAlreadyThere ("\"" + instrument + "\" is no instrument of this project and no sound of the synth: that voice plays on the synth");
+            voices.push_back (std::move (v));
+            firstSound.push_back (sound);
+            clefGiven.push_back (voices.back().clef.isNotEmpty());
+        }
+        // Notes that name a voice of the open snippet themselves get a voice like it.
+        std::map<int, int> voiceLike;
+        const int home = s.roll.voices.empty() ? -1 : (given (s.roll, s.notes).empty() ? 0 : given (s.roll, s.notes).front().voice);
+        auto like = [&] (int index)
+        {
+            if (voiceLike.count (index) > 0) return voiceLike[index];
+            Voice v;
+            if (index >= 0 && index < (int) s.roll.voices.size())
+            {
+                const auto& from = s.roll.voices[(size_t) index];
+                v.name = from.name;
+                v.clef = from.clef;
+                v.midiChannel = from.midiChannel;
+                v.engine = from.engine;
+                v.instrument = from.instrument;
+            }
+            else
+            {
+                v.name = "voice " + juce::String ((int) voices.size() + 1);
+                onSynth (v);
+            }
+            voices.push_back (std::move (v));
+            firstSound.push_back ({});
+            clefGiven.push_back (voices.back().clef.isNotEmpty());
+            return voiceLike[index] = (int) voices.size() - 1;
+        };
+
+        juce::Array<juce::var> rewritten;
+        for (int i = 0; i < list.size(); ++i)
+        {
+            const auto* written = list[i].getDynamicObject();
+            if (written == nullptr) continue;
+            auto* copy = new juce::DynamicObject();
+            int voice = -1;
+            const auto part = written->getProperty ("part");
+            const auto named = written->getProperty ("voice");
+            if (isNumber (part) && (int) part >= 0 && (int) part < numParts) voice = (int) part;
+            else if (isNumber (named)) voice = like (juce::roundToInt ((double) named));
+            else voice = like (home);
+            for (const auto& property : written->getProperties())
+            {
+                const auto key = property.name.toString();
+                if (key != "id" && key != "chord" && key != "part" && key != "voice") copy->setProperty (property.name, property.value);
+            }
+            copy->setProperty ("voice", voice);
+            rewritten.add (juce::var (copy));
+        }
+        if (voices.empty()) return fresh;
+
+        fresh.voices = voices;
+        std::set<NoteRef> none;
+        Reading plain = s.reading;      // (the units of the new voices are worked out anew)
+        plain.frozen = false;
+        plain.keptUnits.clear();
+        plain.unitOf = nullptr;
+        outcome = apply (fresh, none, juce::JSON::toString (juce::var (rewritten), true), plain);
+        for (size_t v = 0; v < fresh.voices.size(); ++v)
+        {
+            if (! clefGiven[v]) fresh.voices[v].clef = voices::autoClef (fresh.voices[v]);
+            if (firstSound[v].isNotEmpty() && ! fresh.voices[v].chords.empty() && ! fresh.voices[v].chords[0].notes.empty()
+                && slots::contentText (fresh.voices[v].chords[0].notes[0], 1, "text").isEmpty())
+            {
+                bool changed = false;
+                slots::setContent (fresh, { NoteRef { (int) v, 0, 0 } }, 1, "text", firstSound[v], changed);
+            }
+        }
+        voices::syncHeader (fresh);
+        for (const auto& remark : remarks) outcome.remarks.add (remark);
+        return fresh;
+    }
+}
+
+Product productOf (Session& s, const Run& run, bool asNewSnippet)
+{
+    Product product;
+    if (! run.ok || run.expression) return product;
+    const bool nothingGiven = s.givenAtStart == 0;
+    if (run.result.isEmpty())
+    {
+        // Nothing returned: what the Edition commands it called did stands.
+        if (s.commandsRun.isEmpty()) return product;
+        product.what = asNewSnippet ? Product::newSnippet : Product::inPlace;
+        product.roll = s.roll;
+        product.notes = s.notes;
+        const int now = (int) s.notes.size();
+        product.outcome.remarks.add ("changed by " + s.commandsRun.joinIntoString (", ") + "; " + juce::String (now) + (now == 1 ? " note stands" : " notes stand") + " there now");
+        return product;
+    }
+    if ((run.parts.trim().isNotEmpty() && asNewSnippet) || nothingGiven)
+    {
+        // New material: a roll of its own.
+        product.roll = newRollOf (s, run, product.outcome);
+        product.isNewMaterial = true;
+        if (product.outcome.made > 0) product.what = Product::newSnippet;
+        return product;
+    }
+    product.outcome = apply (s.roll, s.notes, run.result, s.reading, run.parts);
+    if (! s.commandsRun.isEmpty())
+    {
+        // The Edition commands it called did their work before: what stands there now is told, and what the script
+        // itself changed after them.
+        auto& o = product.outcome;
+        juce::StringArray after;
+        if (o.changed > 0) after.add (juce::String (o.changed) + " changed");
+        if (o.made > 0) after.add (juce::String (o.made) + " new");
+        if (o.gone > 0) after.add (juce::String (o.gone) + " taken out");
+        const int now = (int) s.notes.size();
+        o.remarks.insert (0, "changed by " + s.commandsRun.joinIntoString (", ") + "; " + juce::String (now) + (now == 1 ? " note stands" : " notes stand") + " there now"
+                             + (after.isEmpty() ? juce::String() : " (after that, by the script itself: " + after.joinIntoString (", ") + ")"));
+        o.changed = o.made = o.gone = o.same = 0;
+        product.what = asNewSnippet ? Product::newSnippet : Product::inPlace;
+        product.roll = s.roll;
+        product.notes = s.notes;
+        return product;
+    }
+    if (product.outcome.anything())
+    {
+        product.what = asNewSnippet ? Product::newSnippet : Product::inPlace;
+        product.roll = s.roll;
+        product.notes = s.notes;
+    }
+    return product;
+}
+
 // --- The saved scripts ---------------------------------------------------------------------------
 
 namespace
@@ -838,7 +1785,63 @@ return mapNotes((n, i) => {
     n.vel = n.vel * 0.8;
   }
 });
-)JS" }
+)JS" },
+            // Stage 9f.2. The first two are Mikrolab's own examples, letter for letter as they stand in
+            // claude.ai/artifact/LshaVzuZ6vDWvJR1PkLsjN on 17 Dec 2026: they run here as they are.
+            { "Example - Mikrolab: transform the current score",
+R"JS(// Works on whatever is in the score editor right now.
+// Mirror every pitch around an axis and stretch time by 1.5.
+const axis = 6150;                // C4 + 150 cents
+return mapNotes(n => ({
+  ...n,
+  mc: 2 * axis - n.mc,
+  onset: n.onset * 1.5,
+  dur: n.dur * 1.5,
+}));
+)JS" },
+            { "Example - Mikrolab: Markov melody",
+R"JS(// Uses markov() and accel() from "Library: rhythm and series tools".
+// Open that library in this menu and tap "Use library" first.
+seed(3);
+const scale = arithmSer(6000, 7200, 50);           // quarter-tone scale
+const training = scale.concat(permutRandom(scale), scale.slice().reverse());
+const tune = markov(training, 28);
+const durs = accel(28, 400, 90, 0.5);               // speeds up
+const line = chordSeq({ mc: tune, onset: dxToX(0, durs), dur: durs, name: "Markov" });
+return hairpin(line, "p", "pp", "ff");
+)JS" },
+            { "Example - Edition commands: up and cut",
+R"JS(// Stage 9f.2: Edition commands called from a script, one after the other,
+// on the selected notes. A quarter tone up, then every note cut in two pieces
+// of 3 to 1, then every second piece softer.
+edition("Transpose", { by: 50 });
+const pieces = edition("Cut the Notes", {
+  how: "in the proportions typed below",
+  proportions: "3:1"
+});
+post(pieces.length + " pieces");
+return pieces.map((n, i) => { if (i % 2 === 1) n.vel = 40; return n; });
+)JS" },
+            { "Example - a script with settings",
+R"JS(// Stage 9f.2: a script with settings of its own. The Edition panel shows a field for each.
+const cents = setting("cents", 50);          // a number
+const mark = setting("dynamic", "mf");       // words
+return mapNotes(n => { n.mc += cents; n.dyn = mark; });
+)JS" },
+            { "Example - new material: two voices",
+R"JS(// Stage 9f.2: new material. It needs no selection: what it returns becomes a new snippet.
+// Two voices: a rising line on the synth's "saw" with a crescendo, and a held bass.
+const line = chordSeq({
+  mc: arithmSer(6000, 7100, 100), delta: 250, dur: 220,
+  name: "line", instrument: "saw"
+});
+hairpin(line, "pp", "ff");
+const bass = chordSeq({
+  mc: [3600, 4300], onset: [0, 1500], dur: 1500, vel: 70,
+  name: "bass", clef: "F"
+});
+return [line, bass];
+)JS" },
         };
         return all;
     }
@@ -901,6 +1904,110 @@ juce::String Shelf::sourceOf (const juce::String& name) const
 {
     if (isSaved (name)) return fileOf (name).loadFileAsString();
     return exampleSource (name);
+}
+
+// --- Stage 9f.2: files of own functions ---
+
+namespace
+{
+    const char* rhythmLibraryName = "Rhythm and series tools";
+    /** Mikrolab's example library, as it stood in claude.ai/artifact/LshaVzuZ6vDWvJR1PkLsjN on 17 Dec 2026; `walk`
+        was a function inside one of its example scripts. */
+    const char* rhythmLibrary = R"JS(// A library: every function at the left margin of this file is there for every script.
+// (Mikrolab's example library "rhythm and series tools", and the random walk of its example.)
+// Saved under this name it takes the place of the one Maket brings, and can be changed.
+
+// Durations from the Fibonacci series, folded into 1..k units of unit ms.
+function fibRhythm(n, unit = 125, k = 5) {
+  const f = [1, 1];
+  while (f.length < n) f.push(f[f.length - 1] + f[f.length - 2]);
+  return f.slice(0, n).map(x => (x % k + 1) * unit);
+}
+
+// n durations that move from `from` ms to `to` ms; curve shapes the change.
+function accel(n, from, to, curve = 0) {
+  return interpolation(from, to, n, curve);
+}
+
+// First-order Markov chain: n values that follow the transitions found in training.
+function markov(training, n, start) {
+  const table = _transitions(training);
+  const out = [start ?? training[0]];
+  while (out.length < n) {
+    const next = table.get(out[out.length - 1]);
+    out.push(next && next.length ? nthRandom(next) : nthRandom(training));
+  }
+  return out;
+}
+
+function _transitions(seq) {
+  const t = new Map();
+  for (let i = 0; i < seq.length - 1; i++) {
+    if (!t.has(seq[i])) t.set(seq[i], []);
+    t.get(seq[i]).push(seq[i + 1]);
+  }
+  return t;
+}
+
+// A random walk of n pitches from start, in steps of at most maxStep times step cents, kept between lo and hi.
+function walk(start, n, maxStep, step = 25, lo = 3600, hi = 9000) {
+  const out = [start];
+  for (let i = 1; i < n; i++) {
+    out.push(clip(out[i - 1] + randInt(-maxStep, maxStep) * step, lo, hi));
+  }
+  return out;
+}
+)JS";
+}
+
+juce::StringArray Shelf::savedLibraries() const
+{
+    juce::StringArray names;
+    if (librariesFolder().isDirectory())
+        for (const auto& file : librariesFolder().findChildFiles (juce::File::findFiles | juce::File::ignoreHiddenFiles, false, "*.js"))
+            names.add (file.getFileNameWithoutExtension());
+    names.sortNatural();
+    return names;
+}
+
+juce::StringArray Shelf::builtInLibraries()
+{
+    return { rhythmLibraryName };
+}
+
+juce::String Shelf::builtInLibrarySource (const juce::String& name)
+{
+    return name == rhythmLibraryName ? juce::String::fromUTF8 (rhythmLibrary) : juce::String();
+}
+
+juce::File Shelf::libraryFileOf (const juce::String& name) const
+{
+    return librariesFolder().getChildFile (legalName (name) + ".js");
+}
+
+juce::String Shelf::librarySourceOf (const juce::String& name) const
+{
+    if (name.trim().isNotEmpty() && libraryFileOf (name).existsAsFile()) return libraryFileOf (name).loadFileAsString();
+    return builtInLibrarySource (name);
+}
+
+juce::Result Shelf::writeLibrary (const juce::String& name, const juce::String& source) const
+{
+    const auto legal = legalName (name);
+    if (legal.isEmpty()) return juce::Result::fail ("A library needs a name.");
+    if (! librariesFolder().createDirectory().wasOk()) return juce::Result::fail ("The folder " + librariesFolder().getFullPathName() + " could not be made.");
+    if (! libraryFileOf (legal).replaceWithText (source, false, false, "\n")) return juce::Result::fail (libraryFileOf (legal).getFileName() + " could not be written.");
+    return juce::Result::ok();
+}
+
+std::vector<std::pair<juce::String, juce::String>> Shelf::libraries() const
+{
+    std::vector<std::pair<juce::String, juce::String>> all;
+    const auto saved = savedLibraries();
+    for (const auto& name : builtInLibraries())
+        if (! saved.contains (name)) all.push_back ({ name, builtInLibrarySource (name) });
+    for (const auto& name : saved) all.push_back ({ name, libraryFileOf (name).loadFileAsString() });
+    return all;
 }
 
 juce::Result Shelf::write (const juce::String& name, const juce::String& source) const

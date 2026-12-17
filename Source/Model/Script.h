@@ -41,8 +41,32 @@
 // changed. A returned note of which only some things are named keeps the rest
 // from the note its id names; one without an id is a new note.
 //
-// Stage 9f.2 adds Mikrolab's functions, new material into a new snippet,
-// Edition commands called from a script, settings and files of own functions.
+// Stage 9f.2 (Joost's words on the points F8, F10, F11, F12 of the layout):
+//
+//   Mikrolab's functions, under their names, so that a Mikrolab script runs
+//   here as it is: arithmSer, geomSer, xToDx, dxToX, omScale, interpolation,
+//   repeatN, rotate, flat, matTrans, group, clip; nthRandom, permutRandom;
+//   mcToF, fToMc, approxM, mcName, harmSeries, fmSpectrum, rmSpectrum,
+//   freqShift; bpf, bpfSample; chordSeq, melody, hairpin, clipboard; dynLevel,
+//   dynName, levelToVel, velToLevel. (Their code is Mikrolab's own, taken from
+//   claude.ai/artifact/LshaVzuZ6vDWvJR1PkLsjN as it was on 17 Dec 2026, with
+//   two differences: mcToF and fToMc go by the project's standard pitch, and
+//   mcName names middle C "C5" as Maket and bach do.) `help()` posts the list.
+//
+//   New material: a script may return a voice (what chordSeq gives), a list
+//   of voices, or midicents, as in Mikrolab. With "As a new snippet" ticked,
+//   or with nothing selected, that becomes a new snippet; otherwise it stands
+//   in the place of the selection. A `dyn` of a note ("p<ff>p", levels, an
+//   envelope) becomes the marking of the dynamics slot.
+//
+//   edition (name, settings)    runs an Edition command on the notes the script
+//                               holds and gives them back; settings that are not
+//                               named are at their standard.
+//   preset (name)               the same with a saved preset.
+//   setting (name, standard)    a value the Edition panel shows a field for.
+//
+//   Files of own functions: every function at the left margin of a file in
+//   `Scripts/Libraries` is there for every script.
 //
 // No interface code.
 
@@ -51,6 +75,7 @@
 #include <JuceHeader.h>
 #include <atomic>
 #include <functional>
+#include <map>
 #include <mutex>
 #include <set>
 #include <vector>
@@ -73,6 +98,28 @@ struct Reading
     std::function<juce::StringArray (int voice)> soundsOf;
     /** What a slot's heights are shown in (when not given: slots::unitOf with the plan). */
     std::function<slots::Unit (int voice, int slot)> unitOf;
+
+    // --- Stage 9f.2 ---
+    /** The kind of slot 1 in a voice ("text" mostly), for the Edition commands a script calls. */
+    std::function<juce::String (int voice)> soundKindOf;
+    /** The sounds the synth can be told (a voice of new material that names one of them plays it). */
+    juce::StringArray synthSounds;
+    /** The project's instruments: name and engine id (a voice of new material that names one plays on it). */
+    std::vector<std::pair<juce::String, juce::String>> instruments;
+    /** What was copied last, for `clipboard()`: onsets from 0. */
+    struct Copied { int voice = 0; double onset = 0.0, mc = 6000.0, dur = 1000.0; int vel = 100; };
+    std::vector<Copied> clipboard;
+
+    /** A script runs on a thread of its own: this asks the three functions above for every voice and slot of the
+        roll, keeps the answers, and lets the functions go, so that nothing of the page is touched from that thread. */
+    void freeze (const Roll&);
+    juce::StringArray sounds (int voice) const;
+    juce::String soundKind (int voice) const;
+
+    bool frozen = false;
+    std::vector<juce::StringArray> keptSounds;
+    std::vector<juce::String> keptSoundKinds;
+    std::map<std::pair<int, int>, slots::Unit> keptUnits;
 };
 
 /** The notes a script is handed: those of `notes` that are not locked, in the order of time (then of the voices,
@@ -82,6 +129,38 @@ std::vector<NoteRef> given (const Roll&, const std::set<NoteRef>& notes, int* lo
 /** Everything the script can read, as JSON: { "notes": [...], "roll": {...} }. */
 juce::String inputOf (const Roll&, const std::set<NoteRef>& notes, const Reading&);
 
+// --- Stage 9f.2 ---
+
+/** A setting a script asks for: `const cents = setting("cents", 50);`. */
+struct Asked
+{
+    juce::String name;
+    bool isNumber = true;
+    juce::String standard;      // as text ("50", or the words)
+};
+
+/** The settings a script asks for, in the order they stand in its text (each name once, six at most). */
+std::vector<Asked> settingsIn (const juce::String& source);
+
+/** The functions that stand at the left margin of a library's text (what a script can call of it), in their order.
+    Those whose name begins with an underscore are the library's own helpers and are not named (Mikrolab's way). */
+juce::StringArray functionsIn (const juce::String& librarySource);
+/** For `help()`: each of those functions as it is written ("accel(n, from, to, curve = 0)") with the comment lines
+    that stand directly above it. */
+std::vector<std::pair<juce::String, juce::String>> helpIn (const juce::String& librarySource);
+
+/** What a script works on while it runs: its own copy of the roll, in which the Edition commands it calls do their
+    work, and what it may read. Nothing of it belongs to the page, so the script's thread may use it freely. */
+struct Session
+{
+    Roll roll;
+    std::set<NoteRef> notes;                    // the notes the script holds, in `roll`
+    Reading reading;                            // frozen
+    edition::Presets presets { juce::File() };  // a copy of the saved presets
+    int givenAtStart = 0;
+    juce::StringArray commandsRun;              // the Edition commands the script called that changed something
+};
+
 /** One run of a script: what it is given, and what came of it. */
 struct Run
 {
@@ -90,12 +169,18 @@ struct Run
     juce::int64 seed = 1;
     double limitSeconds = 20.0;
     bool expression = false;            // `source` is one expression: its value is told, nothing is returned to the roll
+    // Stage 9f.2:
+    std::map<juce::String, juce::String> settings;                      // the script's settings as typed in the panel
+    std::vector<std::pair<juce::String, juce::String>> libraries;       // files of own functions: name and text
 
     bool ok = false;                    // it ran to its end
     bool stopped = false;               // by Stop or by the limit
     juce::String error;                 // in words
     int errorLine = 0;                  // the line of the script, from 1; 0: not known
+    juce::String brokenLibrary;         // stage 9f.2: the library that could not be read ("" when all could)
+    int libraryLine = 0;                // and the line of it, from 1; 0: not known
     juce::String result;                // JSON: the list of notes it returned; "" when it returned nothing
+    juce::String parts;                 // stage 9f.2, JSON: the voices it returned them in ([ { name, clef, instrument } ]; "" for plain notes)
     juce::String value;                 // for an expression: its value as text
     juce::StringArray posted;
     double seconds = 0.0;               // how long it ran
@@ -105,7 +190,8 @@ struct Run
 class Engine
 {
 public:
-    void run (Run&);
+    /** With a session the script gets its notes from it (Run::input is made here) and may call Edition commands. */
+    void run (Run&, Session* session = nullptr);
     void stop();
     /** Called for every posted line, on the thread run() is on. */
     std::function<void (const juce::String&)> onPost;
@@ -114,6 +200,8 @@ public:
     static constexpr int mostPosted = 2000;
 
 private:
+    juce::String command (Session&, Run&, const juce::String& name, const juce::String& presetName, const juce::String& settingsJson, const juce::String& listJson);
+    void say (Run&, const juce::String& line);
     std::mutex guard;
     juce::JavascriptEngine* running = nullptr;
     std::atomic<bool> stopAsked { false };
@@ -140,7 +228,25 @@ struct Outcome
 /** Puts what the script returned (`resultJson`, from Run::result) in the place of the notes it was given. `notes`
     are the selected notes as inputOf saw them; afterwards they are the notes that stand there now. With nothing to
     change the roll is not touched. */
-Outcome apply (Roll&, std::set<NoteRef>& notes, const juce::String& resultJson, const Reading&);
+Outcome apply (Roll&, std::set<NoteRef>& notes, const juce::String& resultJson, const Reading&, const juce::String& partsJson = {});
+
+// --- Stage 9f.2 ---
+
+/** What a run came to, ready for the page. */
+struct Product
+{
+    enum What { nothing, inPlace, newSnippet };
+    What what = nothing;
+    Roll roll;                      // inPlace: the snippet's roll as it is now; newSnippet: the roll of the new snippet
+    std::set<NoteRef> notes;        // inPlace: the notes that stand there now
+    bool isNewMaterial = false;     // newSnippet: made of what the script returned alone (not a copy of the open snippet)
+    Outcome outcome;
+};
+
+/** After a run that ended well: gives what the script returned its place. New material (voices; or notes when
+    nothing was selected) becomes a roll of its own when `asNewSnippet` is set or nothing was selected; anything else
+    stands in the place of the notes the script was given, in the session's roll. */
+Product productOf (Session&, const Run&, bool asNewSnippet);
 
 /** The saved scripts: each a plain text file `name.js` in one folder; and the examples Maket brings itself. */
 class Shelf
@@ -163,6 +269,18 @@ public:
     juce::String sourceOf (const juce::String& name) const;
     juce::Result write (const juce::String& name, const juce::String& source) const;
     juce::File fileOf (const juce::String& name) const;
+
+    // Stage 9f.2: files of own functions, in the folder `Libraries` inside the Scripts folder; and the one Maket
+    // brings (Mikrolab's example library), which a file of the same name takes the place of.
+    juce::File librariesFolder() const              { return folder.getChildFile ("Libraries"); }
+    juce::StringArray savedLibraries() const;
+    static juce::StringArray builtInLibraries();
+    static juce::String builtInLibrarySource (const juce::String& name);
+    juce::File libraryFileOf (const juce::String& name) const;
+    juce::String librarySourceOf (const juce::String& name) const;
+    juce::Result writeLibrary (const juce::String& name, const juce::String& source) const;
+    /** Every library a script gets: the saved ones, and the built-in ones no saved one has the name of. */
+    std::vector<std::pair<juce::String, juce::String>> libraries() const;
     /** A name as it can be a file name ("" when nothing is left of it). */
     static juce::String legalName (const juce::String& typed);
 

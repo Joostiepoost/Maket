@@ -236,6 +236,8 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
     editionPanel.onApplyNewSeed = [this] { runEditionNewSeed (editionPanel.chosenCommand()); if (view.isShowing()) view.grabKeyboardFocus(); };
     editionPanel.onSlotChosen = [this] (int slot) { editionSlot = slot; refreshEditionPanel(); };
     editionPanel.onChanged = [this] { if (onEditionChanged) onEditionChanged(); };
+    // Stage 9f.2: the settings a script asks for, for the fields the panel shows of them.
+    editionPanel.scriptSettings = [this] (const juce::String& name) { return maket::script::settingsIn (scriptSource (name)); };
     editionPanel.onDone = [this] { if (view.isShowing()) view.grabKeyboardFocus(); };
     editionPanel.onEditScript = [] { if (scriptdesk::desk().show) scriptdesk::desk().show(); };       // stage 9f.1
     editionPanel.onClose = [this] { if (wantEditionPanel) wantEditionPanel (false); else setEditionPanelShown (false); };
@@ -3197,19 +3199,18 @@ void EditionPage::runEdition (const juce::String& commandId)
 
     const juce::String label (command->label);
     const auto notes = editionNotes();
-    if (notes.empty()) { tell (label + ": select the notes first. An Edition command changes the selected notes only."); return; }
-    // Stage 9f.1: a script, by its name: the text the script window holds of it, or else its file.
+    // Stage 9f.1: a script, by its name: the text the script window holds of it, or else its file. (Stage 9f.2: with
+    // nothing selected too: a script may make new material.)
     if (commandId == maket::edition::scriptCommand)
     {
         const auto name = maket::edition::memory().textsOf (*command).at ("script");
         if (name.isEmpty()) { tell (label + juce::String::fromUTF8 (": choose a script in the Edition panel first, or write one in the script window (Edit\xe2\x80\xa6 beside it).")); return; }
-        juce::String source;
-        if (! (scriptdesk::desk().textOf && scriptdesk::desk().textOf (name, source)))
-            source = maket::script::Shelf (settings.getFolder ("scriptsFolder")).sourceOf (name);
+        const auto source = scriptSource (name);
         if (source.trim().isEmpty()) { tell (label + ": the script \"" + name + "\" was not found in the Scripts folder (" + settings.getFolder ("scriptsFolder").getFullPathName() + ").", true); return; }
         startScript (name, source, false);
         return;
     }
+    if (notes.empty()) { tell (label + ": select the notes first. An Edition command changes the selected notes only."); return; }
     if (command->acts == maket::edition::Command::onNotes) { runEditionOnNotes (*command, notes); return; }
     const auto state = editionState();
     if (state.slot == 0) { tell (label + ": the voice of the selected notes shows no curve slot."); return; }
@@ -3402,7 +3403,7 @@ struct EditionPage::ScriptJob : public juce::Thread
             const juce::ScopedLock lock (postedLock);
             fresh.add (line);
         };
-        engine.run (job);
+        engine.run (job, &session);
     }
 
     /** What was posted since the last time this was asked. */
@@ -3416,6 +3417,7 @@ struct EditionPage::ScriptJob : public juce::Thread
 
     maket::script::Engine engine;
     maket::script::Run job;
+    maket::script::Session session;                 // stage 9f.2: the script's own copy of the roll, and what it may read
     juce::CriticalSection postedLock;
     juce::StringArray fresh;
 
@@ -3424,7 +3426,6 @@ struct EditionPage::ScriptJob : public juce::Thread
     bool asNew = false;
     std::set<maket::NoteRef> notes;                 // what was selected when it started
     std::shared_ptr<const maket::Roll> rollAtStart;
-    maket::script::Reading reading;
     int posted = 0;
 };
 
@@ -3438,14 +3439,46 @@ maket::script::Reading EditionPage::scriptReading() const
     reading.plan = plan();
     reading.soundsOf = [this] (int voice) { return soundNames (voice); };
     reading.unitOf = [this] (int voice, int slot) { return unitShown (voice, slot); };
+    // Stage 9f.2: what the Edition commands a script calls need, what new material may name, and what was copied last.
+    const auto table = reading.plan;
+    reading.soundKindOf = [this, table] (int voice)
+    {
+        return document != nullptr ? maket::slots::shownSlot (*document, voice, table, 1).kind : juce::String();
+    };
+    reading.synthSounds = maket::SynthNote::shapeNames();
+    if (projectInstruments)
+        for (const auto& one : projectInstruments())
+            reading.instruments.push_back ({ one.name, maket::slots::engineId (one.engine) });
+    const auto& clip = clipboard();
+    for (int v = 0; v < (int) clip.voices.size(); ++v)
+        for (const auto& chord : clip.voices[(size_t) v])
+            for (const auto& note : chord.notes)
+            {
+                maket::script::Reading::Copied one;
+                one.voice = v;
+                one.onset = juce::jmax (0.0, chord.onset - clip.onset);
+                one.mc = note.cents;
+                one.dur = note.duration;
+                one.vel = note.velocity;
+                reading.clipboard.push_back (one);
+            }
     return reading;
+}
+
+juce::String EditionPage::scriptSource (const juce::String& name) const
+{
+    juce::String source;
+    if (name.isEmpty()) return source;
+    if (scriptdesk::desk().textOf && scriptdesk::desk().textOf (name, source)) return source;
+    return maket::script::Shelf (settings.getFolder ("scriptsFolder")).sourceOf (name);
 }
 
 juce::String EditionPage::scriptActsOn() const
 {
     if (! view.hasRoll() || document == nullptr) return "No snippet is open.";
     const int n = (int) maket::script::given (*document, editionNotes()).size();
-    return (n == 0 ? juce::String ("Nothing") : juce::String (n) + (n == 1 ? " note" : " notes")) + " selected in \"" + title + "\".";
+    return (n == 0 ? juce::String ("Nothing") : juce::String (n) + (n == 1 ? " note" : " notes")) + " selected in \"" + title + "\""
+           + (n == 0 ? ": what a script returns becomes a new snippet." : ".");
 }
 
 void EditionPage::runScript (const juce::String& name, const juce::String& source, bool withNewSeed)
@@ -3487,18 +3520,31 @@ void EditionPage::startScript (const juce::String& name, const juce::String& sou
     job->expression = expression;
     job->notes = editionNotes();
     job->rollAtStart = document;
-    job->reading = scriptReading();
     job->asNew = ! expression && memory.asNewSnippet && makeSnippetOf != nullptr;
+    // Stage 9f.2: the script works on a copy of the roll that is its own, with everything it may read asked for now,
+    // so that its thread touches nothing of the page.
+    job->session.roll = *document;
+    job->session.notes = job->notes;
+    job->session.reading = scriptReading();
+    job->session.reading.freeze (*document);
+    job->session.presets = maket::edition::presets();
+    job->session.givenAtStart = (int) maket::script::given (*document, job->notes).size();
     job->job.source = source;
     job->job.expression = expression;
-    job->job.input = maket::script::inputOf (*document, job->notes, job->reading);
     job->job.seed = (juce::int64) juce::roundToInt (memory.valuesOf (*command).at ("seed"));
     job->job.limitSeconds = (double) juce::jlimit (1, 100, settings.getInt ("scriptSeconds"));
+    job->job.libraries = maket::script::Shelf (settings.getFolder ("scriptsFolder")).libraries();
+    if (! expression && name.isNotEmpty())
+        for (const auto& asked : maket::script::settingsIn (source))
+        {
+            const auto typed = memory.extraOf (*command, "@" + name + "@" + asked.name);
+            if (typed.isNotEmpty()) job->job.settings[asked.name] = typed;
+        }
 
     if (expression) desk.say ("> " + source, Line::heading);
     else
     {
-        const int given = (int) maket::script::given (*document, job->notes).size();
+        const int given = job->session.givenAtStart;
         desk.say ((name.isNotEmpty() ? "\"" + name + "\"" : juce::String ("The script")) + " on " + (given == 0 ? juce::String ("nothing") : juce::String (given) + (given == 1 ? " note" : " notes"))
                   + " of \"" + title + "\", seed " + juce::String (job->job.seed) + ":", Line::heading);
     }
@@ -3556,9 +3602,41 @@ void EditionPage::finishScript()
         return;
     }
     const juce::String took = run.seconds >= 1.0 ? " (it ran " + juce::String (run.seconds, 1) + " s)" : juce::String();
-    if (run.result.isEmpty())
+    const juce::String lines = job->posted > 0 ? "; " + juce::String (job->posted) + (job->posted == 1 ? " line" : " lines") + " in the console" : juce::String();
+    const juce::String what = juce::String ("Run a Script") + (job->name.isNotEmpty() ? " (\"" + job->name + "\")" : juce::String());
+
+    // Stage 9f.2: what the run came to: nothing, other notes in the place of the selected ones, or a new snippet.
+    auto product = maket::script::productOf (job->session, run, job->asNew);
+    const auto& outcome = product.outcome;
+    auto said = [&] ()
     {
-        tell (shown + ": it returned nothing, so nothing was changed" + (job->posted > 0 ? "; " + juce::String (job->posted) + (job->posted == 1 ? " line" : " lines") + " in the console" : juce::String()) + "." + took);
+        const auto words = outcome.inWords();
+        return product.what != maket::script::Product::nothing ? what + ": " + words + "." + took
+                                                               : what + ": nothing changed" + (words.isNotEmpty() ? " (" + words + ")." : juce::String (".")) + took;
+    };
+    if (product.what == maket::script::Product::nothing)
+    {
+        if (run.result.isEmpty() && job->session.commandsRun.isEmpty())
+            tell (shown + ": it returned nothing, so nothing was changed" + lines + "." + took);
+        else if (job->session.givenAtStart == 0 && run.result.removeCharacters (" \t\r\n") == "[]")
+            tell (shown + ": nothing is selected and the script returned no notes, so there is nothing to make a snippet of.");
+        else
+            tell (said(), outcome.problem.isNotEmpty());
+        return;
+    }
+    if (product.what == maket::script::Product::newSnippet)
+    {
+        // The snippet that is open stays as it is: the result goes into a new one beside it.
+        if (makeSnippetOf == nullptr)
+        {
+            tell (shown + ": what it returned is new material, which goes into a new snippet, and a new snippet can be made in a project only. This roll was opened from a file outside any project.", true);
+            return;
+        }
+        const juce::String by = job->name.isNotEmpty() ? job->name : juce::String ("script");
+        const auto name = product.isNewMaterial ? by : title + " (" + by + ")";
+        const auto trouble = makeSnippetOf (product.roll, name, said() + (product.isNewMaterial ? " This is the new snippet the script made." : " This is the new snippet; \"" + title + "\" is as it was."));
+        if (trouble.isNotEmpty()) tell (trouble, true);
+        else                      tell (said() + (product.isNewMaterial ? " The new material is in a new snippet; this one is as it was." : " The result is in a new snippet; this one is as it was."));
         return;
     }
     if (document != job->rollAtStart || ! view.hasRoll())
@@ -3566,43 +3644,14 @@ void EditionPage::finishScript()
         tell (shown + ": the roll was changed while the script ran, so what it returned was not used. Run it again.", true);
         return;
     }
-    if (maket::script::given (*document, job->notes).empty())
-    {
-        if (run.result.removeCharacters (" \t\r\n") == "[]") tell (shown + ": nothing is selected, so the script had no notes to work on.");
-        else tell (shown + ": nothing is selected, so there is nothing for the returned notes to stand in the place of. (New material into a new snippet comes with stage 9f.2.)", true);
-        return;
-    }
-
-    const juce::String what = juce::String ("Run a Script") + (job->name.isNotEmpty() ? " (\"" + job->name + "\")" : juce::String());
-    maket::script::Outcome outcome;
-    auto said = [&] ()
-    {
-        const auto words = outcome.inWords();
-        return outcome.anything() ? what + ": " + words + "." + took
-                                  : what + ": nothing changed" + (words.isNotEmpty() ? " (" + words + ")." : juce::String (".")) + took;
-    };
-    if (job->asNew)
-    {
-        // The snippet that is open stays as it is: the result goes into a new one beside it.
-        maket::Roll copy = *document;
-        auto there = job->notes;
-        outcome = maket::script::apply (copy, there, run.result, job->reading);
-        if (! outcome.anything()) { tell (said() + " No snippet was made.", outcome.problem.isNotEmpty()); return; }
-        const auto trouble = makeSnippetOf (copy, title + " (" + (job->name.isNotEmpty() ? job->name : juce::String ("script")) + ")", said() + " This is the new snippet; \"" + title + "\" is as it was.");
-        if (trouble.isNotEmpty()) tell (trouble, true);
-        else                      tell (said() + " The result is in a new snippet; this one is as it was.");
-        return;
-    }
 
     // The notes may change places: a window of one note's slot would be of another note afterwards.
     if (slotWindow.isOpen()) slotWindow.close();
     change (what, [&] (maket::Roll& roll, maket::RollSelection& selected)
     {
-        auto there = job->notes;
-        outcome = maket::script::apply (roll, there, run.result, job->reading);
-        if (! outcome.anything()) return false;
+        roll = product.roll;
         selected.clear();
-        selected.notes = there;
+        selected.notes = product.notes;
         return true;
     });
     tell (said(), outcome.problem.isNotEmpty());

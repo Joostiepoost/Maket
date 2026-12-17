@@ -61,7 +61,12 @@ namespace
                 static const juce::StringArray words { "const", "let", "var", "function", "return", "if", "else", "for", "while", "do", "break", "continue", "of", "in", "new",
                                                        "true", "false", "null", "undefined", "typeof", "delete", "switch", "case", "default", "throw", "try", "catch", "finally",
                                                        "this", "class" };
-                static const juce::StringArray given { "notes", "mapNotes", "roll", "post", "random", "randInt", "seed" };
+                static const juce::StringArray given { "notes", "mapNotes", "roll", "post", "random", "randInt", "seed",
+                                                       // (stage 9f.2)
+                                                       "edition", "preset", "setting", "help", "score", "chordSeq", "melody", "hairpin", "clipboard",
+                                                       "arithmSer", "geomSer", "xToDx", "dxToX", "omScale", "interpolation", "repeatN", "rotate", "flat", "matTrans",
+                                                       "group", "clip", "nthRandom", "permutRandom", "mcToF", "fToMc", "approxM", "mcName", "harmSeries",
+                                                       "fmSpectrum", "rmSpectrum", "freqShift", "bpf", "bpfSample", "dynLevel", "dynName", "levelToVel", "velToLevel" };
                 return words.contains (word) ? keyword : given.contains (word) ? own : plain;
             }
             source.skip();
@@ -140,15 +145,27 @@ ScriptBoard::ScriptBoard()
         quiet (*b);
         addAndMakeVisible (*b);
     }
-    newButton.setTooltip ("A new script, with the few lines every script begins with");
-    newButton.onClick = [this] { newScript(); };
+    newButton.setTooltip ("A new script, with the few lines every script begins with; or a new library: a file of own functions that every script can call");
+    newButton.onClick = [this]
+    {
+        juce::PopupMenu menu;
+        menu.addItem (1, "New script");
+        menu.addItem (2, "New library (own functions for every script)");
+        juce::Component::SafePointer<ScriptBoard> safe (this);
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&newButton), [safe] (int chosen)
+        {
+            if (safe == nullptr) return;
+            if (chosen == 1) safe->newScript();
+            else if (chosen == 2) safe->newLibrary();
+        });
+    };
     saveButton.onClick = [this] { save(); };
     saveAsButton.setTooltip ("Saves the script under another name: a copy to change");
     saveAsButton.onClick = [this] { saveAs(); };
     folderButton.setTooltip ("Shows the Scripts folder in the Finder: each script is a plain text file there");
     folderButton.onClick = [this]
     {
-        const auto folder = shelf().getFolder();
+        const auto folder = isLibrary ? shelf().librariesFolder() : shelf().getFolder();
         folder.createDirectory();
         folder.revealToUser();
     };
@@ -166,7 +183,7 @@ ScriptBoard::ScriptBoard()
     desk.console = [this] (const juce::String& text, scriptdesk::Line kind) { say (text, kind); };
     desk.textOf = [this] (const juce::String& wanted, juce::String& source)
     {
-        if (wanted.isEmpty() || wanted != name) return false;
+        if (wanted.isEmpty() || wanted != name || isLibrary) return false;
         source = document.getAllContent();
         return true;
     };
@@ -175,7 +192,7 @@ ScriptBoard::ScriptBoard()
         running = isRunning;
         stopButton.setEnabled (running);
         runButton.setEnabled (! running);
-        newSeedButton.setEnabled (! running);
+        newSeedButton.setEnabled (! running && ! isLibrary);
     };
     desk.errorAt = [this] (int line)
     {
@@ -216,6 +233,8 @@ bool ScriptBoard::isChanged() const
 void ScriptBoard::refresh (const juce::String& wanted)
 {
     saved = shelf().saved();
+    libraries.clear();
+    for (const auto& one : shelf().libraries()) libraries.add (one.first);
     scriptdesk::desk().saved = saved;
     list.updateContent();
     list.repaint();
@@ -226,36 +245,51 @@ void ScriptBoard::refresh (const juce::String& wanted)
 
 void ScriptBoard::showScript (const juce::String& wanted)
 {
-    if (wanted.isEmpty() || wanted == name || isChanged()) return;
+    if (wanted.isEmpty() || (wanted == name && ! isLibrary) || isChanged()) return;
     if (shelf().sourceOf (wanted).isNotEmpty()) load (wanted);
+}
+
+// The rows: the saved scripts; the heading EXAMPLES and the examples; the heading LIBRARIES and the libraries.
+ScriptBoard::Kind ScriptBoard::kindAt (int row) const
+{
+    if (row < 0) return heading;
+    if (row < saved.size()) return script;
+    row -= saved.size();
+    if (row == 0) return heading;
+    if (row <= examples.size()) return example;
+    row -= 1 + examples.size();
+    return row >= 1 && row <= libraries.size() ? library : heading;
 }
 
 juce::String ScriptBoard::nameAt (int row) const
 {
-    if (row < 0) return {};
-    if (row < saved.size()) return saved[row];
-    // (Between the saved scripts and the examples stands a heading.)
-    const int example = row - saved.size() - 1;
-    return example >= 0 && example < examples.size() ? examples[example] : juce::String();
+    switch (kindAt (row))
+    {
+        case script:    return saved[row];
+        case example:   return examples[row - saved.size() - 1];
+        case library:   return libraries[row - saved.size() - examples.size() - 2];
+        case heading:   break;
+    }
+    return {};
 }
 
 int ScriptBoard::getNumRows()
 {
-    return saved.size() + 1 + examples.size();
+    return saved.size() + 1 + examples.size() + 1 + libraries.size();
 }
 
 void ScriptBoard::paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool)
 {
-    if (row == saved.size())
+    const auto kind = kindAt (row);
+    if (kind == heading)
     {
         g.setColour (Theme::textMuted);
         g.setFont (Theme::font (11.5f, true));
-        g.drawText ("EXAMPLES", 8, 4, width - 12, height - 4, juce::Justification::centredLeft, true);
+        g.drawText (row == saved.size() ? "EXAMPLES" : "LIBRARIES", 8, 4, width - 12, height - 4, juce::Justification::centredLeft, true);
         return;
     }
     const auto shown = nameAt (row);
-    const bool isExample = row > saved.size();
-    const bool isCurrent = shown == name && (isExample ? ! saved.contains (shown) : true);
+    const bool isCurrent = shown == name && (kind == library) == isLibrary && (kind == example ? ! saved.contains (shown) : true);
     if (isCurrent)
     {
         g.setColour (Theme::accent.withAlpha (0.22f));
@@ -263,21 +297,29 @@ void ScriptBoard::paintListBoxItem (int row, juce::Graphics& g, int width, int h
     }
     g.setColour (isCurrent ? Theme::text : Theme::text.withAlpha (0.85f));
     g.setFont (Theme::font (13.0f, isCurrent));
-    g.drawText (isExample ? shown.fromFirstOccurrenceOf ("Example - ", false, false) : shown, 14, 0, width - 18, height, juce::Justification::centredLeft, true);
+    g.drawText (kind == example ? shown.fromFirstOccurrenceOf ("Example - ", false, false) : shown, 14, 0, width - 18, height, juce::Justification::centredLeft, true);
 }
 
 void ScriptBoard::listBoxItemClicked (int row, const juce::MouseEvent&)
 {
     const auto wanted = nameAt (row);
+    const bool asLibrary = kindAt (row) == library;
     list.deselectAllRows();
-    if (wanted.isEmpty() || (wanted == name && ! isChanged())) return;
-    leaveThen ([this, wanted] { load (wanted); });
+    if (wanted.isEmpty() || (wanted == name && asLibrary == isLibrary && ! isChanged())) return;
+    leaveThen ([this, wanted, asLibrary] { load (wanted, asLibrary); });
 }
 
-void ScriptBoard::load (const juce::String& scriptName)
+bool ScriptBoard::isBuiltInUnsaved() const
+{
+    return isLibrary ? (maket::script::Shelf::builtInLibraries().contains (name) && ! shelf().libraryFileOf (name).existsAsFile())
+                     : (maket::script::Shelf::isExample (name) && ! shelf().isSaved (name));
+}
+
+void ScriptBoard::load (const juce::String& scriptName, bool asLibrary)
 {
     name = scriptName;
-    document.replaceAllContent (shelf().sourceOf (scriptName));
+    isLibrary = asLibrary;
+    document.replaceAllContent (asLibrary ? shelf().librarySourceOf (scriptName) : shelf().sourceOf (scriptName));
     document.clearUndoHistory();
     document.setSavePoint();
     textAsSaved = document.getAllContent();
@@ -285,6 +327,7 @@ void ScriptBoard::load (const juce::String& scriptName)
     editor.scrollToLine (0);
     list.repaint();
     showName();
+    if (asLibrary) return;
     // The Edition panel names the same script from now on: Apply there, or "again", runs this one.
     if (const auto* command = maket::edition::find (maket::edition::scriptCommand))
     {
@@ -303,7 +346,29 @@ void ScriptBoard::newScript()
     leaveThen ([this]
     {
         name = {};
+        isLibrary = false;
         document.replaceAllContent (maket::script::Shelf::blank());
+        document.clearUndoHistory();
+        textAsSaved = document.getAllContent();
+        list.repaint();
+        showName();
+        editor.grabKeyboardFocus();
+    });
+}
+
+void ScriptBoard::newLibrary()
+{
+    leaveThen ([this]
+    {
+        name = {};
+        isLibrary = true;
+        document.replaceAllContent (juce::String::fromUTF8 ("// A library: every function written here at the left margin can be called by every script,\n"
+                                                              "// once the library is saved. Maket's own functions (help() lists them) can be used inside.\n"
+                                                              "\n"
+                                                              "// A fifth above, a quarter tone flat: an example to replace.\n"
+                                                              "function lowFifth(mc) {\n"
+                                                              "  return mc + 650;\n"
+                                                              "}\n"));
         document.clearUndoHistory();
         textAsSaved = document.getAllContent();
         list.repaint();
@@ -315,7 +380,7 @@ void ScriptBoard::newScript()
 void ScriptBoard::leaveThen (std::function<void()> then)
 {
     if (! isChanged()) { then(); return; }
-    const auto shown = name.isNotEmpty() ? "\"" + name + "\"" : juce::String ("the new script");
+    const auto shown = name.isNotEmpty() ? "\"" + name + "\"" : isLibrary ? juce::String ("the new library") : juce::String ("the new script");
     juce::Component::SafePointer<ScriptBoard> safe (this);
     juce::AlertWindow::showAsync (juce::MessageBoxOptions()
                                       .withIconType (juce::MessageBoxIconType::NoIcon)
@@ -336,39 +401,52 @@ void ScriptBoard::leaveThen (std::function<void()> then)
 void ScriptBoard::save (std::function<void()> then)
 {
     // An example, or a script that has no name yet, is saved under a name first.
-    if (name.isEmpty() || (maket::script::Shelf::isExample (name) && ! shelf().isSaved (name))) { saveAs (std::move (then)); return; }
-    const auto written = shelf().write (name, document.getAllContent());
+    if (name.isEmpty() || (! isLibrary && isBuiltInUnsaved())) { saveAs (std::move (then)); return; }
+    // (The library Maket brings is saved under its own name: the file takes the place of what Maket brings.)
+    const auto written = isLibrary ? shelf().writeLibrary (name, document.getAllContent()) : shelf().write (name, document.getAllContent());
     if (written.failed()) { say (written.getErrorMessage(), scriptdesk::Line::problem); return; }
     textAsSaved = document.getAllContent();
     document.setSavePoint();
-    say ("Saved as " + shelf().fileOf (name).getFileName() + ".", scriptdesk::Line::plain);
+    if (isLibrary) { say ("Saved as Libraries/" + shelf().libraryFileOf (name).getFileName() + ": its functions are there for every script from now on.", scriptdesk::Line::plain); checkLibrary(); }
+    else say ("Saved as " + shelf().fileOf (name).getFileName() + ".", scriptdesk::Line::plain);
     refresh();
     if (then) then();
 }
 
 void ScriptBoard::saveAs (std::function<void()> then)
 {
-    auto* w = new juce::AlertWindow ("Save the script", "Its name is the name of its file in the Scripts folder (" + shelf().getFolder().getFullPathName() + "). A script of that name is replaced.",
+    const bool lib = isLibrary;
+    auto* w = new juce::AlertWindow (lib ? "Save the library" : "Save the script",
+                                     lib ? "Its name is the name of its file in the folder Libraries inside the Scripts folder (" + shelf().librariesFolder().getFullPathName() + "). A library of that name is replaced."
+                                         : "Its name is the name of its file in the Scripts folder (" + shelf().getFolder().getFullPathName() + "). A script of that name is replaced.",
                                      juce::MessageBoxIconType::NoIcon, this);
     w->addTextEditor ("name", name.startsWith ("Example - ") ? name.fromFirstOccurrenceOf ("Example - ", false, false) : name);
     w->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
     juce::Component::SafePointer<ScriptBoard> safe (this);
-    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, then] (int result)
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, then, lib] (int result)
     {
         if (result != 1 || safe == nullptr) return;
         const auto wanted = maket::script::Shelf::legalName (w->getTextEditorContents ("name"));
-        if (wanted.isEmpty()) { safe->say ("A script needs a name.", scriptdesk::Line::problem); return; }
-        const auto written = safe->shelf().write (wanted, safe->document.getAllContent());
+        if (wanted.isEmpty()) { safe->say (lib ? "A library needs a name." : "A script needs a name.", scriptdesk::Line::problem); return; }
+        const auto written = lib ? safe->shelf().writeLibrary (wanted, safe->document.getAllContent()) : safe->shelf().write (wanted, safe->document.getAllContent());
         if (written.failed()) { safe->say (written.getErrorMessage(), scriptdesk::Line::problem); return; }
         safe->name = wanted;
         safe->textAsSaved = safe->document.getAllContent();
         safe->document.setSavePoint();
-        safe->say ("Saved as " + safe->shelf().fileOf (wanted).getFileName() + ".", scriptdesk::Line::plain);
-        if (const auto* command = maket::edition::find (maket::edition::scriptCommand))
+        if (lib)
         {
-            maket::edition::memory().setText (*command, "script", wanted);
-            maket::edition::memory().save();
+            safe->say ("Saved as Libraries/" + safe->shelf().libraryFileOf (wanted).getFileName() + ": its functions are there for every script from now on.", scriptdesk::Line::plain);
+            safe->checkLibrary();
+        }
+        else
+        {
+            safe->say ("Saved as " + safe->shelf().fileOf (wanted).getFileName() + ".", scriptdesk::Line::plain);
+            if (const auto* command = maket::edition::find (maket::edition::scriptCommand))
+            {
+                maket::edition::memory().setText (*command, "script", wanted);
+                maket::edition::memory().save();
+            }
         }
         safe->refresh();
         if (then) then();
@@ -376,9 +454,31 @@ void ScriptBoard::saveAs (std::function<void()> then)
     if (auto* field = w->getTextEditor ("name")) { field->grabKeyboardFocus(); field->selectAll(); }
 }
 
+void ScriptBoard::checkLibrary()
+{
+    // The library is read as a script would get it, with nothing after it: an error in it shows now, with its line.
+    maket::script::Engine engine;
+    maket::script::Run trial;
+    trial.source = "return;";
+    trial.limitSeconds = 3.0;
+    trial.libraries.push_back ({ name.isNotEmpty() ? name : juce::String ("the new library"), document.getAllContent() });
+    engine.run (trial);
+    if (trial.ok)
+    {
+        const auto made = maket::script::functionsIn (document.getAllContent());
+        say (made.isEmpty() ? juce::String ("The library reads without an error, but no function stands at its left margin: there is nothing in it for a script to call.")
+                            : "The library reads without an error. For every script: " + made.joinIntoString (", ") + ".",
+             made.isEmpty() ? scriptdesk::Line::problem : scriptdesk::Line::plain);
+        return;
+    }
+    say (trial.error.upToLastOccurrenceOf (" The script was not run.", false, false).replace ("The library \"the new library\"", "The new library"), scriptdesk::Line::problem);
+    if (trial.libraryLine > 0 && scriptdesk::desk().errorAt) scriptdesk::desk().errorAt (trial.libraryLine);
+}
+
 void ScriptBoard::run (bool withNewSeed)
 {
     if (running) return;
+    if (isLibrary) { checkLibrary(); return; }
     if (onRun) onRun (name, document.getAllContent(), withNewSeed);
     repaint (actsOnArea);
 }
@@ -396,8 +496,16 @@ void ScriptBoard::say (const juce::String& text, scriptdesk::Line kind)
 
 void ScriptBoard::showName()
 {
-    saveButton.setEnabled (isChanged() || name.isEmpty() || (maket::script::Shelf::isExample (name) && ! shelf().isSaved (name)));
-    saveButton.setTooltip (isChanged() ? "The script was changed since it was saved (the dot before its name)" : juce::String());
+    saveButton.setEnabled (isChanged() || name.isEmpty() || isBuiltInUnsaved());
+    saveButton.setTooltip (isChanged() ? "The text was changed since it was saved (the dot before its name)" : juce::String());
+    // (Stage 9f.2: a library is not run: it is checked.)
+    runButton.setButtonText (isLibrary ? "Check" : "Run");
+    runButton.setTooltip (isLibrary ? "Reads the library as a script would get it and tells what is wrong with it, if anything. A library is not run itself: its functions are there for every script once it is saved"
+                                    : juce::String());
+    newSeedButton.setEnabled (! isLibrary && ! running);
+    saveAsButton.setTooltip (isLibrary ? "Saves the library under another name" : "Saves the script under another name: a copy to change");
+    folderButton.setTooltip (isLibrary ? "Shows the folder Libraries in the Finder: each library is a plain text file there"
+                                       : "Shows the Scripts folder in the Finder: each script is a plain text file there");
     repaint (nameArea);
 }
 
@@ -461,8 +569,9 @@ void ScriptBoard::paint (juce::Graphics& g)
     g.setColour (Theme::text);
     g.setFont (Theme::font (14.0f, true));
     g.drawText ("Scripts", listHeadArea.withTrimmedLeft (11), juce::Justification::centredLeft, true);
-    const bool unsavedExample = maket::script::Shelf::isExample (name) && ! shelf().isSaved (name);
-    const auto shown = name.isEmpty() ? juce::String ("New script") : unsavedExample ? name.fromFirstOccurrenceOf ("Example - ", false, false) + " (an example)" : name;
+    const bool unsavedExample = ! isLibrary && isBuiltInUnsaved();
+    const auto shown = isLibrary ? (name.isEmpty() ? juce::String ("New library") : name + (isBuiltInUnsaved() ? " (a library Maket brings)" : " (a library)"))
+                     : name.isEmpty() ? juce::String ("New script") : unsavedExample ? name.fromFirstOccurrenceOf ("Example - ", false, false) + " (an example)" : name;
     // (A dot before the name: the editor holds changes that are not saved.)
     g.drawText ((isChanged() ? juce::String::fromUTF8 ("\xe2\x80\xa2 ") : juce::String()) + shown, nameArea, juce::Justification::centredLeft, true);
 

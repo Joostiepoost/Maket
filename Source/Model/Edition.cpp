@@ -2056,6 +2056,12 @@ Texts Memory::textsOf (const Command& c) const
     return texts;
 }
 
+juce::String Memory::extraOf (const Command& c, const juce::String& key) const
+{
+    const auto found = keptTexts.find (c.id);
+    return found != keptTexts.end() && found->second.count (key) > 0 ? found->second.at (key) : juce::String();
+}
+
 void Memory::setText (const Command& c, const juce::String& settingId, const juce::String& text)
 {
     if (kept.count (c.id) == 0) kept[c.id] = standardValues (c);       // (so that the command has its entry in the file)
@@ -2097,6 +2103,9 @@ namespace
         for (const auto& setting : c.settings)
             if (Setting::isWords (setting.kind))
                 texts[setting.id] = p.texts.count (setting.id) > 0 ? p.texts.at (setting.id).trim() : juce::String();
+        // (Stage 9f.2: a preset of "Run a Script" keeps the script's own settings too, under "@name".)
+        for (const auto& text : p.texts)
+            if (text.first.startsWithChar ('@') && juce::String (c.id) == scriptCommand) texts[text.first] = text.second.trim();
         p.texts = texts;
         p.slot = c.acts == Command::onNotes ? 0 : juce::jlimit (0, 30, p.slot);
         return p;
@@ -2289,7 +2298,10 @@ Presets& presets()
 void takeOver (Memory& memory, const Command& c, const Preset& preset)
 {
     memory.setValues (c, preset.values);
-    for (const auto& text : preset.texts) memory.setText (c, text.first, text.second);
+    // (A script's own settings are kept per script: "@name" of the preset is "@script@name" in the memory.)
+    const auto script = preset.texts.count ("script") > 0 ? preset.texts.at ("script") : juce::String();
+    for (const auto& text : preset.texts)
+        memory.setText (c, text.first.startsWithChar ('@') ? "@" + script + text.first : text.first, text.second);
     if (preset.slot > 0 && c.acts != Command::onNotes) memory.slot = preset.slot;
 }
 

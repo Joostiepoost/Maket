@@ -160,7 +160,9 @@ void EditionPanel::setState (const State& s)
     const auto* choice = slotChoice();
     // (Stage 9e: a command that draws the curve itself needs a slot, but no curve in it yet.)
     const bool draws = chosenNow != nullptr && chosenNow->acts == maket::edition::Command::drawsCurve;
-    applyButton.setEnabled (state.hasRoll && state.notes > 0 && (onNotes() || (choice != nullptr && (draws || choice->holding > 0))));
+    // (Stage 9f.2: a script runs with nothing selected too: it may make new material.)
+    const bool isScript = chosen == maket::edition::scriptCommand;
+    applyButton.setEnabled (state.hasRoll && (isScript || (state.notes > 0 && (onNotes() || (choice != nullptr && (draws || choice->holding > 0))))));
     applyButton.setTooltip ("Applies the chosen command to the selected notes. The same from the Edition menu"
                             + (state.applyKey.isNotEmpty() ? "; again with " + state.applyKey : juce::String()));
     // Stage 9d.1: for a command that uses chance, a second button: a new seed, and applied at once.
@@ -210,9 +212,37 @@ void EditionPanel::showSettings()
     const auto texts = command != nullptr ? maket::edition::memory().textsOf (*command) : maket::edition::Texts();
     const auto* choice = slotChoice();
 
+    // Stage 9f.2: what the chosen script asks for comes as fields of its own under the command's.
+    extra.clear();
+    extraScript = {};
+    if (command != nullptr && juce::String (command->id) == maket::edition::scriptCommand && scriptSettings)
+    {
+        extraScript = texts.count ("script") > 0 ? texts.at ("script") : juce::String();
+        if (extraScript.isNotEmpty()) extra = scriptSettings (extraScript);
+        if ((int) extra.size() > maxSettings - numSettings) extra.resize ((size_t) (maxSettings - numSettings));
+    }
+    const bool otherExtras = numExtra != (int) extra.size();
+    numExtra = (int) extra.size();
+
     filling = true;
     for (int i = 0; i < maxSettings; ++i)
     {
+        if (i >= numSettings && i < numSettings + numExtra)
+        {
+            // A setting of the script: a plain field; left empty, it is at the value the script names itself.
+            const auto& asked = extra[(size_t) (i - numSettings)];
+            const auto typed = maket::edition::memory().extraOf (*command, extraKey (i));
+            fields[i].setVisible (true);
+            choices[i].setVisible (false);
+            seedButtons[i].setVisible (false);
+            fields[i].setTextToShowWhenEmpty (asked.standard, Theme::textMuted);
+            fields[i].setTooltip ("A setting of the script \"" + extraScript + "\": " + (asked.isNumber ? juce::String ("a number") : juce::String ("words"))
+                                  + ". Left empty, it is what the script names itself (" + (asked.standard.isNotEmpty() ? asked.standard : juce::String ("nothing")) + ")");
+            fields[i].setText (typed.isNotEmpty() ? typed : asked.standard, false);
+            fieldLabels[i] = asked.name;
+            fieldSuffixes[i] = {};
+            continue;
+        }
         const bool used = i < numSettings;
         const auto* setting = used ? &command->settings[(size_t) i] : nullptr;
         const bool isBox = used && (setting->kind == Kind::choice || setting->kind == Kind::slot || setting->kind == Kind::script);
@@ -362,13 +392,52 @@ void EditionPanel::showSettings()
     }
     filling = false;
     showPresets();
+    if (otherExtras) { resized(); repaint(); }
+}
+
+juce::String EditionPanel::extraKey (int index) const
+{
+    const int e = index - numSettings;
+    return e >= 0 && e < (int) extra.size() ? "@" + extraScript + "@" + extra[(size_t) e].name : juce::String();
+}
+
+maket::edition::Texts EditionPanel::textsForPreset (const maket::edition::Command& c) const
+{
+    const auto& memory = maket::edition::memory();
+    auto texts = memory.textsOf (c);
+    if (juce::String (c.id) == maket::edition::scriptCommand && chosen == c.id)
+        for (const auto& asked : extra)
+        {
+            const auto typed = memory.extraOf (c, "@" + extraScript + "@" + asked.name);
+            texts["@" + asked.name] = typed.isNotEmpty() ? typed : asked.standard;
+        }
+    return texts;
 }
 
 void EditionPanel::takeField (int index)
 {
     using Kind = maket::edition::Setting;
     const auto* command = maket::edition::find (chosen);
-    if (filling || command == nullptr || index < 0 || index >= numSettings) return;
+    if (filling || command == nullptr || index < 0 || index >= numSettings + numExtra) return;
+    if (index >= numSettings)
+    {
+        // A setting of the script: kept as typed, with the script's name (a number with a decimal comma or point).
+        const auto& asked = extra[(size_t) (index - numSettings)];
+        auto& memory = maket::edition::memory();
+        auto typed = fields[index].getText().trim();
+        if (asked.isNumber)
+        {
+            typed = typed.replaceCharacter (',', '.');
+            const bool isNumber = typed.isNotEmpty() && typed.containsOnly ("0123456789.-+") && typed.containsAnyOf ("0123456789");
+            if (! isNumber) typed = {};         // (not a number: the script's own value again)
+        }
+        if (typed == asked.standard) typed = {};
+        const bool other = memory.extraOf (*command, extraKey (index)) != typed;
+        if (other) { memory.setText (*command, extraKey (index), typed); memory.save(); }
+        showSettings();
+        if (other && onChanged) onChanged();
+        return;
+    }
     const auto& setting = command->settings[(size_t) index];
     auto& memory = maket::edition::memory();
     if (maket::edition::Setting::isWords (setting.kind))
@@ -442,7 +511,7 @@ void EditionPanel::showPresets()
         const auto& presets = maket::edition::presets();
         const auto& memory = maket::edition::memory();
         const auto kept = presets.of (*command);
-        const auto now = presets.matching (*command, memory.valuesOf (*command), memory.textsOf (*command), slotForPreset());
+        const auto now = presets.matching (*command, memory.valuesOf (*command), textsForPreset (*command), slotForPreset());
         int selected = 0;
         for (int i = 0; i < (int) kept.size(); ++i)
         {
@@ -499,7 +568,7 @@ void EditionPanel::presetChosen()
     const int id = presetBox.getSelectedId();
     const auto kept = presets.of (*command);
     const juce::String label (command->label);
-    const auto current = presets.matching (*command, memory.valuesOf (*command), memory.textsOf (*command), slotForPreset());
+    const auto current = presets.matching (*command, memory.valuesOf (*command), textsForPreset (*command), slotForPreset());
     auto written = [this] (const juce::String& done)
     {
         const auto saved = maket::edition::presets().save();
@@ -534,7 +603,7 @@ void EditionPanel::presetChosen()
             maket::edition::Preset preset;
             preset.name = name;
             preset.values = maket::edition::memory().valuesOf (*c);
-            preset.texts = maket::edition::memory().textsOf (*c);
+            preset.texts = safe->textsForPreset (*c);
             preset.slot = safe->slotForPreset();
             const auto stored = maket::edition::presets().keep (*c, preset);
             if (stored.failed()) return stored;
@@ -596,7 +665,7 @@ void EditionPanel::presetChosen()
 
 void EditionPanel::takeTyped()
 {
-    for (int i = 0; i < numSettings; ++i)
+    for (int i = 0; i < numSettings + numExtra; ++i)
         if (fields[i].isVisible() && fields[i].hasKeyboardFocus (false)) takeField (i);
 }
 
@@ -621,7 +690,7 @@ void EditionPanel::resized()
     int textRows = 0;
     for (int i = 0; i < numSettings; ++i)
         if (command != nullptr && isWords (command->settings[(size_t) i].kind)) ++textRows;
-    const int under = 92 + (asksSlot ? 30 : 0) + (numSettings + textRows) * 30 + (showsCurveB ? 36 : 0) + 30 + 30 + 40 + 44 + 64;
+    const int under = 92 + (asksSlot ? 30 : 0) + (numSettings + numExtra + textRows) * 30 + (showsCurveB ? 36 : 0) + 30 + 30 + 40 + 44 + 64;
     const int listHeight = juce::jlimit (juce::jmin (66, area.getHeight()), juce::jmax (66, (int) list.rows.size() * List::rowHeight + 4), juce::jmax (66, area.getHeight() - under));
     listView.setBounds (area.removeFromTop (listHeight).reduced (4, 0));
     list.setSize (listView.getMaximumVisibleWidth(), (int) list.rows.size() * List::rowHeight);
@@ -639,9 +708,15 @@ void EditionPanel::resized()
     }
     for (int i = 0; i < maxSettings; ++i)
     {
-        if (i >= numSettings) { settingAreas[i] = {}; continue; }
+        if (i >= numSettings + numExtra) { settingAreas[i] = {}; continue; }
         row = area.removeFromTop (30).withTrimmedTop (3).withTrimmedBottom (3);
         settingAreas[i] = row;
+        if (i >= numSettings)
+        {
+            // (A setting of the script: its name, and the field over the rest of the width, for words as for a number.)
+            fields[i].setBounds (row.withTrimmedLeft (86));
+            continue;
+        }
         if (choices[i].isVisible() && seedButtons[i].isVisible())
         {
             // (The script by its name, and the button to its window.)
@@ -713,10 +788,15 @@ void EditionPanel::paint (juce::Graphics& g)
     g.setFont (Theme::font (13.0f));
     if (! slotLabelArea.isEmpty()) g.drawText ("Slot", slotLabelArea, juce::Justification::centredLeft, true);
     if (! presetLabelArea.isEmpty()) g.drawText ("Preset", presetLabelArea, juce::Justification::centredLeft, true);
-    for (int i = 0; i < numSettings; ++i)
+    for (int i = 0; i < numSettings + numExtra; ++i)
     {
         if (settingAreas[i].isEmpty()) continue;
         g.setColour (Theme::text);
+        if (i >= numSettings)
+        {
+            g.drawText (fieldLabels[i], settingAreas[i].withWidth (84), juce::Justification::centredLeft, true);
+            continue;
+        }
         if (isWords (command->settings[(size_t) i].kind))
         {
             g.drawText (fieldLabels[i], settingAreas[i], juce::Justification::centredLeft, true);
@@ -743,6 +823,8 @@ void EditionPanel::paint (juce::Graphics& g)
     juce::String actsOn;
     const auto* choice = slotChoice();
     if (! state.hasRoll)                actsOn = "Open a snippet first.";
+    else if (state.notes == 0 && chosen == maket::edition::scriptCommand)
+                                        actsOn = "Nothing selected: the script gets no notes. What it returns becomes a new snippet.";
     else if (state.notes == 0)          actsOn = "Select the notes first: a command changes the selected notes only.";
     else if (onNotes())                 actsOn = notesWord (state.notes) + " selected.";
     else if (state.slots.empty())       actsOn = notesWord (state.notes) + " selected. Their voice shows no curve slot.";

@@ -150,3 +150,4 @@ void testEditionAlong (const juce::File& workFolder, const juce::File& tempFolde
 /** Stage 9e: notes cut in pieces, chords to single notes, Trajet's curve tools, Curve B over the notes. */
 void testEditionTools (const juce::File& workFolder, const juce::File& tempFolder);
 void testEditionScripts (const juce::File& workFolder, const juce::File& tempFolder);      // stage 9f.1
+void testScriptMaterial (const juce::File& workFolder, const juce::File& tempFolder);       // stage 9f.2

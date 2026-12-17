@@ -2,7 +2,9 @@
 // command "Run a Script" are written, tried and saved.
 //
 // Left the scripts: those saved in the Scripts folder (plain text files
-// `name.js`), then the examples Maket brings. In the middle the editor, with
+// `name.js`), then the examples Maket brings, then (stage 9f.2) the libraries:
+// files of own functions in `Scripts/Libraries`, which every script can call,
+// and the one Maket brings. In the middle the editor, with
 // line numbers and colours. Under it the console: what a script posts, what
 // was changed, and an error with its line; and a line that takes one
 // expression and answers it.
@@ -56,6 +58,8 @@ public:
     void editRedo()         { editor.redo(); }
     void editSelectAll()    { if (expressionHasKeys()) expression.selectAll(); else if (console.hasKeyboardFocus (false)) console.selectAll(); else editor.selectAll(); }
     void newScript();
+    /** Stage 9f.2: a new file of own functions. */
+    void newLibrary();
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -67,6 +71,8 @@ private:
     void paintListBoxItem (int row, juce::Graphics&, int width, int height, bool selected) override;
     void listBoxItemClicked (int row, const juce::MouseEvent&) override;
     juce::String nameAt (int row) const;
+    enum Kind { heading, script, example, library };
+    Kind kindAt (int row) const;
 
     bool keyPressed (const juce::KeyPress&, juce::Component*) override;
     using juce::Component::keyPressed;
@@ -76,7 +82,10 @@ private:
     maket::script::Shelf shelf() const;
     bool isChanged() const;
     bool expressionHasKeys() const          { return expression.hasKeyboardFocus (true); }
-    void load (const juce::String& scriptName);
+    void load (const juce::String& scriptName, bool asLibrary = false);
+    /** Stage 9f.2: reads the library in the editor as a script would get it, and says what is wrong with it, if anything. */
+    void checkLibrary();
+    bool isBuiltInUnsaved() const;
     /** Before the editor's text is replaced: with something unsaved in it, asks first. */
     void leaveThen (std::function<void()> then);
     void save (std::function<void()> then = {});
@@ -85,7 +94,8 @@ private:
     void showName();
     void say (const juce::String& text, scriptdesk::Line kind);
 
-    juce::StringArray saved, examples;
+    juce::StringArray saved, examples, libraries;
+    bool isLibrary = false;         // stage 9f.2: the editor holds a file of own functions
     juce::String name;              // "" for a script that was never saved
     juce::String textAsSaved;       // what the editor held when it was loaded or saved
 

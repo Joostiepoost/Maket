@@ -421,6 +421,8 @@ private:
     std::unique_ptr<ScriptJob> scriptJob;
     Later scriptPoll;
     maket::script::Reading scriptReading() const;
+    /** Stage 9f.2: a script by its name: the text the script window holds of it, or else its file or the example. */
+    juce::String scriptSource (const juce::String& name) const;
     void startScript (const juce::String& name, const juce::String& source, bool expression);
     void pollScript();
     void finishScript();

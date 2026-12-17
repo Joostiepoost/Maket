@@ -103,8 +103,9 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 9d.1 | Time and pitch of the selected notes by an amount: stretch in time, move in time, transpose, shift the frequencies, rotate in time. "Apply with new seed" for the commands that use chance | tested by Joost on 16 Dec |
 | 9d.2 | "Rotate in Time" cuts the note that crosses the end of the circle and brings the rest in at the start. "Repeat, Faster or Slower" (rubato repetitions). Along Curve B: velocities, speed, transposition, frequency shift | tested by Joost on 17 Dec |
 | 9e | "Cut the Notes" (bach's slice) and "Chords to Single Notes". Trajet's curve tools: smooth, and a wave, chance or a formula drawn into a slot. "Curve B over the Notes" (the patch's "apply mod-env selection") | tested by Joost on 17 Dec |
-| 9f.1 | Presets: a command's settings saved under a name, with one button. "Run a Script": JavaScript on the selected notes, with a script window (editor, console, the saved scripts) and a Stop. A fifth way to cut notes, in proportions (3:5:2:1) | built 17 Dec |
-| 9 | Edition: editing commands and scripting. Then 9f.2 (Mikrolab's functions, new material from a script, commands called from a script, settings of a script) and 9g the closing test | under way |
+| 9f.1 | Presets: a command's settings saved under a name, with one button. "Run a Script": JavaScript on the selected notes, with a script window (editor, console, the saved scripts) and a Stop. A fifth way to cut notes, in proportions (3:5:2:1) | tested by Joost on 17 Dec |
+| 9f.2 | Scripts, second sitting: Mikrolab's functions under their names, new material from a script into a new snippet, Edition commands and presets called from a script, a script's own settings as fields in the panel, and libraries (files of own functions) | built 17 Dec |
+| 9 | Edition: editing commands and scripting. Then 9g, the closing test | under way |
 | 10 | Interchange: MIDI files, OpenMusic instances, SPEAR, then the bach shelf | laid out; Joost's words of 15 Dec |
 | 11 | Quantize, musical time and MusicXML export: quantizer, engraved preview; bach.score items turned into rolls | laid out; Joost's words of 15 Dec |
 | 12 | BPF snippets: curve editor, curves on the surface, baking into slots | |
@@ -2993,6 +2994,124 @@ Tried here on the virtual screen, in that project: "Cut the Notes" in the propor
 Not tried here: everything of the Mac's menu bar (the virtual screen has none): the presets under their command in the Edition menu, "Script Window" and its key ⌥⌘E, and that cut, copy, paste and undo go to the editor while the script window has the keys. Also not: the script window's title bar and its close button, ⌘W, "Show folder", renaming, deleting, exporting and importing presets on screen (in code, section 49), the limit of 20 s on screen (in code with 0.3 s), and the sound of anything.
 
 Known and left for later: the script window does not remember where it stood between two runs of Maket. A script that fills the memory without end is stopped by the time limit, not sooner. A change of the Scripts folder in the Preferences is seen by the panel's box when the script window is next shown.
+
+### After the test of 9f.1 (17 Dec)
+
+All 536 checks passed on Joost's Mac, and every row of the checklist was fine. His words on the three calls:
+
+- **The script window stays above the roll's window** (row 22): "Should stay as is (that is above the roll's window)". Nothing changed.
+- **`voice` counts from 0 in a script** (row 24): "OK, should be explicitly mentioned in a future manual".
+- **For the manual, when it is written** (row 24): in a script, voices are counted from 0. `n.voice` of a note in the first voice is 0, and `roll.voices[0]` is the first voice. Everywhere else in Maket (the voice headers, the inspector) the first voice is voice 1.
+- The seed in the console's heading line stays as it is (row 25).
+
+A new idea of his, for after the first full version: **a language model as a helper for writing scripts**, linked through an MCP server or run on his own machine. It is noted in the proposal doc with what is feasible; nothing of it is built.
+
+## Using stage 9f.2: Mikrolab's functions, new material, commands from a script, settings, libraries
+
+The second sitting of the scripts, by Joost's words on the points F8, F10, F11 and F12 of the layout. Everything of 9f.1 stays as it was. A script that only changes the selected notes runs as before.
+
+### Mikrolab's functions
+
+They are there under their own names and with their own arguments, so that **a Mikrolab script runs in Maket as it is**. Two of Mikrolab's own examples stand in the script window, letter for letter ("Mikrolab: transform the current score" and "Mikrolab: Markov melody"), and a check runs both with every build.
+
+| Group | Functions |
+|---|---|
+| Series and lists | `arithmSer(begin, end, step)`, `geomSer(begin, factor, n)`, `xToDx(list)`, `dxToX(start, list)`, `omScale(list, min, max)`, `interpolation(a, b, n, curve)`, `repeatN(fn or value, n)`, `rotate(list, n)`, `group(list, sizes)`, `flat(list)`, `matTrans(lists)`, `clip(x, lo, hi)` |
+| Chance | `nthRandom(list)`, `permutRandom(list)`, beside `seed`, `random`, `randInt` |
+| Pitch | `mcToF(mc)`, `fToMc(hz)`, `approxM(mc, div)`, `mcName(mc)` |
+| Spectra | `harmSeries(fundMc, n, {from, dist})`, `fmSpectrum(carrierHz, modHz, index)`, `rmSpectrum(hzA, hzB)`, `freqShift(hzList, shiftHz)` |
+| Curves | `bpf(points)`, `bpfSample(points, n)` |
+| Voices | `chordSeq({mc, onset or delta, dur, vel, dyn, name, clef, instrument})`, `melody(mcs, durs)`, `hairpin(voice, from, to, peak)`, `clipboard()` |
+| Dynamics | `dynLevel("mp")`, `dynName(5)`, `levelToVel(level)`, `velToLevel(vel)` |
+
+Their code is Mikrolab's own, taken from the artifact as it was on 17 Dec 2026. **Two things differ, on purpose:** `mcToF` and `fToMc` go by the project's standard pitch (A5 is 442 Hz in a project at 442), and `mcName` names middle C "C5", as Maket and bach do (Mikrolab says C4). `score` is there as in Mikrolab: the notes the script was given, by voice (`score.voices[0].notes`).
+
+**`help()`** in a script, or typed in the expression line of the script window, lists every function with a line of what it does, those of the libraries included.
+
+### New material, into a new snippet
+
+A script may return, as in Mikrolab:
+
+- **a voice** (what `chordSeq` or `melody` gives), or **a list of voices**;
+- **midicents alone**: a number is one note, a list is a row of chords of one second each (`return [6000, [6400, 6700], 7200];`).
+
+Where it goes:
+
+| What is selected | "As a new snippet" | What happens |
+|---|---|---|
+| nothing | either | what the script returns becomes **a new snippet** beside the open one |
+| notes | not ticked | the returned voice stands **in the place of the selection**: in the voice of the roll that has its name, or else in the voice of the selection |
+| notes | ticked | returned voices become a snippet of their own; notes that were only changed become a copy of the open snippet with the change (as in 9f.1) |
+
+A voice of a new snippet takes its **name** and **clef** from the script (without a clef, the one that fits its notes). Its **`instrument`** is an instrument of the project, by its name (capitals aside), or a sound of the synth ("saw", "sine" and the others), which is then written in slot 1 of its first note. Anything else plays on the synth, and the bar says so. The new snippet has the slot table of the project, and is named after the script.
+
+"Run a Script" can therefore be applied **with nothing selected**: the panel's Apply stays lit for it, and the line above it says what will happen.
+
+**A `dyn` of a note becomes the marking of the dynamics slot** (slot 20). `n.dyn = "ff"` writes ff and leaves the velocity alone. `hairpin(notes(), "pp", "ff")` writes a crescendo over the selected notes, in the markings and in the velocities. A roll without a dynamics slot keeps the velocities and the bar says that the markings had no place.
+
+### Edition commands and presets, from inside a script
+
+```js
+edition("Transpose", { by: 50 });
+const pieces = edition("Cut the Notes", {
+  how: "in the proportions typed below",
+  proportions: "3:1"
+});
+return pieces.map((n, i) => { if (i % 2 === 1) n.vel = 40; return n; });
+```
+
+- **`edition(name, settings)`** runs an Edition command on the notes the script holds, and gives them back as they are afterwards. The command is named as in the panel ("Cut the Notes") or by its id (`notes.slice`); a setting by its label ("By", capitals aside) or its id; a choice by its words or its number. **What is not named is at its standard**, not at what the panel happens to show, so a script gives the same result every time.
+- **`edition(name, settings, someNotes)`**: handed a list of notes, the command works on those alone and gives those back. The other notes the script holds stay as they are. (`notes()` always gives everything the script holds.)
+- A command **on a curve** names its slot: `edition("Reverse the Values", { slot: 2 })`. Heights are written as the slot window shows them.
+- A command with chance takes **the seed of the script**, unless the script names one.
+- **`preset("Up a fourth")`** runs a saved preset, with the command and the settings it was saved with. When several commands have a preset of that name: `preset("Transpose", "Mine")`.
+- Each command says in the console what it did, as the bar does: "Transpose (by 50 cents): 2 notes changed."
+- The whole script is **one undo**, whatever it called. A script that stops on an error changes nothing, whatever its commands did before.
+- Not for a script: "Run a Script" itself, and "Keep as Curve B" (which keeps something for the panel; `roll.curveB` is the kept curve, to read).
+
+What is wrong with a call is told with the line it stands on: a command that does not exist, a setting the command does not have (with the ones it has), a curve command without its slot.
+
+### A script's own settings
+
+```js
+const cents = setting("cents", 50);          // a number
+const mark = setting("dynamic", "mf");       // words
+return mapNotes(n => { n.mc += cents; n.dyn = mark; });
+```
+
+For every `setting("name", standard)` in the text of the chosen script the Edition panel shows **a field under the seed**, with the script's own value in it. What is typed there is what the script gets. Left empty (or with something that is no number where a number is wanted) the script gets its standard. Six settings at most; each name once; a number takes a decimal comma or point.
+
+- What is typed is kept **per script**, over a restart.
+- **A preset of "Run a Script" keeps them**, with the script and the seed. So one script can have several presets: "a quarter tone up, mf" and "an eighth tone down, pp" of the same script, each one item of the Edition menu.
+- The name and the standard must be written out in the call (`setting("cents", 50)`); the panel reads them from the text. The script window's Run uses what the panel holds for that script.
+
+### Libraries: files of own functions
+
+A library is a plain text file in the folder **`Libraries` inside the Scripts folder**. Every function that stands at its left margin is there **for every script**, and Maket's own functions can be used inside it.
+
+- In the script window the list has a third part, **LIBRARIES**. "New" now asks: a new script, or a new library.
+- With a library in the editor, **Run reads "Check"**: it reads the library as a script would get it, says which functions it offers, or names the line of a mistake. Saving a library checks it too.
+- A library takes effect **once it is saved** (the script window runs scripts from the editor, but libraries from their files).
+- **A library with a mistake stops every script** before it runs, and the console names the library and the line. This is on purpose: a script that silently ran without one of its libraries would give something else than was meant.
+- Maket brings one: **"Rhythm and series tools"**, Mikrolab's example library (`fibRhythm`, `accel`, `markov`) with a random `walk`. Saved under that name, a file of your own takes its place.
+- A function whose name begins with an underscore is the library's own helper: it works, and `help()` does not list it. The comment lines directly above a function are what `help()` says about it (Mikrolab's way).
+
+### An error and its line
+
+An error is told with the line **of the script**, also when it happens inside one of Maket's functions or of a library's: the line is the one of the script that called it. This was not so in 9f.1 for errors inside a function called from within the script.
+
+### Testing stage 9f.2
+
+1. `git pull`, then `./build.sh` and `./build.sh tests`; the tests should end with "All 554 checks passed"; please push the report. Section 50 is new (18 rows).
+2. The test run leaves a new project: `Temp/written by Maket/Edition test of 9f.2 by Maket/Edition project of 9f.2 by Maket`, snippet "Edition test of 9f.2", with the three voices of 9f.1. Beside it the folder `Scripts to copy`, with one script and, in its `Libraries`, one library.
+3. The checklist "Stage 9f.2" in the Claude doc "Maket — step 9: edition, sign-off checklists".
+
+Tried here on the virtual screen, in that project: "Run a Script" with nothing selected and the example "new material: two voices" (a new snippet of two voices opens in its own tab, the line in the treble clef with its crescendo written under it, the bass in the bass clef; the bar says "14 new. This is the new snippet the script made"); the example "a script with settings" (the fields "cents" and "dynamic" appear under the seed with 50 and mf; 25 and pp typed and applied: both notes an eighth tone higher with pp under them); "Save as a preset…" with those settings, another value typed (the Preset box shows no name any more), the preset chosen again (25 and pp are back); the example "Edition commands: up and cut" (four pieces, the console and the bar name both commands) and one undo that takes all of it back; the script window: the examples and the part LIBRARIES in the list, `help()` in the expression line, the library Maket brings in the editor with "Check" in the place of "Run", New with its two choices, a new library with a mistake (the console names line 8 and the line is selected), the same library saved after the mistake was taken out, a new script that calls its function, and Mikrolab's "Markov melody" run on two selected notes ("28 new; 2 taken out").
+
+Not tried here: everything of the Mac's menu bar (the presets of "Run a Script" as items of the Edition menu), "Show folder" with a library in the editor, the sound of the new snippets (an instrument of the project named by a script; the synth's sound named on the first note), and a project with conTimbre instruments. In code and not on screen: `clipboard()`, `preset()`, a command on a curve, notes handed to a command, a library that takes the place of the one Maket brings.
+
+Known and left as it is: `hairpin` writes a marking on every note, as Mikrolab does (each note says where it starts and where it ends, "pp < p"), so a crescendo over many short notes reads crowded in the roll; the velocities are right. A script's settings are read from its text, so `setting(name, 50)` with the name in a variable gets no field. A library that is open in the script window with unsaved changes is not what scripts get until it is saved.
+
 
 ## The repository
 

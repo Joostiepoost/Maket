@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "../Model/Edition.h"
+#include "../Model/Script.h"
 
 class EditionPanel : public juce::Component
 {
@@ -74,6 +75,8 @@ public:
     std::function<void (int slot)> onSlotChosen;
     /** A setting or the chosen command changed (the menu names them). */
     std::function<void()> onChanged;
+    /** Stage 9f.2: the settings the script of that name asks for (`setting("cents", 50)`), in the order of its text. */
+    std::function<std::vector<maket::script::Asked> (const juce::String& scriptName)> scriptSettings;
     /** Stage 9f.1: "Edit…" beside the script's name: the script window is wanted. */
     std::function<void()> onEditScript;
     /** The keys go back to the roll. */
@@ -123,12 +126,19 @@ private:
     juce::ComboBox slotBox, presetBox;
     std::unique_ptr<juce::FileChooser> presetChooser;
     juce::ToggleButton asNewButton { "As a new snippet" };
-    static constexpr int maxSettings = 5;
+    static constexpr int maxSettings = 8;               // (stage 9f.2: a script's own settings come under the command's)
     juce::TextEditor fields[maxSettings];
     juce::ComboBox choices[maxSettings];
     juce::TextButton seedButtons[maxSettings];          // "New", beside a seed; "List all", above a list of sounds
     juce::String fieldLabels[maxSettings], fieldSuffixes[maxSettings];
     int numSettings = 0;
+    // Stage 9f.2: the fields after the command's own, for what the chosen script asks for.
+    int numExtra = 0;
+    std::vector<maket::script::Asked> extra;
+    juce::String extraScript;
+    juce::String extraKey (int index) const;
+    /** The words of a command for a preset: its own, and for a script its settings as they are now ("@name"). */
+    maket::edition::Texts textsForPreset (const maket::edition::Command&) const;
     juce::Rectangle<int> headerArea, aboutArea, slotLabelArea, presetLabelArea, settingAreas[maxSettings], curveBArea, actsOnArea, resultArea;
     bool filling = false;
 
