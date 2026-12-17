@@ -3212,6 +3212,7 @@ void EditionPage::runEdition (const juce::String& commandId)
         return;
     }
     maket::edition::Extra extra;
+    extra.texts = memory.textsOf (*command);        // (stage 9e: a formula)
     if (command->needs == maket::edition::Command::curveB)
     {
         if (memory.curveB.empty()) { tell (label + ": no Curve B is kept yet. Select a note and apply \"Keep as Curve B\" first."); return; }
@@ -3294,6 +3295,7 @@ void EditionPage::runEditionOnNotes (const maket::edition::Command& command, con
     context.texts = memory.textsOf (command);
     context.soundsOf = [this] (int voice) { return soundNames (voice); };
     context.standardPitch = standardPitch();
+    context.playhead = view.playhead();
     // Stage 9d.2: a command along Curve B needs one.
     if (command.needs == maket::edition::Command::curveB)
     {

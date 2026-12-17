@@ -1,6 +1,7 @@
 // Edition.cpp — see Edition.h.
 
 #include "Edition.h"
+#include "Formula.h"
 
 #include <algorithm>
 #include <cmath>
@@ -58,13 +59,41 @@ const std::vector<Command>& commands()
           "Points are left out as long as the curve stays within the tolerance of what it was. The first and the last point stay.",
           { { "tolerance", "Tolerance", Setting::span, 0.02, "" } } },
 
+        // Stage 9e: Trajet's curve tools. The three that draw make a curve whether the note held one or not.
+        { "curve.smooth", onCurve, "Smooth the Curve",
+          "Every value between the two ends is drawn towards its neighbours, so that corners get rounder. Times and bends stay.",
+          { { "times", "Times", Setting::count, 1.0, "" } } },
+        { "curve.wave", onCurve, "Draw a Wave",
+          "A wave is drawn into the slot of every selected note, in the place of what was there: so many cycles a second, between the two heights.",
+          { { "shape", "Shape", Setting::choice, 0.0, "a sine|a triangle|a square|a saw going up|a saw going down" },
+            { "rate", "Cycles", Setting::rate, 2.0, "" }, { "phase", "Begins at", Setting::amount, 0.0, "" },
+            { "low", "Lowest", Setting::height, 0.0, "" }, { "high", "Highest", Setting::height, 1.0, "" } },
+          Command::nothing, Command::drawsCurve },
+        { "curve.chance", onCurve, "Draw by Chance",
+          "Values left to chance are drawn into the slot of every selected note, in the place of what was there: so many a second, between the two heights.",
+          { { "mode", "Mode", Setting::choice, 0.0, "in steps|rounded into each other|a slow drift" },
+            { "rate", "Values", Setting::rate, 4.0, "" },
+            { "low", "Lowest", Setting::height, 0.0, "" }, { "high", "Highest", Setting::height, 1.0, "" },
+            { "seed", "Seed", Setting::seed, 1.0, "" } },
+          Command::nothing, Command::drawsCurve },
+        { "curve.formula", onCurve, "Draw a Formula",
+          "A formula draws the curve of every selected note: t runs from 0 to 1 over the note, s is the seconds since its start. What it gives, from 0 to 1, lies between the two heights.",
+          { { "formula", "Formula", Setting::formula, 0.0, "" },
+            { "low", "Lowest", Setting::height, 0.0, "" }, { "high", "Highest", Setting::height, 1.0, "" } },
+          Command::nothing, Command::drawsCurve },
+
         { "pair.keep", twoCurves, "Keep as Curve B",
-          "The curve of the selected note is kept as Curve B, for the two commands below. No note is changed.", {}, Command::readsOnly },
+          "The curve of the selected note is kept as Curve B, for the commands below and those along Curve B. No note is changed.", {}, Command::readsOnly },
         { "pair.join", twoCurves, "Join with Curve B",
           "The note's own curve is squeezed into the first half of the note, and Curve B follows in the second half.", {}, Command::curveB },
         { "pair.morph", twoCurves, "Morph towards Curve B",
           "The curve moves so far towards Curve B: 0 % leaves it as it is, 100 % makes it Curve B.",
           { { "amount", "Amount", Setting::amount, 0.5, "" } }, Command::curveB },
+
+        // Stage 9e: the patch's "apply mod-env selection".
+        { "pair.spread", twoCurves, "Curve B over the Notes",
+          "Curve B is laid over the selected notes, from the first start to the last end, and every note gets its piece of it in the slot, in the place of what was there.",
+          {}, Command::curveB, Command::drawsCurve },
 
         { "slot.copyTo", slotToSlot, "Copy to Another Slot",
           "The curve is copied into another slot of the same note, at the same heights of that slot's range. What that slot held is replaced.",
@@ -88,6 +117,15 @@ const std::vector<Command>& commands()
           "The selected notes of a voice become one note that glides from pitch to pitch: it begins as the first note and reaches every next pitch where that note began.",
           { { "ends", "Ends", Setting::choice, 0.0, "it ends where the last note ended|it ends where the last note began" } },
           Command::nothing, Command::onNotes },
+        // Stage 9e: bach's slice and explodechords.
+        { "notes.slice", onNotes, "Cut the Notes",
+          "The selected notes are cut in pieces: at the playhead, at a time, in equal parts, or every so many ms. A glide and the curves of the slots are cut with their note.",
+          { { "how", "How", Setting::choice, 0.0, "at the playhead|at the time typed below|into equal parts|every so many ms" },
+            { "at", "At", Setting::ms, 1000.0, "" }, { "parts", "Parts", Setting::count, 2.0, "" }, { "every", "Every", Setting::ms, 250.0, "" } },
+          Command::nothing, Command::onNotes },
+        { "notes.explode", onNotes, "Chords to Single Notes",
+          "Every selected note that stands in a chord with others gets a chord of its own, at the same time: the notes can then be moved and timed one by one.",
+          {}, Command::nothing, Command::onNotes },
         { "notes.vary", onNotes, "Vary by Chance",
           "Every selected note is moved a little, by chance: its start, pitch, length and velocity each by at most the amount given. 0 leaves that one as it is.",
           { { "onsets", "Starts", Setting::ms, 0.0, "" }, { "pitches", "Pitches", Setting::cents, 0.0, "" },
@@ -182,6 +220,8 @@ static double made (const Setting& s, double value)
         case Setting::velocity: return juce::jlimit (0.0, 127.0, std::round (value));
         case Setting::pitch:    return juce::jlimit (0.0, 14400.0, value);
         case Setting::text:     return 0.0;
+        case Setting::formula:  return 0.0;
+        case Setting::rate:     return juce::jlimit (0.001, 1000.0, value);
         case Setting::percent:  return juce::jlimit (1.0, 10000.0, value);
         case Setting::shift:    return juce::jlimit (-600000.0, 600000.0, value);
         case Setting::interval: return juce::jlimit (-14400.0, 14400.0, value);
@@ -228,6 +268,12 @@ juce::String inWords (const Command& c, const Values& given, const slots::Unit* 
     // (The stretch has two ways and says only the one chosen.)
     if (juce::String (c.id) == "notes.stretch")
         return juce::roundToInt (v.at ("how")) == 1 ? "to a length of " + plainNumber (v.at ("length")) + " ms" : "to " + plainNumber (v.at ("percent")) + " %";
+    if (juce::String (c.id) == "notes.slice")
+    {
+        const int how = juce::roundToInt (v.at ("how"));
+        return how == 1 ? "at " + plainNumber (v.at ("at")) + " ms" : how == 2 ? "into " + plainNumber (v.at ("parts")) + " equal parts"
+             : how == 3 ? "every " + plainNumber (v.at ("every")) + " ms" : juce::String ("at the playhead");
+    }
     if (juce::String (c.id) == "notes.agogics")
         return plainNumber (v.at ("times")) + (juce::roundToInt (v.at ("times")) == 1 ? " time, " : " times, ")
                + (juce::roundToInt (v.at ("how")) == 1 ? "to a length of " + plainNumber (v.at ("length")) + " ms" : "to " + plainNumber (v.at ("speed")) + " times the speed");
@@ -256,7 +302,11 @@ juce::String inWords (const Command& c, const Values& given, const slots::Unit* 
             case Setting::steps:    words.add (juce::String (n) + (std::abs (n) == 1 ? " step" : " steps")); break;
             case Setting::count:    words.add (juce::String (n) + (n == 1 ? " time" : " times")); break;
             case Setting::seed:     words.add ("seed " + juce::String (n)); break;
-            case Setting::amount:   words.add (plainNumber (value * 100.0) + " %"); break;
+            case Setting::amount:
+                // (Where a wave begins in its cycle is said only when it is not at the start.)
+                if (juce::String (s.id) == "phase") { if (value > 0.0) words.add ("beginning " + plainNumber (value * 100.0) + " % into its cycle"); }
+                else words.add (plainNumber (value * 100.0) + " %");
+                break;
             case Setting::slot:     words.add (n > 0 ? "to slot " + juce::String (n) : juce::String ("no slot chosen")); break;
             case Setting::span:
                 words.add ("within " + (unit == nullptr ? plainNumber (value * 100.0) + " %"
@@ -279,6 +329,10 @@ juce::String inWords (const Command& c, const Values& given, const slots::Unit* 
             case Setting::interval: words.add ("by " + plainNumber (value) + " cents"); break;
             case Setting::hertz:    words.add ("by " + plainNumber (value) + " Hz"); break;
             case Setting::factor:   words.add ("times " + plainNumber (value)); break;
+            case Setting::rate:     words.add (plainNumber (value) + " a second"); break;
+            case Setting::formula:
+                if (texts != nullptr && texts->count (s.id) > 0 && texts->at (s.id).isNotEmpty()) words.add (texts->at (s.id));
+                break;
             case Setting::text:
             {
                 const auto names = texts != nullptr && texts->count (s.id) > 0 ? namesIn (texts->at (s.id)) : juce::StringArray();
@@ -291,6 +345,9 @@ juce::String inWords (const Command& c, const Values& given, const slots::Unit* 
     }
     if (isScale)
         words.insert (0, "to " + height (v.at ("low")) + dots + height (v.at ("high")));
+    // (A curve that is drawn: between which heights, when not over the whole range.)
+    if (c.acts == Command::drawsCurve && v.count ("low") > 0 && v.count ("high") > 0 && ! (v.at ("low") <= 0.0 && v.at ("high") >= 1.0))
+        words.add ("between " + height (v.at ("low")) + " and " + height (v.at ("high")));
     return words.joinIntoString (", ");
 }
 
@@ -604,6 +661,164 @@ Row morphed (const Row& from, const Row& to, double amount)
     return result;
 }
 
+// --- Stage 9e: Trajet's curve tools -------------------------------------------------------
+
+Row smoothed (Row points, int times)
+{
+    if (points.size() < 3) return points;
+    for (int pass = 0; pass < juce::jmax (1, times); ++pass)
+    {
+        const Row was = points;
+        for (size_t i = 1; i + 1 < points.size(); ++i)
+            points[i].y = 0.25 * was[i - 1].y + 0.5 * was[i].y + 0.25 * was[i + 1].y;
+    }
+    return points;
+}
+
+namespace
+{
+    /** A row drawn finely from `valueAt (ms)` and thinned, as Trajet bakes a smooth generator. */
+    template <typename ValueAt>
+    Row drawnFinely (double length, double cycles, ValueAt&& valueAt)
+    {
+        const int samples = juce::jlimit (32, 8000, (int) (cycles * 48.0));
+        Row row;
+        for (int i = 0; i <= samples; ++i)
+        {
+            const double x = length * (double) i / (double) samples;
+            row.push_back ({ x, juce::jlimit (0.0, 1.0, (double) valueAt (x)), 0.0 });
+        }
+        return thinned (row, 0.0015);
+    }
+
+    /** Adds a point, unless it is the same as the last one. */
+    void put (Row& row, double x, double y)
+    {
+        y = std::round (y * 1.0e7) / 1.0e7;         // (a corner is read a hair inside its stretch: 0.999999999 is 1)
+        if (! row.empty() && std::abs (row.back().x - x) < 1.0e-6 && std::abs (row.back().y - y) < 1.0e-6) return;
+        row.push_back ({ x, y, 0.0 });
+    }
+}
+
+Row waveRow (int shape, double perSecond, double phase, double length)
+{
+    if (length <= 0.0) return {};
+    perSecond = juce::jlimit (0.001, 1000.0, perSecond);
+    const double perMs = perSecond / 1000.0;
+    phase -= std::floor (phase);
+    auto valueAtPhase = [shape] (double p)      // p: where in the cycle, 0 to 1 (Trajet's shapes)
+    {
+        switch (shape)
+        {
+            case 0:  return 0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * p);     // starts at the bottom
+            case 1:  return p < 0.5 ? 2.0 * p : 2.0 - 2.0 * p;
+            case 2:  return p < 0.5 ? 1.0 : 0.0;
+            case 3:  return p;
+            default: return 1.0 - p;
+        }
+    };
+    if (shape == 0)
+        return drawnFinely (length, std::max (1.0, length * perMs), [&] (double x)
+        {
+            const double at = x * perMs + phase;
+            return valueAtPhase (at - std::floor (at));
+        });
+
+    // The straight shapes, exactly: a point at every corner; a jump is two points at one time.
+    const double corner = shape == 1 || shape == 2 ? 0.5 : 1.0;        // corners every half cycle, or every cycle
+    const double from = phase, to = length * perMs + phase;           // in cycles
+    Row row;
+    double here = from;
+    int guard = 0;
+    while (here < to - 1.0e-12 && guard++ < 200000)
+    {
+        const double next = std::min (to, (std::floor (here / corner + 1.0e-9) + 1.0) * corner);
+        const double inside = 1.0e-9 * corner;
+        auto at = [&] (double cycles) { const double p = cycles - std::floor (cycles); return valueAtPhase (p); };
+        put (row, (here - from) / perMs, at (here + inside));
+        // (What the shape reaches at the end of this stretch, coming from inside it.)
+        const double endValue = shape == 1 ? (((juce::int64) std::floor (here / corner + 1.0e-9)) % 2 == 0 ? at (here + inside) + (next - here) * 2.0 : at (here + inside) - (next - here) * 2.0)
+                              : shape == 3 ? at (here + inside) + (next - here)
+                              : shape == 4 ? at (here + inside) - (next - here)
+                              : at (here + inside);
+        put (row, (next - from) / perMs, juce::jlimit (0.0, 1.0, endValue));
+        here = next;
+    }
+    if (! row.empty()) row.back().x = length;
+    return row;
+}
+
+Row chanceRow (int mode, double perSecond, juce::int64 seed, double length)
+{
+    if (length <= 0.0) return {};
+    perSecond = juce::jlimit (0.001, 1000.0, perSecond);
+    const double perMs = perSecond / 1000.0;
+    const int key = (int) (seed & 0x7fffffff);
+    if (mode == 0)
+    {
+        // In steps: each value held to the next (Trajet's "stepped").
+        Row row;
+        const int steps = juce::jlimit (1, 200000, (int) std::ceil (length * perMs - 1.0e-9));
+        for (int k = 0; k < steps; ++k)
+        {
+            const double value = Formula::hash01 (key, k);
+            put (row, (double) k / perMs, value);
+            put (row, std::min (length, (double) (k + 1) / perMs), value);
+        }
+        return row;
+    }
+    if (mode == 1)
+        return drawnFinely (length, std::max (1.0, length * perMs), [&] (double x)
+        {
+            const double at = x * perMs, whole = std::floor (at), part = at - whole;
+            const double blend = 0.5 - 0.5 * std::cos (juce::MathConstants<double>::pi * part);
+            return Formula::hash01 (key, (juce::int64) whole) * (1.0 - blend) + Formula::hash01 (key, (juce::int64) whole + 1) * blend;
+        });
+    // A slow wandering: three layers of smooth noise at different speeds (Trajet's "drift").
+    return drawnFinely (length, std::max (1.0, length * perMs * 5.17), [&] (double x)
+    {
+        const double at = x * perMs;
+        const double value = 0.57 * Formula::valueNoise (key, at) + 0.29 * Formula::valueNoise (key + 101, at * 2.31) + 0.14 * Formula::valueNoise (key + 211, at * 5.17);
+        return juce::jlimit (0.0, 1.0, (value - 0.5) * 1.35 + 0.5);
+    });
+}
+
+Row formulaRow (const juce::String& formula, double length, juce::String& error)
+{
+    error.clear();
+    if (formula.trim().isEmpty()) { error = "no formula is typed yet"; return {}; }
+    const auto expression = Formula::parseCached (formula.trim(), error);
+    if (expression == nullptr) { if (error.isEmpty()) error = "the formula cannot be read"; return {}; }
+    if (length <= 0.0) return {};
+    return drawnFinely (length, 32.0, [&] (double x)
+    {
+        Formula::Variables variables;
+        variables.t = x / length;
+        variables.s = x / 1000.0;
+        variables.b = variables.s;
+        const double value = expression->eval (variables);
+        return std::isfinite (value) ? juce::jlimit (0.0, 1.0, value) : 0.0;
+    });
+}
+
+Row pieceOf (const Row& unit, double from, double to)
+{
+    Row piece;
+    if (unit.empty() || to - from <= 1.0e-12) return piece;
+    const double across = to - from;
+    double bendAtEnd = 0.0;
+    bool endHasBend = false;
+    piece.push_back ({ 0.0, juce::jlimit (0.0, 1.0, curves::valueAt (unit, from)), 0.0 });
+    for (const auto& p : unit)
+    {
+        if (p.x <= from + 1.0e-12) continue;
+        if (p.x >= to - 1.0e-12) { if (! endHasBend) { bendAtEnd = p.slope; endHasBend = true; } continue; }
+        piece.push_back ({ (p.x - from) / across, p.y, p.slope });
+    }
+    piece.push_back ({ 1.0, juce::jlimit (0.0, 1.0, curves::valueAt (unit, to)), bendAtEnd });
+    return piece;
+}
+
 Row applyTo (const Command& c, const Values& given, const Row& points, const curves::Frame& frame, const Extra& extra)
 {
     if (points.empty()) return points;
@@ -644,6 +859,7 @@ Row applyTo (const Command& c, const Values& given, const Row& points, const cur
     else if (id == "curve.repeat")          result = repeated (points, juce::roundToInt (v.at ("times")), across0, across1);
     else if (id == "curve.repeatRising")    result = repeated (points, juce::roundToInt (v.at ("times")), across0, across1, true, frame.yLow, frame.yHigh);
     else if (id == "curve.thin")            result = thinned (points, v.at ("tolerance") * std::abs (range));
+    else if (id == "curve.smooth")          result = smoothed (points, juce::roundToInt (v.at ("times")));
     else if (id == "pair.join" && ! extra.curveB.empty())
     {
         curves::Frame whole = frame;
@@ -682,6 +898,61 @@ Outcome apply (Roll& roll, const std::set<NoteRef>& notes, int slot, const Comma
 
     Extra extra = given;
     extra.order = 0;
+
+    // Stage 9e: a command that draws the curve itself, whether the note held one or not.
+    if (command.acts == Command::drawsCurve)
+    {
+        if (! isCurve) { outcome.remarks.add ("slot " + juce::String (slot) + " holds no curves"); return outcome; }
+        const auto v = complete (command, values);
+        // Over which stretch of time the notes lie (for Curve B over the notes).
+        double first = 0.0, last = 0.0;
+        bool any = false;
+        auto onsetOf = [&roll] (const NoteRef& ref) { return roll.voices[(size_t) ref.voice].chords[(size_t) ref.chord].onset; };
+        for (const auto& ref : notes)
+            if (const auto* note = edit::noteAt (roll, ref))
+            {
+                if (edit::isLocked (roll, ref)) continue;
+                const double begins = onsetOf (ref), ends = begins + note->duration;
+                first = any ? std::min (first, begins) : begins;
+                last = any ? std::max (last, ends) : ends;
+                any = true;
+            }
+        const double low = v.count ("low") > 0 ? v.at ("low") : 0.0, high = v.count ("high") > 0 ? v.at ("high") : 1.0;
+        for (const auto& ref : notes)
+        {
+            auto* note = edit::noteAt (roll, ref);
+            if (note == nullptr) continue;
+            if (edit::isLocked (roll, ref)) { ++outcome.locked; continue; }
+            const auto frame = curves::frameOf (roll, slot, note->duration);
+            const double length = std::max (1.0, note->duration);
+            Row drawn;          // across in ms from the note's start (or from 0 to 1 for a piece of Curve B), up from 0 to 1
+            bool unitAcross = false;
+            if (id == "curve.wave")         drawn = waveRow (juce::roundToInt (v.at ("shape")), v.at ("rate"), v.at ("phase"), length);
+            else if (id == "curve.chance")  drawn = chanceRow (juce::roundToInt (v.at ("mode")), v.at ("rate"), (juce::int64) juce::roundToInt (v.at ("seed")) + (juce::int64) extra.order * 1000003, length);
+            else if (id == "curve.formula")
+            {
+                juce::String error;
+                drawn = formulaRow (extra.texts.count ("formula") > 0 ? extra.texts.at ("formula") : juce::String(), length, error);
+                if (error.isNotEmpty()) { outcome.remarks.addIfNotAlreadyThere ("the formula is not right: " + error); break; }
+            }
+            else if (id == "pair.spread")
+            {
+                if (extra.curveB.empty() || last - first <= 0.0) break;
+                drawn = pieceOf (extra.curveB, (onsetOf (ref) - first) / (last - first), (onsetOf (ref) + note->duration - first) / (last - first));
+                unitAcross = true;
+            }
+            ++extra.order;
+            Row result;
+            for (const auto& p : drawn)
+                result.push_back ({ frame.xLow + (unitAcross ? p.x : p.x / length) * (frame.xHigh - frame.xLow),
+                                    frame.yLow + (id == "pair.spread" ? p.y : low + p.y * (high - low)) * (frame.yHigh - frame.yLow), p.slope });
+            if (result.empty() || sameRow (curves::pointsOf (*note, slot), result)) { ++outcome.same; continue; }
+            curves::setPoints (*note, slot, result);
+            ++outcome.changed;
+        }
+        return outcome;
+    }
+
     for (const auto& ref : notes)
     {
         auto* note = edit::noteAt (roll, ref);
@@ -836,8 +1107,9 @@ namespace
             std::vector<Chord> made;
             for (auto& chord : voice.chords)
             {
-                std::vector<std::pair<double, Note>> leaving;
-                std::vector<Note> staying;
+                // Every note of the chord with where it is now: its own onset when it stays, or the onsets of its pieces.
+                std::vector<std::pair<double, Note>> all;
+                bool any = false;
                 for (auto& note : chord.notes)
                 {
                     if ((note.flags & flagMark) && isFree (voice, chord, note))
@@ -846,24 +1118,35 @@ namespace
                         if (! pieces.empty())
                         {
                             ++placed;
-                            for (auto& piece : pieces) leaving.push_back ({ std::max (0.0, piece.first), std::move (piece.second) });
+                            any = true;
+                            for (auto& piece : pieces) all.push_back ({ std::max (0.0, piece.first), std::move (piece.second) });
                             continue;
                         }
                     }
-                    staying.push_back (note);
+                    all.push_back ({ chord.onset, note });
                 }
-                if (leaving.empty()) continue;
-                std::stable_sort (leaving.begin(), leaving.end(), [] (const auto& a, const auto& b) { return a.first < b.first; });
-                const Chord empty = chord.withoutNotes();
-                size_t from = 0;
-                if (staying.empty())
+                if (! any) continue;
+                // What is at the chord's own onset stays in the chord, in the order the notes had. A chord none of
+                // whose notes stays there goes, as the chord it is (with its group), with the earliest of them.
+                double home = chord.onset;
+                bool someAtHome = false;
+                for (const auto& one : all) someAtHome = someAtHome || std::abs (one.first - home) < 1.0e-9;
+                if (! someAtHome)
                 {
-                    // The chord itself goes with the first of them.
-                    chord.onset = leaving.front().first;
-                    chord.notes.clear();
-                    while (from < leaving.size() && std::abs (leaving[from].first - chord.onset) < 1.0e-9) chord.notes.push_back (leaving[from++].second);
+                    home = all.front().first;
+                    for (const auto& one : all) home = std::min (home, one.first);
                 }
-                else chord.notes = staying;
+                const Chord empty = chord.withoutNotes();
+                chord.onset = home;
+                chord.notes.clear();
+                std::vector<std::pair<double, Note>> leaving;
+                for (auto& one : all)
+                {
+                    if (std::abs (one.first - home) < 1.0e-9) chord.notes.push_back (std::move (one.second));
+                    else leaving.push_back (std::move (one));
+                }
+                std::stable_sort (leaving.begin(), leaving.end(), [] (const auto& x, const auto& y) { return x.first < y.first; });
+                size_t from = 0;
                 while (from < leaving.size())
                 {
                     Chord one = empty;
@@ -1341,6 +1624,81 @@ Outcome applyToNotes (Roll& roll, std::set<NoteRef>& notes, const Command& comma
         }
         else outcome.same = free;
     }
+    else if (id == "notes.slice" && free > 0)
+    {
+        // bach's slice, and more ways to say where: the pieces are notes of their own, a glide and the curves cut with them.
+        const int how = choice ("how");
+        const double at = how == 0 ? context.playhead : v.at ("at");
+        const int parts = juce::jmax (2, choice ("parts"));
+        const double every = std::max (1.0, v.at ("every"));
+        const double from = first;
+        int made = 0;
+        const int cut = placeMarked (roll, [&] (const Chord& chord, const Note& note)
+        {
+            // Where this note is cut, in ms after its start; no piece shorter than 1 ms.
+            std::vector<double> cuts;
+            auto wanted = [&] (double offset) { if (offset >= 1.0 && offset <= note.duration - 1.0 && (cuts.empty() || offset - cuts.back() >= 1.0)) cuts.push_back (offset); };
+            if (how <= 1) wanted (at - chord.onset);
+            else if (how == 2) for (int k = 1; k < parts; ++k) wanted (note.duration * (double) k / (double) parts);
+            else
+            {
+                // A grid from the first selected start, so that the cuts of all the notes fall together.
+                const double firstLine = std::floor ((chord.onset - from) / every + 1.0e-9) + 1.0;
+                for (double line = firstLine; cuts.size() < 2000 && from + line * every < chord.onset + note.duration - 1.0e-9; line += 1.0) wanted (from + line * every - chord.onset);
+            }
+            std::vector<std::pair<double, Note>> pieces;
+            if (cuts.empty()) return pieces;
+            Note rest = note;
+            double done = 0.0;
+            for (const double offset : cuts)
+            {
+                auto two = splitNote (roll, rest, offset - done);
+                pieces.push_back ({ chord.onset + done, std::move (two.first) });
+                rest = std::move (two.second);
+                done = offset;
+            }
+            pieces.push_back ({ chord.onset + done, std::move (rest) });
+            made += (int) cuts.size();
+            return pieces;
+        });
+        outcome.changed = cut;
+        outcome.same = free - cut;
+        if (made > 0) outcome.remarks.add ("cut in " + juce::String (cut + made) + " pieces");
+        else if (how <= 1) outcome.remarks.add ((how == 0 ? juce::String ("the playhead") : juce::String ("that time")) + " lies inside none of the selected notes");
+    }
+    else if (id == "notes.explode" && free > 0)
+    {
+        // bach's explodechords: every marked note of a chord of several gets a chord of its own, at the same time.
+        for (auto& voice : roll.voices)
+        {
+            std::vector<Chord> chords;
+            for (auto& chord : voice.chords)
+            {
+                int marked = 0;
+                for (const auto& note : chord.notes)
+                    if ((note.flags & flagMark) && isFree (voice, chord, note)) ++marked;
+                if (marked == 0 || chord.notes.size() < 2) { outcome.same += marked; chords.push_back (std::move (chord)); continue; }
+                const Chord empty = chord.withoutNotes();
+                std::vector<Note> staying, leaving;
+                for (auto& note : chord.notes)
+                    ((note.flags & flagMark) && isFree (voice, chord, note) ? leaving : staying).push_back (note);
+                // The chord itself stays with the notes that were not selected, or else with the lowest of those that were.
+                size_t from = 0;
+                if (staying.empty()) staying.push_back (leaving[from++]);
+                chord.notes = staying;
+                chords.push_back (chord);
+                for (; from < leaving.size(); ++from)
+                {
+                    Chord one = empty;
+                    one.notes.push_back (leaving[from]);
+                    chords.push_back (std::move (one));
+                }
+                outcome.changed += marked;
+            }
+            voice.chords = std::move (chords);
+        }
+        inOrder (roll);
+    }
     else if (id == "notes.agogics" && free > 0)
     {
         // cage.agogics: the cell repeated, the speed changing evenly (in the cell's own time) from 1 to the speed at the end;
@@ -1602,7 +1960,7 @@ juce::Result Memory::save() const
         {
             bool isText = false;
             if (command != nullptr)
-                for (const auto& setting : command->settings) isText = isText || (value.first == setting.id && setting.kind == Setting::text);
+                for (const auto& setting : command->settings) isText = isText || (value.first == setting.id && (setting.kind == Setting::text || setting.kind == Setting::formula));
             if (! isText) one->setProperty (value.first, value.second);
         }
         if (const auto texts = keptTexts.find (entry.first); texts != keptTexts.end())
@@ -1644,7 +2002,7 @@ Texts Memory::textsOf (const Command& c) const
     Texts texts;
     const auto found = keptTexts.find (c.id);
     for (const auto& setting : c.settings)
-        if (setting.kind == Setting::text)
+        if (setting.kind == Setting::text || setting.kind == Setting::formula)
             texts[setting.id] = found != keptTexts.end() && found->second.count (setting.id) > 0 ? found->second.at (setting.id) : juce::String();
     return texts;
 }

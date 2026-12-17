@@ -101,6 +101,15 @@ void EditionPanel::fillList()
     list.setSize (width - 10, (int) list.rows.size() * List::rowHeight);
 }
 
+namespace
+{
+    /** A setting that is typed as words takes two lines in the panel: its label, and the field over the whole width. */
+    bool isWords (maket::edition::Setting::Kind kind)
+    {
+        return kind == maket::edition::Setting::text || kind == maket::edition::Setting::formula;
+    }
+}
+
 bool EditionPanel::onNotes() const
 {
     const auto* command = maket::edition::find (chosen);
@@ -133,7 +142,9 @@ void EditionPanel::setState (const State& s)
     asNewButton.setTooltip (state.canMakeSnippet ? "The snippet that is open stays as it is; the result goes into a new snippet beside it in the library"
                                                  : "A new snippet can be made in a project only: this roll was opened from a file outside any project");
     const auto* choice = slotChoice();
-    applyButton.setEnabled (state.hasRoll && state.notes > 0 && (onNotes() || (choice != nullptr && choice->holding > 0)));
+    // (Stage 9e: a command that draws the curve itself needs a slot, but no curve in it yet.)
+    const bool draws = chosenNow != nullptr && chosenNow->acts == maket::edition::Command::drawsCurve;
+    applyButton.setEnabled (state.hasRoll && state.notes > 0 && (onNotes() || (choice != nullptr && (draws || choice->holding > 0))));
     applyButton.setTooltip ("Applies the chosen command to the selected notes. The same from the Edition menu"
                             + (state.applyKey.isNotEmpty() ? "; again with " + state.applyKey : juce::String()));
     // Stage 9d.1: for a command that uses chance, a second button: a new seed, and applied at once.
@@ -195,6 +206,12 @@ void EditionPanel::showSettings()
                                                               : "Fills in the " + juce::String (state.sounds.size()) + (state.sounds.size() == 1 ? " sound" : " sounds") + " that \"" + state.soundsOf
                                                                     + "\" offers, to take out those that are not wanted");
             fields[i].setTooltip ("Names with commas between them: clbat, pizz, pizz cl. A name typed twice comes twice as often. Left empty: all the sounds the voice offers");
+        }
+        else if (used && setting->kind == Kind::formula)
+        {
+            fields[i].setTooltip ("t runs from 0 to 1 over the note, s is the seconds since its start; pi and e. + - * / % ^ and comparisons (t > 0.5 gives 1 or 0). "
+                                  "sin cos tan asin acos atan abs sqrt exp log log10 floor ceil round frac sign min max pow clamp mod step mix; "
+                                  "tri saw sq (shapes with a period of 1, from 0 to 1), noise and rand (chance). An example: 0.5 + 0.5*sin(2*pi*4*t)*(1-t)");
         }
         else
         {
@@ -276,7 +293,12 @@ void EditionPanel::showSettings()
                 fieldSuffixes[i] = "cents";
                 break;
             case Kind::text:
+            case Kind::formula:
                 fields[i].setText (texts.count (setting->id) > 0 ? texts.at (setting->id) : juce::String(), false);
+                break;
+            case Kind::rate:
+                fields[i].setText (plain (value), false);
+                fieldSuffixes[i] = "a second";
                 break;
         }
     }
@@ -290,10 +312,11 @@ void EditionPanel::takeField (int index)
     if (filling || command == nullptr || index < 0 || index >= numSettings) return;
     const auto& setting = command->settings[(size_t) index];
     auto& memory = maket::edition::memory();
-    if (setting.kind == Kind::text)
+    if (setting.kind == Kind::text || setting.kind == Kind::formula)
     {
-        // Words: kept as typed, the names tidied (one comma and one space between them).
-        const auto typed = maket::edition::namesIn (fields[index].getText()).joinIntoString (", ");
+        // Words: kept as typed; a list of names tidied (one comma and one space between them).
+        const auto typed = setting.kind == Kind::formula ? fields[index].getText().trim()
+                                                         : maket::edition::namesIn (fields[index].getText()).joinIntoString (", ");
         const auto texts = memory.textsOf (*command);
         const bool other = ! (texts.count (setting.id) > 0 && texts.at (setting.id) == typed);
         if (other) { memory.setText (*command, setting.id, typed); memory.save(); }
@@ -318,7 +341,7 @@ void EditionPanel::takeField (int index)
         else if (setting.kind == Kind::steps || setting.kind == Kind::count || setting.kind == Kind::seed || setting.kind == Kind::velocity) value = (double) typed.getIntValue();
         else if (setting.kind == Kind::ms || setting.kind == Kind::cents) value = std::abs (typed.getDoubleValue());
         else if (setting.kind == Kind::pitch || setting.kind == Kind::percent || setting.kind == Kind::shift || setting.kind == Kind::interval || setting.kind == Kind::hertz
-                 || setting.kind == Kind::factor)
+                 || setting.kind == Kind::factor || setting.kind == Kind::rate)
             value = typed.getDoubleValue();
         else if (setting.kind == Kind::amount) value = typed.getDoubleValue() / 100.0;
         else if (setting.kind == Kind::span)
@@ -367,7 +390,7 @@ void EditionPanel::resized()
     const bool asksSlot = ! onNotes();
     int textRows = 0;
     for (int i = 0; i < numSettings; ++i)
-        if (command != nullptr && command->settings[(size_t) i].kind == maket::edition::Setting::text) ++textRows;
+        if (command != nullptr && isWords (command->settings[(size_t) i].kind)) ++textRows;
     const int under = 92 + (asksSlot ? 30 : 0) + (numSettings + textRows) * 30 + (showsCurveB ? 36 : 0) + 30 + 40 + 44 + 64;
     const int listHeight = juce::jlimit (juce::jmin (66, area.getHeight()), juce::jmax (66, (int) list.rows.size() * List::rowHeight + 4), juce::jmax (66, area.getHeight() - under));
     listView.setBounds (area.removeFromTop (listHeight).reduced (4, 0));
@@ -390,7 +413,7 @@ void EditionPanel::resized()
         row = area.removeFromTop (30).withTrimmedTop (3).withTrimmedBottom (3);
         settingAreas[i] = row;
         if (choices[i].isVisible()) { choices[i].setBounds (row); settingAreas[i] = {}; }      // a choice says itself what it is
-        else if (command->settings[(size_t) i].kind == maket::edition::Setting::text)
+        else if (isWords (command->settings[(size_t) i].kind))
         {
             // Words: the label with its button on one line, the field over the whole width under it.
             seedButtons[i].setBounds (row.withTrimmedLeft (row.getWidth() - 64));
@@ -446,7 +469,7 @@ void EditionPanel::paint (juce::Graphics& g)
     {
         if (settingAreas[i].isEmpty()) continue;
         g.setColour (Theme::text);
-        if (command->settings[(size_t) i].kind == maket::edition::Setting::text)
+        if (isWords (command->settings[(size_t) i].kind))
         {
             g.drawText (fieldLabels[i], settingAreas[i], juce::Justification::centredLeft, true);
             continue;

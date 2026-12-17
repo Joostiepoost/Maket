@@ -16,6 +16,10 @@
 // circle and brings the rest in at the start (Joost, 16 Dec 2026); time and
 // pitch along Curve B (velocities, speed, transposition, frequency shift);
 // and repetitions that get faster or slower (cage.agogics).
+// Stage 9e: notes cut in pieces (bach's slice), chords to single notes
+// (explodechords), Trajet's curve tools (smooth; a wave, chance or a formula
+// drawn into a slot), and Curve B laid over the notes (the patch's "apply
+// mod-env selection").
 //
 // A command is declared once, in commands(): its name, the group it stands
 // under and its settings. The menu "Edition", the Edition panel, the keys
@@ -80,7 +84,10 @@ struct Setting
         interval,   // a stretch of pitch in cents, up or down
         hertz,      // a stretch of frequency in Hz, up or down
         // Stage 9d.2:
-        factor      // a number to multiply by, 0 to 100 (1 changes nothing)
+        factor,     // a number to multiply by, 0 to 100 (1 changes nothing)
+        // Stage 9e:
+        rate,       // so many a second, 0.001 to 1000
+        formula     // words: a formula in Trajet's language (kept with the Texts)
     };
 
     const char* id;
@@ -100,8 +107,9 @@ struct Command
     /** What it needs besides the curve of the note: nothing, Curve B, or only to read (it changes no note). */
     enum Needs { nothing, curveB, readsOnly };
     Needs needs = nothing;
-    /** Stage 9c: what it changes: the curve in one slot of the notes, or the notes themselves (no slot is asked). */
-    enum Acts { onCurve, onNotes };
+    /** Stage 9c: what it changes: the curve in one slot of the notes, or the notes themselves (no slot is asked).
+        Stage 9e: or it draws a curve into that slot of every selected note, whether the note held one or not. */
+    enum Acts { onCurve, onNotes, drawsCurve };
     Acts acts = onCurve;
 };
 
@@ -182,7 +190,31 @@ struct Extra
 {
     Row curveB;             // as toUnit gives it; empty: none kept
     int order = 0;          // the note's place among those the command is applied to (so that chance differs from note to note)
+    Texts texts;            // stage 9e: the settings that are words (a formula)
 };
+
+// --- Stage 9e: Trajet's curve tools ---
+
+/** Every inner value drawn towards its neighbours (a quarter of each, half of itself), `times` over. The ends,
+    the times and the bends stay. (Trajet's "smooth".) */
+Row smoothed (Row, int times = 1);
+
+/** A wave over a note of `length` ms, in heights from 0 to 1 and times in ms from 0. `shape`: 0 sine (it starts at
+    the bottom), 1 triangle, 2 square, 3 saw up, 4 saw down; `perSecond` cycles a second; `phase` 0 to 1 of a cycle.
+    The straight shapes are exact (a jump is two points at one time); the sine is drawn finely and thinned.
+    (Trajet's LFO generator, baked to points.) */
+Row waveRow (int shape, double perSecond, double phase, double length);
+
+/** Chance over a note. `mode`: 0 stepped (a new value so many times a second, held), 1 smooth (the same values,
+    rounded into each other), 2 drift (a slow wandering). (Trajet's random generator, baked to points.) */
+Row chanceRow (int mode, double perSecond, juce::int64 seed, double length);
+
+/** A formula over a note: t from 0 to 1 over the note, s and b the seconds since its start; what it gives is kept
+    between 0 and 1. Empty, with `error` filled in, when the formula cannot be read. (Trajet's formula generator.) */
+Row formulaRow (const juce::String& formula, double length, juce::String& error);
+
+/** The piece of a curve in unit form between two places across (0 to 1), stretched to run from 0 to 1 itself. */
+Row pieceOf (const Row& unit, double from, double to);
 
 // --- Stage 9c ---
 //
@@ -209,6 +241,8 @@ struct NotesContext
     double standardPitch = 440.0;
     /** Stage 9d.2: Curve B, as toUnit gives it (across and up both from 0 to 1); empty: none kept. */
     Row curveB;
+    /** Stage 9e: where the playhead stands, in ms (for cutting notes there). */
+    double playhead = 0.0;
 };
 
 // --- Stage 9d.2 ---

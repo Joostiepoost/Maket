@@ -38,6 +38,12 @@ namespace
 
     bool near (double a, double b, double within = 1.0e-9)      { return std::abs (a - b) <= within; }
 
+    /** The commands that came with stage 9e (the sections of the stages before count without them). */
+    bool ofStage9e (const juce::String& id)
+    {
+        return juce::StringArray { "curve.smooth", "curve.wave", "curve.chance", "curve.formula", "pair.spread", "notes.slice", "notes.explode" }.contains (id);
+    }
+
     bool same (const Row& a, const Row& b, double within = 1.0e-9)
     {
         if (a.size() != b.size()) return false;
@@ -114,8 +120,8 @@ void testEdition (const juce::File& work, const juce::File& temp)
         const bool given = keys.set ("edition.curve.reverseValues", maket::KeyChord::fromText ("alt+cmd+R")).wasOk()
                            && keys.get ("edition.curve.reverseValues").toText() == "alt+cmd+R"
                            && keys.set ("edition.curve.invert", maket::KeyChord::fromText ("cmd+R")).failed();
-        checkRow (whole && edition::commands().size() == 32 && own && given && edition::find ("curve.nothing") == nullptr,
-                  "The commands stand in one table (thirty-two since stage 9d.2), each with a name, a heading, a word of help and its settings. Each has an entry under Keys and mouse "
+        checkRow (whole && edition::commands().size() == 39 && own && given && edition::find ("curve.nothing") == nullptr,
+                  "The commands stand in one table (thirty-nine since stage 9e), each with a name, a heading, a word of help and its settings. Each has an entry under Keys and mouse "
                   "(heading \"Edition\"), without a key at first; the Edition panel has " + maket::KeyChord::fromText ("cmd+E").toDisplay() + " and \"again\" "
                   + maket::KeyChord::fromText ("cmd+R").toDisplay() + ", and no two keys of Maket clash. A command takes a key that is free and is refused one that is taken");
     }
@@ -371,7 +377,7 @@ void testEdition (const juce::File& work, const juce::File& temp)
         const std::map<juce::String, edition::Values> settings { { "curve.scale", { { "low", 32.0 / 127.0 }, { "high", 96.0 / 127.0 } } } };
         for (const auto& c : edition::commands())
         {
-            if (! juce::String (c.id).startsWith ("curve.")) continue;         // (the commands on one curve alone)
+            if (! juce::String (c.id).startsWith ("curve.") || c.acts != edition::Command::onCurve) continue;         // (the commands on one curve alone)
             const auto found = settings.find (c.id);
             const auto result = edition::applyTo (c, found != settings.end() ? found->second : edition::Values(), curve, frame);
             text << c.label << ":\n    " << asScAst (result) << "\n\n";
@@ -774,7 +780,7 @@ void testEditionNotes (const juce::File& work, const juce::File& temp)
         for (const auto& c : edition::commands())
         {
             const juce::String group (c.group);
-            if (group == "Time and pitch" || group == "Along Curve B") continue;        // (stages 9d.1 and 9d.2 have their own sections)
+            if (group == "Time and pitch" || group == "Along Curve B" || ofStage9e (c.id)) continue;        // (stages 9d.1, 9d.2 and 9e have their own sections)
             groups.addIfNotAlreadyThere (group);
             if (c.acts == edition::Command::onNotes) ++onNotes; else ++onCurves;
         }
@@ -1262,7 +1268,7 @@ void testEditionTime (const juce::File& work)
         int counted = 0;
         for (const auto& one : edition::commands())
         {
-            if (juce::String (one.group) == "Along Curve B" || juce::String (one.id) == "notes.agogics") continue;      // (stage 9d.2 has its own section)
+            if (juce::String (one.group) == "Along Curve B" || juce::String (one.id) == "notes.agogics" || ofStage9e (one.id)) continue;      // (stages 9d.2 and 9e have their own sections)
             ++counted;
             groups.addIfNotAlreadyThere (one.group);
             if (juce::String (one.group) == "Time and pitch") { ++inGroup; if (one.acts != edition::Command::onNotes) inGroup = -100; }
@@ -1541,14 +1547,16 @@ void testEditionAlong (const juce::File& work, const juce::File& temp)
     // --- The table ---
     {
         juce::StringArray groups;
-        int alongB = 0, timeAndPitch = 0;
+        int alongB = 0, timeAndPitch = 0, counted = 0;
         for (const auto& one : edition::commands())
         {
+            if (ofStage9e (one.id)) continue;       // (stage 9e has its own section)
+            ++counted;
             groups.addIfNotAlreadyThere (one.group);
             if (juce::String (one.group) == "Time and pitch") ++timeAndPitch;
             if (juce::String (one.group) == "Along Curve B") { ++alongB; if (one.needs != edition::Command::curveB || one.acts != edition::Command::onNotes) alongB = -100; }
         }
-        bool ok = edition::commands().size() == 32 && alongB == 4 && timeAndPitch == 6
+        bool ok = counted == 32 && alongB == 4 && timeAndPitch == 6
                   && groups == juce::StringArray { "A curve in a slot", "Two curves", "From slot to slot", "Notes", "Time and pitch", "Along Curve B", "Sounds" };
         ok = ok && edition::inWords (command ("notes.agogics"), {}) == "4 times, to 2 times the speed"
              && edition::inWords (command ("notes.agogics"), { { "times", 1.0 }, { "how", 1.0 }, { "length", 3000.0 } }) == "1 time, to a length of 3000 ms"
@@ -1558,7 +1566,7 @@ void testEditionAlong (const juce::File& work, const juce::File& temp)
              && edition::inWords (command ("notes.freqShiftCurve"), { { "low", 0.0 }, { "high", 660.0 } }) == "from 0 to 660 Hz"
              && near (edition::complete (command ("notes.velocityCurve"), { { "low", -3.0 }, { "high", 500.0 } }).at ("low"), 0.0)
              && near (edition::complete (command ("notes.velocityCurve"), { { "low", -3.0 }, { "high", 500.0 } }).at ("high"), 100.0);
-        checkRow (ok, "Thirty-two commands under seven headings. \"Repeat, Faster or Slower\" joins \"Time and pitch\"; the new heading \"Along Curve B\" has four commands on notes, "
+        checkRow (ok, "With this stage, thirty-two commands under seven headings. \"Repeat, Faster or Slower\" joins \"Time and pitch\"; the new heading \"Along Curve B\" has four commands on notes, "
                       "each of which needs a Curve B. Their two numbers say what the bottom and the top of Curve B stand for, in the patch's ranges at first: velocities times 0 to 2, "
                       "speed 0.2 to 5, transposition -1200 to 1200 cents, shift -900 to 900 Hz");
     }
@@ -1792,6 +1800,381 @@ void testEditionAlong (const juce::File& work, const juce::File& temp)
                       "\"Edition test of 9d\". Voice \"line\": the five notes of the screenshots (E5, F5, G5, A5, B5 from 0.2 s on, half a second each). Voice \"cell\": C5 and D5, "
                       "a quarter of a second each, from 1 s. Voice \"three\": A5 three times, a second each. Voice \"curve\": one long low note whose slot 2 holds a straight "
                       "line from bottom to top, to keep as Curve B");
+    }
+
+    folder.deleteRecursively();
+    line();
+}
+
+// --- Stage 9e ------------------------------------------------------------------------------
+
+void testEditionTools (const juce::File& work, const juce::File& temp)
+{
+    line ("## 48. Edition: notes cut in pieces, chords to single notes, Trajet's curve tools, Curve B over the notes (stage 9e)");
+    line();
+    line ("What was still missing of bach's messages, by Joost's word of 17 Dec 2026: \"slice\" and \"chords to single notes\" (glissando, merge and select by condition are not needed). "
+          "Trajet's tools for curves: smooth, and its three generators (LFO, random, formula) as commands that draw a curve into a slot; the formula language is Trajet's own code, "
+          "copied. And the patch's \"apply mod-env selection\": Curve B laid over the selected notes, every note getting its piece.");
+    line();
+    line ("| Check | Result |");
+    line ("|---|---|");
+
+    const Row curve = testCurve();
+    maket::curves::Frame frame;
+    frame.isCurve = true;
+    frame.xLow = 0.0;
+    frame.xHigh = 1000.0;
+    auto valueOn = [] (const Row& row, double x) { return maket::curves::valueAt (row, x); };
+
+    // --- The table ---
+    {
+        int inCurves = 0, inNotes = 0, draws = 0;
+        juce::StringArray byChance;
+        for (const auto& one : edition::commands())
+        {
+            if (juce::String (one.group) == "A curve in a slot") ++inCurves;
+            if (juce::String (one.group) == "Notes") ++inNotes;
+            if (one.acts == edition::Command::drawsCurve) ++draws;
+            if (edition::usesChance (one)) byChance.add (one.id);
+        }
+        bool ok = edition::commands().size() == 39 && inCurves == 16 && inNotes == 6 && draws == 4
+                  && command ("pair.spread").needs == edition::Command::curveB && command ("pair.spread").acts == edition::Command::drawsCurve
+                  && byChance == juce::StringArray { "curve.shuffleValues", "curve.shuffleSpacing", "curve.chance", "notes.vary", "sound.random" };
+        const edition::Texts typed { { "formula", "0.5 + 0.5*sin(2*pi*4*t)*(1-t)" } };
+        ok = ok && edition::inWords (command ("curve.smooth"), { { "times", 3.0 } }) == "3 times"
+             && edition::inWords (command ("curve.wave"), {}) == "a sine, 2 a second"
+             && edition::inWords (command ("curve.wave"), { { "shape", 1.0 }, { "rate", 0.5 }, { "phase", 0.25 }, { "low", 0.25 }, { "high", 0.75 } }) == "a triangle, 0.5 a second, beginning 25 % into its cycle, between 25 % and 75 %"
+             && edition::inWords (command ("curve.chance"), {}) == "in steps, 4 a second, seed 1"
+             && edition::inWords (command ("curve.formula"), {}, nullptr, &typed) == "0.5 + 0.5*sin(2*pi*4*t)*(1-t)"
+             && edition::inWords (command ("pair.spread"), {}).isEmpty()
+             && edition::inWords (command ("notes.slice"), {}) == "at the playhead"
+             && edition::inWords (command ("notes.slice"), { { "how", 1.0 }, { "at", 1250.0 } }) == "at 1250 ms"
+             && edition::inWords (command ("notes.slice"), { { "how", 2.0 }, { "parts", 4.0 } }) == "into 4 equal parts"
+             && edition::inWords (command ("notes.slice"), { { "how", 3.0 } }) == "every 250 ms"
+             && near (edition::complete (command ("curve.wave"), { { "rate", 0.0 } }).at ("rate"), 0.001);
+        checkRow (ok, "Thirty-nine commands. \"A curve in a slot\" has four more: Smooth the Curve, and three that draw a curve whether the note held one or not (a wave, chance, a formula). "
+                      "\"Two curves\" has \"Curve B over the Notes\", which draws too. \"Notes\" has \"Cut the Notes\" and \"Chords to Single Notes\". "
+                      "\"Draw by Chance\" has a seed, and so the second Apply with a new seed");
+    }
+
+    // --- Smoothed ---
+    {
+        const auto once = edition::smoothed (curve);
+        bool ok = sameNumbers (xs (once), xs (curve)) && sameNumbers (slopes (once), slopes (curve)) && near (once.front().y, curve.front().y) && near (once.back().y, curve.back().y);
+        for (size_t i = 1; i + 1 < curve.size(); ++i) ok = ok && near (once[i].y, 0.25 * curve[i - 1].y + 0.5 * curve[i].y + 0.25 * curve[i + 1].y);
+        // Many times over: every value lies between its neighbours, as on a line that hangs between the two ends.
+        const auto often = edition::smoothed (curve, 64);
+        for (size_t i = 1; i + 1 < often.size(); ++i) ok = ok && near (often[i].y, 0.5 * (often[i - 1].y + often[i + 1].y), 0.002);
+        ok = ok && same (edition::applyTo (command ("curve.smooth"), {}, curve, frame), once) && same (edition::applyTo (command ("curve.smooth"), { { "times", 64.0 } }, curve, frame), often)
+             && same (edition::smoothed ({ { 0.0, 0.0, 0.0 }, { 10.0, 1.0, 0.0 } }), { { 0.0, 0.0, 0.0 }, { 10.0, 1.0, 0.0 } });
+        checkRow (ok, "\"Smooth the Curve\" (Trajet's smooth): every value between the two ends becomes a quarter of each neighbour and half of itself; the ends, the times and the bends stay. "
+                      "Done 64 times over, every value lies midway between its neighbours. A curve of two points has nothing to smooth");
+    }
+
+    // --- A wave ---
+    {
+        bool ok = same (edition::waveRow (1, 1.0, 0.0, 2000.0), { { 0.0, 0.0, 0.0 }, { 500.0, 1.0, 0.0 }, { 1000.0, 0.0, 0.0 }, { 1500.0, 1.0, 0.0 }, { 2000.0, 0.0, 0.0 } }, 1.0e-6)
+                  && same (edition::waveRow (2, 1.0, 0.0, 1000.0), { { 0.0, 1.0, 0.0 }, { 500.0, 1.0, 0.0 }, { 500.0, 0.0, 0.0 }, { 1000.0, 0.0, 0.0 } }, 1.0e-6)
+                  && same (edition::waveRow (3, 2.0, 0.0, 1000.0), { { 0.0, 0.0, 0.0 }, { 500.0, 1.0, 0.0 }, { 500.0, 0.0, 0.0 }, { 1000.0, 1.0, 0.0 } }, 1.0e-6)
+                  && same (edition::waveRow (4, 2.0, 0.0, 1000.0), { { 0.0, 1.0, 0.0 }, { 500.0, 0.0, 0.0 }, { 500.0, 1.0, 0.0 }, { 1000.0, 0.0, 0.0 } }, 1.0e-6)
+                  && same (edition::waveRow (1, 1.0, 0.25, 1000.0), { { 0.0, 0.5, 0.0 }, { 250.0, 1.0, 0.0 }, { 750.0, 0.0, 0.0 }, { 1000.0, 0.5, 0.0 } }, 1.0e-6)
+                  && same (edition::waveRow (3, 0.5, 0.0, 1000.0), { { 0.0, 0.0, 0.0 }, { 1000.0, 0.5, 0.0 } }, 1.0e-6);       // half a cycle of a slow saw: a ramp to the middle
+        // The sine: drawn finely and thinned; never further than 0.4 % of the range from the true wave.
+        const auto sine = edition::waveRow (0, 1.0, 0.0, 1000.0);
+        ok = ok && sine.size() > 8 && sine.size() < 80 && near (sine.front().y, 0.0, 1.0e-9) && near (sine.back().x, 1000.0, 1.0e-6);
+        for (int i = 0; i <= 200; ++i)
+        {
+            const double x = 5.0 * i;
+            ok = ok && near (valueOn (sine, x), 0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * x / 1000.0), 0.004);
+        }
+        checkRow (ok, "\"Draw a Wave\" (Trajet's LFO): a triangle of 1 cycle a second over 2 s is five points, bottom, top, bottom, top, bottom; a square and the two saws have a jump "
+                      "(two points at one time) where the shape jumps; a quarter of a cycle in, the triangle begins half-way up. These straight shapes are exact. "
+                      "The sine begins at the bottom, is drawn finely and thinned to a few dozen points, and stays within 0.4 % of the range of the true wave");
+    }
+
+    // --- Chance ---
+    {
+        const auto steps = edition::chanceRow (0, 4.0, 7, 1000.0);
+        bool ok = steps.size() == 8;
+        if (ok)
+            for (int k = 0; k < 4; ++k)
+                ok = ok && near (steps[(size_t) (2 * k)].x, 250.0 * k, 1.0e-6) && near (steps[(size_t) (2 * k + 1)].x, 250.0 * (k + 1), 1.0e-6)
+                     && near (steps[(size_t) (2 * k)].y, steps[(size_t) (2 * k + 1)].y) && steps[(size_t) (2 * k)].y >= 0.0 && steps[(size_t) (2 * k)].y <= 1.0;
+        const auto rounded = edition::chanceRow (1, 4.0, 7, 1000.0), drift = edition::chanceRow (2, 4.0, 7, 1000.0);
+        // Rounded into each other: the same values as the steps, reached at the steps' starts.
+        if (ok)
+            for (int k = 0; k < 4; ++k) ok = ok && near (valueOn (rounded, 250.0 * k), steps[(size_t) (2 * k)].y, 0.004);
+        ok = ok && same (edition::chanceRow (0, 4.0, 7, 1000.0), steps) && ! same (edition::chanceRow (0, 4.0, 8, 1000.0), steps)
+             && same (edition::chanceRow (2, 4.0, 7, 1000.0), drift) && ! same (edition::chanceRow (2, 4.0, 8, 1000.0), drift) && drift.size() >= 2;
+        for (const auto& p : drift) ok = ok && p.y >= 0.0 && p.y <= 1.0 && p.x >= 0.0 && p.x <= 1000.0 + 1.0e-6;
+        // A length that is no whole number of steps: the last step is cut at the note's end.
+        const auto cutShort = edition::chanceRow (0, 4.0, 7, 600.0);
+        ok = ok && cutShort.size() == 6 && near (cutShort.back().x, 600.0, 1.0e-6);
+        checkRow (ok, "\"Draw by Chance\" (Trajet's random): in steps, 4 values a second over 1 s are four values, each held for 250 ms, with a jump to the next; "
+                      "\"rounded into each other\" passes through the same four values; \"a slow drift\" wanders between bottom and top. The same seed gives the same curve, "
+                      "another seed another. A last step that does not fit is cut at the note's end");
+    }
+
+    // --- A formula ---
+    {
+        juce::String error;
+        const auto ramp = edition::formulaRow ("t", 2000.0, error);
+        bool ok = error.isEmpty() && same (ramp, { { 0.0, 0.0, 0.0 }, { 2000.0, 1.0, 0.0 } }, 1.0e-6);
+        const auto seconds = edition::formulaRow ("s", 500.0, error);
+        ok = ok && error.isEmpty() && same (seconds, { { 0.0, 0.0, 0.0 }, { 500.0, 0.5, 0.0 } }, 1.0e-6);
+        const auto dying = edition::formulaRow ("0.5 + 0.5*sin(2*pi*4*t)*(1-t)", 1000.0, error);
+        ok = ok && error.isEmpty() && dying.size() > 8;
+        for (int i = 0; i <= 100; ++i)
+        {
+            const double t = i / 100.0;
+            ok = ok && near (valueOn (dying, 1000.0 * t), 0.5 + 0.5 * std::sin (juce::MathConstants<double>::twoPi * 4.0 * t) * (1.0 - t), 0.006);
+        }
+        // What a formula gives is kept between bottom and top; one that cannot be read gives nothing, and says why.
+        const auto over = edition::formulaRow ("3*t - 1", 1000.0, error);
+        ok = ok && error.isEmpty() && near (valueOn (over, 0.0), 0.0) && near (valueOn (over, 1000.0), 1.0) && near (valueOn (over, 500.0), 0.5, 0.004);
+        const auto wrong = edition::formulaRow ("sin(", 1000.0, error);
+        ok = ok && wrong.empty() && error.isNotEmpty();
+        const auto none = edition::formulaRow ("  ", 1000.0, error);
+        ok = ok && none.empty() && error.isNotEmpty();
+        checkRow (ok, "\"Draw a Formula\" (Trajet's formula language, its own code): `t` is a straight line from bottom to top over the note; `s` reaches a half after half a second; "
+                      "`0.5 + 0.5*sin(2*pi*4*t)*(1-t)`, four cycles that die away, is followed within 0.6 % of the range. What a formula gives is kept between bottom and top. "
+                      "A formula that cannot be read draws nothing and says what is wrong");
+    }
+
+    // --- On the notes of a roll ---
+    const auto folder = work.getChildFile ("Edition project of 9e");
+    folder.deleteRecursively();
+    maket::Project project;
+    juce::String id;
+    Roll roll;
+    juce::StringArray remarks;
+    const bool made = maket::Project::create (folder, 48000.0, 442.0, project).wasOk()
+                      && project.newRoll ("notes", { { "three", "G" }, { "chords", "G" } }, VoiceEngine::synth, id).wasOk()
+                      && project.loadRoll (id, roll, remarks).wasOk();
+    // "three": A5 at 0, 1000 and 2000 ms, a second each. "chords": a chord of three notes at 0 ms (two of 1000 ms, one of 500), a single note at 1500.
+    if (made)
+    {
+        for (int i = 0; i < 3; ++i) maket::edit::insertChord (roll, 0, i * 1000.0, 6900.0, 1000.0, 100);
+        const auto low = maket::edit::insertChord (roll, 1, 0.0, 6000.0, 1000.0, 90);
+        for (double cents : { 6400.0, 6700.0 })
+        {
+            maket::Note more = noteOf (roll, low);
+            more.cents = cents;
+            if (cents > 6500.0) more.duration = 500.0;
+            roll.voices[1].chords[0].notes.push_back (more);
+        }
+        maket::edit::insertChord (roll, 1, 1500.0, 7200.0, 500.0, 90);
+    }
+    const auto original = made ? maket::writeBachRollText (roll) : juce::String();
+
+    {
+        bool ok = made;
+        const int slot = 2;         // (the synth's amplitude: a curve from 0 to 1, its times in ms)
+        const edition::Values triangle { { "shape", 1.0 }, { "rate", 1.0 }, { "low", 0.25 }, { "high", 0.75 } };
+        Roll drawn = roll;
+        if (made) noteOf (drawn, { 0, 2, 0 }).flags |= maket::flagLocked;
+        const auto notes = allOf (drawn, 0);
+        const auto outcome = made ? edition::apply (drawn, notes, slot, command ("curve.wave"), triangle) : edition::Outcome();
+        ok = ok && outcome.changed == 2 && outcome.locked == 1 && outcome.without == 0
+             && same (maket::curves::pointsOf (noteOf (drawn, { 0, 0, 0 }), slot), { { 0.0, 0.25, 0.0 }, { 500.0, 0.75, 0.0 }, { 1000.0, 0.25, 0.0 } }, 1.0e-6)
+             && same (maket::curves::pointsOf (noteOf (drawn, { 0, 1, 0 }), slot), { { 0.0, 0.25, 0.0 }, { 500.0, 0.75, 0.0 }, { 1000.0, 0.25, 0.0 } }, 1.0e-6)
+             && maket::curves::pointsOf (noteOf (drawn, { 0, 2, 0 }), slot).empty();
+        // Once more: nothing changes. Another wave takes the place of the first.
+        const auto again = made ? edition::apply (drawn, notes, slot, command ("curve.wave"), triangle) : edition::Outcome();
+        const auto square = made ? edition::apply (drawn, notes, slot, command ("curve.wave"), { { "shape", 2.0 }, { "rate", 1.0 } }) : edition::Outcome();
+        ok = ok && again.changed == 0 && again.same == 2 && square.changed == 2
+             && same (maket::curves::pointsOf (noteOf (drawn, { 0, 0, 0 }), slot), { { 0.0, 1.0, 0.0 }, { 500.0, 1.0, 0.0 }, { 500.0, 0.0, 0.0 }, { 1000.0, 0.0, 0.0 } }, 1.0e-6);
+        // Chance: every note its own values from the one seed. A formula from the words kept beside the numbers.
+        Roll byChance = roll;
+        const auto all = allOf (byChance, 0);
+        const auto thrown = made ? edition::apply (byChance, all, slot, command ("curve.chance"), { { "seed", 5.0 } }) : edition::Outcome();
+        ok = ok && thrown.changed == 3 && ! same (maket::curves::pointsOf (noteOf (byChance, { 0, 0, 0 }), slot), maket::curves::pointsOf (noteOf (byChance, { 0, 1, 0 }), slot))
+             && same (maket::curves::pointsOf (noteOf (byChance, { 0, 0, 0 }), slot), edition::chanceRow (0, 4.0, 5, 1000.0), 1.0e-6);
+        edition::Extra words;
+        words.texts["formula"] = "t";
+        Roll byFormula = roll;
+        const auto written = made ? edition::apply (byFormula, all, slot, command ("curve.formula"), {}, words) : edition::Outcome();
+        words.texts["formula"] = "sin(";
+        const auto wrong = made ? edition::apply (byFormula, all, slot, command ("curve.formula"), {}, words) : edition::Outcome();
+        ok = ok && written.changed == 3 && same (maket::curves::pointsOf (noteOf (byFormula, { 0, 1, 0 }), slot), { { 0.0, 0.0, 0.0 }, { 1000.0, 1.0, 0.0 } }, 1.0e-6)
+             && wrong.changed == 0 && wrong.inWords (slot).contains ("the formula is not right");
+        // A slot that holds no curves (slot 1, the sound's name) is left alone.
+        Roll other = roll;
+        const auto notHere = made ? edition::apply (other, all, 1, command ("curve.wave"), triangle) : edition::Outcome();
+        ok = ok && notHere.changed == 0 && notHere.inWords (1).contains ("slot 1 holds no curves") && maket::writeBachRollText (other) == original;
+        checkRow (ok, "The three commands that draw, on notes that held no curve: a triangle of 1 cycle a second between 25 % and 75 % gives every selected note of 1 s the points "
+                      "25 %, 75 %, 25 % at 0, 500 and 1000 ms in the slot; a locked note is left alone. Applied once more nothing changes; another wave takes the place of the first. "
+                      "By chance every note gets its own values from the one seed. A formula comes from the words kept beside the numbers; one that cannot be read changes nothing, "
+                      "and the notice says so. A slot that holds no curves is left alone");
+    }
+
+    // --- Curve B over the notes ---
+    {
+        bool ok = made;
+        const Row hill { { 0.0, 0.0, 0.0 }, { 0.5, 1.0, 0.0 }, { 1.0, 0.0, 0.0 } };          // Curve B: up to the top at the middle, and down again
+        ok = ok && same (edition::pieceOf (hill, 0.0, 1.0), hill) && same (edition::pieceOf (hill, 0.25, 0.75), { { 0.0, 0.5, 0.0 }, { 0.5, 1.0, 0.0 }, { 1.0, 0.5, 0.0 } })
+             && same (edition::pieceOf (hill, 0.0, 0.25), { { 0.0, 0.0, 0.0 }, { 1.0, 0.5, 0.0 } }) && edition::pieceOf ({}, 0.0, 1.0).empty();
+        edition::Extra extra;
+        extra.curveB = hill;
+        Roll spread = roll;
+        const auto notes = allOf (spread, 0);
+        const auto outcome = made ? edition::apply (spread, notes, 2, command ("pair.spread"), {}, extra) : edition::Outcome();
+        // Three notes of 1 s over 3 s: thirds of the hill. The middle note holds the top.
+        const double third = 2.0 / 3.0;
+        ok = ok && outcome.changed == 3
+             && same (maket::curves::pointsOf (noteOf (spread, { 0, 0, 0 }), 2), { { 0.0, 0.0, 0.0 }, { 1000.0, third, 0.0 } }, 1.0e-6)
+             && same (maket::curves::pointsOf (noteOf (spread, { 0, 1, 0 }), 2), { { 0.0, third, 0.0 }, { 500.0, 1.0, 0.0 }, { 1000.0, third, 0.0 } }, 1.0e-6)
+             && same (maket::curves::pointsOf (noteOf (spread, { 0, 2, 0 }), 2), { { 0.0, third, 0.0 }, { 1000.0, 0.0, 0.0 } }, 1.0e-6);
+        // Two of the three: the hill lies over those two alone. Without a Curve B nothing happens.
+        Roll two = roll;
+        const std::set<maket::NoteRef> last { { 0, 1, 0 }, { 0, 2, 0 } };
+        const auto over = made ? edition::apply (two, last, 2, command ("pair.spread"), {}, extra) : edition::Outcome();
+        Roll none = roll;
+        const auto without = made ? edition::apply (none, notes, 2, command ("pair.spread"), {}) : edition::Outcome();
+        ok = ok && over.changed == 2 && maket::curves::pointsOf (noteOf (two, { 0, 0, 0 }), 2).empty()
+             && same (maket::curves::pointsOf (noteOf (two, { 0, 1, 0 }), 2), { { 0.0, 0.0, 0.0 }, { 1000.0, 1.0, 0.0 } }, 1.0e-6)
+             && same (maket::curves::pointsOf (noteOf (two, { 0, 2, 0 }), 2), { { 0.0, 1.0, 0.0 }, { 1000.0, 0.0, 0.0 } }, 1.0e-6)
+             && without.changed == 0 && maket::writeBachRollText (none) == original;
+        checkRow (ok, "\"Curve B over the Notes\" (the patch's \"apply mod-env selection\"): Curve B, here a hill with its top in the middle, is laid over three notes of 1 s from the first "
+                      "start to the last end, and every note gets its third of it in the slot: the first rises to two thirds, the middle one goes over the top, the last falls back. "
+                      "With two notes selected the hill lies over those two. The piece of a curve between two places is cut with a point at each end");
+    }
+
+    // --- Cut in pieces ---
+    {
+        bool ok = made;
+        edition::NotesContext context;
+        context.playhead = 1250.0;
+        auto run = [made] (Roll& r, std::set<maket::NoteRef>& chosen, const char* commandId, const edition::Values& values, const edition::NotesContext& with = {})
+        {
+            return made ? edition::applyToNotes (r, chosen, command (commandId), values, with) : edition::Outcome();
+        };
+        // At the playhead (1250 ms): of the three A5 only the second sounds there.
+        Roll atHead = roll;
+        auto chosen = allOf (atHead, 0);
+        const auto outcome = run (atHead, chosen, "notes.slice", {}, context);
+        ok = ok && outcome.changed == 1 && outcome.same == 2 && chosen.size() == 4 && outcome.inWords (0).contains ("cut in 2 pieces")
+             && lineOf (atHead, 0) == "0.0 6900.0 1000.0 100 | 1000.0 6900.0 250.0 100 | 1250.0 6900.0 750.0 100 | 2000.0 6900.0 1000.0 100";
+        // At a typed time outside every note: nothing, and it is said. Just at a note's start: nothing to cut.
+        Roll nowhere = roll;
+        chosen = allOf (nowhere, 0);
+        const auto none = run (nowhere, chosen, "notes.slice", { { "how", 1.0 }, { "at", 5000.0 } });
+        Roll atStart = roll;
+        chosen = allOf (atStart, 0);
+        const auto edge = run (atStart, chosen, "notes.slice", { { "how", 1.0 }, { "at", 1000.0 } });
+        ok = ok && none.changed == 0 && none.inWords (0).contains ("lies inside none of the selected notes") && edge.changed == 0 && maket::writeBachRollText (atStart) == original;
+        // Into equal parts; and every 300 ms, on a grid from the first selected start, so that the cuts fall together.
+        Roll quarters = roll;
+        chosen = { { 0, 0, 0 } };
+        run (quarters, chosen, "notes.slice", { { "how", 2.0 }, { "parts", 4.0 } });
+        Roll grid = roll;
+        chosen = { { 0, 0, 0 }, { 0, 1, 0 } };
+        const auto onGrid = run (grid, chosen, "notes.slice", { { "how", 3.0 }, { "every", 300.0 } });
+        ok = ok && chosen.size() == 8 && onGrid.changed == 2
+             && lineOf (quarters, 0).startsWith ("0.0 6900.0 250.0 100 | 250.0 6900.0 250.0 100 | 500.0 6900.0 250.0 100 | 750.0 6900.0 250.0 100 | 1000.0 6900.0 1000.0 100")
+             && lineOf (grid, 0) == "0.0 6900.0 300.0 100 | 300.0 6900.0 300.0 100 | 600.0 6900.0 300.0 100 | 900.0 6900.0 100.0 100 | 1000.0 6900.0 200.0 100 | 1200.0 6900.0 300.0 100 | "
+                                    "1500.0 6900.0 300.0 100 | 1800.0 6900.0 200.0 100 | 2000.0 6900.0 1000.0 100";
+        // A chord: its notes are cut together and stay chords; the short one, which ends at the cut, is not cut.
+        Roll chordRoll = roll;
+        chosen = allOf (chordRoll, 1);
+        const auto chord = run (chordRoll, chosen, "notes.slice", { { "how", 1.0 }, { "at", 500.0 } });
+        ok = ok && chord.changed == 2 && chord.same == 2 && chordRoll.voices[1].chords.size() == 3 && chordRoll.voices[1].chords[0].notes.size() == 3
+             && chordRoll.voices[1].chords[1].notes.size() == 2 && near (chordRoll.voices[1].chords[1].onset, 500.0)
+             && lineOf (chordRoll, 1) == "0.0 6000.0 500.0 90 | 0.0 6400.0 500.0 90 | 0.0 6700.0 500.0 90 | 500.0 6000.0 500.0 90 | 500.0 6400.0 500.0 90 | 1500.0 7200.0 500.0 90";
+        // A glide and a curve are cut with their note (section 47 has the numbers).
+        Roll gliding = roll;
+        if (made)
+        {
+            auto& note = noteOf (gliding, { 0, 0, 0 });
+            note.breakpoints = { glidePoint (0.0, 0.0, 0.0), glidePoint (1.0, 1000.0, 0.0) };
+            maket::curves::setPoints (note, 2, { { 0.0, 0.0, 0.0 }, { 1000.0, 1.0, 0.0 } });
+        }
+        chosen = { { 0, 0, 0 } };
+        run (gliding, chosen, "notes.slice", { { "how", 2.0 }, { "parts", 2.0 } });
+        if (ok)
+        {
+            const auto& second = gliding.voices[0].chords[1].notes[0];
+            const auto piece = maket::curves::pointsOf (second, 2);
+            ok = near (second.cents, 7400.0) && sameGlide (second.breakpoints, { glidePoint (0.0, 0.0, 0.0), glidePoint (1.0, 500.0, 0.0) })
+                 && piece.size() == 2 && near (piece[0].y, 0.5, 1.0e-9) && near (piece[1].x, 500.0, 1.0e-6) && near (piece[1].y, 1.0);
+        }
+        checkRow (ok, "\"Cut the Notes\" (bach's slice, with more ways to say where): at the playhead, the one note that sounds there becomes two, and the others stay; at a time "
+                      "outside every note, or just at a note's start, nothing is cut, and the notice says so. Into 4 equal parts a note of 1 s becomes four of 250 ms. "
+                      "Every 300 ms, on a grid from the first selected start, two notes of 1 s are cut at 300, 600, 900, 1200, 1500 and 1800 ms. The notes of a chord are cut together "
+                      "and stay chords. A glide and a curve in a slot are cut with their note, the second piece beginning on the pitch the glide had reached");
+    }
+
+    // --- Chords to single notes ---
+    {
+        bool ok = made;
+        Roll apart = roll;
+        auto chosen = allOf (apart, 1);
+        const auto outcome = made ? edition::applyToNotes (apart, chosen, command ("notes.explode"), {}) : edition::Outcome();
+        ok = ok && outcome.changed == 3 && outcome.same == 1 && chosen.size() == 4 && apart.voices[1].chords.size() == 4 && apart.numNotes() == roll.numNotes();
+        if (ok)
+        {
+            const auto& chords = apart.voices[1].chords;
+            for (int k = 0; k < 3; ++k) ok = ok && chords[(size_t) k].notes.size() == 1 && near (chords[(size_t) k].onset, 0.0);
+            ok = ok && lineOf (apart, 1) == lineOf (roll, 1) && lineOf (apart, 0) == lineOf (roll, 0);         // every note where it was, as long and as loud as it was
+        }
+        // One note of the chord selected: it alone leaves; the other two stay a chord.
+        Roll one = roll;
+        chosen = { { 1, 0, 2 } };
+        const auto single = made ? edition::applyToNotes (one, chosen, command ("notes.explode"), {}) : edition::Outcome();
+        ok = ok && single.changed == 1 && one.voices[1].chords.size() == 3 && one.voices[1].chords[0].notes.size() == 2 && one.voices[1].chords[1].notes.size() == 1
+             && near (one.voices[1].chords[1].notes[0].cents, 6700.0) && chosen.size() == 1 && chosen.count ({ 1, 1, 0 }) == 1;
+        // Once more on what is single already: nothing changes.
+        chosen = allOf (apart, 1);
+        const auto again = made ? edition::applyToNotes (apart, chosen, command ("notes.explode"), {}) : edition::Outcome();
+        ok = ok && again.changed == 0 && again.same == 4;
+        checkRow (ok, "\"Chords to Single Notes\" (bach's explodechords): a chord of three notes becomes three chords of one note at the same time, every note as it was; "
+                      "a note that stood alone stays as it is. With one note of the chord selected that note alone leaves, and the other two stay a chord. Done once more nothing changes");
+    }
+
+    // --- Kept between uses; a project to try the commands in ---
+    {
+        const auto file = work.getChildFile ("edition of the test, 9e.json");
+        file.deleteFile();
+        edition::Memory memory (file);
+        memory.load();
+        const auto& formula = command ("curve.formula");
+        bool ok = memory.textsOf (formula).at ("formula").isEmpty();
+        memory.setText (formula, "formula", " 0.5 + 0.5*sin(2*pi*4*t)*(1-t) ");
+        memory.setValues (formula, { { "low", 0.25 } });
+        memory.setValues (command ("curve.wave"), { { "shape", 3.0 }, { "rate", 0.5 } });
+        ok = ok && memory.save().wasOk();
+        edition::Memory again (file);
+        ok = ok && again.load().wasOk() && again.textsOf (formula).at ("formula") == "0.5 + 0.5*sin(2*pi*4*t)*(1-t)" && near (again.valuesOf (formula).at ("low"), 0.25)
+             && near (again.valuesOf (command ("curve.wave")).at ("shape"), 3.0) && near (again.valuesOf (command ("curve.wave")).at ("rate"), 0.5);
+        file.deleteFile();
+
+        const auto out = temp.getChildFile ("written by Maket").getChildFile ("Edition test of 9e by Maket");
+        out.deleteRecursively();
+        ok = ok && made && out.createDirectory().wasOk();
+        const auto tryFolder = out.getChildFile ("Edition project of 9e by Maket");
+        maket::Project tryIn;
+        juce::String tryId;
+        Roll tryRoll;
+        juce::StringArray said;
+        ok = ok && maket::Project::create (tryFolder, 48000.0, 442.0, tryIn).wasOk()
+             && tryIn.newRoll ("Edition test of 9e", { { "three", "G" }, { "chords", "G" }, { "long", "G" }, { "curve", "G" } }, VoiceEngine::synth, tryId).wasOk()
+             && tryIn.loadRoll (tryId, tryRoll, said).wasOk();
+        if (ok)
+        {
+            for (int v = 0; v < 2; ++v) tryRoll.voices[(size_t) v].chords = roll.voices[(size_t) v].chords;
+            maket::edit::insertChord (tryRoll, 2, 0.0, 5500.0, 4000.0, 80);                        // "long": one note of 4 s, to draw waves into
+            const auto ref = maket::edit::insertChord (tryRoll, 3, 0.0, 4800.0, 3000.0, 30);       // "curve": a hill in slot 2, to keep as Curve B
+            maket::curves::setPoints (noteOf (tryRoll, ref), 2, { { 0.0, 0.0, 0.0 }, { 1500.0, 1.0, 0.0 }, { 3000.0, 0.0, 0.0 } });
+            ok = tryIn.saveRoll (tryId, tryRoll).wasOk();
+            maket::Project reopened;
+            Roll tryBack;
+            ok = ok && maket::Project::open (tryFolder, reopened, said).wasOk() && reopened.loadRoll (tryId, tryBack, said).wasOk() && tryBack.numNotes() == 3 + 4 + 1 + 1
+                 && tryBack.voices[1].chords[0].notes.size() == 3 && maket::curves::pointsOf (tryBack.voices[3].chords[0].notes[0], 2).size() == 3;
+        }
+        checkRow (ok, "A formula typed for \"Draw a Formula\" is kept in `edition.json` as it was typed, with the numbers, and read back after a restart. Left to try the commands in, "
+                      "in `Temp/written by Maket/Edition test of 9e by Maket`: the project `Edition project of 9e by Maket` with the snippet \"Edition test of 9e\". Voice \"three\": A5 three "
+                      "times, a second each. Voice \"chords\": a chord of C5, E5 and G5 (the G5 half as long) and a single C6. Voice \"long\": one note of 4 s to draw curves into. "
+                      "Voice \"curve\": a long low note whose slot 2 holds a hill, to keep as Curve B");
     }
 
     folder.deleteRecursively();

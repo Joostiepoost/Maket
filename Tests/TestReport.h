@@ -147,3 +147,5 @@ void testEditionNotes (const juce::File& workFolder, const juce::File& tempFolde
 void testEditionTime (const juce::File& workFolder);
 /** Stage 9d.2: the rotation that cuts, repetitions faster or slower, and time and pitch along Curve B. */
 void testEditionAlong (const juce::File& workFolder, const juce::File& tempFolder);
+/** Stage 9e: notes cut in pieces, chords to single notes, Trajet's curve tools, Curve B over the notes. */
+void testEditionTools (const juce::File& workFolder, const juce::File& tempFolder);

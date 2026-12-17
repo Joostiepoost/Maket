@@ -101,8 +101,9 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 9b | Ten more Edition commands: shuffle the values, shuffle the spacing, repeat the curve, repeat in rising steps, thin the curve; keep a curve as Curve B, join with it, morph towards it; copy or move a curve to another slot. A seed for chance. A button for the Edition panel in the tab row. No word of ScAst in the interface | tested by Joost on 16 Dec |
 | 9c | Commands on notes: play the notes backwards, mirror the pitches, notes to one gliding note, vary by chance. Sounds by chance in slot 1. The choice "the bends travel with the values" for Reverse, Rotate and Shuffle the Values | tested by Joost on 16 Dec |
 | 9d.1 | Time and pitch of the selected notes by an amount: stretch in time, move in time, transpose, shift the frequencies, rotate in time. "Apply with new seed" for the commands that use chance | tested by Joost on 16 Dec |
-| 9d.2 | "Rotate in Time" cuts the note that crosses the end of the circle and brings the rest in at the start. "Repeat, Faster or Slower" (rubato repetitions). Along Curve B: velocities, speed, transposition, frequency shift | built 16 Dec |
-| 9 | Edition: editing commands and scripting. Then 9e the missing bach messages and Trajet's curve tools, 9f saved commands, 9g scripts, 9h the closing test | under way |
+| 9d.2 | "Rotate in Time" cuts the note that crosses the end of the circle and brings the rest in at the start. "Repeat, Faster or Slower" (rubato repetitions). Along Curve B: velocities, speed, transposition, frequency shift | tested by Joost on 17 Dec |
+| 9e | "Cut the Notes" (bach's slice) and "Chords to Single Notes". Trajet's curve tools: smooth, and a wave, chance or a formula drawn into a slot. "Curve B over the Notes" (the patch's "apply mod-env selection") | built 17 Dec |
+| 9 | Edition: editing commands and scripting. Then 9f saved commands, 9g scripts, 9h the closing test | under way |
 | 10 | Interchange: MIDI files, OpenMusic instances, SPEAR, then the bach shelf | laid out; Joost's words of 15 Dec |
 | 11 | Quantize, musical time and MusicXML export: quantizer, engraved preview; bach.score items turned into rolls | laid out; Joost's words of 15 Dec |
 | 12 | BPF snippets: curve editor, curves on the surface, baking into slots | |
@@ -2851,6 +2852,49 @@ Some things to know. A level Curve B at half height says the middle of the range
 3. The checklist "Stage 9d.2" in the Claude doc "Maket — step 9: edition, sign-off checklists".
 
 Tried here on the virtual screen, in that project: the list with "Repeat, Faster or Slower" and the heading "Along Curve B"; "Rotate in Time" by 1200 ms on the voice "line" (six notes afterwards, still from 200 to 2750 ms, the bar naming the cut); "Keep as Curve B" on the note of the voice "curve"; "Velocities along Curve B" on the voice "three" (velocities 1, 67, 127 in the inspector); "Repeat, Faster or Slower" on the voice "cell" (eight notes, each shorter than the one before). In code: everything in section 47, among it the numbers of the screenshots. Not tried here: the sound of any of it, the Mac's menu bar, the other three commands along Curve B on screen, undo in this stage.
+
+### After the test of 9d.2 (17 Dec)
+
+Joost: every row OK, the calls OK as built. For 9e: "not needed: glissando (I will use our existing 'notes to one gliding note', it's exactly doing the same), 'select by condition' (only appears in the composition process in earlier stages when still sketching in OpenMusic or Max) and merge (I will use the existing 'align in time and merge into one chord'). Needed: slice, chord to single notes and Trajet's curve tools - maybe that can all go in one build?" It can: stage 9e has them, with "Curve B over the Notes", which he had agreed to for this stage.
+
+## Using stage 9e: cut notes, chords to single notes, Trajet's curve tools, Curve B over the notes
+
+**Cut the Notes** (heading "Notes") is bach's slice, with more ways to say where. A cut makes two notes of one: the first ends at the cut, the second begins there, on the same pitch. A glide is cut where it is (the second piece begins on the pitch the glide had reached), a curve in a slot too; the sound named in slot 1 and the velocity go with every piece. All pieces are selected afterwards.
+
+| How | What is cut |
+|---|---|
+| at the playhead (standard) | every selected note that sounds where the playhead stands. Click in the ruler to put the playhead, select, apply |
+| at the time typed below | the same, at a time in ms from the start of the roll |
+| into equal parts | every selected note into so many pieces of the same length |
+| every so many ms | every selected note on a grid that begins at the first selected start, so that the cuts of all the notes fall together |
+
+No piece is shorter than 1 ms; a cut just at a note's start or end cuts nothing. The notes of a chord are cut together and stay chords.
+
+**Chords to Single Notes** (heading "Notes") is bach's explodechords, the patch's "chords 2 single notes": every selected note that stands in a chord with others gets a chord of its own at the same time, so that the notes can be moved, timed and trimmed one by one. Nothing sounds different. A note that stood alone already stays as it is.
+
+**Smooth the Curve** (heading "A curve in a slot") is Trajet's smooth: every value between the two ends becomes a quarter of each neighbour and half of itself, so that corners get rounder; "Times" does it that often in one go. Times and bends stay.
+
+**Three commands that draw a curve** (same heading) are Trajet's generators, baked to points at once. They write into the slot of every selected note **whether the note held a curve there or not**, in the place of what was there; the panel's Slot box says which slot. "Lowest" and "Highest" are heights in the slot's own numbers.
+
+| Command | What it draws | Its settings |
+|---|---|---|
+| Draw a Wave | Trajet's LFO: a sine (it begins at the bottom), a triangle, a square, a saw going up or going down | Shape; Cycles a second; Begins at (so many % into the cycle); Lowest, Highest |
+| Draw by Chance | Trajet's random: values left to chance, in steps (each held to the next), rounded into each other, or as a slow drift | Mode; Values a second; Lowest, Highest; Seed (so it has "Apply with new seed" too). Each note gets its own values from the one seed |
+| Draw a Formula | Trajet's formula language, its own code copied into Maket (`Source/Model/Formula.h`): `t` runs from 0 to 1 over the note, `s` is the seconds since its start. What the formula gives, from 0 to 1, lies between Lowest and Highest | Formula; Lowest, Highest. A formula that cannot be read draws nothing, and the bar says what is wrong |
+
+The straight shapes are exact: a triangle has a point at every corner, and a square or a saw has two points at one time where it jumps. The round ones (the sine, the rounded chance, the drift, a formula) are drawn finely and then thinned, as Trajet does when it bakes, so that they stay within half a percent of the range of the true shape with a few dozen points a cycle. A fast wave over a long note makes many points: 10 cycles a second over 10 s are some thousands.
+
+The formula language, from Trajet's README: variables `t`, `s`, `b` (here the same as `s`), `pi`, `e`; operators `+ - * / % ^` and comparisons (`t > 0.5` gives 1 or 0); functions `sin cos tan asin acos atan abs sqrt exp log log10 floor ceil round frac sign min max pow clamp mod step mix tri saw sq noise rand`. An example: `0.5 + 0.5*sin(2*pi*4*t)*(1-t)`, four cycles that die away. The field's tooltip has this list.
+
+**Curve B over the Notes** (heading "Two curves") is the patch's "apply mod-env selection". Curve B is laid over the selected notes, its left end at the first start and its right end at the last end, and every note gets its piece of it in the slot, in the place of what was there: one long shape over many notes, each note holding its part. It draws too, so the notes need not hold a curve yet. The bottom and the top of Curve B are the bottom and the top of the slot's range (the patch had two menu items, for a slot from 0 to 127 and one from 0 to 1; here the slot's own range serves). Notes that overlap each get the piece for their own time; where there is a silence between notes, that part of Curve B is not used.
+
+### Testing stage 9e
+
+1. `git pull`, then `./build.sh` and `./build.sh tests`; the tests should end with "All 522 checks passed"; please push the report. Section 48 is new.
+2. The test run leaves a new project: `Temp/written by Maket/Edition test of 9e by Maket/Edition project of 9e by Maket`, snippet "Edition test of 9e". Voice "three": A5 three times, a second each. Voice "chords": a chord of C5, E5 and G5 (the G5 half as long) and a single C6. Voice "long": one note of 4 s to draw curves into. Voice "curve": a long low note whose slot 2 holds a hill, to keep as Curve B.
+3. The checklist "Stage 9e" in the Claude doc "Maket — step 9: edition, sign-off checklists".
+
+Tried here on the virtual screen, in that project: "Draw a Wave" (a sine of 2 cycles a second) on the long note, which held no curve: eight cycles show behind the note; "Draw a Formula" with `0.5 + 0.5*sin(2*pi*4*t)*(1-t)` typed: four cycles that die away; "Cut the Notes" at the playhead, put at 1.25 s by a click in the ruler (the second A5 in two pieces); "Chords to Single Notes" on the voice "chords" (4 notes in 4 chords in the inspector); "Keep as Curve B" on the hill and "Curve B over the Notes" on the four notes of "three" (one hill over the four). In code: everything in section 48. Not tried here: the sound of any of it, the Mac's menu bar, "Smooth the Curve", "Draw by Chance", the other ways to cut on screen, undo in this stage.
 
 ## The repository
 
