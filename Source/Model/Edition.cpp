@@ -20,6 +20,7 @@ const std::vector<Command>& commands()
     static const char* sounds = "Sounds";
     static const char* timeAndPitch = "Time and pitch";
     static const char* alongB = "Along Curve B";
+    static const char* scripts = "Scripts";
     static const char* bends = "the bends stay with their lines|the bends travel with the values";
     static const std::vector<Command> all =
     {
@@ -119,9 +120,10 @@ const std::vector<Command>& commands()
           Command::nothing, Command::onNotes },
         // Stage 9e: bach's slice and explodechords.
         { "notes.slice", onNotes, "Cut the Notes",
-          "The selected notes are cut in pieces: at the playhead, at a time, in equal parts, or every so many ms. A glide and the curves of the slots are cut with their note.",
-          { { "how", "How", Setting::choice, 0.0, "at the playhead|at the time typed below|into equal parts|every so many ms" },
-            { "at", "At", Setting::ms, 1000.0, "" }, { "parts", "Parts", Setting::count, 2.0, "" }, { "every", "Every", Setting::ms, 250.0, "" } },
+          "The selected notes are cut in pieces: at the playhead, at a time, in equal parts, every so many ms, or in proportions (3:5:2:1). A glide and the curves are cut with their note.",
+          { { "how", "How", Setting::choice, 0.0, "at the playhead|at the time typed below|into equal parts|every so many ms|in the proportions typed below" },
+            { "at", "At", Setting::ms, 1000.0, "" }, { "parts", "Parts", Setting::count, 2.0, "" }, { "every", "Every", Setting::ms, 250.0, "" },
+            { "proportions", "Proportions", Setting::words, 0.0, "" } },
           Command::nothing, Command::onNotes },
         { "notes.explode", onNotes, "Chords to Single Notes",
           "Every selected note that stands in a chord with others gets a chord of its own, at the same time: the notes can then be moved and timed one by one.",
@@ -186,6 +188,12 @@ const std::vector<Command>& commands()
           { { "sounds", "From these sounds", Setting::text, 0.0, "" },
             { "repeats", "Repeats", Setting::choice, 0.0, "a sound may come twice in a row|never the same sound twice in a row" },
             { "seed", "Seed", Setting::seed, 1.0, "" } },
+          Command::nothing, Command::onNotes },
+
+        // Stage 9f.1: a script gets the selected notes and gives them back changed (Model/Script does the work).
+        { scriptCommand, scripts, "Run a Script",
+          "A script in JavaScript gets the selected notes, with their glides and slots, and what it returns stands in their place. Scripts are written in the script window.",
+          { { "script", "Script", Setting::script, 0.0, "" }, { "seed", "Seed", Setting::seed, 1.0, "" } },
           Command::nothing, Command::onNotes }
     };
     return all;
@@ -221,6 +229,8 @@ static double made (const Setting& s, double value)
         case Setting::pitch:    return juce::jlimit (0.0, 14400.0, value);
         case Setting::text:     return 0.0;
         case Setting::formula:  return 0.0;
+        case Setting::words:    return 0.0;
+        case Setting::script:   return 0.0;
         case Setting::rate:     return juce::jlimit (0.001, 1000.0, value);
         case Setting::percent:  return juce::jlimit (1.0, 10000.0, value);
         case Setting::shift:    return juce::jlimit (-600000.0, 600000.0, value);
@@ -271,6 +281,14 @@ juce::String inWords (const Command& c, const Values& given, const slots::Unit* 
     if (juce::String (c.id) == "notes.slice")
     {
         const int how = juce::roundToInt (v.at ("how"));
+        if (how == 4)
+        {
+            // (The proportions as they were understood: "3:5:2:1".)
+            juce::StringArray numbers;
+            if (texts != nullptr && texts->count ("proportions") > 0)
+                for (const double part : proportionsIn (texts->at ("proportions"))) numbers.add (plainNumber (part));
+            return numbers.isEmpty() ? juce::String ("in proportions (none typed yet)") : "in the proportions " + numbers.joinIntoString (":");
+        }
         return how == 1 ? "at " + plainNumber (v.at ("at")) + " ms" : how == 2 ? "into " + plainNumber (v.at ("parts")) + " equal parts"
              : how == 3 ? "every " + plainNumber (v.at ("every")) + " ms" : juce::String ("at the playhead");
     }
@@ -331,7 +349,11 @@ juce::String inWords (const Command& c, const Values& given, const slots::Unit* 
             case Setting::factor:   words.add ("times " + plainNumber (value)); break;
             case Setting::rate:     words.add (plainNumber (value) + " a second"); break;
             case Setting::formula:
+            case Setting::words:
                 if (texts != nullptr && texts->count (s.id) > 0 && texts->at (s.id).isNotEmpty()) words.add (texts->at (s.id));
+                break;
+            case Setting::script:
+                words.insert (0, texts != nullptr && texts->count (s.id) > 0 && texts->at (s.id).isNotEmpty() ? "\"" + texts->at (s.id) + "\"" : juce::String ("no script chosen"));
                 break;
             case Setting::text:
             {
@@ -592,6 +614,23 @@ Row thinned (const Row& points, double tolerance)
             if (worstOf (made(), where) > tolerance) stays[(size_t) i] = 1;
         }
     return made();
+}
+
+std::vector<double> proportionsIn (const juce::String& typed)
+{
+    std::vector<double> parts;
+    juce::StringArray tokens;
+    tokens.addTokens (typed.replaceCharacter (',', '.'), ": ;/\t", "");       // (a comma is a decimal comma here: 1,5:2)
+    tokens.removeEmptyStrings();
+    for (const auto& token : tokens)
+    {
+        if (! (token.containsOnly ("0123456789.") && token.containsAnyOf ("0123456789") && token.indexOfChar ('.') == token.lastIndexOfChar ('.'))) return {};
+        const double value = token.getDoubleValue();
+        if (! (value > 0.0) || ! std::isfinite (value)) return {};
+        parts.push_back (value);
+    }
+    if (parts.size() < 2 || parts.size() > 2000) return {};
+    return parts;
 }
 
 Row toUnit (const Row& points, const curves::Frame& frame)
@@ -1632,6 +1671,10 @@ Outcome applyToNotes (Roll& roll, std::set<NoteRef>& notes, const Command& comma
         const int parts = juce::jmax (2, choice ("parts"));
         const double every = std::max (1.0, v.at ("every"));
         const double from = first;
+        // Stage 9f.1 (Joost, 17 Dec 2026): in proportions, as 3:5:2:1: every note in pieces whose lengths stand so to each other.
+        const auto shares = how == 4 ? proportionsIn (context.texts.count ("proportions") > 0 ? context.texts.at ("proportions") : juce::String()) : std::vector<double>();
+        double allShares = 0.0;
+        for (const double share : shares) allShares += share;
         int made = 0;
         const int cut = placeMarked (roll, [&] (const Chord& chord, const Note& note)
         {
@@ -1640,6 +1683,11 @@ Outcome applyToNotes (Roll& roll, std::set<NoteRef>& notes, const Command& comma
             auto wanted = [&] (double offset) { if (offset >= 1.0 && offset <= note.duration - 1.0 && (cuts.empty() || offset - cuts.back() >= 1.0)) cuts.push_back (offset); };
             if (how <= 1) wanted (at - chord.onset);
             else if (how == 2) for (int k = 1; k < parts; ++k) wanted (note.duration * (double) k / (double) parts);
+            else if (how == 4)
+            {
+                double before = 0.0;
+                for (size_t k = 0; k + 1 < shares.size(); ++k) { before += shares[k]; wanted (note.duration * before / allShares); }
+            }
             else
             {
                 // A grid from the first selected start, so that the cuts of all the notes fall together.
@@ -1663,7 +1711,8 @@ Outcome applyToNotes (Roll& roll, std::set<NoteRef>& notes, const Command& comma
         });
         outcome.changed = cut;
         outcome.same = free - cut;
-        if (made > 0) outcome.remarks.add ("cut in " + juce::String (cut + made) + " pieces");
+        if (how == 4 && shares.empty()) outcome.remarks.add ("type the proportions first, as 3:5:2:1");
+        else if (made > 0) outcome.remarks.add ("cut in " + juce::String (cut + made) + " pieces");
         else if (how <= 1) outcome.remarks.add ((how == 0 ? juce::String ("the playhead") : juce::String ("that time")) + " lies inside none of the selected notes");
     }
     else if (id == "notes.explode" && free > 0)
@@ -1960,7 +2009,7 @@ juce::Result Memory::save() const
         {
             bool isText = false;
             if (command != nullptr)
-                for (const auto& setting : command->settings) isText = isText || (value.first == setting.id && (setting.kind == Setting::text || setting.kind == Setting::formula));
+                for (const auto& setting : command->settings) isText = isText || (value.first == setting.id && Setting::isWords (setting.kind));
             if (! isText) one->setProperty (value.first, value.second);
         }
         if (const auto texts = keptTexts.find (entry.first); texts != keptTexts.end())
@@ -2002,7 +2051,7 @@ Texts Memory::textsOf (const Command& c) const
     Texts texts;
     const auto found = keptTexts.find (c.id);
     for (const auto& setting : c.settings)
-        if (setting.kind == Setting::text || setting.kind == Setting::formula)
+        if (Setting::isWords (setting.kind))
             texts[setting.id] = found != keptTexts.end() && found->second.count (setting.id) > 0 ? found->second.at (setting.id) : juce::String();
     return texts;
 }
@@ -2019,6 +2068,229 @@ Memory& memory()
     static bool read = false;
     if (! read) { read = true; one.load(); }
     return one;
+}
+
+// --- Stage 9f.1: presets --------------------------------------------------------------------
+
+juce::File Presets::defaultFile()
+{
+    return Memory::defaultFile().getSiblingFile ("presets.json");
+}
+
+Presets::Presets (const juce::File& fileToUse) : file (fileToUse) {}
+
+namespace
+{
+    bool sameName (const juce::String& a, const juce::String& b)     { return a.trim().equalsIgnoreCase (b.trim()); }
+
+    void inOrderOfNames (std::vector<Preset>& list)
+    {
+        std::stable_sort (list.begin(), list.end(), [] (const Preset& a, const Preset& b) { return a.name.compareNatural (b.name) < 0; });
+    }
+
+    /** A preset as the command can use it: every setting it has, each one a value the setting can have. */
+    Preset tidied (const Command& c, Preset p)
+    {
+        p.name = p.name.trim();
+        p.values = complete (c, p.values);
+        Texts texts;
+        for (const auto& setting : c.settings)
+            if (Setting::isWords (setting.kind))
+                texts[setting.id] = p.texts.count (setting.id) > 0 ? p.texts.at (setting.id).trim() : juce::String();
+        p.texts = texts;
+        p.slot = c.acts == Command::onNotes ? 0 : juce::jlimit (0, 30, p.slot);
+        return p;
+    }
+}
+
+juce::Result Presets::readFrom (const juce::File& from, std::map<juce::String, std::vector<Preset>>& into) const
+{
+    juce::var parsed;
+    const auto read = juce::JSON::parse (from.loadFileAsString(), parsed);
+    const auto* all = parsed.getProperty ("presets", juce::var()).getDynamicObject();
+    if (read.failed() || all == nullptr) return juce::Result::fail (from.getFileName() + " could not be read as a file of Maket's presets.");
+    for (const auto& entry : all->getProperties())
+    {
+        const auto* command = edition::find (entry.name.toString());
+        const auto* list = entry.value.getArray();
+        if (command == nullptr || list == nullptr) continue;       // (a command this Maket does not know is passed over)
+        for (const auto& one : *list)
+        {
+            Preset p;
+            p.name = one.getProperty ("name", "").toString().trim();
+            if (p.name.isEmpty()) continue;
+            p.slot = (int) one.getProperty ("slot", 0);
+            if (const auto* settings = one.getProperty ("settings", juce::var()).getDynamicObject())
+                for (const auto& value : settings->getProperties())
+                {
+                    if (value.value.isDouble() || value.value.isInt() || value.value.isInt64()) p.values[value.name.toString()] = (double) value.value;
+                    else if (value.value.isString()) p.texts[value.name.toString()] = value.value.toString();
+                }
+            p = tidied (*command, std::move (p));
+            auto& there = into[command->id];
+            there.erase (std::remove_if (there.begin(), there.end(), [&p] (const Preset& other) { return sameName (other.name, p.name); }), there.end());
+            there.push_back (std::move (p));
+        }
+        inOrderOfNames (into[command->id]);
+    }
+    return juce::Result::ok();
+}
+
+juce::Result Presets::load()
+{
+    kept.clear();
+    if (! file.existsAsFile()) return juce::Result::ok();
+    std::map<juce::String, std::vector<Preset>> read;
+    const auto result = readFrom (file, read);
+    if (result.failed()) return result;
+    kept = std::move (read);
+    return juce::Result::ok();
+}
+
+juce::Result Presets::writeTo (const juce::File& to) const
+{
+    auto* root = new juce::DynamicObject();
+    juce::var whole (root);
+    root->setProperty ("what", "Presets of Maket's Edition commands");
+    auto* all = new juce::DynamicObject();
+    for (const auto& entry : kept)
+    {
+        if (entry.second.empty()) continue;
+        const auto* command = edition::find (entry.first);
+        juce::Array<juce::var> list;
+        for (const auto& preset : entry.second)
+        {
+            auto* one = new juce::DynamicObject();
+            one->setProperty ("name", preset.name);
+            if (preset.slot > 0) one->setProperty ("slot", preset.slot);
+            auto* settings = new juce::DynamicObject();
+            for (const auto& value : preset.values)
+            {
+                bool isText = false;
+                if (command != nullptr)
+                    for (const auto& setting : command->settings) isText = isText || (value.first == setting.id && Setting::isWords (setting.kind));
+                if (! isText) settings->setProperty (value.first, value.second);
+            }
+            for (const auto& text : preset.texts) settings->setProperty (text.first, text.second);
+            one->setProperty ("settings", juce::var (settings));
+            list.add (juce::var (one));
+        }
+        all->setProperty (entry.first, juce::var (list));
+    }
+    root->setProperty ("presets", juce::var (all));
+    if (! to.getParentDirectory().createDirectory().wasOk()) return juce::Result::fail ("The folder of " + to.getFileName() + " could not be made.");
+    if (! to.replaceWithText (juce::JSON::toString (whole) + "\n")) return juce::Result::fail (to.getFileName() + " could not be written.");
+    return juce::Result::ok();
+}
+
+std::vector<Preset> Presets::of (const Command& c) const
+{
+    const auto found = kept.find (c.id);
+    return found != kept.end() ? found->second : std::vector<Preset>();
+}
+
+const Preset* Presets::find (const Command& c, const juce::String& name) const
+{
+    const auto found = kept.find (c.id);
+    if (found == kept.end()) return nullptr;
+    for (const auto& preset : found->second)
+        if (sameName (preset.name, name)) return &preset;
+    return nullptr;
+}
+
+juce::Result Presets::keep (const Command& c, Preset preset)
+{
+    preset = tidied (c, std::move (preset));
+    if (preset.name.isEmpty()) return juce::Result::fail ("A preset needs a name.");
+    auto& list = kept[c.id];
+    list.erase (std::remove_if (list.begin(), list.end(), [&preset] (const Preset& other) { return sameName (other.name, preset.name); }), list.end());
+    list.push_back (std::move (preset));
+    inOrderOfNames (list);
+    return juce::Result::ok();
+}
+
+juce::Result Presets::rename (const Command& c, const juce::String& from, const juce::String& to)
+{
+    const auto name = to.trim();
+    if (name.isEmpty()) return juce::Result::fail ("A preset needs a name.");
+    const auto found = kept.find (c.id);
+    Preset* mine = nullptr;
+    if (found != kept.end())
+        for (auto& preset : found->second)
+            if (sameName (preset.name, from)) mine = &preset;
+    if (mine == nullptr) return juce::Result::fail ("There is no preset \"" + from.trim() + "\" of " + juce::String (c.label) + ".");
+    for (const auto& other : found->second)
+        if (&other != mine && sameName (other.name, name)) return juce::Result::fail ("Another preset of " + juce::String (c.label) + " is called \"" + other.name + "\" already.");
+    mine->name = name;
+    inOrderOfNames (found->second);
+    return juce::Result::ok();
+}
+
+bool Presets::remove (const Command& c, const juce::String& name)
+{
+    const auto found = kept.find (c.id);
+    if (found == kept.end()) return false;
+    const auto before = found->second.size();
+    found->second.erase (std::remove_if (found->second.begin(), found->second.end(), [&name] (const Preset& p) { return sameName (p.name, name); }), found->second.end());
+    return found->second.size() != before;
+}
+
+int Presets::count() const
+{
+    int n = 0;
+    for (const auto& entry : kept) n += (int) entry.second.size();
+    return n;
+}
+
+juce::String Presets::matching (const Command& c, const Values& values, const Texts& texts, int slot) const
+{
+    const auto found = kept.find (c.id);
+    if (found == kept.end()) return {};
+    Preset now;
+    now.name = "now";
+    now.values = values;
+    now.texts = texts;
+    now.slot = slot;
+    now = tidied (c, std::move (now));
+    for (const auto& preset : found->second)
+    {
+        bool same = preset.texts == now.texts && (preset.slot == 0 || preset.slot == now.slot);
+        for (const auto& value : now.values)
+            same = same && preset.values.count (value.first) > 0 && std::abs (preset.values.at (value.first) - value.second) < 1.0e-9;
+        if (same) return preset.name;
+    }
+    return {};
+}
+
+juce::Result Presets::importFrom (const juce::File& from, int& added, int& replaced)
+{
+    added = replaced = 0;
+    std::map<juce::String, std::vector<Preset>> read;
+    const auto result = readFrom (from, read);
+    if (result.failed()) return result;
+    for (auto& entry : read)
+        if (const auto* command = edition::find (entry.first))
+            for (auto& preset : entry.second)
+            {
+                if (find (*command, preset.name) != nullptr) ++replaced; else ++added;
+                keep (*command, std::move (preset));
+            }
+    return juce::Result::ok();
+}
+
+Presets& presets()
+{
+    static Presets one (Presets::defaultFile());
+    static bool read = false;
+    if (! read) { read = true; one.load(); }
+    return one;
+}
+
+void takeOver (Memory& memory, const Command& c, const Preset& preset)
+{
+    memory.setValues (c, preset.values);
+    for (const auto& text : preset.texts) memory.setText (c, text.first, text.second);
+    if (preset.slot > 0 && c.acts != Command::onNotes) memory.slot = preset.slot;
 }
 
 } // namespace maket::edition

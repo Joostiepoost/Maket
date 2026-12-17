@@ -102,8 +102,9 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 9c | Commands on notes: play the notes backwards, mirror the pitches, notes to one gliding note, vary by chance. Sounds by chance in slot 1. The choice "the bends travel with the values" for Reverse, Rotate and Shuffle the Values | tested by Joost on 16 Dec |
 | 9d.1 | Time and pitch of the selected notes by an amount: stretch in time, move in time, transpose, shift the frequencies, rotate in time. "Apply with new seed" for the commands that use chance | tested by Joost on 16 Dec |
 | 9d.2 | "Rotate in Time" cuts the note that crosses the end of the circle and brings the rest in at the start. "Repeat, Faster or Slower" (rubato repetitions). Along Curve B: velocities, speed, transposition, frequency shift | tested by Joost on 17 Dec |
-| 9e | "Cut the Notes" (bach's slice) and "Chords to Single Notes". Trajet's curve tools: smooth, and a wave, chance or a formula drawn into a slot. "Curve B over the Notes" (the patch's "apply mod-env selection") | built 17 Dec |
-| 9 | Edition: editing commands and scripting. Then 9f saved commands, 9g scripts, 9h the closing test | under way |
+| 9e | "Cut the Notes" (bach's slice) and "Chords to Single Notes". Trajet's curve tools: smooth, and a wave, chance or a formula drawn into a slot. "Curve B over the Notes" (the patch's "apply mod-env selection") | tested by Joost on 17 Dec |
+| 9f.1 | Presets: a command's settings saved under a name, with one button. "Run a Script": JavaScript on the selected notes, with a script window (editor, console, the saved scripts) and a Stop. A fifth way to cut notes, in proportions (3:5:2:1) | built 17 Dec |
+| 9 | Edition: editing commands and scripting. Then 9f.2 (Mikrolab's functions, new material from a script, commands called from a script, settings of a script) and 9g the closing test | under way |
 | 10 | Interchange: MIDI files, OpenMusic instances, SPEAR, then the bach shelf | laid out; Joost's words of 15 Dec |
 | 11 | Quantize, musical time and MusicXML export: quantizer, engraved preview; bach.score items turned into rolls | laid out; Joost's words of 15 Dec |
 | 12 | BPF snippets: curve editor, curves on the surface, baking into slots | |
@@ -2898,6 +2899,101 @@ Tried here on the virtual screen, in that project: "Draw a Wave" (a sine of 2 cy
 
 One thing seen that is worth knowing: "Smooth the Curve" works on the values of the points, as Trajet's does. On a curve of slopes it rounds the corners. On a curve of steps the jumps stay jumps and the heights draw towards each other, so that the steps get lower each time; it does not turn a step into a slope.
 
+### After the test of 9e (17 Dec)
+
+Joost: every row OK, the calls OK as built. Three things came with it.
+
+- **Saved commands need no stage of their own.** "Just a save-button to save a preset with parameters would be sufficient", and "wouldn't it be logical to integrate this step together with the script-editor in a single stage?" So the stages after 9e are now: **9f, presets and scripts**, in two sittings (9f.1 and 9f.2), and **9g, the closing test**. There is no 9h.
+- **His words on the layout of 9f** (points F1 to F15 in the proposal doc): all as proposed, with these: no keys for presets, the menu is enough (F3); a script may run 20 s, with a button to abort, and a small debugger that catches mistakes before Apply may come at a later stage (F13); he has no further bell scripts (F14).
+- **A fifth way of cutting notes**: "according to a proportional description, for example: 3:5:2:1".
+
+## Using stage 9f.1: presets, the cut in proportions, and scripts
+
+### Cut the Notes, in proportions
+
+"Cut the Notes" has a fifth way: **in the proportions typed below**. Type the lengths of the pieces as they stand to each other, with colons between them: `3:5:2:1` cuts every selected note in four pieces, the first three elevenths of the note long, the second five, and so on. A note of 1100 ms gives pieces of 300, 500, 200 and 100 ms. Spaces serve as well as colons, and a comma is a decimal comma (`1,5:2`). As with the other ways, a glide and the curves of the slots are cut with their note, the sound of slot 1 goes with every piece, the notes of a chord are cut together, and no piece is shorter than 1 ms. With nothing typed, or something that is no proportion, nothing is cut and the bar says how they are typed.
+
+### Presets
+
+A **preset** is a command's settings under a name: every number, every choice, the words (a formula, proportions, a list of sounds), the seed, and for a command on a slot the slot. The tick "As a new snippet" is not part of it.
+
+- The Edition panel has a box **Preset**, above "As a new snippet". It lists the presets of the chosen command.
+- **Save as a preset…** (in that box) asks a name and keeps the settings as they are now. A preset of the same name is replaced.
+- **Choosing a preset** fills its settings into the panel. Nothing is applied by that: Apply uses them. The box shows a preset's name as long as the settings are exactly its own.
+- **Rename this preset…** and **Delete this preset** are in the same box, for the preset it shows. Deleting takes the name away; the settings in the panel stay.
+- **In the Edition menu** a command that has presets becomes a small menu of its own: the command as it is set now, and under it each preset, which is **applied at once** to the selected notes.
+- Presets have no keys of their own (Joost, 17 Dec). The command itself can have one, as before, and ⌘R applies again what was applied last, a preset's settings included.
+- **Where they are kept:** on the Mac, for all projects, in `~/Library/Application Support/Maket/presets.json`, beside the Edition memory. **Export all presets…** writes them into one file to pass to another Mac; **Import presets…** takes such a file in, adding its presets and replacing those of the same command and name.
+
+Examples: "Up a quarter tone" and "Down a quarter tone" (Transpose with 50 and -50 cents); "Slow tremolo" (Draw a Wave: a sine, 4 a second, into slot 2); "3:5:2:1" (Cut the Notes).
+
+### Run a Script
+
+The last command of the panel, under its own heading "Scripts". A script is **JavaScript**, as in Mikrolab and in Projet's glyphs. It gets the selected notes and **what it returns stands in their place**: changed, fewer or more. One undo takes it back. It works on the selected notes of the open snippet; it does not change markers, voices or other snippets, and it does not play.
+
+**In the panel:** a box with the scripts (the saved ones, then three examples), **Edit…** which opens the script window, a **Seed**, and Apply. Because it has a seed, "Apply with new seed", "Again" (⌘R) and "Again with a New Seed" (⇧⌘R) serve it as they serve every command with chance; "As a new snippet" works too, and it can have presets (a script with a seed).
+
+**The script window** (Edit…, or Edition > Script Window, ⌥⌘E):
+
+- Left, the scripts: those saved, then the examples. A click shows one in the editor; with unsaved changes in the editor Maket asks first.
+- The editor, with line numbers and colours. A dot before the script's name says that it holds changes that are not saved.
+- **Run** (⌘↩ in the editor) runs the text as it stands in the editor, saved or not, on what is selected in the snippet in front. **Run with new seed** (⇧⌘↩) takes a new seed first. The line beside "Console" says what is selected.
+- **Stop** ends a script that runs long. A script is also stopped by itself after 20 s (Preferences, "How long a script may run"). A stopped script changes nothing.
+- **Save** (⌘S) and **Save as…** (⇧⌘S). A script is a plain text file `name.js` in the Scripts folder (Preferences, Folders, "Scripts"; at first `~/Documents/Maket/Scripts`), so it can be edited in any editor and passed on. "Show folder" opens that folder. An example is saved under a name of your own before it can be changed for good.
+- The **console**: what the script posts, what was changed, and an error with its line (the line is selected in the editor).
+- Under the console, a line for **one expression**, answered with Return: `notes().length`, `roll.voices[0].sounds`, `notes()[0]`. It changes nothing.
+- While the window has the keys, cut, copy, paste, undo, redo and "select all" are the editor's; ⌘W hides the window.
+
+**What a script gets:**
+
+| Name | What it is |
+|---|---|
+| `notes()` | the selected notes that are not locked, in the order of time, each `{ id, chord, voice, onset, mc, dur, vel, sound, glide, slots }` |
+| `onset`, `dur` | in ms |
+| `mc` | the pitch in midicents (6000 is C5) |
+| `vel` | 0 to 127 (given back as a whole number) |
+| `voice` | which voice, counted from 0: `roll.voices[n.voice].name` |
+| `sound` | the name in slot 1 ("" when there is none) |
+| `glide` | the glide points `[position, cents, bend]`: position from 0 to 1 along the note, cents beside the note's own pitch; none for a note that does not glide |
+| `slots` | the other slots by number. A curve is a list of points `[x, y, bend]`: x from 0 to 1 along the note, y as the slot window shows it, the bend of the line that leads to the point. Anything else is text. `delete n.slots[3]` empties slot 3 |
+| `id`, `chord` | which of the given notes it was, and which chord it stood in. What a script does not see of a note stays with it through its `id`; notes with the same `chord` and the same onset stay one chord |
+| `mapNotes(f)` | calls `f(note, index)` on every note and gives the list back. What `f` changes in the note is what comes back; `return null` takes the note out; returning a list puts several notes in its place |
+| `roll` | to read: `name`, `length`, `playhead`, `standardPitch`, `selection.start` and `.end`, `voices` (each with `name`, `instrument`, `engine`, `sounds`, `slots`), `markers` (each `onset`, `name`, `role`), `curveB` |
+| `post(...)` | writes a line in the console |
+| `random(a, b)`, `randInt(a, b)`, `seed(n)` | chance from the seed the panel shows; JavaScript's own `Math.random` draws from it too, so the same seed gives the same result |
+
+**What a script gives back.** With `return`: the notes that stand in the place of the selected ones. Nothing returned, nothing changed. A returned note keeps from the note its `id` names whatever the script did not change. A note without an `id` is a new note (`{ onset, mc }` is enough: it gets 1000 ms and velocity 100, in the voice of the first selected note). A note whose length the script changes takes its curves along. What cannot be used is left out and counted in the bar: a pitch outside 0 to 12700, a length under 1 ms, an onset before 0, a voice the roll does not have.
+
+**Three scripts**, the examples of the list:
+
+```js
+// Every second of the selected notes an octave lower and a little softer.
+return mapNotes((n, i) => {
+  if (i % 2 === 1) {
+    n.mc -= 1200;
+    n.vel = n.vel * 0.8;
+  }
+});
+```
+
+The other two are the bell scripts of the ScAst slot editor (`Max/ScAst patches/slot editor/scripts`), in JavaScript: "the values of a curve backwards" is "y-axis retrograde" and gives what the command "Reverse the Values" gives; "a curve backwards in time" is "full retrograde" and gives what "Play the Curve Backwards" gives. A check holds each against its command with every build. They are meant as patterns for scripts on curves; the slot is named in their first line.
+
+**Shut in.** A script can compute and nothing else: nothing that reads or writes files, reaches the network or starts another program is there for it. It runs beside Maket, which stays awake for Stop. The roll is touched only when the script has ended well; if the roll was changed by hand in the meantime, what the script returned is not used.
+
+**Not yet (stage 9f.2):** Mikrolab's functions (`chordSeq`, `harmSeries`, `interpolation` and the others), a script that makes new material into a new snippet, Edition commands called from a script, settings that a script shows in the panel, and files of own functions. In 9f.1 a script needs selected notes to give anything back; with nothing selected it can still post and answer expressions.
+
+### Testing stage 9f.1
+
+1. `git pull`, then `./build.sh` and `./build.sh tests`; the tests should end with "All 536 checks passed"; please push the report. Section 49 is new (14 rows).
+2. The test run leaves a new project: `Temp/written by Maket/Edition test of 9f.1 by Maket/Edition project of 9f.1 by Maket`, snippet "Edition test of 9f.1". Voice "eleven": A5 twice, each 1100 ms long. Voice "chords": a chord of C5, E5 and G5 and a single C6. Voice "curve": a C5 with a curve of five points and bent lines in slot 2 and the sound "bell", and a D5 without a curve.
+3. The checklist "Stage 9f.1" in the Claude doc "Maket — step 9: edition, sign-off checklists".
+
+Tried here on the virtual screen, in that project: "Cut the Notes" in the proportions 3:5:2:1 on the voice "eleven" (8 notes in 8 chords, the bar says "cut in 8 pieces"); "Save as a preset…" with a name, after which the Preset box shows that name; "Run a Script" with the first example chosen in the panel's box and Apply ("1 note changed; 1 came out as it was", the curve another); the script window from "Edit…": the example in the editor with colours and line numbers, an expression answered in the console, Run and Run with new seed, a script with a mistake on its third line (the console names line 3 and the line is selected), an endless script stopped with Stop while Maket stayed awake, "Save as…" (the file `Quarter tone up.js` in the Scripts folder, the script in the list and in the panel's box), "again" with its key after selecting anew, and two undos; after a restart the panel on "Run a Script" with that script and its seed; a change typed into a saved script (a dot before its name) and a click on another script (the question "Save the changes?", answered with "Do not save": the other script shows, the file is as it was).
+
+Not tried here: everything of the Mac's menu bar (the virtual screen has none): the presets under their command in the Edition menu, "Script Window" and its key ⌥⌘E, and that cut, copy, paste and undo go to the editor while the script window has the keys. Also not: the script window's title bar and its close button, ⌘W, "Show folder", renaming, deleting, exporting and importing presets on screen (in code, section 49), the limit of 20 s on screen (in code with 0.3 s), and the sound of anything.
+
+Known and left for later: the script window does not remember where it stood between two runs of Maket. A script that fills the memory without end is stopped by the time limit, not sooner. A change of the Scripts folder in the Preferences is seen by the panel's box when the script window is next shown.
+
 ## The repository
 
 ```
@@ -2908,7 +3004,7 @@ Source/             the application
   MainComponent.*     everything inside the window
   UI/                 interface code: tab row (with the Audio switch), panel buttons and edges, pages, the library with its tabs and start panel, preferences, inspector, colours, the roll view, the music font, the keys page
   Platform/           what differs per operating system (on macOS: telling the system that Maket is busy)
-  Model/              no interface code: the settings; what the window remembers; the project on disk and its library; the name, version and build stage; bach's list type; the roll; the keys and mouse table (`Bindings`); selecting, changing and undoing in a roll (`RollEdit`)
+  Model/              no interface code: the settings; what the window remembers; the project on disk and its library; the name, version and build stage; bach's list type; the roll; the keys and mouse table (`Bindings`); selecting, changing and undoing in a roll (`RollEdit`); the Edition commands and their presets (`Edition`); scripts on the selected notes (`Script`)
   Formats/            no interface code: reading and writing files (bach's text, bach.roll)
   Engine/             no interface code: OSC messages, the sender and its thread, the ePlayer's commands, the timing test; what of a roll plays from where to where and on which engine (`Playing`), the transport (`Transport`), the synth (`Synth`) and the clock of the audio stream (`StreamClock`)
   Sound/              no interface code: a sound in memory, importing a sound file as a lossless copy, the change of sample rate, the player of one sound

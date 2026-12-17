@@ -22,6 +22,7 @@
 #include "UI/UtilitiesPage.h"
 #include "UI/EditionPage.h"
 #include "UI/LibraryPage.h"
+#include "UI/ScriptWindow.h"
 #include "UI/SurfacePage.h"
 #include "Engine/OscScheduler.h"
 #include "Engine/Synth.h"
@@ -77,6 +78,7 @@ public:
         cmdDynamicsToVelocities = 0x312C, cmdDynamicsToLevelCurve,       // stage 4e.7
         cmdEditionPanel = 0x3140, cmdEditionAgain,                       // stage 9a
         cmdEditionAgainNewSeed = 0x3144,                                 // stage 9d.1
+        cmdScriptWindow = 0x3146,                                        // stage 9f.1
         cmdEdition = 0x3150,            // stage 9a: + the command's place in maket::edition::commands()
         cmdNoteKey = 0x3090                 // stage 4c.1: one command for every EditionPage::NoteKey, in their order (28 of them)
     };
@@ -174,6 +176,10 @@ private:
     maket::SoundfontPlayer soundfonts;  // plays the soundfont voices (stage 4g.2); before the synth, which passes their notes on
     maket::Synth synth;                 // Maket's own sound (stage 2e); before the pages, which use it
     AudioOutput audioOutput { synth };
+    // Stage 9f.1: the one script window of the app (made when it is first asked for).
+    std::unique_ptr<ScriptWindow> scriptWindow;
+    void showScriptWindow();
+    bool scriptWindowHasKeys() const;
     KeepAwake keepAwake { oscScheduler, &midiScheduler };       // tells macOS not to slow Maket down while messages wait
     UtilitiesPage* utilities = nullptr;         // owned by `pages`
     LibraryPage* library = nullptr;             // owned by `pages`

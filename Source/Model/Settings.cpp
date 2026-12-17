@@ -33,6 +33,10 @@ const std::vector<SettingInfo>& Settings::all()
           "Where the file dialog starts when something is exported: a bach roll, a shelf, MusicXML, "
           "a MIDI file, a captured sound file." },
 
+        { "scriptsFolder", "Folders", "Scripts", SettingKind::folder, "~/Documents/Maket/Scripts", false,
+          "Where the scripts of the Edition command \"Run a Script\" are kept, each a plain text file `name.js`. "
+          "The script window saves them there; they can be edited and passed on outside Maket too." },
+
         { "contimbreDataFolder", "Folders", "conTimbre search data", SettingKind::folder, "", true,
           "The search_data folder inside conTimbre's \"algorithmic orchestration\" folder. The orchestra "
           "generator reads names, pitches and key maps from it; the samples are never opened. "
@@ -125,6 +129,9 @@ const std::vector<SettingInfo>& Settings::all()
           "The numbers of the slots that are drawn behind the notes, with spaces between them. View settings in a roll ticks them one by one." },
         { "curveStrength", "Editing a roll", "How strongly those curves are drawn", SettingKind::count, "55", false,
           "In percent: 100 draws them in the slot's full colour, a low number lets them fade into the paper." },
+
+        { "scriptSeconds", "Scripts", "How long a script may run", SettingKind::count, "20", false,
+          "In seconds, from 1 to 100. A script that runs longer is stopped, and nothing is changed by it. Stop in the script window ends one sooner." },
 
         { "logPatchPort", "Tests", "Logging patch port", SettingKind::port, "46002", false,
           "The port of Maket's logging patch in Max (Max/Maket OSC log.maxpat), which notes when each message "

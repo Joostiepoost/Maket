@@ -115,6 +115,8 @@ public:
     void refreshInspector()                 { if (auto* page = front()) page->refreshInspector(); }
     /** Stage 9a: the Edition panel, shown or hidden in every roll that is open and in those opened later. */
     void setEditionPanelShown (bool);
+    /** Stage 9f.1: the list of saved scripts changed: every open snippet's Edition panel shows it anew. */
+    void scriptsChanged()                   { for (auto& o : open) if (o.page != nullptr) o.page->scriptsChanged(); }
     bool editionPanelShown() const          { return maket::edition::memory().panelShown; }
     /** Only what the menus show changed (a selection, undo): lighter than `onChanged`. */
     std::function<void()> onCommandsChanged;

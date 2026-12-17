@@ -8,6 +8,10 @@
 // Stage 9d.1: fields for a percentage, and for amounts of ms, cents and Hz
 // that may be negative; and, for a command that uses chance, a second button
 // that takes a new seed and applies at once.
+// Stage 9f.1: presets (a box above Apply: choose one, save the settings of
+// now under a name, rename, delete, pass all of them on as a file); words
+// kept as typed (proportions); and for "Run a Script" the list of scripts
+// with a button that opens the script window.
 //
 // The panel knows nothing of the roll. The page that owns it tells it what
 // is selected (State) and is told when Apply is pressed; the command's
@@ -51,6 +55,8 @@ public:
         // Stage 9c: the sounds the voice of the selected notes offers for slot 1 (of the first voice, when several).
         juce::StringArray sounds;
         juce::String soundsOf;              // that voice's name
+        // Stage 9f.1: the saved scripts, by their names (the examples are added by the panel).
+        juce::StringArray scripts;
     };
     void setState (const State&);
 
@@ -68,6 +74,8 @@ public:
     std::function<void (int slot)> onSlotChosen;
     /** A setting or the chosen command changed (the menu names them). */
     std::function<void()> onChanged;
+    /** Stage 9f.1: "Edit…" beside the script's name: the script window is wanted. */
+    std::function<void()> onEditScript;
     /** The keys go back to the roll. */
     std::function<void()> onDone;
     std::function<void()> onClose;
@@ -91,7 +99,14 @@ private:
     };
 
     void fillList();
+    void showChosenRow();
+    bool chosenRowToShow = true;
     void showSettings();
+    // Stage 9f.1: presets.
+    void showPresets();
+    void presetChosen();
+    void askPresetName (const juce::String& title, const juce::String& text, const juce::String& value, std::function<juce::Result (const juce::String&)> take);
+    int slotForPreset() const;
     void takeField (int index);
     const SlotChoice* slotChoice() const;
     /** Stage 9c: the chosen command changes notes themselves and asks for no slot. */
@@ -105,7 +120,8 @@ private:
     List list { *this };
     juce::Viewport listView;
     juce::TextButton closeButton { "x" }, applyButton { "Apply" }, newSeedButton { "Apply with new seed" };
-    juce::ComboBox slotBox;
+    juce::ComboBox slotBox, presetBox;
+    std::unique_ptr<juce::FileChooser> presetChooser;
     juce::ToggleButton asNewButton { "As a new snippet" };
     static constexpr int maxSettings = 5;
     juce::TextEditor fields[maxSettings];
@@ -113,7 +129,7 @@ private:
     juce::TextButton seedButtons[maxSettings];          // "New", beside a seed; "List all", above a list of sounds
     juce::String fieldLabels[maxSettings], fieldSuffixes[maxSettings];
     int numSettings = 0;
-    juce::Rectangle<int> headerArea, aboutArea, slotLabelArea, settingAreas[maxSettings], curveBArea, actsOnArea, resultArea;
+    juce::Rectangle<int> headerArea, aboutArea, slotLabelArea, presetLabelArea, settingAreas[maxSettings], curveBArea, actsOnArea, resultArea;
     bool filling = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EditionPanel)

@@ -31,6 +31,7 @@
 #include "../Model/MarkerEdit.h"
 #include "SlotWindow.h"
 #include "EditionPanel.h"
+#include "../Model/Script.h"
 #include "../Model/Edition.h"
 #include "ChordField.h"
 #include "../Model/Bindings.h"
@@ -274,6 +275,20 @@ public:
     /** Says something in the roll's bar and in the Edition panel. */
     void showNotice (const juce::String& text)      { setNotice (text); editionPanel.setResult (text, false); }
 
+    // --- Stage 9f.1: presets and scripts ---
+
+    /** From the Edition menu: the preset's settings become the command's own, and the command is applied at once. */
+    void runPreset (const juce::String& commandId, const juce::String& presetName);
+    /** From the script window: runs that text on what is selected. `name` is the script's name ("" for one that was
+        never saved). What it posts and what came of it is told in the window's console and in the roll's bar. */
+    void runScript (const juce::String& name, const juce::String& source, bool withNewSeed);
+    /** One expression, answered in the console; nothing is changed. */
+    void runExpression (const juce::String& expression);
+    /** What a script would act on, in a few words (for the script window). */
+    juce::String scriptActsOn() const;
+    /** The list of saved scripts changed: the panel shows it anew. */
+    void scriptsChanged()                           { refreshEditionPanel(); }
+
     void toggleDrawingTimes()           { view.setShowTimes (! view.showsTimes()); }
     bool showsDrawingTimes() const      { return view.showsTimes(); }
 
@@ -400,6 +415,15 @@ private:
         void timerCallback() override   { stopTimer(); if (fire) fire(); }
     };
     Later keepLater;
+    // Stage 9f.1: a script runs on a thread of its own, so that Stop can be pressed; what it returned is given to the
+    // roll when it has ended, if the roll is still the one it was started on.
+    struct ScriptJob;
+    std::unique_ptr<ScriptJob> scriptJob;
+    Later scriptPoll;
+    maket::script::Reading scriptReading() const;
+    void startScript (const juce::String& name, const juce::String& source, bool expression);
+    void pollScript();
+    void finishScript();
     juce::TextButton selectionButton;
     std::unique_ptr<juce::FileChooser> exportChooser;
     void timerCallback() override;

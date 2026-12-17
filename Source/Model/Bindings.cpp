@@ -307,7 +307,9 @@ const std::vector<BindingInfo>& Bindings::all()
             { "edition.again", "Edition", "Apply the last Edition command again", K::key, P::roll, "", "cmd+R", "",
               "The Edition command used last, with the settings it has now, on what is selected now." },
             { "edition.againNewSeed", "Edition", "Apply the last Edition command again with a new seed", K::key, P::roll, "", "shift+cmd+R", "",
-              "For a command that uses chance: it takes a new seed and is applied at once, another throw of the dice each time." }
+              "For a command that uses chance: it takes a new seed and is applied at once, another throw of the dice each time." },
+            { "edition.scriptWindow", "Edition", "Show the script window", K::key, P::everywhere, "", "alt+cmd+E", "",
+              "The window in which the scripts of \"Run a Script\" are written, tried and saved, with its console." }
         };
         for (const auto& c : commands)
         {

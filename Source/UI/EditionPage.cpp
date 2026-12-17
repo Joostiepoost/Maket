@@ -3,6 +3,7 @@
 #include "../Engine/Soundfont.h"
 #include "../Engine/Synth.h"
 #include "EditionPage.h"
+#include "ScriptDesk.h"
 #include "../Model/SlotClip.h"
 #include "Keys.h"
 #include "Theme.h"
@@ -236,6 +237,7 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
     editionPanel.onSlotChosen = [this] (int slot) { editionSlot = slot; refreshEditionPanel(); };
     editionPanel.onChanged = [this] { if (onEditionChanged) onEditionChanged(); };
     editionPanel.onDone = [this] { if (view.isShowing()) view.grabKeyboardFocus(); };
+    editionPanel.onEditScript = [] { if (scriptdesk::desk().show) scriptdesk::desk().show(); };       // stage 9f.1
     editionPanel.onClose = [this] { if (wantEditionPanel) wantEditionPanel (false); else setEditionPanelShown (false); };
     slotWindow.setBindings (&bindings);
     slotWindow.onCurveChanged = [this] (const std::vector<maket::curves::Point>& points, const juce::String& what) { return takeCurve (points, what); };
@@ -297,6 +299,14 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
 }
 EditionPage::~EditionPage()
 {
+    // Stage 9f.1: a script that still runs is stopped; what it would have returned is not used.
+    scriptPoll.stopTimer();
+    if (scriptJob != nullptr)
+    {
+        scriptdesk::desk().stop = nullptr;
+        if (scriptdesk::desk().running) scriptdesk::desk().running (false);
+        scriptJob.reset();
+    }
     settings.removeListener (this);
     keepLater.stopTimer();
     if (inspector != nullptr) inspector->release (this);
@@ -3087,6 +3097,7 @@ EditionPanel::State EditionPage::editionState() const
     state.hasRoll = view.hasRoll() && document != nullptr;
     state.applyKey = bindings.get ("edition.again").toDisplay();
     state.newSeedKey = bindings.get ("edition.againNewSeed").toDisplay();
+    state.scripts = scriptdesk::desk().saved;       // stage 9f.1
     if (! state.hasRoll) return state;
     state.canMakeSnippet = makeSnippetOf != nullptr;
 
@@ -3187,6 +3198,18 @@ void EditionPage::runEdition (const juce::String& commandId)
     const juce::String label (command->label);
     const auto notes = editionNotes();
     if (notes.empty()) { tell (label + ": select the notes first. An Edition command changes the selected notes only."); return; }
+    // Stage 9f.1: a script, by its name: the text the script window holds of it, or else its file.
+    if (commandId == maket::edition::scriptCommand)
+    {
+        const auto name = maket::edition::memory().textsOf (*command).at ("script");
+        if (name.isEmpty()) { tell (label + juce::String::fromUTF8 (": choose a script in the Edition panel first, or write one in the script window (Edit\xe2\x80\xa6 beside it).")); return; }
+        juce::String source;
+        if (! (scriptdesk::desk().textOf && scriptdesk::desk().textOf (name, source)))
+            source = maket::script::Shelf (settings.getFolder ("scriptsFolder")).sourceOf (name);
+        if (source.trim().isEmpty()) { tell (label + ": the script \"" + name + "\" was not found in the Scripts folder (" + settings.getFolder ("scriptsFolder").getFullPathName() + ").", true); return; }
+        startScript (name, source, false);
+        return;
+    }
     if (command->acts == maket::edition::Command::onNotes) { runEditionOnNotes (*command, notes); return; }
     const auto state = editionState();
     if (state.slot == 0) { tell (label + ": the voice of the selected notes shows no curve slot."); return; }
@@ -3347,6 +3370,242 @@ void EditionPage::runEditionOnNotes (const maket::edition::Command& command, con
         return true;
     });
     tell (said (outcome));
+    if (onEditionChanged) onEditionChanged();
+}
+
+// --- Stage 9f.1: presets and scripts ---------------------------------------------------------
+
+void EditionPage::runPreset (const juce::String& commandId, const juce::String& presetName)
+{
+    const auto* command = maket::edition::find (commandId);
+    const auto* preset = command != nullptr ? maket::edition::presets().find (*command, presetName) : nullptr;
+    if (preset == nullptr) return;
+    editionPanel.takeTyped();
+    auto& memory = maket::edition::memory();
+    maket::edition::takeOver (memory, *command, *preset);
+    memory.save();
+    if (preset->slot > 0 && command->acts != maket::edition::Command::onNotes) editionSlot = preset->slot;
+    refreshEditionPanel();
+    runEdition (commandId);
+}
+
+/** One run of a script: the engine on its own thread, with what it was started on. */
+struct EditionPage::ScriptJob : public juce::Thread
+{
+    ScriptJob() : juce::Thread ("Maket script", 4 * 1024 * 1024) {}
+    ~ScriptJob() override       { engine.stop(); stopThread (4000); }
+
+    void run() override
+    {
+        engine.onPost = [this] (const juce::String& line)
+        {
+            const juce::ScopedLock lock (postedLock);
+            fresh.add (line);
+        };
+        engine.run (job);
+    }
+
+    /** What was posted since the last time this was asked. */
+    juce::StringArray takePosted()
+    {
+        const juce::ScopedLock lock (postedLock);
+        juce::StringArray taken;
+        taken.swapWith (fresh);
+        return taken;
+    }
+
+    maket::script::Engine engine;
+    maket::script::Run job;
+    juce::CriticalSection postedLock;
+    juce::StringArray fresh;
+
+    juce::String name;                              // "" for a script that was never saved
+    bool expression = false;
+    bool asNew = false;
+    std::set<maket::NoteRef> notes;                 // what was selected when it started
+    std::shared_ptr<const maket::Roll> rollAtStart;
+    maket::script::Reading reading;
+    int posted = 0;
+};
+
+maket::script::Reading EditionPage::scriptReading() const
+{
+    maket::script::Reading reading;
+    reading.title = title;
+    reading.playhead = view.playhead();
+    reading.standardPitch = standardPitch();
+    reading.curveB = maket::edition::memory().curveB;
+    reading.plan = plan();
+    reading.soundsOf = [this] (int voice) { return soundNames (voice); };
+    reading.unitOf = [this] (int voice, int slot) { return unitShown (voice, slot); };
+    return reading;
+}
+
+juce::String EditionPage::scriptActsOn() const
+{
+    if (! view.hasRoll() || document == nullptr) return "No snippet is open.";
+    const int n = (int) maket::script::given (*document, editionNotes()).size();
+    return (n == 0 ? juce::String ("Nothing") : juce::String (n) + (n == 1 ? " note" : " notes")) + " selected in \"" + title + "\".";
+}
+
+void EditionPage::runScript (const juce::String& name, const juce::String& source, bool withNewSeed)
+{
+    const auto* command = maket::edition::find (maket::edition::scriptCommand);
+    if (command == nullptr) return;
+    auto& memory = maket::edition::memory();
+    if (name.isNotEmpty() && memory.textsOf (*command).at ("script") != name) memory.setText (*command, "script", name);
+    if (withNewSeed) memory.newSeed (*command);
+    memory.save();
+    if (name.isNotEmpty()) editionPanel.choose (maket::edition::scriptCommand);        // (it is the command used last: "again" runs it)
+    refreshEditionPanel();
+    if (onEditionChanged) onEditionChanged();
+    startScript (name, source, false);
+}
+
+void EditionPage::runExpression (const juce::String& expression)
+{
+    startScript ({}, expression, true);
+}
+
+void EditionPage::startScript (const juce::String& name, const juce::String& source, bool expression)
+{
+    using Line = scriptdesk::Line;
+    auto& desk = scriptdesk::desk();
+    if (scriptJob != nullptr)
+    {
+        desk.say ("A script is still running: stop it first.", Line::problem);
+        setNotice ("A script is still running: Stop in the script window ends it.", true);
+        return;
+    }
+    if (! view.hasRoll() || document == nullptr) { desk.say ("Open a snippet first.", Line::problem); return; }
+    const auto* command = maket::edition::find (maket::edition::scriptCommand);
+    if (command == nullptr) return;
+    auto& memory = maket::edition::memory();
+
+    auto job = std::make_unique<ScriptJob>();
+    job->name = name;
+    job->expression = expression;
+    job->notes = editionNotes();
+    job->rollAtStart = document;
+    job->reading = scriptReading();
+    job->asNew = ! expression && memory.asNewSnippet && makeSnippetOf != nullptr;
+    job->job.source = source;
+    job->job.expression = expression;
+    job->job.input = maket::script::inputOf (*document, job->notes, job->reading);
+    job->job.seed = (juce::int64) juce::roundToInt (memory.valuesOf (*command).at ("seed"));
+    job->job.limitSeconds = (double) juce::jlimit (1, 100, settings.getInt ("scriptSeconds"));
+
+    if (expression) desk.say ("> " + source, Line::heading);
+    else
+    {
+        const int given = (int) maket::script::given (*document, job->notes).size();
+        desk.say ((name.isNotEmpty() ? "\"" + name + "\"" : juce::String ("The script")) + " on " + (given == 0 ? juce::String ("nothing") : juce::String (given) + (given == 1 ? " note" : " notes"))
+                  + " of \"" + title + "\", seed " + juce::String (job->job.seed) + ":", Line::heading);
+    }
+
+    scriptJob = std::move (job);
+    desk.stop = [this] { if (scriptJob != nullptr) scriptJob->engine.stop(); };
+    scriptJob->startThread();
+    // Most scripts are done in no time; one that takes longer goes on while Maket stays awake for Stop.
+    if (scriptJob->waitForThreadToExit (200)) { finishScript(); return; }
+    if (desk.running) desk.running (true);
+    setNotice (juce::String::fromUTF8 ("The script runs\xe2\x80\xa6 Stop in the script window ends it."));
+    scriptPoll.fire = [this] { pollScript(); };
+    scriptPoll.startTimer (40);
+}
+
+void EditionPage::pollScript()
+{
+    if (scriptJob == nullptr) return;
+    for (const auto& line : scriptJob->takePosted()) { scriptdesk::desk().say (line, scriptdesk::Line::posted); ++scriptJob->posted; }
+    if (scriptJob->isThreadRunning()) { scriptPoll.startTimer (60); return; }
+    finishScript();
+}
+
+void EditionPage::finishScript()
+{
+    using Line = scriptdesk::Line;
+    auto& desk = scriptdesk::desk();
+    if (scriptJob == nullptr) return;
+    scriptPoll.stopTimer();
+    scriptJob->waitForThreadToExit (-1);
+    auto job = std::move (scriptJob);
+    desk.stop = nullptr;
+    if (desk.running) desk.running (false);
+    for (const auto& line : job->takePosted()) { desk.say (line, Line::posted); ++job->posted; }
+
+    const auto& run = job->job;
+    const juce::String shown = job->name.isNotEmpty() ? "\"" + job->name + "\"" : juce::String ("The script");
+    auto tell = [this, &desk] (const juce::String& text, bool isProblem = false)
+    {
+        desk.say (text, isProblem ? Line::problem : Line::plain);
+        setNotice (text, isProblem);
+        editionPanel.setResult (text, isProblem);
+    };
+
+    if (job->expression)
+    {
+        if (run.ok) desk.say (run.value, Line::value);
+        else desk.say (run.error, Line::problem);
+        return;
+    }
+    if (! run.ok)
+    {
+        if (run.errorLine > 0 && desk.errorAt) desk.errorAt (run.errorLine);
+        tell (shown + ": " + run.error + (run.stopped ? "" : " Nothing was changed."), true);
+        return;
+    }
+    const juce::String took = run.seconds >= 1.0 ? " (it ran " + juce::String (run.seconds, 1) + " s)" : juce::String();
+    if (run.result.isEmpty())
+    {
+        tell (shown + ": it returned nothing, so nothing was changed" + (job->posted > 0 ? "; " + juce::String (job->posted) + (job->posted == 1 ? " line" : " lines") + " in the console" : juce::String()) + "." + took);
+        return;
+    }
+    if (document != job->rollAtStart || ! view.hasRoll())
+    {
+        tell (shown + ": the roll was changed while the script ran, so what it returned was not used. Run it again.", true);
+        return;
+    }
+    if (maket::script::given (*document, job->notes).empty())
+    {
+        if (run.result.removeCharacters (" \t\r\n") == "[]") tell (shown + ": nothing is selected, so the script had no notes to work on.");
+        else tell (shown + ": nothing is selected, so there is nothing for the returned notes to stand in the place of. (New material into a new snippet comes with stage 9f.2.)", true);
+        return;
+    }
+
+    const juce::String what = juce::String ("Run a Script") + (job->name.isNotEmpty() ? " (\"" + job->name + "\")" : juce::String());
+    maket::script::Outcome outcome;
+    auto said = [&] ()
+    {
+        const auto words = outcome.inWords();
+        return outcome.anything() ? what + ": " + words + "." + took
+                                  : what + ": nothing changed" + (words.isNotEmpty() ? " (" + words + ")." : juce::String (".")) + took;
+    };
+    if (job->asNew)
+    {
+        // The snippet that is open stays as it is: the result goes into a new one beside it.
+        maket::Roll copy = *document;
+        auto there = job->notes;
+        outcome = maket::script::apply (copy, there, run.result, job->reading);
+        if (! outcome.anything()) { tell (said() + " No snippet was made.", outcome.problem.isNotEmpty()); return; }
+        const auto trouble = makeSnippetOf (copy, title + " (" + (job->name.isNotEmpty() ? job->name : juce::String ("script")) + ")", said() + " This is the new snippet; \"" + title + "\" is as it was.");
+        if (trouble.isNotEmpty()) tell (trouble, true);
+        else                      tell (said() + " The result is in a new snippet; this one is as it was.");
+        return;
+    }
+
+    // The notes may change places: a window of one note's slot would be of another note afterwards.
+    if (slotWindow.isOpen()) slotWindow.close();
+    change (what, [&] (maket::Roll& roll, maket::RollSelection& selected)
+    {
+        auto there = job->notes;
+        outcome = maket::script::apply (roll, there, run.result, job->reading);
+        if (! outcome.anything()) return false;
+        selected.clear();
+        selected.notes = there;
+        return true;
+    });
+    tell (said(), outcome.problem.isNotEmpty());
     if (onEditionChanged) onEditionChanged();
 }
 

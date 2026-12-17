@@ -22,6 +22,9 @@ MainComponent::MainComponent()
     tabBar.listButton.onClick      = [this] { setListShown (! listShown); };
     tabBar.inspectorButton.onClick = [this] { setInspectorShown (! inspectorShown); };
     tabBar.editionButton.onClick = [this] { commandManager.invokeDirectly (cmdEditionPanel, true); };      // stage 9b
+    // Stage 9f.1: the script window is opened from the Edition panel ("Edit…"), the menu or its key; the panel lists the saved scripts.
+    scriptdesk::desk().show = [this] { showScriptWindow(); };
+    scriptdesk::desk().saved = maket::script::Shelf (settings.getFolder ("scriptsFolder")).saved();
     tabBar.audioButton.onClick     = [this] { setAudioOn (! isAudioOn()); };
     addAndMakeVisible (tabBar);
 
@@ -374,6 +377,8 @@ MainComponent::~MainComponent()
 
     // Stage 8a: the plugins' settings are written and the plugins let go while everything else still stands; only
     // then is this run marked as ended in the ordinary way.
+    scriptdesk::desk().show = nullptr;      // stage 9f.1
+    scriptWindow.reset();
     pluginCatalogue.stopLooking();
     pluginHost.onChanged = nullptr;
     pluginCatalogue.onChanged = nullptr;
@@ -597,8 +602,51 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     c.add (cmdEditionPanel);        // stage 9a
     c.add (cmdEditionAgain);
     c.add (cmdEditionAgainNewSeed);     // stage 9d.1
+    c.add (cmdScriptWindow);            // stage 9f.1
     for (int i = 0; i < (int) maket::edition::commands().size(); ++i)
         c.add (cmdEdition + i);
+}
+
+// --- Stage 9f.1: the script window ---
+
+bool MainComponent::scriptWindowHasKeys() const
+{
+    if (scriptWindow == nullptr || ! scriptWindow->isVisible()) return false;
+    const auto* focused = juce::Component::getCurrentlyFocusedComponent();
+    return focused != nullptr && (focused == scriptWindow.get() || scriptWindow->isParentOf (focused));
+}
+
+void MainComponent::showScriptWindow()
+{
+    if (scriptWindow == nullptr)
+    {
+        scriptWindow = std::make_unique<ScriptWindow>();
+        auto& board = scriptWindow->board;
+        board.scriptsFolder = [this] { return settings.getFolder ("scriptsFolder"); };
+        board.onRun = [this] (const juce::String& name, const juce::String& source, bool withNewSeed)
+        {
+            if (auto* edition = editor(); edition != nullptr && edition->hasRoll()) edition->runScript (name, source, withNewSeed);
+            else scriptdesk::desk().say ("Open a snippet first: a script acts on the selected notes of the snippet in front.", scriptdesk::Line::problem);
+            commandManager.commandStatusChanged();
+        };
+        board.onExpression = [this] (const juce::String& expression)
+        {
+            if (auto* edition = editor(); edition != nullptr && edition->hasRoll()) edition->runExpression (expression);
+            else scriptdesk::desk().say ("Open a snippet first.", scriptdesk::Line::problem);
+        };
+        board.onScriptsChanged = [this]
+        {
+            if (library != nullptr) library->scriptsChanged();
+            commandManager.commandStatusChanged();
+        };
+        board.actsOn = [this] { return editor() != nullptr ? editor()->scriptActsOn() : juce::String ("No snippet is open."); };
+    }
+    juce::String named;
+    if (const auto* command = maket::edition::find (maket::edition::scriptCommand))
+        named = maket::edition::memory().textsOf (*command).at ("script");
+    scriptWindow->setVisible (true);
+    scriptWindow->toFront (true);
+    scriptWindow->board.refresh (named);
 }
 
 bool MainComponent::openRollFile (const juce::File& file)
@@ -695,6 +743,13 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
                       "The Edition command used last, if it uses chance: it takes a new seed and is applied at once.", "Edition", 0);
         addKey (info, "edition.againNewSeed");
         info.setActive (rollInFront && byChance);
+        return;
+    }
+    if (id == cmdScriptWindow)
+    {
+        info.setInfo ("Script Window", "The window in which the scripts of \"Run a Script\" are written, tried and saved, with its console.", "Edition", 0);
+        addKey (info, "edition.scriptWindow");
+        info.setActive (true);
         return;
     }
     if (id >= cmdEdition && id < cmdEdition + (int) maket::edition::commands().size())
@@ -1045,6 +1100,25 @@ bool MainComponent::perform (const InvocationInfo& info)
                  + (info.invocationMethod == InvocationInfo::fromKeyPress ? "by its key, taken by Maket"
                     : info.invocationMethod == InvocationInfo::fromMenu ? "from the menu bar"
                     : info.invocationMethod == InvocationInfo::fromButton ? "from a button" : "directly"));
+    // Stage 9f.1: while the script window has the keys, cut, copy, paste, undo, redo and "select all" are its
+    // editor's (the menu bar's keys come here whichever window is in front); "close" hides the window, "new" is a new script.
+    if (scriptWindowHasKeys())
+    {
+        auto& board = scriptWindow->board;
+        switch (info.commandID)
+        {
+            case cmdCut:        board.editCut();        return true;
+            case cmdCopy:       board.editCopy();       return true;
+            case cmdPaste:      board.editPaste();      return true;
+            case cmdUndo:       board.editUndo();       return true;
+            case cmdRedo:       board.editRedo();       return true;
+            case cmdSelectAll:  board.editSelectAll();  return true;
+            case cmdCloseTab:   scriptWindow->setVisible (false); return true;
+            case cmdNewSnippet: board.newScript();      return true;
+            default: break;
+        }
+    }
+    if (info.commandID == cmdScriptWindow) { showScriptWindow(); return true; }
     // Inside entry note by note a letter without the command key runs no command (as in bach): the roll takes
     // these keys itself when it has the keyboard, and this covers the case that it has not.
     if (info.invocationMethod == InvocationInfo::fromKeyPress && info.commandID != cmdLinearEdit
@@ -1379,8 +1453,10 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addCommandItem (&commandManager, cmdEditionPanel);
         m.addCommandItem (&commandManager, cmdEditionAgain);
         m.addCommandItem (&commandManager, cmdEditionAgainNewSeed);
+        m.addCommandItem (&commandManager, cmdScriptWindow);       // stage 9f.1
         juce::String group;
         const auto& commands = maket::edition::commands();
+        const bool rollThere = editor() != nullptr && editor()->hasRoll() && tabBar.getCurrent() == Tabs::library;
         for (int i = 0; i < (int) commands.size(); ++i)
         {
             if (group != commands[(size_t) i].group)
@@ -1389,7 +1465,28 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
                 m.addSeparator();
                 m.addSectionHeader (group);
             }
-            m.addCommandItem (&commandManager, cmdEdition + i);
+            // Stage 9f.1: a command that has presets shows them under it: the command as it is set now, then each
+            // preset, which is applied at once.
+            const auto presets = maket::edition::presets().of (commands[(size_t) i]);
+            if (presets.empty()) { m.addCommandItem (&commandManager, cmdEdition + i); continue; }
+            juce::PopupMenu under;
+            under.addCommandItem (&commandManager, cmdEdition + i);
+            under.addSeparator();
+            under.addSectionHeader ("Presets");
+            for (const auto& preset : presets)
+            {
+                juce::PopupMenu::Item item (preset.name);
+                item.isEnabled = rollThere;
+                const juce::String commandId (commands[(size_t) i].id), name (preset.name);
+                item.action = [this, commandId, name]
+                {
+                    if (auto* edition = editor()) edition->runPreset (commandId, name);
+                    commandManager.commandStatusChanged();
+                };
+                item.itemID = 0x5000 + i * 64 + juce::jmin (63, (int) (&preset - presets.data()));
+                under.addItem (item);
+            }
+            m.addSubMenu (commands[(size_t) i].label, under);
         }
     }
     else if (menuIndex == 4)

@@ -20,6 +20,9 @@
 // (explodechords), Trajet's curve tools (smooth; a wave, chance or a formula
 // drawn into a slot), and Curve B laid over the notes (the patch's "apply
 // mod-env selection").
+// Stage 9f.1: presets (a command's settings kept under a name), a fifth way
+// to cut notes (in proportions, as 3:5:2:1: Joost, 17 Dec 2026), and the
+// command "Run a Script", whose work is done by Model/Script.
 //
 // A command is declared once, in commands(): its name, the group it stands
 // under and its settings. The menu "Edition", the Edition panel, the keys
@@ -87,8 +90,14 @@ struct Setting
         factor,     // a number to multiply by, 0 to 100 (1 changes nothing)
         // Stage 9e:
         rate,       // so many a second, 0.001 to 1000
-        formula     // words: a formula in Trajet's language (kept with the Texts)
+        formula,    // words: a formula in Trajet's language (kept with the Texts)
+        // Stage 9f.1:
+        words,      // words kept as they are typed (proportions: "3:5:2:1")
+        script      // words: the name of a saved script (see Model/Script)
     };
+
+    /** The setting is kept as words (with the Texts), not as a number. */
+    static bool isWords (Kind k)    { return k == text || k == formula || k == words || k == script; }
 
     const char* id;
     const char* label;
@@ -123,6 +132,9 @@ using Values = std::map<juce::String, double>;
 using Texts = std::map<juce::String, juce::String>;
 /** Stage 9d.1: the command has a seed, so its result is left to chance. */
 bool usesChance (const Command&);
+
+/** Stage 9f.1: the command that runs a script (what it does is in Model/Script, not in applyToNotes). */
+inline constexpr const char* scriptCommand = "script.run";
 
 /** A command's settings as they are when it was never set. */
 Values standardValues (const Command&);
@@ -245,6 +257,12 @@ struct NotesContext
     double playhead = 0.0;
 };
 
+// --- Stage 9f.1 ---
+
+/** The numbers in proportions typed as "3:5:2:1" (spaces or semicolons serve as well as colons; a comma is a
+    decimal comma). Empty when what was typed holds anything but numbers above 0, or fewer than two of them. */
+std::vector<double> proportionsIn (const juce::String& typed);
+
 // --- Stage 9d.2 ---
 
 /** A note cut in two at `at` ms after its start (inside it): the first part is that long, the second is the rest
@@ -334,5 +352,64 @@ private:
 
 /** The one memory of the running app (read when first asked for). */
 Memory& memory();
+
+// --- Stage 9f.1: presets ---
+//
+// A preset is a command's settings under a name: every number and every word, and for a command on a slot the
+// slot it was set for. Presets are kept for all projects, in
+//
+//     ~/Library/Application Support/Maket/presets.json
+//
+// beside the Edition memory. Choosing one makes its settings the command's own (the memory's); nothing is applied
+// by that alone.
+
+struct Preset
+{
+    juce::String name;
+    Values values;
+    Texts texts;
+    int slot = 0;           // 0: the command asks for no slot
+};
+
+class Presets
+{
+public:
+    static juce::File defaultFile();
+    explicit Presets (const juce::File& fileToUse);
+
+    /** Reads the file. A missing file is no error; one that cannot be read leaves no presets. */
+    juce::Result load();
+    juce::Result save() const       { return writeTo (file); }
+
+    /** The presets of a command, in the order of their names. */
+    std::vector<Preset> of (const Command&) const;
+    const Preset* find (const Command&, const juce::String& name) const;
+    /** Keeps the preset; one of the same name (capitals aside) is replaced. Fails for a name that is empty. */
+    juce::Result keep (const Command&, Preset);
+    /** Fails when there is no such preset, the new name is empty, or another preset has it. */
+    juce::Result rename (const Command&, const juce::String& from, const juce::String& to);
+    bool remove (const Command&, const juce::String& name);
+    int count() const;
+
+    /** The name of the preset whose settings are exactly those ("" when none is). */
+    juce::String matching (const Command&, const Values&, const Texts&, int slot) const;
+
+    /** All presets as one file, to pass to another Mac. */
+    juce::Result exportTo (const juce::File& to) const      { return writeTo (to); }
+    /** Takes in the presets of such a file; one of the same command and name is replaced. */
+    juce::Result importFrom (const juce::File& from, int& added, int& replaced);
+
+private:
+    juce::Result writeTo (const juce::File&) const;
+    juce::Result readFrom (const juce::File&, std::map<juce::String, std::vector<Preset>>& into) const;
+    juce::File file;
+    std::map<juce::String, std::vector<Preset>> kept;       // by the command's id
+};
+
+/** The presets of the running app (read when first asked for). */
+Presets& presets();
+
+/** Makes a preset's settings the command's own in that memory (and the slot the one used last, when it names one). */
+void takeOver (Memory&, const Command&, const Preset&);
 
 } // namespace maket::edition

@@ -44,6 +44,9 @@ namespace
         return juce::StringArray { "curve.smooth", "curve.wave", "curve.chance", "curve.formula", "pair.spread", "notes.slice", "notes.explode" }.contains (id);
     }
 
+    /** What came with stage 9f.1: the command that runs a script (it has its own section). */
+    bool ofStage9f (const juce::String& id)     { return id == edition::scriptCommand; }
+
     bool same (const Row& a, const Row& b, double within = 1.0e-9)
     {
         if (a.size() != b.size()) return false;
@@ -120,8 +123,8 @@ void testEdition (const juce::File& work, const juce::File& temp)
         const bool given = keys.set ("edition.curve.reverseValues", maket::KeyChord::fromText ("alt+cmd+R")).wasOk()
                            && keys.get ("edition.curve.reverseValues").toText() == "alt+cmd+R"
                            && keys.set ("edition.curve.invert", maket::KeyChord::fromText ("cmd+R")).failed();
-        checkRow (whole && edition::commands().size() == 39 && own && given && edition::find ("curve.nothing") == nullptr,
-                  "The commands stand in one table (thirty-nine since stage 9e), each with a name, a heading, a word of help and its settings. Each has an entry under Keys and mouse "
+        checkRow (whole && edition::commands().size() == 40 && own && given && edition::find ("curve.nothing") == nullptr,
+                  "The commands stand in one table (forty since stage 9f.1), each with a name, a heading, a word of help and its settings. Each has an entry under Keys and mouse "
                   "(heading \"Edition\"), without a key at first; the Edition panel has " + maket::KeyChord::fromText ("cmd+E").toDisplay() + " and \"again\" "
                   + maket::KeyChord::fromText ("cmd+R").toDisplay() + ", and no two keys of Maket clash. A command takes a key that is free and is refused one that is taken");
     }
@@ -780,7 +783,7 @@ void testEditionNotes (const juce::File& work, const juce::File& temp)
         for (const auto& c : edition::commands())
         {
             const juce::String group (c.group);
-            if (group == "Time and pitch" || group == "Along Curve B" || ofStage9e (c.id)) continue;        // (stages 9d.1, 9d.2 and 9e have their own sections)
+            if (group == "Time and pitch" || group == "Along Curve B" || ofStage9e (c.id) || ofStage9f (c.id)) continue;        // (stages 9d.1, 9d.2 and 9e have their own sections)
             groups.addIfNotAlreadyThere (group);
             if (c.acts == edition::Command::onNotes) ++onNotes; else ++onCurves;
         }
@@ -1268,7 +1271,7 @@ void testEditionTime (const juce::File& work)
         int counted = 0;
         for (const auto& one : edition::commands())
         {
-            if (juce::String (one.group) == "Along Curve B" || juce::String (one.id) == "notes.agogics" || ofStage9e (one.id)) continue;      // (stages 9d.2 and 9e have their own sections)
+            if (juce::String (one.group) == "Along Curve B" || juce::String (one.id) == "notes.agogics" || ofStage9e (one.id) || ofStage9f (one.id)) continue;      // (stages 9d.2 and 9e have their own sections)
             ++counted;
             groups.addIfNotAlreadyThere (one.group);
             if (juce::String (one.group) == "Time and pitch") { ++inGroup; if (one.acts != edition::Command::onNotes) inGroup = -100; }
@@ -1550,7 +1553,7 @@ void testEditionAlong (const juce::File& work, const juce::File& temp)
         int alongB = 0, timeAndPitch = 0, counted = 0;
         for (const auto& one : edition::commands())
         {
-            if (ofStage9e (one.id)) continue;       // (stage 9e has its own section)
+            if (ofStage9e (one.id) || ofStage9f (one.id)) continue;       // (stages 9e and 9f.1 have their own sections)
             ++counted;
             groups.addIfNotAlreadyThere (one.group);
             if (juce::String (one.group) == "Time and pitch") ++timeAndPitch;
@@ -1832,12 +1835,13 @@ void testEditionTools (const juce::File& work, const juce::File& temp)
         juce::StringArray byChance;
         for (const auto& one : edition::commands())
         {
+            if (ofStage9f (one.id)) continue;       // (stage 9f.1 has its own section)
             if (juce::String (one.group) == "A curve in a slot") ++inCurves;
             if (juce::String (one.group) == "Notes") ++inNotes;
             if (one.acts == edition::Command::drawsCurve) ++draws;
             if (edition::usesChance (one)) byChance.add (one.id);
         }
-        bool ok = edition::commands().size() == 39 && inCurves == 16 && inNotes == 6 && draws == 4
+        bool ok = edition::commands().size() == 40 && inCurves == 16 && inNotes == 6 && draws == 4
                   && command ("pair.spread").needs == edition::Command::curveB && command ("pair.spread").acts == edition::Command::drawsCurve
                   && byChance == juce::StringArray { "curve.shuffleValues", "curve.shuffleSpacing", "curve.chance", "notes.vary", "sound.random" };
         const edition::Texts typed { { "formula", "0.5 + 0.5*sin(2*pi*4*t)*(1-t)" } };
