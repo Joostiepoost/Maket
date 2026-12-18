@@ -4,6 +4,7 @@
 #include "../Engine/Synth.h"
 #include "EditionPage.h"
 #include "../Formats/MidiFile.h"
+#include "../Formats/RollFiles.h"
 #include "ScriptDesk.h"
 #include "../Model/SlotClip.h"
 #include "Keys.h"
@@ -341,7 +342,7 @@ void EditionPage::keysChanged()
 void EditionPage::chooseFile()
 {
     const auto start = current.existsAsFile() ? current.getParentDirectory() : settings.getFolder ("importsFolder");
-    chooser = std::make_unique<juce::FileChooser> ("Open a bach.roll text file or a MIDI file", start, "*.txt;*.llll;" + maket::midifile::pattern());
+    chooser = std::make_unique<juce::FileChooser> ("Open a bach.roll text file, a MIDI file, an OpenMusic instance or a SPEAR analysis", start, maket::rollFilePattern());
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [this] (const juce::FileChooser& fc)
                           {
@@ -354,7 +355,9 @@ bool EditionPage::openFile (const juce::File& file)
 {
     maket::Roll roll;
     juce::StringArray remarks;
-    const auto result = maket::readRollFile (file, roll, remarks);         // (stage 10a: a MIDI file too)
+    // (Stage 10a: a MIDI file too. Stage 10b and 10c: an OpenMusic instance and a SPEAR analysis too; the analysis with the standard choices,
+    //  a note for each partial, at the standard pitch of the project. The other ways are in the window of Import.)
+    const auto result = maket::readRollFile (file, roll, remarks, maket::rollFileOptionsOf (nullptr, nullptr, standardPitch()));
     if (result.failed())
     {
         problem = (result.getErrorMessage().startsWith (file.getFileName()) ? juce::String() : file.getFileName() + ": ") + result.getErrorMessage();
@@ -3908,6 +3911,129 @@ void EditionPage::exportMidi()
                                              if (wrote.failed()) { p.setNotice ("Not exported. " + wrote.getErrorMessage(), true); return; }
                                              p.setNotice ("Exported " + file.getFileName() + " to " + file.getParentDirectory().getFileName() + ": " + facts.summary()
                                                           + (planNow.remarks.isEmpty() ? juce::String() : " Some voices share channels."));
+                                         });
+    }), true);
+}
+
+// --- Stage 10b: the roll as an OpenMusic instance; stage 10c: as SPEAR partials ---
+
+namespace
+{
+    struct OtherExportChoices { int omWhat = 0; int omScale = 0; int spearWhat = 0; };
+    OtherExportChoices& lastOtherExport()
+    {
+        static OtherExportChoices choices;
+        return choices;
+    }
+}
+
+void EditionPage::exportOpenMusic()
+{
+    if (! view.hasRoll()) return;
+    namespace om = maket::openmusic;
+    juce::StringArray lines;
+    int shown = 0;
+    for (size_t v = 0; v < document->voices.size(); ++v)
+    {
+        if (shown >= 24) break;
+        const auto& voice = document->voices[v];
+        const auto name = voice.name.trim();
+        lines.add ((name.isNotEmpty() ? name : "voice " + juce::String ((int) v + 1)) + ": "
+                   + (voice.omGrid.isNotEmpty() ? om::gridInWords (voice.omGrid) + ", as it came from OpenMusic" : om::gridInWords (om::gridByPitches (voice)) + ", by its pitches"));
+        ++shown;
+    }
+    if ((int) document->voices.size() > shown) lines.add (juce::String::fromUTF8 ("â¦ and ") + juce::String ((int) document->voices.size() - shown) + " more voices, by the same rule.");
+
+    auto* w = new juce::AlertWindow ("Export as an OpenMusic instance",
+                                     "The file is an instance as OpenMusic saves one (.omi): a chord-seq for a roll of one voice, a multi-seq of chord-seqs for more. "
+                                     "It holds each note's pitch in cents, its onset and duration in milliseconds and its velocity. Glides, slots and markers have no place in a chord-seq and are left out. "
+                                     "The scale is the one OpenMusic draws the notes in; the pitches in the file are exact to the cent whichever you choose.",
+                                     juce::MessageBoxIconType::NoIcon);
+    w->addTextBlock ("With \"each voice its own\":\n" + lines.joinIntoString ("\n"));
+    w->addComboBox ("what", { "What plays: muted notes and voices are left out, with a solo only that is written", "Everything, muted or not" }, "Notes");
+    w->getComboBoxComponent ("what")->setSelectedItemIndex (lastOtherExport().omWhat, juce::dontSendNotification);
+    juce::StringArray scales { "Each voice its own" };
+    for (const auto& grid : om::grids()) scales.add (grid.name + " (" + grid.value + ")");
+    w->addComboBox ("scale", scales, "OpenMusic's scale");
+    w->getComboBoxComponent ("scale")->setSelectedItemIndex (juce::jlimit (0, scales.size() - 1, lastOtherExport().omScale), juce::dontSendNotification);
+    w->addButton (juce::String::fromUTF8 ("Choose the file\xe2\x80\xa6"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<juce::AlertWindow> window (w);
+    juce::Component::SafePointer<EditionPage> safe (this);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, window] (int result)
+    {
+        if (result != 1 || safe == nullptr || window == nullptr) return;
+        auto& page = *safe;
+        if (! page.view.hasRoll()) return;
+        auto& kept = lastOtherExport();
+        kept.omWhat = juce::jmax (0, window->getComboBoxComponent ("what")->getSelectedItemIndex());
+        kept.omScale = juce::jmax (0, window->getComboBoxComponent ("scale")->getSelectedItemIndex());
+
+        const auto folder = page.current.existsAsFile() ? page.current.getParentDirectory() : page.settings.getFolder ("importsFolder");
+        const auto name = (page.current.existsAsFile() ? page.current.getFileNameWithoutExtension() : juce::File::createLegalFileName (page.title)) + ".omi";
+        page.exportChooser = std::make_unique<juce::FileChooser> ("Export as an OpenMusic instance", folder.getChildFile (name), "*.omi");
+        page.exportChooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                                         [safe] (const juce::FileChooser& fc)
+                                         {
+                                             auto file = fc.getResult();
+                                             if (file == juce::File() || safe == nullptr || ! safe->view.hasRoll()) return;
+                                             auto& p = *safe;
+                                             if (file.getFileExtension().isEmpty()) file = file.withFileExtension ("omi");
+                                             maket::openmusic::WritePlan plan;
+                                             plan.whatPlays = lastOtherExport().omWhat == 0;
+                                             const int scale = lastOtherExport().omScale;
+                                             const auto& all = maket::openmusic::grids();
+                                             if (scale >= 1 && scale <= (int) all.size()) plan.grid = all[(size_t) (scale - 1)].value;
+                                             maket::openmusic::Written facts;
+                                             const auto wrote = maket::openmusic::writeFile (*p.document, plan, file, &facts);
+                                             if (wrote.failed()) { p.setNotice ("Not exported. " + wrote.getErrorMessage(), true); return; }
+                                             p.setNotice ("Exported " + file.getFileName() + " to " + file.getParentDirectory().getFileName() + ": " + facts.summary());
+                                         });
+    }), true);
+}
+
+void EditionPage::exportSpear()
+{
+    if (! view.hasRoll()) return;
+    const auto pitch = standardPitch();
+    auto* w = new juce::AlertWindow ("Export as SPEAR partials",
+                                     "The file is a text of partials as SPEAR writes and imports one (its text format \"partials\"): a partial for each note, with a point every 10 ms. "
+                                     "Its frequency follows the note's pitch and its glide, counted from a' = " + juce::String (pitch, 1).upToLastOccurrenceOf (".0", false, false) + " Hz. "
+                                     "Its amplitude follows the note's velocity (127 is 0.1, 1 lies 60 dB lower) and the curve of slot 2. The other slots and the markers are left out: "
+                                     "a partial has frequency and amplitude alone.",
+                                     juce::MessageBoxIconType::NoIcon);
+    w->addComboBox ("what", { "What plays: muted notes and voices are left out, with a solo only that is written", "Everything, muted or not" }, "Notes");
+    w->getComboBoxComponent ("what")->setSelectedItemIndex (lastOtherExport().spearWhat, juce::dontSendNotification);
+    w->addButton (juce::String::fromUTF8 ("Choose the file\xe2\x80\xa6"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<juce::AlertWindow> window (w);
+    juce::Component::SafePointer<EditionPage> safe (this);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, window] (int result)
+    {
+        if (result != 1 || safe == nullptr || window == nullptr) return;
+        auto& page = *safe;
+        if (! page.view.hasRoll()) return;
+        lastOtherExport().spearWhat = juce::jmax (0, window->getComboBoxComponent ("what")->getSelectedItemIndex());
+
+        const auto folder = page.current.existsAsFile() ? page.current.getParentDirectory() : page.settings.getFolder ("importsFolder");
+        // (SPEAR's own name for such a file ends in "(partials)"; a roll that came from one has it already.)
+        const auto stem = page.current.existsAsFile() ? page.current.getFileNameWithoutExtension() : juce::File::createLegalFileName (page.title);
+        const auto name = stem + (stem.endsWithIgnoreCase ("(partials)") ? ".txt" : " (partials).txt");
+        page.exportChooser = std::make_unique<juce::FileChooser> ("Export as SPEAR partials", folder.getChildFile (name), "*.txt");
+        page.exportChooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                                         [safe] (const juce::FileChooser& fc)
+                                         {
+                                             auto file = fc.getResult();
+                                             if (file == juce::File() || safe == nullptr || ! safe->view.hasRoll()) return;
+                                             auto& p = *safe;
+                                             if (file.getFileExtension().isEmpty()) file = file.withFileExtension ("txt");
+                                             maket::spear::WritePlan plan;
+                                             plan.whatPlays = lastOtherExport().spearWhat == 0;
+                                             plan.standardPitch = p.standardPitch();
+                                             maket::spear::Written facts;
+                                             const auto wrote = maket::spear::writeFile (*p.document, plan, file, &facts);
+                                             if (wrote.failed()) { p.setNotice ("Not exported. " + wrote.getErrorMessage(), true); return; }
+                                             p.setNotice ("Exported " + file.getFileName() + " to " + file.getParentDirectory().getFileName() + ": " + facts.summary());
                                          });
     }), true);
 }

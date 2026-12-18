@@ -161,6 +161,11 @@ struct Voice
     juce::String instrument;
     juce::String playsOn() const        { return instrument.trim().isNotEmpty() ? instrument.trim() : name.trim(); }
 
+    // Stage 10b: the scale OpenMusic showed this voice on, as its instance file named it (`:approx`: "2", "8",
+    // "480.0"). Empty: the voice did not come from OpenMusic. Written back as found when the roll is exported as
+    // an instance. Like the engine it is not part of the bach file: the project keeps it with the snippet.
+    juce::String omGrid;
+
     // Stage 7e, for playing only (never written, as `Note::playLevel`): the notes of this voice go to the ePlayer by
     // the voice and their pitch (`noteon`, `dynamic`, `glissando`, `noteoff`) where the roll is played by number.
     // Set on the voices of the roll that is played, from the project's instruments.

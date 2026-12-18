@@ -3,6 +3,7 @@
 #include "ImportWindow.h"
 #include "Theme.h"
 #include "../Formats/MidiFile.h"
+#include "../Formats/RollFiles.h"
 #include "../Model/RollExport.h"
 
 namespace transfer = maket::transfer;
@@ -21,8 +22,9 @@ namespace
 }
 
 ImportWindow::ImportWindow (std::vector<File> rollsIn, slots::Plan tableIn, juce::StringArray orchestraIn,
-                            std::vector<transfer::ImportPlan> presetsIn, transfer::ImportPlan lastIn)
-    : rolls (std::move (rollsIn)), table (std::move (tableIn)), orchestra (std::move (orchestraIn)), presets (std::move (presetsIn)), last (std::move (lastIn))
+                            std::vector<transfer::ImportPlan> presetsIn, transfer::ImportPlan lastIn, double standardPitchIn)
+    : rolls (std::move (rollsIn)), table (std::move (tableIn)), orchestra (std::move (orchestraIn)), presets (std::move (presetsIn)), last (std::move (lastIn)),
+      standardPitch (standardPitchIn > 0.0 ? standardPitchIn : 440.0)
 {
     orchestra.removeEmptyStrings();
 
@@ -99,6 +101,45 @@ ImportWindow::ImportWindow (std::vector<File> rollsIn, slots::Plan tableIn, juce
     addChildComponent (centsLabel);
     for (auto* part : std::initializer_list<juce::Component*> { &midiLabel, &centsLabel, &midiCurves, &midiPerTrack, &centsField }) part->setVisible (hasMidi());
 
+    // Stage 10c: the choices for SPEAR analyses, shown when there is one. The three ways are Mikrolab's.
+    style (spearLabel, "SPEAR analyses");
+    style (limitsLabel, "Left out");
+    spearWay.addItem ("A note for each partial", 1);
+    spearWay.addItem ("Partials cut where their pitch moves on", 2);
+    spearWay.addItem ("A chord every so many ms", 3);
+    spearWay.setTooltip ("A note for each partial: every partial is one note at its mean pitch, as long as the partial. "
+                         "Cut where the pitch moves on: a partial that wanders becomes several notes, a new one each time it leaves the pitch it had by more than 50 cents. "
+                         "A chord every so many ms: at each step the loudest partials sounding then, twelve at most, as one chord.");
+    spearWay.onChange = [this] { if (filling) return; readSpearFiles(); buildRows(); refresh(); };
+    spearGlides.setColour (juce::ToggleButton::textColourId, Theme::text);
+    spearGlides.setTooltip ("With the tick a note whose partial moves more than 10 cents away from its mean pitch gets a glide that follows the partial (bach's pitch breakpoints). "
+                            "Without it every note stays on its mean pitch. Chords never glide.");
+    spearGlides.onClick = [this] { if (filling) return; readSpearFiles(); refresh(); };
+    style (shortestAfter, "ms or shorter,");
+    style (softestBefore, "softer than");
+    style (softestAfter, "dB,");
+    style (mostBefore, "more than");
+    style (mostAfter, "notes.");
+    style (stepBefore, "A chord every");
+    style (stepAfter, "ms");
+    for (auto* field : { &shortestField, &softestField, &mostField, &stepField })
+    {
+        field->setFont (Theme::font (14.0f));
+        field->setJustification (juce::Justification::centred);
+        field->onTextChange = [this] { if (filling) return; readSpearFiles(); buildRows(); refresh(); };
+        addChildComponent (*field);
+    }
+    shortestField.setTooltip ("Partials (or pieces of them) shorter than this many milliseconds make no note.");
+    softestField.setTooltip ("Partials whose loudest point lies more than this many dB under the loudest point of the whole analysis make no note. -60 keeps nearly all; -30 keeps the strong ones.");
+    mostField.setTooltip ("When more notes than this come out, the weakest are left out.");
+    stepField.setTooltip ("For the way with chords: the time from one chord to the next.");
+    addChildComponent (spearWay);
+    addChildComponent (spearGlides);
+    for (auto* label : { &spearLabel, &limitsLabel, &shortestAfter, &softestBefore, &softestAfter, &mostBefore, &mostAfter, &stepBefore, &stepAfter }) addChildComponent (*label);
+    for (auto* part : std::initializer_list<juce::Component*> { &spearLabel, &limitsLabel, &shortestAfter, &softestBefore, &softestAfter, &mostBefore, &mostAfter, &stepBefore, &stepAfter,
+                                                                &spearWay, &spearGlides, &shortestField, &softestField, &mostField, &stepField })
+        part->setVisible (hasSpear());
+
     buildRows();
     rowsView.setViewedComponent (&rowsHolder, false);
     rowsView.setScrollBarsShown (true, false);
@@ -123,7 +164,7 @@ ImportWindow::ImportWindow (std::vector<File> rollsIn, slots::Plan tableIn, juce
     addAndMakeVisible (importButton);
     addAndMakeVisible (cancelButton);
 
-    setSize (860, hasMidi() ? 750 : 680);
+    setSize (860, 680 + (hasMidi() ? 70 : 0) + (hasSpear() ? 70 : 0));
     presetBox.setSelectedId (1, juce::dontSendNotification);
     show (last);
 }
@@ -158,6 +199,60 @@ void ImportWindow::readMidiFiles()
                                   << (facts.centsGiven ? ", raised by the cents of their channels." : ".");
         if (facts.notesWithoutEnd > 0) told << " " << facts.notesWithoutEnd << (facts.notesWithoutEnd == 1 ? " note has" : " notes have") << " no end in the file and get half a second.";
         file.midiFacts = told;
+    }
+}
+
+bool ImportWindow::hasSpear() const
+{
+    for (const auto& file : rolls)
+        if (file.spear != juce::File()) return true;
+    return false;
+}
+
+void ImportWindow::spearChoices (transfer::ImportPlan& chosen) const
+{
+    const transfer::ImportPlan standard;
+    chosen.spearWay = maket::spear::nameOf (spearWay.getSelectedId() == 2 ? maket::spear::Way::segments : spearWay.getSelectedId() == 3 ? maket::spear::Way::chords : maket::spear::Way::notes);
+    chosen.spearGlides = spearGlides.getToggleState();
+    auto number = [] (const juce::TextEditor& field, double otherwise)
+    {
+        const auto text = field.getText().trim().replaceCharacter (',', '.');
+        return text.isNotEmpty() && text.containsOnly ("0123456789.-+") ? text.getDoubleValue() : otherwise;
+    };
+    chosen.spearShortest = number (shortestField, standard.spearShortest);
+    chosen.spearSoftest = number (softestField, standard.spearSoftest);
+    chosen.spearMost = juce::roundToInt (number (mostField, (double) standard.spearMost));
+    chosen.spearStep = number (stepField, standard.spearStep);
+}
+
+void ImportWindow::readSpearFiles()
+{
+    transfer::ImportPlan chosen;
+    spearChoices (chosen);
+    if (chosen.spearShortest < 0.0 || chosen.spearSoftest >= 0.0 || chosen.spearMost < 1 || chosen.spearStep < 1.0) return;        // (the box says what is wrong; the notes stay as they were)
+    const auto options = maket::rollFileOptionsOf (&chosen, &table, standardPitch).spear;
+    for (auto& file : rolls)
+    {
+        if (file.spear == juce::File()) continue;
+        const auto key = file.spear.getFullPathName();
+        if (analyses.count (key) == 0)
+        {
+            maket::spear::Analysis analysis;
+            if (maket::spear::readAnalysis (file.spear, analysis).failed()) continue;
+            analyses[key] = std::move (analysis);
+        }
+        maket::Roll roll;
+        maket::spear::Facts facts;
+        const auto made = maket::spear::toRoll (analyses[key], options, roll, &facts);
+        if (made.failed())
+        {
+            file.roll = {};
+            file.midiFacts = "A SPEAR analysis of " + juce::String (facts.partials) + (facts.partials == 1 ? " partial" : " partials") + ": with these choices no note is left (" + made.getErrorMessage() + ")";
+            continue;
+        }
+        file.roll = std::move (roll);
+        file.midiFacts = facts.remark().substring (0, 1).toUpperCase() + facts.remark().substring (1)
+                         + " " + juce::String (facts.lengthMs / 1000.0, 1) + " s; a' = " + juce::String (standardPitch, 1).upToLastOccurrenceOf (".0", false, false) + " Hz.";
     }
 }
 
@@ -196,7 +291,7 @@ void ImportWindow::buildRows()
                 rowsHolder.addChildComponent (row->becomes);
             }
             ++row->files;
-            row->fromText = row->fromText || file.midi == juce::File();
+            row->fromText = row->fromText || (file.engineCodes && file.midi == juce::File() && file.spear == juce::File());
         }
     // And one for every curve slot whose range a file does not name.
     for (const auto& file : rolls)
@@ -227,6 +322,19 @@ void ImportWindow::show (const transfer::ImportPlan& chosen)
         midiPerTrack.setToggleState (chosen.midiPerTrack, juce::dontSendNotification);
         centsField.setText (chosen.midiCents, false);
         readMidiFiles();
+        buildRows();
+    }
+    if (hasSpear())
+    {
+        const auto way = maket::spear::wayNamed (chosen.spearWay);
+        spearWay.setSelectedId (way == maket::spear::Way::segments ? 2 : way == maket::spear::Way::chords ? 3 : 1, juce::dontSendNotification);
+        spearGlides.setToggleState (chosen.spearGlides, juce::dontSendNotification);
+        auto plain = [] (double value) { return juce::String (value, 3).trimCharactersAtEnd ("0").trimCharactersAtEnd ("."); };
+        shortestField.setText (plain (chosen.spearShortest).isEmpty() ? juce::String ("0") : plain (chosen.spearShortest), false);
+        softestField.setText (plain (chosen.spearSoftest), false);
+        mostField.setText (juce::String (chosen.spearMost), false);
+        stepField.setText (plain (chosen.spearStep), false);
+        readSpearFiles();
         buildRows();
     }
     int engines = chosen.engines == "channels" ? 2 : 1;
@@ -278,6 +386,21 @@ juce::Result ImportWindow::plan (transfer::ImportPlan& chosen) const
         if (chosen.midiCents.isNotEmpty() && maket::midi::deviationsFromText (chosen.midiCents).empty())
             return juce::Result::fail ("Channels as cents: numbers between -1200 and 1200 with spaces between them, sixteen at most, such as 0 25 50 75.");
     }
+    if (hasSpear())
+    {
+        spearChoices (chosen);
+        auto isNumber = [] (const juce::TextEditor& field)
+        {
+            const auto text = field.getText().trim().replaceCharacter (',', '.');
+            return text.isNotEmpty() && text.containsOnly ("0123456789.-+") && text.containsAnyOf ("0123456789");
+        };
+        if (! isNumber (shortestField) || chosen.spearShortest < 0.0) return juce::Result::fail ("SPEAR analyses: the shortest note is a number of milliseconds, 0 or more, such as 50.");
+        if (! isNumber (softestField) || chosen.spearSoftest >= 0.0 || chosen.spearSoftest < -200.0) return juce::Result::fail ("SPEAR analyses: the softest partial is a number of dB under 0, such as -60.");
+        if (! isNumber (mostField) || chosen.spearMost < 1) return juce::Result::fail ("SPEAR analyses: the most notes is a whole number, 1 or more, such as 1000.");
+        if (! isNumber (stepField) || chosen.spearStep < 1.0) return juce::Result::fail ("SPEAR analyses: the time from chord to chord is a number of milliseconds, 1 or more, such as 100.");
+        for (const auto& file : rolls)
+            if (file.spear != juce::File() && file.roll.voices.empty()) return juce::Result::fail (file.name + ": " + file.midiFacts);
+    }
     const auto moves = transfer::readMoves (movesField.getText(), chosen.moves);
     if (moves.failed()) return juce::Result::fail ("Move slots: " + moves.getErrorMessage());
     for (const auto& row : rangeRows)
@@ -297,6 +420,8 @@ void ImportWindow::refresh()
     const auto read = plan (chosen);
     movesField.setEnabled (tableBox.getSelectedId() == 2);
     centsField.setEnabled (midiPerTrack.getToggleState());
+    stepField.setEnabled (spearWay.getSelectedId() == 3);
+    spearGlides.setEnabled (spearWay.getSelectedId() != 3);
     importButton.setEnabled (read.wasOk());
 
     juce::StringArray lines;
@@ -382,6 +507,27 @@ void ImportWindow::resized()
         midiPerTrack.setBounds (ticks);
         centsField.setBounds (line (centsLabel));
     }
+    if (hasSpear())
+    {
+        auto way = line (spearLabel);
+        spearWay.setBounds (way.removeFromLeft (300));
+        way.removeFromLeft (12);
+        spearGlides.setBounds (way);
+        auto limits = line (limitsLabel);
+        auto put = [&limits] (juce::Component& part, int width) { part.setBounds (limits.removeFromLeft (width)); limits.removeFromLeft (4); };
+        put (shortestField, 48);
+        put (shortestAfter, 96);
+        put (softestBefore, 74);
+        put (softestField, 48);
+        put (softestAfter, 28);
+        put (mostBefore, 66);
+        put (mostField, 56);
+        put (mostAfter, 50);
+        limits.removeFromLeft (10);
+        put (stepBefore, 92);
+        put (stepField, 48);
+        put (stepAfter, 30);
+    }
 
     auto buttons = area.removeFromBottom (32);
     importButton.setBounds (buttons.removeFromRight (110));
@@ -416,7 +562,7 @@ void ImportWindow::paint (juce::Graphics& g)
     auto area = getLocalBounds().reduced (margin);
     g.setColour (Theme::text);
     g.setFont (Theme::font (16.0f, true));
-    g.drawText (rolls.size() == 1 ? "How \"" + rolls.front().name + "\" comes in" : "How these " + juce::String ((int) rolls.size()) + (hasMidi() ? " files come in" : " rolls come in"),
+    g.drawText (rolls.size() == 1 ? "How \"" + rolls.front().name + "\" comes in" : "How these " + juce::String ((int) rolls.size()) + (hasMidi() || hasSpear() ? " files come in" : " rolls come in"),
                 area.removeFromTop (22), juce::Justification::centredLeft, true);
     g.setColour (Theme::textMuted);
     g.setFont (Theme::font (13.0f));

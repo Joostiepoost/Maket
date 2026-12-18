@@ -106,7 +106,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 9f.1 | Presets: a command's settings saved under a name, with one button. "Run a Script": JavaScript on the selected notes, with a script window (editor, console, the saved scripts) and a Stop. A fifth way to cut notes, in proportions (3:5:2:1) | tested by Joost on 17 Dec |
 | 9f.2 | Scripts, second sitting: Mikrolab's functions under their names, new material from a script into a new snippet, Edition commands and presets called from a script, a script's own settings as fields in the panel, and libraries (files of own functions) | tested by Joost on 18 Dec |
 | 9 | Edition: editing commands and scripting | closed on 18 Dec with the test of 9f.2 (no closing test 9g, by Joost's word) |
-| 10a | Step 10, interchange. 10a: MIDI files. A snippet or roll is written as a MIDI file with the messages its instruments send to a port (a track for each voice, exact pitch by bends, the curves as controllers); a MIDI file is imported as a snippet, or opened by itself. With it: `hairpin` in a script marks the first and the last note only | built 18 Dec |
+| 10a | Step 10, interchange. 10a: MIDI files. A snippet or roll is written as a MIDI file with the messages its instruments send to a port (a track for each voice, exact pitch by bends, the curves as controllers); a MIDI file is imported as a snippet, or opened by itself. With it: `hairpin` in a script marks the first and the last note only | tested by Joost on 18 Dec |
+| 10b, 10c | OpenMusic instances and SPEAR analyses, built together by Joost's word of 18 Dec. An instance (`.omi`) with a chord-seq or a multi-seq is imported as a snippet, and a roll is written as one; OpenMusic's scale (`:approx`) is kept. A SPEAR analysis (text or SDIF) is imported as notes in one of three ways (a note for each partial, partials cut where their pitch moves on, a chord every so many ms), and a roll is written as partials. With it: channel 10 is a channel like any other in the MIDI export | built 18 Dec |
 | 10 | Interchange: MIDI files (10a), OpenMusic instances (10b), SPEAR (10c), the bach shelf (10d), the closing test (10e) | under way |
 | 11 | Quantize, musical time and MusicXML export: quantizer, engraved preview; bach.score items turned into rolls | laid out; Joost's words of 15 Dec |
 | 12 | BPF snippets: curve editor, curves on the surface, baking into slots | |
@@ -3141,7 +3142,7 @@ A window opens first. It lists how each voice will be written, and asks three th
 | The same, with every note on its key and no glide | On **one channel**, without any bend. A notation program then reads the voice as it is |
 | Without notes, or on the silent engine | Not written |
 
-The rows of the voices follow each other and do not overlap, and none goes over channel 10 (the drums of General MIDI). So the file also plays right in a program that reads all tracks into one instrument. When there are more voices with microtones than free channels (four such voices fill the sixteen), the rows begin again from channel 1 and the window says so: such a file plays right where every track has its own instrument.
+The rows of the voices follow each other and do not overlap. So the file also plays right in a program that reads all tracks into one instrument. Four voices with microtones fill the sixteen channels (1 to 4, 5 to 8, 9 to 12, 13 to 16); with a fifth the rows begin again from channel 1 and the window says so: such a file plays right where every track has its own instrument. (Until stage 10b channel 10, the drums of General MIDI, was left free; since Joost's word of 18 Dec it is a channel like any other.)
 
 - **Tempo.** A roll counts in milliseconds, a MIDI file in ticks of a quarter note. The tempo only says how the file counts: at 120 a second is two quarter notes, at 60 one. Nothing in the sound changes with it. It decides where a notation program draws its bars. The file has 960 ticks to the quarter note, so at 120 a tick is about half a millisecond. The bar is 4/4.
 - **Notes.** "What plays" leaves out muted notes, chords and voices, and with a solo writes only that. "Everything" writes them all.
@@ -3184,6 +3185,92 @@ Tried here on the virtual screen: see the checklist's column "Tried here". Not t
 Known and left as it is: the export window's choices (tempo, what is written, markers) are remembered until Maket is closed, not longer. A voice with microtones that Maket wrote comes back as two or more voices unless "A track is one voice" is ticked. A glide is written as a moving bend and read back as a note on its key.
 
 
+### After the test of 10a (18 Dec)
+
+All 618 checks passed on Joost's Mac and every row of the checklist is OK. One row could not be tried: he has no MIDI file with microtones spread over channels at hand, and will try "Channels as cents" in his next composition project. His answers to the calls: a voice for every track and channel stays the way a MIDI file is read; bends are not read back as microtones and no fourth tick is wanted; tempo 120, 960 ticks and the 4/4 bar stay, and the window's choices are remembered for a session.
+
+One call changed the build: **channel 10 is a channel like any other.** Joost uses General MIDI nowhere, so nothing is gained by leaving its drum channel free, and a row of sixteen channels now holds four voices with microtones instead of three. (The README of 10a said that four such voices fill the sixteen channels with channel 10 left free. That was wrong: three did. It is right now.)
+
+
+## Using stages 10b and 10c: OpenMusic instances and SPEAR analyses
+
+Built together, by Joost's word of 18 Dec. Both come in through **File > Import (⇧⌘I)**, by dragging into the library, and by **File > Open (⌘O)**; both go out through the File menu.
+
+### An OpenMusic instance into a project (10b)
+
+An instance is the file OpenMusic writes when an object is exported from a patch (`.omi`). Maket reads the two classes Joost uses:
+
+- a **chord-seq** becomes a note snippet of one voice;
+- a **multi-seq** becomes a snippet with a voice for each of its chord-seqs.
+
+Each note gets its pitch in cents, its onset and duration in milliseconds and its velocity, exactly as the file has them. Notes that begin together are a chord. The voice is named after the object when it has a name, else "voice 1", "voice 2". OpenMusic's own rules for lists of unequal length are followed (a list of durations that ends goes on with its last value; the last distance between onsets repeats), and so is its legato: with a legato above 0 the durations are that percentage of the time to the next chord.
+
+What a roll has no place for is said in the import window and in the bar under the roll: a note that stood after the onset of its chord (an **offset**) becomes a chord of its own at that time, and the **MIDI channels** of the notes are not kept.
+
+Other classes (voice, poly, bpf and the rest) are refused with a sentence that names the class found: a voice and a poly are written in musical time, which is step 11.
+
+**OpenMusic's scale is kept.** A chord-seq names the scale OpenMusic draws it in (`:approx`). The value is a key into OpenMusic's list of 68 scales: 2 is "12 EDO_#" (semitones), 4 is "24 EDO_#" (quarter tones), 8 is "48 EDO_om" (eighth tones), 480.0 is "48 EDO_#" and 480.1 "48 EDO_b" (eighth tones too, spelled with sharps or with flats). So the 480 in Joost's files is the grid of 48 steps to the octave, as he guessed on 16 Nov. Maket keeps the value with each voice of the snippet and writes it back at export. It does not change how Maket draws the notes: a roll shows every pitch to the cent.
+
+### Export as an OpenMusic instance (10b)
+
+**File > Export as an OpenMusic Instance…** writes the roll in front: a chord-seq for a roll of one voice, a multi-seq for more. It has no key until you give it one under Utilities > Keys and mouse.
+
+A window opens first and asks two things:
+
+- **Notes.** "What plays" leaves out muted notes, chords and voices, and with a solo writes only that. "Everything" writes them all.
+- **OpenMusic's scale.** "Each voice its own" gives a voice the scale it came with from OpenMusic; a voice made in Maket gets the coarsest of semitones, quarter tones and eighth tones that holds all its pitches. The window lists what each voice gets. Or one of OpenMusic's 68 scales for every voice. The pitches in the file are exact to the cent whichever is chosen: the scale only says how OpenMusic draws them.
+
+The file follows OpenMusic's own form. Joost's chord-seq example, imported and exported again, is his file letter for letter but for one entry: the empty patch OpenMusic had attached to the object (`set-patch-pairs`), which Maket writes as none. OpenMusic's own code takes an empty list there. A chord-seq has no place for **glides, slots and markers**: they are left out and the bar says how many. Pitches are rounded to a whole cent and times to a whole millisecond (OpenMusic counts in both), and the bar says how many were. Every note is written on MIDI channel 1.
+
+### A SPEAR analysis into a project (10c)
+
+SPEAR keeps a sound as partials: lines of frequency and amplitude over time. Maket reads what SPEAR exports:
+
+| File | What it is |
+|---|---|
+| Text, "partials" | A partial after the other, each with its points |
+| Text, "frames" | A frame after the other, each with the partials sounding then |
+| SDIF | Frames of the kinds 1TRC, RBEP and 1HRM, as "resampled frames" or "exact interpolated" |
+
+Joost's analysis (21 partials, 7.7 s) gives the same partials from the text and from both SDIF files.
+
+The import window shows two more rows when an analysis is among the files. Their choices are kept with the choices of the import, in a preset too, and "Update from file" reads the file again with them.
+
+| Way | What it gives |
+|---|---|
+| A note for each partial | Every partial is one note, as long as the partial |
+| Partials cut where their pitch moves on | A partial that wanders becomes several notes: a new one each time it leaves the pitch it had by more than 50 cents |
+| A chord every so many ms | The analysis is looked at every 100 ms (or the step you give); the loudest partials sounding then, twelve at most, are a chord of that length |
+
+The three ways are Mikrolab's (`partialsToVoice`); the code is written anew.
+
+- **A partial whose pitch moves is a note with a glide.** With the tick a note whose partial leaves its mean pitch by more than 10 cents gets a glide that follows the partial (bach's pitch breakpoints), thinned so that it stays within 5 cents of the partial. Without it every note stays on its mean pitch, weighted by loudness. Chords never glide.
+- **Left out.** Partials (or pieces) of 50 ms or shorter; partials whose loudest point lies more than 60 dB under the loudest point of the whole analysis; and, when more than 1000 notes come out, the weakest. The three numbers can be changed. The box in the window says how many were left out by each.
+
+What a note gets: its **pitch** from the frequency by the project's standard pitch, so that a partial of 442 Hz in a project at 442 Hz is the A above middle C; its **velocity** from the partial's loudest point (the loudest of the analysis is 127, the softest still taken is 1); and the course of its loudness as **the curve of slot 2**, measured in dB under the partial's own loudest point. All notes stand in one voice, "Partials", on the synth unless the window says otherwise.
+
+The box of the import window is counted anew at every change, so the three ways can be compared before anything is imported: for Joost's analysis it says 21 notes (5 with a glide) for the first way, and 73 chords with 486 notes for the third.
+
+**File > Open (⌘O)** opens an analysis by itself with the standard choices (a note for each partial, glides, 50 ms, -60 dB). The other ways are in the window of Import.
+
+### Export as SPEAR partials (10c)
+
+**File > Export as SPEAR Partials…** writes the roll in front as a text in SPEAR's "partials" format: a partial for each note, with a point every 10 ms. Its frequency follows the note's pitch and its glide, by the project's standard pitch. Its amplitude follows the velocity (127 is 0.1, 1 lies 60 dB lower) and the curve of slot 2. The other slots and the markers are left out. The window asks one thing: what plays, or everything. No key until you give it one.
+
+### Testing stages 10b and 10c
+
+1. `git pull`, then `./build.sh` and `./build.sh tests`; the tests should end with "All 684 checks passed"; please push the report. Sections 52 (OpenMusic) and 53 (SPEAR) are new; section 51 (MIDI files) has one row more and its rows on channels are changed for channel 10.
+2. The test run leaves three files in `Temp/written by Maket`, to open in OpenMusic and in SPEAR without doing anything in Maket first: `OpenMusic instance of 10b by Maket - 1 chord-seq.omi`, `OpenMusic instance of 10b by Maket - 2 multi-seq.omi` and `SPEAR partials of 10c by Maket - harmonic series.txt`.
+3. Two rows of sections 52 and 53 read Joost's own example files when they lie in `Temp/from Joost` (a folder git does not keep): `S1_harmonie_chordseq.omi`, `multiseq-example.omi`, `Ab_low_001 (partials).txt`, `Ab_low_001 - EI.sdif`, `Ab_low_001 - RF.sdif`. Without them the rows pass and say that the files are not there. The files themselves are not in the repository.
+4. The checklist "Stage 10b and 10c" in the Claude doc "Maket — step 10: interchange, sign-off checklists".
+
+Tried here on the virtual screen: see the checklist's column "Tried here". Not tried here: the written files in OpenMusic and in SPEAR (neither is on the cloud machine; the instances were compared letter for letter with Joost's own, and the partials were read back by Maket), the Mac's menu bar and its file windows.
+
+Not built, and said plainly: Mikrolab's script functions `partials()` and `partialsToVoice()` are not among Maket's script functions (a script cannot open a file; the import window does their work). Mikrolab's joining of chord notes that go on from one step to the next is not built: every chord of the third way has notes of one step's length. The numbers behind the ways (50 cents for a cut, 10 cents before a note glides, twelve notes in a chord) are fixed for now; they are calls in the checklist.
+
+Known and left as it is: the choices of the two export windows are remembered until Maket is closed, not longer. An instance is read with the notes' offsets worked into the chords, so an instance with offsets does not come back letter for letter. A roll written as partials and read again comes back as one voice.
+
+
 ## The repository
 
 ```
@@ -3195,7 +3282,7 @@ Source/             the application
   UI/                 interface code: tab row (with the Audio switch), panel buttons and edges, pages, the library with its tabs and start panel, preferences, inspector, colours, the roll view, the music font, the keys page
   Platform/           what differs per operating system (on macOS: telling the system that Maket is busy)
   Model/              no interface code: the settings; what the window remembers; the project on disk and its library; the name, version and build stage; bach's list type; the roll; the keys and mouse table (`Bindings`); selecting, changing and undoing in a roll (`RollEdit`); the Edition commands and their presets (`Edition`); scripts on the selected notes (`Script`)
-  Formats/            no interface code: reading and writing files (bach's text, bach.roll)
+  Formats/            no interface code: reading and writing files (bach's text, bach.roll, MIDI files, OpenMusic instances, SPEAR analyses)
   Engine/             no interface code: OSC messages, the sender and its thread, the ePlayer's commands, the timing test; what of a roll plays from where to where and on which engine (`Playing`), the transport (`Transport`), the synth (`Synth`) and the clock of the audio stream (`StreamClock`)
   Sound/              no interface code: a sound in memory, importing a sound file as a lossless copy, the change of sample rate, the player of one sound
   Audio/              the audio output: the device, and the call in which the synth fills each block

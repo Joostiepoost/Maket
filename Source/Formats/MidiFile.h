@@ -90,7 +90,7 @@ bool needsBend (const Voice&);
 
 /** The plan for a roll: its VSTi/MIDI voices by their instruments (`byInstrument`), the others by the rule above.
     A voice without notes, and a silent one, is not written. `engines`: one per voice. */
-WritePlan planFor (const Roll&, const std::vector<playing::VoiceEngine>& engines, const midi::Destinations& byInstrument);
+WritePlan planFor (const Roll&, const std::vector<playing::VoiceEngine>& engines, const midi::Destinations& byInstrument, bool leaveChannel10 = false);
 
 struct Written
 {

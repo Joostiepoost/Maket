@@ -45,6 +45,13 @@ struct ImportPlan
     std::map<int, std::pair<double, double>> ranges;        // the range of a curve slot whose range the file does not name
     bool midiCurves = false;                                // stage 10a, MIDI files: controllers 1 and 11 become the curves of slots 2 and 3
     bool midiPerTrack = false;                              // the channels of a track are one voice
+    // Stage 10c, SPEAR analyses: how partials become notes (see Formats/Spear.h).
+    juce::String spearWay = "notes";                        // notes, segments or chords
+    bool spearGlides = true;                                // a partial whose pitch moves is a note with a glide
+    double spearShortest = 50.0;                            // ms: shorter partials are left out
+    double spearSoftest = -60.0;                            // dB under the loudest point: softer partials are left out
+    int spearMost = 1000;                                   // at most so many notes (0: all)
+    double spearStep = 100.0;                               // chords: a chord every so many ms
     juce::String midiCents;                                 // with midiPerTrack: "0 25 50 75", the cents of channels 1, 2, 3…; empty: none
 
     bool changesNothing() const;        // Maket's guess, the roll's own table: what an import was before this stage

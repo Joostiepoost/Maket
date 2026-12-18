@@ -17,6 +17,8 @@
 
 #pragma once
 
+#include <map>
+#include "../Formats/Spear.h"
 #include <JuceHeader.h>
 #include <functional>
 #include <memory>
@@ -32,11 +34,13 @@ public:
         juce::String name;
         maket::Roll roll;
         juce::File midi;            // stage 10a: the MIDI file the roll was read from; none for a bach.roll text
-        juce::String midiFacts;     // what reading it gave, for the box
+        juce::String midiFacts;     // what reading it gave, for the box (a MIDI file, an OpenMusic instance, a SPEAR analysis)
+        juce::File spear;           // stage 10c: the SPEAR analysis the roll was read from; none otherwise
+        bool engineCodes = true;    // its voices' MIDI channels are ScAst's codes for the engines (a bach.roll text); false for the other kinds
     };
 
     ImportWindow (std::vector<File> rolls, maket::slots::Plan table, juce::StringArray orchestra,
-                  std::vector<maket::transfer::ImportPlan> presets, maket::transfer::ImportPlan last);
+                  std::vector<maket::transfer::ImportPlan> presets, maket::transfer::ImportPlan last, double standardPitch = 440.0);
 
     /** Import was pressed: the choices (with a name when they are to be kept as a preset), and whether later
         imports should go without asking. */
@@ -65,6 +69,9 @@ private:
     void buildRows();                                    // the rows of the voices and the ranges, from the rolls as they are read now
     void readMidiFiles();                                // stage 10a: the MIDI files anew, by the choices for them
     bool hasMidi() const;
+    void readSpearFiles();                               // stage 10c: the SPEAR analyses turned into notes anew, by the choices for them
+    bool hasSpear() const;
+    void spearChoices (maket::transfer::ImportPlan&) const;     // what the SPEAR controls say, into a plan (as far as it can be read)
     void refresh();                                      // what the choices give, in the rows and the box
     void layoutRows();
 
@@ -77,6 +84,13 @@ private:
     juce::Label presetLabel, enginesLabel, voicesLabel, tableLabel, movesLabel, nameLabel, midiLabel, centsLabel;
     juce::ToggleButton midiCurves { "Controllers 1 and 11 become the curves of slots 2 and 3" }, midiPerTrack { "A track is one voice" };
     juce::TextEditor centsField;
+    // Stage 10c: the choices for SPEAR analyses.
+    juce::Label spearLabel, limitsLabel, shortestAfter, softestBefore, softestAfter, mostBefore, mostAfter, stepBefore, stepAfter;
+    juce::ComboBox spearWay;
+    juce::ToggleButton spearGlides { "A partial whose pitch moves is a note with a glide" };
+    juce::TextEditor shortestField, softestField, mostField, stepField;
+    double standardPitch = 440.0;
+    std::map<juce::String, maket::spear::Analysis> analyses;       // each analysis is read from its file once
     juce::ComboBox presetBox, enginesBox, tableBox;
     juce::TextButton removePreset { "Remove preset" }, importButton { "Import" }, cancelButton { "Cancel" };
     juce::TextEditor movesField, nameField, summary;

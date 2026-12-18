@@ -129,6 +129,8 @@ public:
     void exportRoll();
     /** Stage 10a: the roll in front as a MIDI file, with the messages its instruments send to a port. */
     void exportMidi();
+    void exportOpenMusic();     // stage 10b: the roll in front as an OpenMusic instance (a chord-seq, or a multi-seq of its voices)
+    void exportSpear();         // stage 10c: the roll in front as SPEAR partials (text), a partial for each note
     /** Stage 4e.8: the ranges the curves of an exported roll were written in last time (a project keeps them). */
     std::function<maket::transfer::ExportPlan()> projectExportPlan;
     std::function<void (const maket::transfer::ExportPlan&)> keepExportPlan;

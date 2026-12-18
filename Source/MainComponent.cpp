@@ -604,6 +604,8 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     c.add (cmdEditionAgainNewSeed);     // stage 9d.1
     c.add (cmdScriptWindow);            // stage 9f.1
     c.add (cmdExportMidi);              // stage 10a
+    c.add (cmdExportOpenMusic);         // stage 10b
+    c.add (cmdExportSpear);             // stage 10c
     for (int i = 0; i < (int) maket::edition::commands().size(); ++i)
         c.add (cmdEdition + i);
 }
@@ -867,6 +869,16 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case cmdExportMidi:
             info.setInfo (juce::String::fromUTF8 ("Export as a MIDI File\xe2\x80\xa6"), "Write the roll in front as a MIDI file, with the messages its instruments send to a port", "File", 0);
             addKey (info, "file.exportMidi");
+            info.setActive (rollInFront);
+            return;
+        case cmdExportOpenMusic:
+            info.setInfo (juce::String::fromUTF8 ("Export as an OpenMusic Instance\xe2\x80\xa6"), "Write the roll in front as an instance OpenMusic opens: a chord-seq, or a multi-seq of its voices", "File", 0);
+            addKey (info, "file.exportOpenMusic");
+            info.setActive (rollInFront);
+            return;
+        case cmdExportSpear:
+            info.setInfo (juce::String::fromUTF8 ("Export as SPEAR Partials\xe2\x80\xa6"), "Write the roll in front as a text of partials SPEAR opens: a partial for each note", "File", 0);
+            addKey (info, "file.exportSpear");
             info.setActive (rollInFront);
             return;
         case cmdSelectAll:
@@ -1250,6 +1262,8 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdRedo:               edition->redo();                commandManager.commandStatusChanged(); return true;
             case cmdExportRoll:         edition->exportRoll();          return true;
             case cmdExportMidi:         edition->exportMidi();          return true;
+            case cmdExportOpenMusic:    edition->exportOpenMusic();     return true;
+            case cmdExportSpear:        edition->exportSpear();         return true;
             case cmdSelectAll:          edition->selectAll();           return true;
             // Stage 4d.1.
             case cmdCut:                edition->copySelection (true);  commandManager.commandStatusChanged(); return true;
@@ -1375,6 +1389,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addCommandItem (&commandManager, cmdImportRolls);
         m.addCommandItem (&commandManager, cmdExportRoll);
         m.addCommandItem (&commandManager, cmdExportMidi);
+        m.addCommandItem (&commandManager, cmdExportOpenMusic);
+        m.addCommandItem (&commandManager, cmdExportSpear);
         m.addCommandItem (&commandManager, cmdProjectPitch);
         m.addCommandItem (&commandManager, cmdProjectVoices);
         m.addSeparator();

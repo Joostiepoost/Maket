@@ -222,8 +222,13 @@ void testMidiFiles (const juce::File& work, const juce::File& temp)
                   && mf::needsBend (roll.voices[1]),
                   "A voice with a quarter tone is written on a row of four channels with a bend range of two semitones, the range sent in the file");
         checkRow (v[2].written && v[2].numChannels() == 4 && mf::needsBend (roll.voices[2]), "A voice with a glide gets a row of four channels too");
-        checkRow (v[0].firstChannel() == 1 && v[1].firstChannel() == 2 && v[2].firstChannel() == 6 && v[3].firstChannel() == 11,
-                  "The rows follow each other and do not overlap: channel 1, channels 2 to 5, 6 to 9, and channel 11: channel 10, the drums of General MIDI, stays free");
+        checkRow (v[0].firstChannel() == 1 && v[1].firstChannel() == 2 && v[2].firstChannel() == 6 && v[3].firstChannel() == 10,
+                  "The rows follow each other and do not overlap: channel 1, channels 2 to 5, 6 to 9, and channel 10, which is a channel like the others (Joost, 18 Dec: no General MIDI anywhere)");
+        {
+            const auto spared = mf::planFor (roll, engines, {}, true);
+            checkRow (spared.voices[3].firstChannel() == 11 && spared.voices[2].firstChannel() == 6,
+                      "The plan can still be asked to leave channel 10 free, for a file that goes to a General MIDI player: the fourth voice then stands on channel 11");
+        }
         checkRow (! v[4].written && v[4].reason.contains ("no notes") && ! v[5].written && v[5].reason.contains ("silent"),
                   "A voice without notes and a silent voice are not written, and the plan says why");
         checkRow (v[1].inWords() == "channels 2 to 5, a bend for each deviation (range 2)" && v[0].inWords() == "channel 1, every note on its key" && v[4].inWords() == "not written (it has no notes)",
@@ -262,11 +267,10 @@ void testMidiFiles (const juce::File& work, const juce::File& temp)
         const auto plan = mf::planFor (roll, all (roll, VoiceEngine::synth), {});
         bool inside = true;
         for (const auto& way : plan.voices)
-            inside = inside && way.written && way.firstChannel() >= 1 && way.firstChannel() + way.numChannels() - 1 <= 16
-                     && ! (way.firstChannel() <= 10 && way.firstChannel() + way.numChannels() - 1 >= 10);
-        checkRow (inside && plan.voices[0].firstChannel() == 1 && plan.voices[1].firstChannel() == 5 && plan.voices[2].firstChannel() == 11 && plan.voices[3].firstChannel() == 1
-                  && plan.remarks.size() == 1 && plan.remarks[0].contains ("share channels"),
-                  "Five voices with microtones: channels 1 to 4, 5 to 8, 11 to 14, and then the rows begin again from channel 1, never over channel 10, with a remark that voices share channels");
+            inside = inside && way.written && way.firstChannel() >= 1 && way.firstChannel() + way.numChannels() - 1 <= 16;
+        checkRow (inside && plan.voices[0].firstChannel() == 1 && plan.voices[1].firstChannel() == 5 && plan.voices[2].firstChannel() == 9 && plan.voices[3].firstChannel() == 13
+                  && plan.voices[4].firstChannel() == 1 && plan.remarks.size() == 1 && plan.remarks[0].contains ("share channels"),
+                  "Five voices with microtones: four rows fill the sixteen channels (1 to 4, 5 to 8, 9 to 12, 13 to 16), and the fifth begins again from channel 1, with a remark that voices share channels");
     }
 
     // --- What stands in the file ---

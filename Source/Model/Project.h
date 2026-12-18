@@ -41,6 +41,7 @@ struct SnippetInfo
     bool edited = false;            // stage 4a: its notes were changed in Maket since they were read from its file (stored)
     juce::var importPlan;           // stage 4e.9: the choices it came in with (transfer::ImportPlan), applied again by "update from file" (stored)
     juce::StringArray instruments;  // stage 7b: the instrument of each voice where it is not the one of the voice's own name (stored)
+    juce::StringArray omGrids;      // stage 10b: OpenMusic's scale of each voice that came from an instance (Voice::omGrid), in the order of the voices (stored)
     juce::StringArray engines;      // stage 4e.1: the engine of each voice, by its id, in the order of the voices (stored);
                                     // empty, or of another length than the voices: not chosen yet, Maket's guess counts
 

@@ -3,6 +3,7 @@
 #include "../Engine/Soundfont.h"
 #include "LibraryPage.h"
 #include "../Formats/MidiFile.h"
+#include "../Formats/RollFiles.h"
 #include "Theme.h"
 #include "ImportWindow.h"
 #include "../Formats/BachRoll.h"
@@ -353,7 +354,7 @@ public:
         g.setFont (Theme::font (13.5f));
         g.drawFittedText (owner.project.isOpen()
                               ? juce::String ("Click a snippet in the library to open it; several can be open at once, each in a tab. "
-                                              "Import brings bach.roll text files, MIDI files, sound files and soundfonts (.sf2) into the project; the files themselves are not touched.")
+                                              "Import brings bach.roll text files, MIDI files, OpenMusic instances, SPEAR analyses, sound files and soundfonts (.sf2) into the project; the files themselves are not touched.")
                               : juce::String ("A project is a folder that holds a library of snippets. Make a new one, open one, "
                                               "or open a single bach.roll text file for a look outside any project."),
                           column.removeFromTop (44), juce::Justification::topLeft, 3);
@@ -684,8 +685,8 @@ void LibraryPage::refreshMiniature (const juce::String& id)
 void LibraryPage::chooseRollsToImport()
 {
     if (! project.isOpen()) { setNotice ("Open or make a project first: a library belongs to a project.", true); return; }
-    chooser = std::make_unique<juce::FileChooser> ("Import bach.roll text files, MIDI files, sound files and soundfonts (.sf2) into the project", settings.getFolder ("importsFolder"),
-                                                   "*.txt;*.llll;" + maket::midifile::pattern() + ";*.sf2;" + maket::soundFilePattern());
+    chooser = std::make_unique<juce::FileChooser> ("Import bach.roll text files, MIDI files, OpenMusic instances, SPEAR analyses, sound files and soundfonts (.sf2) into the project", settings.getFolder ("importsFolder"),
+                                                   maket::rollFilePattern() + ";*.sf2;" + maket::soundFilePattern());
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectMultipleItems,
                           [this] (const juce::FileChooser& fc) { importFiles (fc.getResults()); });
 }
@@ -733,9 +734,24 @@ void LibraryPage::importFiles (const juce::Array<juce::File>& files)
         if (maket::looksLikeSoundFile (file)) continue;
         maket::Roll roll;
         juce::StringArray remarks;
-        // (Stage 10a: a MIDI file is a roll too; the window reads it again by the choices for MIDI files.)
-        if (maket::readRollFile (file, roll, remarks).wasOk())
-            rolls.push_back ({ file.getFileNameWithoutExtension(), std::move (roll), maket::midifile::looksLikeMidiFile (file) ? file : juce::File(), {} });
+        // (Stage 10a: a MIDI file is a roll too; the window reads it again by the choices for MIDI files.
+        //  Stage 10b and 10c: so are an OpenMusic instance and a SPEAR analysis; the window turns the analysis into notes anew by its choices.)
+        const auto kind = maket::kindOfRollFile (file);
+        const auto last = project.getLastImportPlan();
+        const auto plan = project.getPlan();
+        if (maket::readRollFile (file, roll, remarks, maket::rollFileOptionsOf (&last, &plan, project.getStandardPitch())).failed()) continue;
+        ImportWindow::File entry;
+        entry.name = file.getFileNameWithoutExtension();
+        entry.roll = std::move (roll);
+        if (kind == maket::RollFileKind::midiFile) entry.midi = file;
+        if (kind == maket::RollFileKind::spear) entry.spear = file;
+        entry.engineCodes = kind == maket::RollFileKind::bachText;
+        if (kind == maket::RollFileKind::openMusic && ! remarks.isEmpty())
+        {
+            const auto told = remarks[remarks.size() - 1].fromFirstOccurrenceOf (": ", false, false);
+            entry.midiFacts = told.substring (0, 1).toUpperCase() + told.substring (1);
+        }
+        rolls.push_back (std::move (entry));
     }
     if (rolls.empty()) { importFilesWith (files, nullptr); return; }
     if (! settings.isOn ("importAsk"))
@@ -745,7 +761,7 @@ void LibraryPage::importFiles (const juce::Array<juce::File>& files)
         return;
     }
 
-    auto* window = new ImportWindow (std::move (rolls), project.getPlan(), project.getVoices(), project.getImportPresets(), project.getLastImportPlan());
+    auto* window = new ImportWindow (std::move (rolls), project.getPlan(), project.getVoices(), project.getImportPresets(), project.getLastImportPlan(), project.getStandardPitch());
     juce::DialogWindow::LaunchOptions options;
     options.content.setOwned (window);
     options.dialogTitle = "Import";
@@ -789,7 +805,7 @@ void LibraryPage::importFilesWith (const juce::Array<juce::File>& files, const m
         ++done;
     }
     setNotice (juce::String (done) + (done == 1 ? " file imported." : " files imported.")
-               + (refused.isEmpty() ? juce::String() : " Neither a bach.roll text, a MIDI file nor a sound Maket can read: " + refused.joinIntoString (", ") + ".")
+               + (refused.isEmpty() ? juce::String() : " Neither a bach.roll text, a MIDI file, an OpenMusic instance, a SPEAR analysis nor a sound Maket can read: " + refused.joinIntoString (", ") + ".")
                + (notes.isEmpty() ? juce::String() : " " + notes.joinIntoString (" ")), ! refused.isEmpty());
     juce::MouseCursor::hideWaitCursor();
     changed();
@@ -1008,7 +1024,7 @@ void LibraryPage::openSnippet (const juce::String& id)
 
 void LibraryPage::chooseRoll()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Open a bach.roll text file or a MIDI file", settings.getFolder ("importsFolder"), "*.txt;*.llll;" + maket::midifile::pattern());
+    chooser = std::make_unique<juce::FileChooser> ("Open a bach.roll text file, a MIDI file, an OpenMusic instance or a SPEAR analysis", settings.getFolder ("importsFolder"), maket::rollFilePattern());
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [this] (const juce::FileChooser& fc)
                           {
@@ -1027,7 +1043,7 @@ bool LibraryPage::openLooseRoll (const juce::File& file)
     {
         removeChildComponent (o.page.get());
         open.pop_back();
-        setNotice (file.getFileName() + " is neither a bach.roll text file nor a MIDI file Maket can read.", true);
+        setNotice (file.getFileName() + " is neither a bach.roll text file, a MIDI file, an OpenMusic instance nor a SPEAR analysis Maket can read.", true);
         changed();
         return false;
     }

@@ -183,6 +183,16 @@ juce::var ImportPlan::toVar() const
     if (midiCurves) object->setProperty ("midiCurves", true);       // stage 10a
     if (midiPerTrack) object->setProperty ("midiPerTrack", true);
     if (midiCents.trim().isNotEmpty()) object->setProperty ("midiCents", midiCents.trim());
+    {
+        // Stage 10c: the choices for SPEAR analyses, where they differ from the standard.
+        const ImportPlan standard;
+        if (spearWay != standard.spearWay) object->setProperty ("spearWay", spearWay);
+        if (spearGlides != standard.spearGlides) object->setProperty ("spearGlides", spearGlides);
+        if (std::abs (spearShortest - standard.spearShortest) > 1.0e-9) object->setProperty ("spearShortest", spearShortest);
+        if (std::abs (spearSoftest - standard.spearSoftest) > 1.0e-9) object->setProperty ("spearSoftest", spearSoftest);
+        if (spearMost != standard.spearMost) object->setProperty ("spearMost", spearMost);
+        if (std::abs (spearStep - standard.spearStep) > 1.0e-9) object->setProperty ("spearStep", spearStep);
+    }
     return juce::var (object);
 }
 
@@ -200,6 +210,12 @@ void ImportPlan::fromVar (const juce::var& kept)
     midiCurves = (bool) object->getProperty ("midiCurves");
     midiPerTrack = (bool) object->getProperty ("midiPerTrack");
     midiCents = object->getProperty ("midiCents").toString();
+    if (object->hasProperty ("spearWay")) spearWay = object->getProperty ("spearWay").toString();
+    if (object->hasProperty ("spearGlides")) spearGlides = (bool) object->getProperty ("spearGlides");
+    if (object->hasProperty ("spearShortest")) spearShortest = (double) object->getProperty ("spearShortest");
+    if (object->hasProperty ("spearSoftest")) spearSoftest = (double) object->getProperty ("spearSoftest");
+    if (object->hasProperty ("spearMost")) spearMost = (int) object->getProperty ("spearMost");
+    if (object->hasProperty ("spearStep")) spearStep = (double) object->getProperty ("spearStep");
     std::map<int, int> read;
     if (readMoves (object->getProperty ("moves").toString(), read).wasOk()) moves = read;
     if (const auto* list = object->getProperty ("ranges").getDynamicObject())

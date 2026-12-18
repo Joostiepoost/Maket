@@ -80,6 +80,7 @@ public:
         cmdEditionAgainNewSeed = 0x3144,                                 // stage 9d.1
         cmdScriptWindow = 0x3146,                                        // stage 9f.1
         cmdExportMidi = 0x3148,                                          // stage 10a
+        cmdExportOpenMusic = 0x3149, cmdExportSpear = 0x314a,            // stage 10b and 10c
         cmdEdition = 0x3150,            // stage 9a: + the command's place in maket::edition::commands()
         cmdNoteKey = 0x3090                 // stage 4c.1: one command for every EditionPage::NoteKey, in their order (28 of them)
     };

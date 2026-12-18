@@ -3,7 +3,7 @@
 #include "Project.h"
 #include "../Engine/Playing.h"
 #include "../Formats/BachRoll.h"
-#include "../Formats/MidiFile.h"
+#include "../Formats/RollFiles.h"
 #include "../Sound/Sound.h"
 
 namespace maket
@@ -202,6 +202,8 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
             for (const auto& e : *listed) s.engines.add (e.toString());
         if (auto* listed = info->getProperty ("instruments").getArray())         // stage 7b
             for (const auto& e : *listed) s.instruments.add (e.toString());
+        if (auto* listed = info->getProperty ("openMusicScales").getArray())     // stage 10b
+            for (const auto& e : *listed) s.omGrids.add (e.toString());
         if (auto* source = info->getProperty ("source").getDynamicObject())
         {
             s.sourcePath = source->getProperty ("path").toString();
@@ -1037,6 +1039,12 @@ juce::Result Project::writeInfo (const SnippetInfo& s) const
         for (const auto& e : s.instruments) listed.add (e);
         object->setProperty ("instruments", listed);
     }
+    if (! s.omGrids.isEmpty())                  // stage 10b
+    {
+        juce::Array<juce::var> listed;
+        for (const auto& e : s.omGrids) listed.add (e);
+        object->setProperty ("openMusicScales", listed);
+    }
     auto* source = new juce::DynamicObject();
     source->setProperty ("path", s.sourcePath);
     source->setProperty ("modified", s.sourceModified);
@@ -1100,12 +1108,25 @@ void Project::measure (SnippetInfo& s, const Roll& roll) const
     }
 }
 
+namespace
+{
+    /** Stage 10b: OpenMusic's scale of each voice, in the order of the voices; empty when no voice has one. */
+    juce::StringArray omGridsOf (const Roll& roll)
+    {
+        juce::StringArray grids;
+        bool any = false;
+        for (const auto& voice : roll.voices) { grids.add (voice.omGrid.trim()); any = any || voice.omGrid.trim().isNotEmpty(); }
+        if (! any) grids.clear();
+        return grids;
+    }
+}
+
 juce::Result Project::importRoll (const juce::File& bachFile, juce::String& idOut, juce::StringArray& remarks, const transfer::ImportPlan* choices)
 {
     if (! isOpen()) return juce::Result::fail ("No project is open.");
     Roll roll;
     // Stage 10a: a MIDI file comes in as a roll too, with the project's slot table.
-    const auto read = readRollFile (bachFile, roll, remarks, midifile::optionsOf (choices, &plan));
+    const auto read = readRollFile (bachFile, roll, remarks, rollFileOptionsOf (choices, &plan, standardPitch));
     if (read.failed()) return read;
     juce::StringArray enginesChosen;
     if (choices != nullptr)
@@ -1123,6 +1144,7 @@ juce::Result Project::importRoll (const juce::File& bachFile, juce::String& idOu
     s.sourceModified = bachFile.getLastModificationTime().toMilliseconds();
     s.added = juce::Time::getCurrentTime().toISO8601 (true);
     s.engines = enginesChosen;
+    s.omGrids = omGridsOf (roll);           // stage 10b: what OpenMusic showed each voice on
     if (choices != nullptr) s.importPlan = choices->toVar();
     measure (s, roll);
 
@@ -1391,7 +1413,7 @@ juce::Result Project::updateFromFile (const juce::String& id, juce::StringArray&
     // (Stage 10a: a MIDI file is read again with the tick for its controllers it came in with.)
     transfer::ImportPlan kept;
     if (! s->importPlan.isVoid()) kept.fromVar (s->importPlan);
-    const auto read = readRollFile (source, roll, remarks, midifile::optionsOf (s->importPlan.isVoid() ? nullptr : &kept, &plan));
+    const auto read = readRollFile (source, roll, remarks, rollFileOptionsOf (s->importPlan.isVoid() ? nullptr : &kept, &plan, standardPitch));
     if (read.failed()) return read;             // the snippet stays as it was
     if (! s->importPlan.isVoid())
     {
@@ -1408,6 +1430,7 @@ juce::Result Project::updateFromFile (const juce::String& id, juce::StringArray&
     s->sourceModified = source.getLastModificationTime().toMilliseconds();
     s->edited = false;              // the notes are the file's again
     s->instruments.clear();         // (stage 7b: and its voices play on the instruments of their names again)
+    s->omGrids = omGridsOf (roll);  // (stage 10b)
     measure (*s, roll);
     const auto voicesBefore = voices;
     const auto ownBefore = ownInstruments.size();
@@ -1482,6 +1505,9 @@ juce::Result Project::loadRoll (const juce::String& id, Roll& roll, juce::String
     if (read.wasOk() && s->instruments.size() == (int) roll.voices.size())      // stage 7b
         for (size_t v = 0; v < roll.voices.size(); ++v)
             roll.voices[v].instrument = s->instruments[(int) v].trim() == roll.voices[v].name.trim() ? juce::String() : s->instruments[(int) v].trim();
+    if (read.wasOk() && s->omGrids.size() == (int) roll.voices.size())          // stage 10b
+        for (size_t v = 0; v < roll.voices.size(); ++v)
+            roll.voices[v].omGrid = s->omGrids[(int) v].trim();
     return read;
 }
 
@@ -1507,6 +1533,7 @@ juce::Result Project::saveRoll (const juce::String& id, const Roll& roll)
     const bool enginesChanged = engines != s->engines || chosen != s->instruments;
     s->engines = engines;
     s->instruments = chosen;
+    s->omGrids = omGridsOf (roll);              // stage 10b
     measure (*s, roll);                         // (again, now that the snippet's engines and instruments are the roll's)
     {
         // Stage 7b: the project's instruments follow what the roll's voices play on.

@@ -93,13 +93,13 @@ bool needsBend (const Voice& voice)
     return false;
 }
 
-WritePlan planFor (const Roll& roll, const std::vector<playing::VoiceEngine>& engines, const midi::Destinations& byInstrument)
+WritePlan planFor (const Roll& roll, const std::vector<playing::VoiceEngine>& engines, const midi::Destinations& byInstrument, bool leaveChannel10)
 {
     using playing::VoiceEngine;
     WritePlan plan;
     plan.voices.resize (roll.voices.size());
     std::vector<bool> taken (18, false);
-    taken[10] = true;       // the drums of General MIDI: no row of the rule goes over it
+    taken[10] = leaveChannel10;     // the drums of General MIDI: no row of the rule goes over it, unless all sixteen are asked for
 
     // The voices on VSTi/MIDI first: their channels are their instruments'.
     std::vector<size_t> byRule;
@@ -138,7 +138,7 @@ WritePlan planFor (const Roll& roll, const std::vector<playing::VoiceEngine>& en
             // No row is free any more: the rows begin again from the first channel.
             shared = true;
             if (around + need - 1 > 16) around = 1;
-            if (around <= 10 && around + need - 1 >= 10) around = 11;
+            if (leaveChannel10 && around <= 10 && around + need - 1 >= 10) around = 11;
             start = around;
             around += need;
         }
@@ -538,13 +538,3 @@ juce::Result readFile (const juce::File& file, Roll& roll, juce::StringArray& re
 }
 
 } // namespace maket::midifile
-
-namespace maket
-{
-
-juce::Result readRollFile (const juce::File& file, Roll& roll, juce::StringArray& remarks, const midifile::ReadOptions& forMidi)
-{
-    return midifile::looksLikeMidiFile (file) ? midifile::readFile (file, roll, remarks, forMidi) : readBachRollFile (file, roll, remarks);
-}
-
-} // namespace maket
