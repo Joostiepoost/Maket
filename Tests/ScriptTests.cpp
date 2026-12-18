@@ -1003,12 +1003,23 @@ void testScriptMaterial (const juce::File& work, const juce::File& temp)
             }
         // p to ff at the peak and down to pp; the pitches stay in the quarter-tone scale from C5 to C6; the marking stands in the dynamics slot.
         ok = ok && loudest == 93 && softest == 39 && made28.voices[0].chords[0].notes[0].velocity == 49 && low >= 6000.0 && high <= 7200.0
-             && dynamics > 0 && markOf (made28, 0, 0, 0).startsWith ("p <") && markOf (made28, 0, 27, 0).startsWith ("pp >");
+             && dynamics > 0 && markOf (made28, 0, 0, 0) == "p <" && markOf (made28, 0, 27, 0) == "pp";
+        // (Joost, 18 Dec: the marks stand on the first note, on the note of the peak and on the last one; none between.)
+        int marked = 0, peaks = 0;
+        if (ok)
+            for (int c = 0; c < 28; ++c)
+            {
+                const auto mark = markOf (made28, 0, c, 0);
+                if (mark.isNotEmpty()) ++marked;
+                if (mark == "ff >") ++peaks;
+            }
+        ok = ok && marked == 3 && peaks == 1;
         // The roll's own table of slots, standard pitch and all come with it: it is a snippet of the same project.
         ok = ok && made28.slotInfo.size() == roll.slotInfo.size() && made28.markers.empty();
         rowOf (ok, "Mikrolab's example \"Markov melody\" runs letter for letter too, with the library it needs (`markov` and `accel`, which Maket brings as the library \"Rhythm and series "
                    "tools\"). It selects nothing and returns a voice: that is new material, and becomes a new snippet of one voice \"Markov\" with 28 notes that speed up from 400 to 90 ms, "
-                   "in the quarter tones between C5 and C6, with the hairpin p to ff to pp in the velocities (49, up to 93, down to 39) and as markings in the dynamics slot",
+                   "in the quarter tones between C5 and C6, with the hairpin p to ff to pp in the velocities (49, up to 93, down to 39) and as three marks in the dynamics slot: p with a crescendo on the "
+                   "first note, ff with a diminuendo on the note of the peak, pp on the last, and none on the notes between (Joost, 18 Dec 2026)",
                t->run.error + " / notes " + juce::String (made28.numNotes()) + " loudest " + juce::String (loudest) + " softest " + juce::String (softest) + " first "
                    + (made28.numNotes() > 0 ? juce::String (made28.voices[0].chords[0].notes[0].velocity) + " mark '" + markOf (made28, 0, 0, 0) + "' last '" + markOf (made28, 0, made28.voices[0].chords.size() > 27 ? 27 : 0, 0) + "'" : juce::String())
                    + " dyn slot " + juce::String (dynamics) + " / " + t->product.outcome.inWords());
@@ -1090,8 +1101,28 @@ void testScriptMaterial (const juce::File& work, const juce::File& temp)
              && marked->product.roll.voices[0].chords[0].notes[0].velocity == 100 && marked->product.outcome.changed == 2;
         auto swell = tryOn (roll, allOf (roll, 0), "return hairpin(notes(), \"pp\", \"ff\");");
         const auto first = markOf (swell->product.roll, 0, 0, 0), second = markOf (swell->product.roll, 0, 1, 0);
-        ok = ok && swell->run.ok && first.startsWith ("pp <") && second.endsWith ("ff") && swell->product.roll.voices[0].chords[0].notes[0].velocity == 38
+        ok = ok && swell->run.ok && first == "pp <" && second == "ff" && swell->product.roll.voices[0].chords[0].notes[0].velocity == 38
              && swell->product.roll.voices[0].chords[1].notes[0].velocity > 38;
+        // Over more notes, and over two voices at once: the first and the last note of each voice bear a mark, the notes
+        // between none; a mark that stood between is taken away, since it would end the hairpin there.
+        Roll longer = roll;
+        maket::edit::insertChord (longer, 0, 1200.0, 7000.0, 300.0, 100);
+        maket::edit::insertChord (longer, 0, 1600.0, 7100.0, 300.0, 100);
+        {
+            auto between = tryOn (longer, allOf (longer, 0), "return mapNotes(n => { if (n.onset === 1200) n.dyn = \"mf\"; });");
+            longer = between->product.roll;
+        }
+        auto both = allOf (longer, 0);
+        for (const auto& ref : allOf (longer, 2)) both.insert (ref);
+        auto over = tryOn (longer, both, "return hairpin(notes(), \"p\", \"f\");");
+        const auto& o = over->product.roll;
+        ok = ok && markOf (longer, 0, 1, 0) == "mf" && over->run.ok && o.voices[0].chords.size() == 4
+             && markOf (o, 0, 0, 0) == "p <" && markOf (o, 0, 1, 0).isEmpty() && markOf (o, 0, 2, 0).isEmpty() && markOf (o, 0, 3, 0) == "f"
+             && markOf (o, 2, 0, 0) == "p <" && markOf (o, 2, 1, 0).startsWith ("m")
+             && o.voices[0].chords[1].notes[0].velocity > o.voices[0].chords[0].notes[0].velocity && o.voices[0].chords[3].notes[0].velocity > o.voices[0].chords[2].notes[0].velocity;
+        // A dyn that ends on a hairpin, written by hand, is kept as it is.
+        auto open = tryOn (roll, allOf (roll, 0), "return mapNotes((n, i) => { n.dyn = i === 0 ? \"mp>\" : \"pp\"; });");
+        ok = ok && open->run.ok && markOf (open->product.roll, 0, 0, 0) == "mp >" && markOf (open->product.roll, 0, 1, 0) == "pp";
         // A marking that is no dynamic is told, with the line.
         auto wrong = tryOn (roll, allOf (roll, 0), "const all = notes();\nreturn hairpin(all, \"loud\", \"ff\");");
         ok = ok && ! wrong->run.ok && wrong->run.errorLine == 2 && wrong->run.error.contains ("unknown dynamic \"loud\"");
@@ -1099,10 +1130,13 @@ void testScriptMaterial (const juce::File& work, const juce::File& temp)
         auto twice = tryOn (marked->product.roll, allOf (marked->product.roll, 0), "return mapNotes(n => { n.dyn = \"ff\"; });");
         ok = ok && twice->run.ok && twice->product.what == script::Product::nothing;
         rowOf (ok, "A `dyn` of a note becomes the marking of the roll's dynamics slot: `n.dyn = \"ff\"` writes ff and leaves the velocity alone; `hairpin(notes(), \"pp\", \"ff\")` writes "
-                   "the crescendo over the selected notes, in the markings (pp < on the first, ending on ff) and in the velocities. A word that is no dynamic stops the script with its "
-                   "line. A marking that stands there already changes nothing",
+                   "the crescendo over the selected notes: in the velocities note by note, and as marks on the first note (pp with the hairpin) and on the last (ff) of each voice, "
+                   "with none on the notes between (Joost, 18 Dec 2026; a mark that stood between is taken away). A `dyn` that ends on a hairpin (\"mp>\") keeps it. A word that is "
+                   "no dynamic stops the script with its line. A marking that stands there already changes nothing",
                marked->run.error + " / '" + markOf (marked->product.roll, 0, 0, 0) + "' / " + swell->run.error + " '" + first + "' '" + second + "' / " + wrong->run.error + " line " + juce::String (wrong->run.errorLine)
-                   + " / " + juce::String ((int) twice->product.what) + " " + twice->product.outcome.inWords());
+                   + " / " + juce::String ((int) twice->product.what) + " " + twice->product.outcome.inWords()
+                   + " / over: " + over->run.error + " '" + markOf (o, 0, 0, 0) + "' '" + markOf (o, 0, 1, 0) + "' '" + markOf (o, 0, 2, 0) + "' '" + markOf (o, 0, 3, 0) + "' v2 '" + markOf (o, 2, 0, 0) + "' '" + markOf (o, 2, 1, 0)
+                   + "' / open: " + open->run.error + " '" + markOf (open->product.roll, 0, 0, 0) + "'");
     }
 
     // --- edition() ---

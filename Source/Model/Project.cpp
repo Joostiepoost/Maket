@@ -3,6 +3,7 @@
 #include "Project.h"
 #include "../Engine/Playing.h"
 #include "../Formats/BachRoll.h"
+#include "../Formats/MidiFile.h"
 #include "../Sound/Sound.h"
 
 namespace maket
@@ -1103,7 +1104,8 @@ juce::Result Project::importRoll (const juce::File& bachFile, juce::String& idOu
 {
     if (! isOpen()) return juce::Result::fail ("No project is open.");
     Roll roll;
-    const auto read = readBachRollFile (bachFile, roll, remarks);
+    // Stage 10a: a MIDI file comes in as a roll too, with the project's slot table.
+    const auto read = readRollFile (bachFile, roll, remarks, midifile::optionsOf (choices, &plan));
     if (read.failed()) return read;
     juce::StringArray enginesChosen;
     if (choices != nullptr)
@@ -1386,7 +1388,10 @@ juce::Result Project::updateFromFile (const juce::String& id, juce::StringArray&
     }
 
     Roll roll;
-    const auto read = readBachRollFile (source, roll, remarks);
+    // (Stage 10a: a MIDI file is read again with the tick for its controllers it came in with.)
+    transfer::ImportPlan kept;
+    if (! s->importPlan.isVoid()) kept.fromVar (s->importPlan);
+    const auto read = readRollFile (source, roll, remarks, midifile::optionsOf (s->importPlan.isVoid() ? nullptr : &kept, &plan));
     if (read.failed()) return read;             // the snippet stays as it was
     if (! s->importPlan.isVoid())
     {

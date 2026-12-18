@@ -349,7 +349,7 @@ function __normal(r) {
     if (!__isNote(n)) throw new Error("a voice the script returned holds something that is not a note. A note is written { onset, mc, dur, vel }");
     var c = Object.assign({}, n);
     if (k >= 0 && c.voice === undefined && c.id === undefined) { c.part = k; used = true; }
-    if (c.dyn !== undefined) { var env = __parseDyn(c.dyn); c.dyn = env ? __dynText(env) : ""; }
+    if (c.dyn !== undefined) c.dyn = __dynOut(c.dyn);
     out.push(c);
   }
   if (voices) voices.forEach(function (v) {
@@ -493,7 +493,18 @@ function __envAt(env, pos) {
   }
   return env[env.length - 1][1];
 }
-// Dynamics across a group of notes: from -> (peak at the middle) -> to.
+// What a note's dyn becomes in the roll. A text that ends on a hairpin ("pp<") keeps it: the hairpin then runs on
+// to the next note of the voice that bears a mark.
+function __dynOut(d) {
+  if (d === "" || d === undefined || d === null) return "";
+  var open = typeof d === "string" ? (/(<|>)\s*$/.exec(d) || [])[1] : undefined;
+  var env = __parseDyn(d);
+  return env ? __dynText(env) + (open ? open : "") : "";
+}
+function __markName(l) { return __DYN[Math.max(1, Math.min(10, Math.round(__clampL(l))))]; }
+// Dynamics across a group of notes: from -> (peak at the middle) -> to. The velocities follow the line note by
+// note. The marks (Joost, 18 Dec 2026) stand on the first and the last note of each voice only, with the hairpin
+// between them, and with a peak on the note where it falls; the notes between bear none.
 function __applyHairpin(list, from, peak, to) {
   if (!list || !list.length) return list;
   var a = dynLevel(from);
@@ -503,23 +514,47 @@ function __applyHairpin(list, from, peak, to) {
   var keys = [[0, a]];
   if (m !== undefined) keys.push([0.5, m]);
   if (b !== undefined) keys.push([1, b]);
-  if (keys.length === 1 || keys.every(function (k) { return k[1] === a; })) {
-    list.forEach(function (n) { n.dyn = [[0, a]]; n.vel = levelToVel(a); });
-    return list;
-  }
+  var flat = keys.length === 1 || keys.every(function (k) { return k[1] === a; });
   var t0 = Infinity, t1 = -Infinity;
   list.forEach(function (n) { t0 = Math.min(t0, n.onset); t1 = Math.max(t1, n.onset + n.dur); });
   var span = t1 - t0 || 1;
-  function L(t) { return __envAt(keys, (t - t0) / span); }
+  function L(t) { return flat ? a : __envAt(keys, (t - t0) / span); }
+  // Voice by voice: a hairpin runs within a voice.
+  var groups = {};
   list.forEach(function (n) {
-    var s = (n.onset - t0) / span, e = (n.onset + n.dur - t0) / span;
-    var pts = [[0, L(n.onset)]];
-    keys.forEach(function (k) { if (k[0] > s + 1e-6 && k[0] < e - 1e-6) pts.push([(k[0] - s) / (e - s || 1), k[1]]); });
-    pts.push([1, L(n.onset + n.dur)]);
-    var lo = Infinity, hi = -Infinity;
-    pts.forEach(function (q) { lo = Math.min(lo, q[1]); hi = Math.max(hi, q[1]); });
-    n.dyn = hi - lo < 0.01 ? [[0, __r2(lo)]] : pts.map(function (q) { return [__r3(q[0]), __r2(q[1])]; });
-    n.vel = levelToVel(n.dyn[0][1]);
+    n.vel = levelToVel(L(n.onset));
+    var key = n.voice !== undefined ? "v" + n.voice : n.part !== undefined ? "p" + n.part : "x";
+    (groups[key] = groups[key] || []).push(n);
+  });
+  Object.keys(groups).forEach(function (key) {
+    var g = groups[key], first = Infinity, last = -Infinity, end = -Infinity;
+    g.forEach(function (n) { first = Math.min(first, n.onset); last = Math.max(last, n.onset); end = Math.max(end, n.onset + n.dur); });
+    if (flat) { g.forEach(function (n) { n.dyn = n.onset === first ? __markName(a) : ""; }); return; }
+    if (first === last) {
+      // One note, or one chord: the whole line stands on it.
+      g.forEach(function (n) {
+        var s = (n.onset - t0) / span, e = (n.onset + n.dur - t0) / span, pts = [[0, L(n.onset)]];
+        keys.forEach(function (k) { if (k[0] > s + 1e-6 && k[0] < e - 1e-6) pts.push([(k[0] - s) / (e - s || 1), k[1]]); });
+        pts.push([1, L(n.onset + n.dur)]);
+        var lo = Infinity, hi = -Infinity;
+        pts.forEach(function (q) { lo = Math.min(lo, q[1]); hi = Math.max(hi, q[1]); });
+        n.dyn = hi - lo < 0.01 ? [[0, __r2(lo)]] : pts.map(function (q) { return [__r3(q[0]), __r2(q[1])]; });
+      });
+      return;
+    }
+    var anchors = [{ t: first, level: L(first) }];
+    if (m !== undefined) {
+      var mid = t0 + span / 2, at = Infinity;
+      g.forEach(function (n) { if (n.onset >= mid - 1e-6 && n.onset < at) at = n.onset; });
+      if (at > first && at < last) anchors.push({ t: at, level: m });
+    }
+    anchors.push({ t: last, level: L(end) });
+    var texts = {};
+    anchors.forEach(function (x, i) {
+      var next = anchors[i + 1];
+      texts[x.t] = __markName(x.level) + (next ? (next.level > x.level ? "<" : next.level < x.level ? ">" : "") : "");
+    });
+    g.forEach(function (n) { n.dyn = texts[n.onset] !== undefined ? texts[n.onset] : ""; });
   });
   return list;
 }
@@ -551,8 +586,9 @@ function chordSeq(o) {
     ch.forEach(function (m, j) {
       if (typeof m !== "number" || !isFinite(m)) return;
       var note = { onset: t, mc: m, dur: Number(__lastOr(dch, j, 1000)), vel: Number(__lastOr(vch, j, 100)) };
-      var env = __parseDyn(__isArr(ych) ? __lastOr(ych, j, undefined) : ych);
-      if (env) { note.dyn = env; if (vels === undefined) note.vel = levelToVel(env[0][1]); }
+      var y = __isArr(ych) ? __lastOr(ych, j, undefined) : ych;
+      var env = __parseDyn(y);
+      if (env) { note.dyn = typeof y === "string" && /[<>]\s*$/.test(y) ? y : env; if (vels === undefined) note.vel = levelToVel(env[0][1]); }
       list.push(note);
     });
   }
@@ -672,7 +708,7 @@ var __HELP = [
   ["bpf([[x, y], ...]) · bpfSample(points, n)", "Break-point function, as a function of x or sampled n times."],
   ["chordSeq({mc, onset | delta, dur, vel, dyn, name, clef, instrument})", "One voice. mc is a list of chords (numbers or lists). Short lists repeat their last value."],
   ["melody(mcs, durs)", "One voice of consecutive notes."],
-  ["hairpin(voice, from, to, peak)", "Crescendo or diminuendo across a whole voice; add peak for < >."],
+  ["hairpin(voice, from, to, peak)", "Crescendo or diminuendo across a whole voice; add peak for < >. The marks stand on the first and the last note, the hairpin between."],
   ["dynLevel(\"mp\") · dynName(5) · levelToVel · velToLevel", "Dynamic names, levels 0 to 11 and velocity."],
   ["clipboard()", "The notes copied last, with onsets from 0: { voice, onset, mc, dur, vel }."]
 ];

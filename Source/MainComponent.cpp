@@ -603,6 +603,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     c.add (cmdEditionAgain);
     c.add (cmdEditionAgainNewSeed);     // stage 9d.1
     c.add (cmdScriptWindow);            // stage 9f.1
+    c.add (cmdExportMidi);              // stage 10a
     for (int i = 0; i < (int) maket::edition::commands().size(); ++i)
         c.add (cmdEdition + i);
 }
@@ -805,7 +806,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
     switch (id)
     {
         case cmdOpen:
-            info.setInfo (juce::String::fromUTF8 ("Open a bach roll\xe2\x80\xa6"), "Open a single bach.roll text file, outside any project", "File", 0);
+            info.setInfo (juce::String::fromUTF8 ("Open a bach roll\xe2\x80\xa6"), "Open a single bach.roll text file or MIDI file, outside any project", "File", 0);
             addKey (info, "file.openRoll");
             return;
         case cmdNewProject:
@@ -861,6 +862,11 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case cmdExportRoll:
             info.setInfo (juce::String::fromUTF8 ("Export as a bach roll\xe2\x80\xa6"), "Write the roll in front as a bach.roll text file", "File", 0);
             addKey (info, "file.export");
+            info.setActive (rollInFront);
+            return;
+        case cmdExportMidi:
+            info.setInfo (juce::String::fromUTF8 ("Export as a MIDI File\xe2\x80\xa6"), "Write the roll in front as a MIDI file, with the messages its instruments send to a port", "File", 0);
+            addKey (info, "file.exportMidi");
             info.setActive (rollInFront);
             return;
         case cmdSelectAll:
@@ -1243,6 +1249,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdUndo:               edition->undo();                commandManager.commandStatusChanged(); return true;
             case cmdRedo:               edition->redo();                commandManager.commandStatusChanged(); return true;
             case cmdExportRoll:         edition->exportRoll();          return true;
+            case cmdExportMidi:         edition->exportMidi();          return true;
             case cmdSelectAll:          edition->selectAll();           return true;
             // Stage 4d.1.
             case cmdCut:                edition->copySelection (true);  commandManager.commandStatusChanged(); return true;
@@ -1367,6 +1374,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addCommandItem (&commandManager, cmdNewSnippet);
         m.addCommandItem (&commandManager, cmdImportRolls);
         m.addCommandItem (&commandManager, cmdExportRoll);
+        m.addCommandItem (&commandManager, cmdExportMidi);
         m.addCommandItem (&commandManager, cmdProjectPitch);
         m.addCommandItem (&commandManager, cmdProjectVoices);
         m.addSeparator();

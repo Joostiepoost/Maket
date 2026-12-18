@@ -180,6 +180,9 @@ juce::var ImportPlan::toVar() const
         for (const auto& [number, range] : ranges) kept->setProperty (juce::String (number), juce::Array<juce::var> { range.first, range.second });
         object->setProperty ("ranges", juce::var (kept));
     }
+    if (midiCurves) object->setProperty ("midiCurves", true);       // stage 10a
+    if (midiPerTrack) object->setProperty ("midiPerTrack", true);
+    if (midiCents.trim().isNotEmpty()) object->setProperty ("midiCents", midiCents.trim());
     return juce::var (object);
 }
 
@@ -194,6 +197,9 @@ void ImportPlan::fromVar (const juce::var& kept)
     readMap (object->getProperty ("voiceEngines"), voiceEngines);
     readMap (object->getProperty ("voiceNames"), voiceNames);
     applyTable = (bool) object->getProperty ("applyTable");
+    midiCurves = (bool) object->getProperty ("midiCurves");
+    midiPerTrack = (bool) object->getProperty ("midiPerTrack");
+    midiCents = object->getProperty ("midiCents").toString();
     std::map<int, int> read;
     if (readMoves (object->getProperty ("moves").toString(), read).wasOk()) moves = read;
     if (const auto* list = object->getProperty ("ranges").getDynamicObject())

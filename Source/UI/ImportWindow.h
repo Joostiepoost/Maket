@@ -8,6 +8,12 @@
 // another number), a range for curves whose range the file does not name.
 // A box tells, file by file, what the choices give and what would be lost.
 // The choices can be kept under a name as a preset.
+//
+// Stage 10a: MIDI files come in through the same window. With one among the
+// files it shows three more choices: controllers 1 and 11 as the curves of
+// slots 2 and 3, a track as one voice, and the cents its channels stand for.
+// A MIDI file is read anew whenever one of them changes, so that the voices
+// and the box always show what the choices give.
 
 #pragma once
 
@@ -21,7 +27,13 @@
 class ImportWindow : public juce::Component
 {
 public:
-    struct File { juce::String name; maket::Roll roll; };
+    struct File
+    {
+        juce::String name;
+        maket::Roll roll;
+        juce::File midi;            // stage 10a: the MIDI file the roll was read from; none for a bach.roll text
+        juce::String midiFacts;     // what reading it gave, for the box
+    };
 
     ImportWindow (std::vector<File> rolls, maket::slots::Plan table, juce::StringArray orchestra,
                   std::vector<maket::transfer::ImportPlan> presets, maket::transfer::ImportPlan last);
@@ -43,12 +55,16 @@ private:
     {
         juce::String name;
         int files = 0;
+        bool fromText = false;      // a bach.roll text has this voice (its MIDI channel is then worth showing)
         juce::Label label;
         juce::ComboBox engine, becomes;
     };
     struct RangeRow { int slot = 0; juce::Label label; juce::TextEditor field; };
 
     void show (const maket::transfer::ImportPlan&);     // fills the controls from a plan
+    void buildRows();                                    // the rows of the voices and the ranges, from the rolls as they are read now
+    void readMidiFiles();                                // stage 10a: the MIDI files anew, by the choices for them
+    bool hasMidi() const;
     void refresh();                                      // what the choices give, in the rows and the box
     void layoutRows();
 
@@ -58,7 +74,9 @@ private:
     std::vector<maket::transfer::ImportPlan> presets;
     maket::transfer::ImportPlan last;
 
-    juce::Label presetLabel, enginesLabel, voicesLabel, tableLabel, movesLabel, nameLabel;
+    juce::Label presetLabel, enginesLabel, voicesLabel, tableLabel, movesLabel, nameLabel, midiLabel, centsLabel;
+    juce::ToggleButton midiCurves { "Controllers 1 and 11 become the curves of slots 2 and 3" }, midiPerTrack { "A track is one voice" };
+    juce::TextEditor centsField;
     juce::ComboBox presetBox, enginesBox, tableBox;
     juce::TextButton removePreset { "Remove preset" }, importButton { "Import" }, cancelButton { "Cancel" };
     juce::TextEditor movesField, nameField, summary;

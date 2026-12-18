@@ -43,6 +43,9 @@ struct ImportPlan
     bool applyTable = false;                                // the project's slot table instead of the roll's own
     std::map<int, int> moves;                               // slot N -> slot M, before the project's table is applied
     std::map<int, std::pair<double, double>> ranges;        // the range of a curve slot whose range the file does not name
+    bool midiCurves = false;                                // stage 10a, MIDI files: controllers 1 and 11 become the curves of slots 2 and 3
+    bool midiPerTrack = false;                              // the channels of a track are one voice
+    juce::String midiCents;                                 // with midiPerTrack: "0 25 50 75", the cents of channels 1, 2, 3…; empty: none
 
     bool changesNothing() const;        // Maket's guess, the roll's own table: what an import was before this stage
     juce::var toVar() const;

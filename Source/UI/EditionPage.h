@@ -127,6 +127,8 @@ public:
     void inspectWithKeys();
     /** Asks for a file and writes the roll there as bach.roll text. */
     void exportRoll();
+    /** Stage 10a: the roll in front as a MIDI file, with the messages its instruments send to a port. */
+    void exportMidi();
     /** Stage 4e.8: the ranges the curves of an exported roll were written in last time (a project keeps them). */
     std::function<maket::transfer::ExportPlan()> projectExportPlan;
     std::function<void (const maket::transfer::ExportPlan&)> keepExportPlan;

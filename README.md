@@ -104,9 +104,10 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 9d.2 | "Rotate in Time" cuts the note that crosses the end of the circle and brings the rest in at the start. "Repeat, Faster or Slower" (rubato repetitions). Along Curve B: velocities, speed, transposition, frequency shift | tested by Joost on 17 Dec |
 | 9e | "Cut the Notes" (bach's slice) and "Chords to Single Notes". Trajet's curve tools: smooth, and a wave, chance or a formula drawn into a slot. "Curve B over the Notes" (the patch's "apply mod-env selection") | tested by Joost on 17 Dec |
 | 9f.1 | Presets: a command's settings saved under a name, with one button. "Run a Script": JavaScript on the selected notes, with a script window (editor, console, the saved scripts) and a Stop. A fifth way to cut notes, in proportions (3:5:2:1) | tested by Joost on 17 Dec |
-| 9f.2 | Scripts, second sitting: Mikrolab's functions under their names, new material from a script into a new snippet, Edition commands and presets called from a script, a script's own settings as fields in the panel, and libraries (files of own functions) | built 17 Dec |
-| 9 | Edition: editing commands and scripting. Then 9g, the closing test | under way |
-| 10 | Interchange: MIDI files, OpenMusic instances, SPEAR, then the bach shelf | laid out; Joost's words of 15 Dec |
+| 9f.2 | Scripts, second sitting: Mikrolab's functions under their names, new material from a script into a new snippet, Edition commands and presets called from a script, a script's own settings as fields in the panel, and libraries (files of own functions) | tested by Joost on 18 Dec |
+| 9 | Edition: editing commands and scripting | closed on 18 Dec with the test of 9f.2 (no closing test 9g, by Joost's word) |
+| 10a | Step 10, interchange. 10a: MIDI files. A snippet or roll is written as a MIDI file with the messages its instruments send to a port (a track for each voice, exact pitch by bends, the curves as controllers); a MIDI file is imported as a snippet, or opened by itself. With it: `hairpin` in a script marks the first and the last note only | built 18 Dec |
+| 10 | Interchange: MIDI files (10a), OpenMusic instances (10b), SPEAR (10c), the bach shelf (10d), the closing test (10e) | under way |
 | 11 | Quantize, musical time and MusicXML export: quantizer, engraved preview; bach.score items turned into rolls | laid out; Joost's words of 15 Dec |
 | 12 | BPF snippets: curve editor, curves on the surface, baking into slots | |
 | 13 | Build surface, second part: containers and nesting, stretch, window, warp, transposition, voice map; a proportional ruler beside the time ruler, as in Projet | |
@@ -3047,7 +3048,7 @@ A voice of a new snippet takes its **name** and **clef** from the script (withou
 
 "Run a Script" can therefore be applied **with nothing selected**: the panel's Apply stays lit for it, and the line above it says what will happen.
 
-**A `dyn` of a note becomes the marking of the dynamics slot** (slot 20). `n.dyn = "ff"` writes ff and leaves the velocity alone. `hairpin(notes(), "pp", "ff")` writes a crescendo over the selected notes, in the markings and in the velocities. A roll without a dynamics slot keeps the velocities and the bar says that the markings had no place.
+**A `dyn` of a note becomes the marking of the dynamics slot** (slot 20). `n.dyn = "ff"` writes ff and leaves the velocity alone. `hairpin(notes(), "pp", "ff")` writes a crescendo over the selected notes, in the markings and in the velocities (since 18 Dec with a marking on the first and the last note only, see "After the test of 9f.2"). A roll without a dynamics slot keeps the velocities and the bar says that the markings had no place.
 
 ### Edition commands and presets, from inside a script
 
@@ -3110,7 +3111,77 @@ Tried here on the virtual screen, in that project: "Run a Script" with nothing s
 
 Not tried here: everything of the Mac's menu bar (the presets of "Run a Script" as items of the Edition menu), "Show folder" with a library in the editor, the sound of the new snippets (an instrument of the project named by a script; the synth's sound named on the first note), and a project with conTimbre instruments. In code and not on screen: `clipboard()`, `preset()`, a command on a curve, notes handed to a command, a library that takes the place of the one Maket brings.
 
-Known and left as it is: `hairpin` writes a marking on every note, as Mikrolab does (each note says where it starts and where it ends, "pp < p"), so a crescendo over many short notes reads crowded in the roll; the velocities are right. A script's settings are read from its text, so `setting(name, 50)` with the name in a variable gets no field. A library that is open in the script window with unsaved changes is not what scripts get until it is saved.
+Known and left as it is: a script's settings are read from its text, so `setting(name, 50)` with the name in a variable gets no field. A library that is open in the script window with unsaved changes is not what scripts get until it is saved.
+
+### After the test of 9f.2 (18 Dec)
+
+All 554 checks passed on Joost's Mac, and all 28 rows of the checklist are answered. **Step 9 is closed with this test.** There is no closing test 9g: "Since the edition on the ScAst works differently, it would take a very long time right now to test every module. I rather start using the scripts in new composition projects and keep an eye out on whether they behave as expected." What he meets in use comes first, as a bug or a wish, before the stage that is being built.
+
+- **A script does not see what the panel shows** (row 25): "OK as is, panel doesn't need to be seen by the script". Nothing changed.
+- **`hairpin` marks the first and the last note only** (row 26): "Only first and last notes with a hairpin between them". Built with stage 10a. `hairpin(notes, "pp", "ff")` still gives every note its velocity on the line, but the markings are now `pp <` under the first note and `ff` under the last, voice by voice; with a peak (`hairpin(notes, "p", "pp", "ff")`) a third marking stands where the peak falls, `ff >`. A marking that stood on a note in between is taken away, so that the hairpin reads as one. A `dyn` typed by hand that ends on a hairpin (`n.dyn = "mp<"`) keeps it.
+- **The time limit of a script** (row 27): "OK as is".
+- **The closing of step 9** (row 28): "Close now with the checklist as it is, move to 10".
+
+## Using stage 10a: MIDI files
+
+Step 10 is the interchange with other programs. Its order, by Joost's words of 15 Dec: MIDI files (10a), OpenMusic instances (10b), SPEAR (10c), the bach shelf (10d), the closing test (10e). Sharing between Maket's own projects is step 17, at the very end.
+
+### Export as a MIDI file
+
+**File > Export as a MIDI File… (⌥⇧⌘E)** writes the roll in front. The key can be changed under Utilities > Keys and mouse ("Export as a MIDI file").
+
+The file holds **the messages the roll's instruments send to a port when it plays**: the same note-ons and note-offs, bends, controllers and program changes, at the same times. There is a track for each voice, named after it, and a first track with the roll's name, the tempo and the markers.
+
+A window opens first. It lists how each voice will be written, and asks three things.
+
+| Voice | How it is written |
+|---|---|
+| On VSTi/MIDI, with an instrument of the project | As its instrument is set: its channel or row of channels, its way of exact pitch (nearest key, one channel with a bend before each note, fixed channels, a bend for each deviation, MPE), its routes for the curves, its list for slot 1 |
+| On conTimbre, the synth or a soundfont, with a note that leaves its key or glides | On a row of **four channels with a bend range of two semitones**. A note finds a channel that is bent to its deviation, so a chord of a key and a quarter tone sounds right. The track begins by setting the bend range of its channels. The curve of slot 2 is controller 1, that of slot 3 controller 11 |
+| The same, with every note on its key and no glide | On **one channel**, without any bend. A notation program then reads the voice as it is |
+| Without notes, or on the silent engine | Not written |
+
+The rows of the voices follow each other and do not overlap, and none goes over channel 10 (the drums of General MIDI). So the file also plays right in a program that reads all tracks into one instrument. When there are more voices with microtones than free channels (four such voices fill the sixteen), the rows begin again from channel 1 and the window says so: such a file plays right where every track has its own instrument.
+
+- **Tempo.** A roll counts in milliseconds, a MIDI file in ticks of a quarter note. The tempo only says how the file counts: at 120 a second is two quarter notes, at 60 one. Nothing in the sound changes with it. It decides where a notation program draws its bars. The file has 960 ticks to the quarter note, so at 120 a tick is about half a millisecond. The bar is 4/4.
+- **Notes.** "What plays" leaves out muted notes, chords and voices, and with a solo writes only that. "Everything" writes them all.
+- **Markers.** The roll's markers become markers of the file, or are left out.
+
+The bar under the roll then tells what was written: "Exported x.mid to folder: 2 tracks, 14 notes, 6.0 s, 2 markers."
+
+What a MIDI file has no place for: a curve that goes to **a dial of a plugin** (it is left out, and the bar says how many), the names of conTimbre's techniques and of the synth's sounds in slot 1 (only an instrument on VSTi/MIDI has a list of what its names send), dynamics markings, lyrics, and the spelling of notes.
+
+### A MIDI file into a project
+
+**File > Import (⇧⌘I)** and dragging into the library take MIDI files (`.mid`, `.midi`, `.smf`) beside bach.roll texts and sounds. A MIDI file becomes a note snippet:
+
+- the notes with their velocities, the file's tempo (and its changes) turned into milliseconds;
+- **a voice for every track and channel** that has notes, named after its track ("Piano"; "Piano ch 1" and "Piano ch 2" when a track has notes on two channels; "track 3" for a track without a name);
+- notes that begin together are a chord;
+- markers and cue points are the roll's markers;
+- each voice gets the clef that fits its notes, and the synth as its engine unless the import window says otherwise.
+
+The import window shows three more choices when a MIDI file is among the files. They are kept with the choices of the import, in a preset too, and "Update from file" reads the file again with them.
+
+| Choice | What it does |
+|---|---|
+| Controllers 1 and 11 become the curves of slots 2 and 3 | Controller 1 under a note becomes the curve of its slot 2, controller 11 that of slot 3, thinned to the points that matter (a straight ramp of a hundred values is two points). A note under which nothing new is said gets the value that still holds. Without the tick the controllers are left out, and the bar says that the file had some |
+| A track is one voice | The notes of all channels of a track become one voice. For a file in which the channels of a track carry the microtones: a voice Maket wrote on a row of four channels, or a file from OpenMusic. Without it such a track comes in as a voice for each channel |
+| Channels as cents | With the tick above: the cents each channel adds, for channels 1, 2, 3 and on. With `0 25 50 75` a note on channel 3 stands a quarter tone above its key. The list begins again after its end, so channels 5 to 8 are a row like 1 to 4. Empty: every note on its key |
+
+**Bends are not turned back into microtones** (point I5 of the layout): a note with a bend comes in on its key, and the bar says how many bends the file had. The microtones of a file with fixed channels do come back, with "Channels as cents".
+
+**File > Open (⌘O)** opens a MIDI file by itself, outside any project, as it opens a bach.roll text. Nothing is written back to the MIDI file.
+
+### Testing stage 10a
+
+1. `git pull`, then `./build.sh` and `./build.sh tests`; the tests should end with "All 618 checks passed"; please push the report. Section 51 is new (64 rows).
+2. The test run leaves three files in `Temp/written by Maket`, to open in a sequencer and in a notation program without doing anything in Maket first: `MIDI file of 10a by Maket - 1 scale in two voices.mid` (quarter notes and half notes at 120, on keys: for the notation program), `- 2 quarter tones and a glide.mid` (a scale in quarter tones, a chord of a key and a quarter tone, a glide over a fifth, on channels 1 to 4 with a bend range of 2) and `- 3 curves and markers.mid` (two long notes with controller 1 up and down, controller 11 up, two markers).
+3. The checklist "Stage 10a" in the new Claude doc "Maket — step 10: interchange, sign-off checklists".
+
+Tried here on the virtual screen: see the checklist's column "Tried here". Not tried here: the files in a sequencer and in a notation program (there is none on the cloud machine; the files were read back by Maket and, byte by byte, by a second reader), the Mac's menu bar and its file windows, and a voice on a plugin of the project.
+
+Known and left as it is: the export window's choices (tempo, what is written, markers) are remembered until Maket is closed, not longer. A voice with microtones that Maket wrote comes back as two or more voices unless "A track is one voice" is ticked. A glide is written as a moving bend and read back as a note on its key.
 
 
 ## The repository

@@ -151,3 +151,4 @@ void testEditionAlong (const juce::File& workFolder, const juce::File& tempFolde
 void testEditionTools (const juce::File& workFolder, const juce::File& tempFolder);
 void testEditionScripts (const juce::File& workFolder, const juce::File& tempFolder);      // stage 9f.1
 void testScriptMaterial (const juce::File& workFolder, const juce::File& tempFolder);       // stage 9f.2
+void testMidiFiles (const juce::File& workFolder, const juce::File& tempFolder);            // stage 10a

@@ -3,6 +3,7 @@
 #include "../Engine/Soundfont.h"
 #include "../Engine/Synth.h"
 #include "EditionPage.h"
+#include "../Formats/MidiFile.h"
 #include "ScriptDesk.h"
 #include "../Model/SlotClip.h"
 #include "Keys.h"
@@ -340,7 +341,7 @@ void EditionPage::keysChanged()
 void EditionPage::chooseFile()
 {
     const auto start = current.existsAsFile() ? current.getParentDirectory() : settings.getFolder ("importsFolder");
-    chooser = std::make_unique<juce::FileChooser> ("Open a bach.roll text file", start, "*.txt;*.llll");
+    chooser = std::make_unique<juce::FileChooser> ("Open a bach.roll text file or a MIDI file", start, "*.txt;*.llll;" + maket::midifile::pattern());
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [this] (const juce::FileChooser& fc)
                           {
@@ -353,10 +354,10 @@ bool EditionPage::openFile (const juce::File& file)
 {
     maket::Roll roll;
     juce::StringArray remarks;
-    const auto result = maket::readBachRollFile (file, roll, remarks);
+    const auto result = maket::readRollFile (file, roll, remarks);         // (stage 10a: a MIDI file too)
     if (result.failed())
     {
-        problem = file.getFileName() + ": " + result.getErrorMessage();
+        problem = (result.getErrorMessage().startsWith (file.getFileName()) ? juce::String() : file.getFileName() + ": ") + result.getErrorMessage();
         repaint();
         return false;
     }
@@ -3814,6 +3815,101 @@ void EditionPage::chooseExportFile (const maket::transfer::ExportPlan& plan)
                                     else setNotice ("Exported " + file.getFileName() + " to " + file.getParentDirectory().getFileName() + "; " + written.joinIntoString (", "));
                                     if (current != juce::File()) { unkept = false; if (onEditStateChanged) onEditStateChanged(); }
                                 });
+}
+
+// --- Stage 10a: the roll as a MIDI file ---
+
+namespace
+{
+    /** What was chosen at the last export as a MIDI file, for the next one (of this session). */
+    struct MidiExportChoices { juce::String tempo = "120"; int what = 0; int markers = 0; };
+    MidiExportChoices& lastMidiExport()
+    {
+        static MidiExportChoices choices;
+        return choices;
+    }
+}
+
+void EditionPage::exportMidi()
+{
+    if (! view.hasRoll()) return;
+    namespace midifile = maket::midifile;
+    const auto engines = maket::slots::enginesOf (*document);
+    const auto instruments = projectMidiDestinations ? projectMidiDestinations() : maket::midi::Destinations();
+    const auto plan = midifile::planFor (*document, engines, instruments);
+
+    // How each voice is written, for the one who exports to read before the file is made.
+    juce::StringArray lines;
+    int shown = 0, unwritten = 0;
+    for (size_t v = 0; v < plan.voices.size(); ++v)
+    {
+        if (! plan.voices[v].written) ++unwritten;
+        if (shown >= 24) continue;
+        const auto name = document->voices[v].name.trim();
+        lines.add ((name.isNotEmpty() ? name : "voice " + juce::String ((int) v + 1)) + " (" + maket::slots::engineLabel (engines[v]) + "): " + plan.voices[v].inWords());
+        ++shown;
+    }
+    if ((int) plan.voices.size() > shown) lines.add (juce::String::fromUTF8 ("\xe2\x80\xa6 and ") + juce::String ((int) plan.voices.size() - shown) + " more voices, by the same rule.");
+    if (unwritten == (int) plan.voices.size()) { setNotice ("Not exported: no voice of the roll has notes that sound.", true); return; }
+
+    auto* w = new juce::AlertWindow ("Export as a MIDI file",
+                                     "The file holds the messages the roll's instruments send to a port when it plays, a track for each voice. A voice on VSTi/MIDI is written as its instrument is set. "
+                                     "A voice on another engine is written on a row of four channels with a bend range of two semitones, its curves as controllers 1 (slot 2) and 11 (slot 3); "
+                                     "on one channel when none of its notes leaves its key. The roll counts in milliseconds: the tempo only says how the file counts them, "
+                                     "and where a notation program draws its bars.",
+                                     juce::MessageBoxIconType::NoIcon);
+    w->addTextBlock (lines.joinIntoString ("\n") + (plan.remarks.isEmpty() ? juce::String() : "\n\n" + plan.remarks.joinIntoString (" ")));
+    w->addTextEditor ("tempo", lastMidiExport().tempo, "Tempo (quarter notes a minute; at 60 a quarter note is a second)");
+    w->addComboBox ("what", { "What plays: muted notes and voices are left out, with a solo only that is written", "Everything, muted or not" }, "Notes");
+    w->getComboBoxComponent ("what")->setSelectedItemIndex (lastMidiExport().what, juce::dontSendNotification);
+    w->addComboBox ("markers", { "The roll's markers as markers of the file", "No markers" }, "Markers");
+    w->getComboBoxComponent ("markers")->setSelectedItemIndex (lastMidiExport().markers, juce::dontSendNotification);
+    w->addButton (juce::String::fromUTF8 ("Choose the file\xe2\x80\xa6"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<juce::AlertWindow> window (w);
+    juce::Component::SafePointer<EditionPage> safe (this);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, window] (int result)
+    {
+        if (result != 1 || safe == nullptr || window == nullptr) return;
+        auto& page = *safe;
+        if (! page.view.hasRoll()) return;
+        auto& kept = lastMidiExport();
+        const auto typed = window->getTextEditorContents ("tempo").trim().replaceCharacter (',', '.');
+        const double tempo = typed.getDoubleValue();
+        if (! typed.containsOnly ("0123456789.") || tempo < 10.0 || tempo > 1000.0)
+        {
+            page.setNotice ("Not exported. The tempo is a number between 10 and 1000 (quarter notes a minute), such as 120 or 62.5.", true);
+            return;
+        }
+        kept.tempo = typed;
+        kept.what = juce::jmax (0, window->getComboBoxComponent ("what")->getSelectedItemIndex());
+        kept.markers = juce::jmax (0, window->getComboBoxComponent ("markers")->getSelectedItemIndex());
+
+        const auto folder = page.current.existsAsFile() ? page.current.getParentDirectory() : page.settings.getFolder ("importsFolder");
+        const auto name = (page.current.existsAsFile() ? page.current.getFileNameWithoutExtension() : juce::File::createLegalFileName (page.title)) + ".mid";
+        page.exportChooser = std::make_unique<juce::FileChooser> ("Export as a MIDI file", folder.getChildFile (name), "*.mid");
+        page.exportChooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                                         [safe, tempo] (const juce::FileChooser& fc)
+                                         {
+                                             auto file = fc.getResult();
+                                             if (file == juce::File() || safe == nullptr || ! safe->view.hasRoll()) return;
+                                             auto& p = *safe;
+                                             if (file.getFileExtension().isEmpty()) file = file.withFileExtension ("mid");
+                                             // The plan is made anew, for the roll as it is at this moment.
+                                             const auto enginesNow = maket::slots::enginesOf (*p.document);
+                                             auto planNow = maket::midifile::planFor (*p.document, enginesNow,
+                                                                                      p.projectMidiDestinations ? p.projectMidiDestinations() : maket::midi::Destinations());
+                                             planNow.tempo = tempo;
+                                             planNow.whatPlays = lastMidiExport().what == 0;
+                                             planNow.markers = lastMidiExport().markers == 0;
+                                             planNow.title = p.title;
+                                             maket::midifile::Written facts;
+                                             const auto wrote = maket::midifile::writeFile (*p.document, enginesNow, planNow, file, &facts);
+                                             if (wrote.failed()) { p.setNotice ("Not exported. " + wrote.getErrorMessage(), true); return; }
+                                             p.setNotice ("Exported " + file.getFileName() + " to " + file.getParentDirectory().getFileName() + ": " + facts.summary()
+                                                          + (planNow.remarks.isEmpty() ? juce::String() : " Some voices share channels."));
+                                         });
+    }), true);
 }
 
 // --- The menus of the right button (bach's popup menus; the entries of later stages come with those stages) ---
