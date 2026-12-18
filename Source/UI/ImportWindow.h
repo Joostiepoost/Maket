@@ -37,6 +37,7 @@ public:
         juce::String midiFacts;     // what reading it gave, for the box (a MIDI file, an OpenMusic instance, a SPEAR analysis)
         juce::File spear;           // stage 10c: the SPEAR analysis the roll was read from; none otherwise
         bool engineCodes = true;    // its voices' MIDI channels are ScAst's codes for the engines (a bach.roll text); false for the other kinds
+        juce::String heading;       // stage 10d: a line of its own before this one in the box (what a shelf holds, before its first roll)
     };
 
     ImportWindow (std::vector<File> rolls, maket::slots::Plan table, juce::StringArray orchestra,
@@ -85,9 +86,10 @@ private:
     juce::ToggleButton midiCurves { "Controllers 1 and 11 become the curves of slots 2 and 3" }, midiPerTrack { "A track is one voice" };
     juce::TextEditor centsField;
     // Stage 10c: the choices for SPEAR analyses.
-    juce::Label spearLabel, limitsLabel, shortestAfter, softestBefore, softestAfter, mostBefore, mostAfter, stepBefore, stepAfter;
+    juce::Label spearLabel, limitsLabel, shortestAfter, softestBefore, softestAfter, mostBefore, mostAfter, stepBefore, stepAfter, voicesBefore;
+    juce::TextEditor voicesField;                                   // stage 10e: over how many voices the notes are spread, by register
     juce::ComboBox spearWay;
-    juce::ToggleButton spearGlides { "A partial whose pitch moves is a note with a glide" };
+    juce::ToggleButton spearGlides { "A partial whose pitch moves glides" };
     juce::TextEditor shortestField, softestField, mostField, stepField;
     double standardPitch = 440.0;
     std::map<juce::String, maket::spear::Analysis> analyses;       // each analysis is read from its file once

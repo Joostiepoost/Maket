@@ -45,4 +45,9 @@ juce::String writeLlllText (const Llll& items);
 /** One atom as it is written: its spelling when it has one, else by bach's rules. */
 juce::String writeLlllAtom (const Llll& atom);
 
+/** Stage 10e: true when bach puts a backtick before a symbol it hands to Max as one atom (its `wantsBacktick`): `nil` and
+    `null`, a symbol that would read as a number or a pitch, one that begins with a backtick, and one that holds a
+    bracket and no space. (In a text file a symbol with spaces goes in quotes; as one Max atom it stays as it is.) */
+bool llllSymbolWantsBacktick (const juce::String& symbol);
+
 } // namespace maket

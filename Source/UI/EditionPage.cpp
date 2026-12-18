@@ -351,13 +351,13 @@ void EditionPage::chooseFile()
                           });
 }
 
-bool EditionPage::openFile (const juce::File& file)
+bool EditionPage::openFile (const juce::File& file, const maket::transfer::ImportPlan* choices)
 {
     maket::Roll roll;
     juce::StringArray remarks;
-    // (Stage 10a: a MIDI file too. Stage 10b and 10c: an OpenMusic instance and a SPEAR analysis too; the analysis with the standard choices,
-    //  a note for each partial, at the standard pitch of the project. The other ways are in the window of Import.)
-    const auto result = maket::readRollFile (file, roll, remarks, maket::rollFileOptionsOf (nullptr, nullptr, standardPitch()));
+    // (Stage 10a: a MIDI file too. Stage 10b and 10c: an OpenMusic instance and a SPEAR analysis too, the analysis at the standard
+    //  pitch of the project. Stage 10e: how its partials become notes is asked by the library before it comes here.)
+    const auto result = maket::readRollFile (file, roll, remarks, maket::rollFileOptionsOf (choices, nullptr, standardPitch()));
     if (result.failed())
     {
         problem = (result.getErrorMessage().startsWith (file.getFileName()) ? juce::String() : file.getFileName() + ": ") + result.getErrorMessage();

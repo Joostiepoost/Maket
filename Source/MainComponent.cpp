@@ -606,6 +606,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     c.add (cmdExportMidi);              // stage 10a
     c.add (cmdExportOpenMusic);         // stage 10b
     c.add (cmdExportSpear);             // stage 10c
+    c.add (cmdExportShelf);             // stage 10d
     for (int i = 0; i < (int) maket::edition::commands().size(); ++i)
         c.add (cmdEdition + i);
 }
@@ -880,6 +881,11 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             info.setInfo (juce::String::fromUTF8 ("Export as SPEAR Partials\xe2\x80\xa6"), "Write the roll in front as a text of partials SPEAR opens: a partial for each note", "File", 0);
             addKey (info, "file.exportSpear");
             info.setActive (rollInFront);
+            return;
+        case cmdExportShelf:
+            info.setInfo (juce::String::fromUTF8 ("Export the Library as a bach Shelf\xe2\x80\xa6"), "Write note snippets of the library as a shelf that a bach.shelf in Max reads", "File", 0);
+            addKey (info, "file.exportShelf");
+            info.setActive (library != nullptr && library->hasProject());
             return;
         case cmdSelectAll:
             info.setInfo ("Select everything", "Select every note of the roll", "Edit", 0);
@@ -1199,6 +1205,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdOpenProject:    showTab (Tabs::library); library->chooseProject();          return true;
             case cmdCloseProject:   library->closeProject();                                    return true;
             case cmdImportRolls:    showTab (Tabs::library); library->chooseRollsToImport();    return true;
+            case cmdExportShelf:    showTab (Tabs::library); library->exportShelf();            return true;
             case cmdNewSnippet:     showTab (Tabs::library); library->newSnippet();             return true;
             case cmdProjectPitch:   library->editStandardPitch();                               return true;
             case cmdProjectVoices:  showTab (Tabs::utilities); if (utilities != nullptr) utilities->showInstruments();   return true;     // (stage 7a: the list is a page now)
@@ -1391,6 +1398,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addCommandItem (&commandManager, cmdExportMidi);
         m.addCommandItem (&commandManager, cmdExportOpenMusic);
         m.addCommandItem (&commandManager, cmdExportSpear);
+        m.addCommandItem (&commandManager, cmdExportShelf);
         m.addCommandItem (&commandManager, cmdProjectPitch);
         m.addCommandItem (&commandManager, cmdProjectVoices);
         m.addSeparator();

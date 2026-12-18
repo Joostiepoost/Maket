@@ -192,6 +192,7 @@ juce::var ImportPlan::toVar() const
         if (std::abs (spearSoftest - standard.spearSoftest) > 1.0e-9) object->setProperty ("spearSoftest", spearSoftest);
         if (spearMost != standard.spearMost) object->setProperty ("spearMost", spearMost);
         if (std::abs (spearStep - standard.spearStep) > 1.0e-9) object->setProperty ("spearStep", spearStep);
+        if (spearVoices != standard.spearVoices) object->setProperty ("spearVoices", spearVoices);
     }
     return juce::var (object);
 }
@@ -216,6 +217,7 @@ void ImportPlan::fromVar (const juce::var& kept)
     if (object->hasProperty ("spearSoftest")) spearSoftest = (double) object->getProperty ("spearSoftest");
     if (object->hasProperty ("spearMost")) spearMost = (int) object->getProperty ("spearMost");
     if (object->hasProperty ("spearStep")) spearStep = (double) object->getProperty ("spearStep");
+    if (object->hasProperty ("spearVoices")) spearVoices = juce::jlimit (1, 16, (int) object->getProperty ("spearVoices"));
     std::map<int, int> read;
     if (readMoves (object->getProperty ("moves").toString(), read).wasOk()) moves = read;
     if (const auto* list = object->getProperty ("ranges").getDynamicObject())

@@ -52,6 +52,7 @@ struct ImportPlan
     double spearSoftest = -60.0;                            // dB under the loudest point: softer partials are left out
     int spearMost = 1000;                                   // at most so many notes (0: all)
     double spearStep = 100.0;                               // chords: a chord every so many ms
+    int spearVoices = 1;                                    // stage 10e: the notes spread over so many voices (1 to 16) by register
     juce::String midiCents;                                 // with midiPerTrack: "0 25 50 75", the cents of channels 1, 2, 3…; empty: none
 
     bool changesNothing() const;        // Maket's guess, the roll's own table: what an import was before this stage

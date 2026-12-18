@@ -3,7 +3,9 @@
 #include "../Engine/Soundfont.h"
 #include "LibraryPage.h"
 #include "../Formats/MidiFile.h"
+#include "../Formats/BachShelf.h"
 #include "../Formats/RollFiles.h"
+#include "../Formats/Spear.h"
 #include "Theme.h"
 #include "ImportWindow.h"
 #include "../Formats/BachRoll.h"
@@ -354,7 +356,7 @@ public:
         g.setFont (Theme::font (13.5f));
         g.drawFittedText (owner.project.isOpen()
                               ? juce::String ("Click a snippet in the library to open it; several can be open at once, each in a tab. "
-                                              "Import brings bach.roll text files, MIDI files, OpenMusic instances, SPEAR analyses, sound files and soundfonts (.sf2) into the project; the files themselves are not touched.")
+                                              "Import brings bach.roll text files, bach shelves, MIDI files, OpenMusic instances, SPEAR analyses, sound files and soundfonts (.sf2) into the project; the files themselves are not touched.")
                               : juce::String ("A project is a folder that holds a library of snippets. Make a new one, open one, "
                                               "or open a single bach.roll text file for a look outside any project."),
                           column.removeFromTop (44), juce::Justification::topLeft, 3);
@@ -685,8 +687,8 @@ void LibraryPage::refreshMiniature (const juce::String& id)
 void LibraryPage::chooseRollsToImport()
 {
     if (! project.isOpen()) { setNotice ("Open or make a project first: a library belongs to a project.", true); return; }
-    chooser = std::make_unique<juce::FileChooser> ("Import bach.roll text files, MIDI files, OpenMusic instances, SPEAR analyses, sound files and soundfonts (.sf2) into the project", settings.getFolder ("importsFolder"),
-                                                   maket::rollFilePattern() + ";*.sf2;" + maket::soundFilePattern());
+    chooser = std::make_unique<juce::FileChooser> ("Import bach.roll text files, bach shelves, MIDI files, OpenMusic instances, SPEAR analyses, sound files and soundfonts (.sf2) into the project", settings.getFolder ("importsFolder"),
+                                                   maket::rollFilePattern() + ";" + maket::shelf::pattern() + ";*.sf2;" + maket::soundFilePattern());
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectMultipleItems,
                           [this] (const juce::FileChooser& fc) { importFiles (fc.getResults()); });
 }
@@ -732,6 +734,24 @@ void LibraryPage::importFiles (const juce::Array<juce::File>& files)
     for (const auto& file : files)
     {
         if (maket::looksLikeSoundFile (file)) continue;
+        if (maket::shelf::looksLikeShelf (file))
+        {
+            // Stage 10d: a bach shelf holds many rolls; each comes in as a snippet of its name on the shelf.
+            std::vector<maket::shelf::RollItem> onShelf;
+            maket::shelf::ReadFacts facts;
+            if (maket::shelf::readRolls (file, onShelf, &facts).failed()) continue;
+            bool first = true;
+            for (auto& item : onShelf)
+            {
+                ImportWindow::File entry;
+                entry.name = item.name;
+                entry.roll = std::move (item.roll);
+                if (first) entry.heading = file.getFileName() + ", " + facts.remark();
+                first = false;
+                rolls.push_back (std::move (entry));
+            }
+            continue;
+        }
         maket::Roll roll;
         juce::StringArray remarks;
         // (Stage 10a: a MIDI file is a roll too; the window reads it again by the choices for MIDI files.
@@ -788,7 +808,7 @@ void LibraryPage::importFiles (const juce::Array<juce::File>& files)
 void LibraryPage::importFilesWith (const juce::Array<juce::File>& files, const maket::transfer::ImportPlan* choices)
 {
     if (files.isEmpty() || ! project.isOpen()) return;
-    int done = 0;
+    int done = 0, fromShelves = 0;
     juce::StringArray refused, notes;
     juce::String last;
     juce::MouseCursor::showWaitCursor();            // a long sound at another rate takes a moment
@@ -797,6 +817,18 @@ void LibraryPage::importFilesWith (const juce::Array<juce::File>& files, const m
         juce::String id;
         juce::StringArray remarks;
         const bool isSound = maket::looksLikeSoundFile (file);
+        if (! isSound && maket::shelf::looksLikeShelf (file))
+        {
+            // Stage 10d: every roll on a bach shelf.
+            juce::StringArray ids;
+            const auto brought = project.importShelf (file, ids, remarks, choices);
+            if (brought.failed()) { refused.add (file.getFileName()); notes.add (brought.getErrorMessage()); continue; }
+            notes.addArray (remarks);
+            for (const auto& made : ids) refreshMiniature (made);
+            fromShelves += ids.size();
+            ++done;
+            continue;
+        }
         const auto result = isSound ? project.importSound (file, id, remarks) : project.importRoll (file, id, remarks, choices);
         if (result.failed()) { refused.add (file.getFileName()); continue; }
         notes.addArray (remarks);
@@ -805,11 +837,12 @@ void LibraryPage::importFilesWith (const juce::Array<juce::File>& files, const m
         ++done;
     }
     setNotice (juce::String (done) + (done == 1 ? " file imported." : " files imported.")
-               + (refused.isEmpty() ? juce::String() : " Neither a bach.roll text, a MIDI file, an OpenMusic instance, a SPEAR analysis nor a sound Maket can read: " + refused.joinIntoString (", ") + ".")
+               + (fromShelves > 0 ? " " + juce::String (fromShelves) + (fromShelves == 1 ? " snippet" : " snippets") + " from the shelf." : juce::String())
+               + (refused.isEmpty() ? juce::String() : " Neither a bach.roll text, a bach shelf, a MIDI file, an OpenMusic instance, a SPEAR analysis nor a sound Maket can read: " + refused.joinIntoString (", ") + ".")
                + (notes.isEmpty() ? juce::String() : " " + notes.joinIntoString (" ")), ! refused.isEmpty());
     juce::MouseCursor::hideWaitCursor();
     changed();
-    if (done == 1) openSnippet (last);
+    if (done == 1 && fromShelves == 0) openSnippet (last);
 }
 
 void LibraryPage::editVoices()
@@ -1024,7 +1057,8 @@ void LibraryPage::openSnippet (const juce::String& id)
 
 void LibraryPage::chooseRoll()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Open a bach.roll text file, a MIDI file, an OpenMusic instance or a SPEAR analysis", settings.getFolder ("importsFolder"), maket::rollFilePattern());
+    chooser = std::make_unique<juce::FileChooser> ("Open a bach.roll text file, a MIDI file, an OpenMusic instance or a SPEAR analysis", settings.getFolder ("importsFolder"),
+                                                   maket::rollFilePattern() + ";" + maket::shelf::pattern());     // (a bach shelf goes into the open project's library)
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [this] (const juce::FileChooser& fc)
                           {
@@ -1037,9 +1071,120 @@ bool LibraryPage::openLooseRoll (const juce::File& file)
     for (size_t i = 0; i < open.size(); ++i)
         if (open[i].id.isEmpty() && open[i].file == file) { bringToFront ((int) i); return true; }
 
+    // Stage 10d: a bach shelf holds many rolls, so it cannot be one tab; it comes into a project's library.
+    if (maket::shelf::looksLikeShelf (file))
+    {
+        if (project.isOpen()) { importFiles ({ file }); return true; }
+        setNotice (file.getFileName() + " is a bach shelf, which holds several rolls. Open or make a project and bring it in with File > Import.", true);
+        return false;
+    }
+    // Stage 10e: a SPEAR analysis asks first how its partials become notes (Joost, 18 Dec).
+    if (maket::kindOfRollFile (file) == maket::RollFileKind::spear) { askSpearThenOpen (file); return true; }
+    return openLooseRollWith (file, nullptr);
+}
+
+namespace
+{
+    /** The choices of the last analysis opened by itself, for the next one (of this session). */
+    maket::transfer::ImportPlan& lastSpearOpen()
+    {
+        static maket::transfer::ImportPlan choices;
+        return choices;
+    }
+}
+
+void LibraryPage::askSpearThenOpen (const juce::File& file)
+{
+    namespace spear = maket::spear;
+    const auto analysis = std::make_shared<spear::Analysis>();
+    if (const auto read = spear::readAnalysis (file, *analysis); read.failed())
+    {
+        setNotice ((read.getErrorMessage().startsWith (file.getFileName()) ? juce::String() : file.getFileName() + ": ") + read.getErrorMessage(), true);
+        return;
+    }
+    const double pitch = project.isOpen() ? project.getStandardPitch() : settings.getDouble ("standardPitch");
+    const auto& last = lastSpearOpen();
+    auto plain = [] (double value) { const auto t = juce::String (value, 3).trimCharactersAtEnd ("0").trimCharactersAtEnd ("."); return t.isEmpty() ? juce::String ("0") : t; };
+
+    auto* w = new juce::AlertWindow ("Open a SPEAR analysis: " + file.getFileName(), " ", juce::MessageBoxIconType::NoIcon);
+    w->addComboBox ("way", { "A note for each partial", "Partials cut where their pitch moves on", "A chord every so many ms" }, "Way");
+    const auto way = spear::wayNamed (last.spearWay);
+    w->getComboBoxComponent ("way")->setSelectedItemIndex (way == spear::Way::segments ? 1 : way == spear::Way::chords ? 2 : 0, juce::dontSendNotification);
+    w->addComboBox ("glides", { "A partial whose pitch moves is a note with a glide", "Every note stays on its mean pitch" }, "Glides");
+    w->getComboBoxComponent ("glides")->setSelectedItemIndex (last.spearGlides ? 0 : 1, juce::dontSendNotification);
+    w->addTextEditor ("voices", juce::String (last.spearVoices), "Voices, 1 to 16 (spread by register)");
+    w->addTextEditor ("shortest", plain (last.spearShortest), "Left out: partials of so many ms or shorter");
+    w->addTextEditor ("softest", plain (last.spearSoftest), "Left out: partials softer than so many dB");
+    w->addTextEditor ("most", juce::String (last.spearMost), "At most so many notes");
+    w->addTextEditor ("step", plain (last.spearStep), "A chord every so many ms (third way)");
+    w->addButton ("Open", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+
+    juce::Component::SafePointer<juce::AlertWindow> window (w);
+    // What the window says: the choices as a plan when they can be read, and what they give for this analysis.
+    const auto read = [window] (maket::transfer::ImportPlan& chosen) -> juce::String
+    {
+        if (window == nullptr) return "The window is gone.";
+        auto number = [window] (const char* name, double& out)
+        {
+            const auto text = window->getTextEditorContents (name).trim().replaceCharacter (',', '.');
+            if (text.isEmpty() || ! text.containsOnly ("0123456789.-+") || ! text.containsAnyOf ("0123456789")) return false;
+            out = text.getDoubleValue();
+            return true;
+        };
+        const int wayIndex = window->getComboBoxComponent ("way")->getSelectedItemIndex();
+        chosen.spearWay = spear::nameOf (wayIndex == 1 ? spear::Way::segments : wayIndex == 2 ? spear::Way::chords : spear::Way::notes);
+        chosen.spearGlides = window->getComboBoxComponent ("glides")->getSelectedItemIndex() == 0;
+        double voices = 1.0, most = 1000.0;
+        if (! number ("voices", voices) || voices < 1.0 || voices > 16.0 || std::abs (voices - std::round (voices)) > 1.0e-9) return "The voices are a whole number from 1 to 16.";
+        if (! number ("shortest", chosen.spearShortest) || chosen.spearShortest < 0.0) return "The shortest partial is a number of milliseconds, 0 or more, such as 50.";
+        if (! number ("softest", chosen.spearSoftest) || chosen.spearSoftest >= 0.0 || chosen.spearSoftest < -200.0) return "The softest partial is a number of dB under 0, such as -60.";
+        if (! number ("most", most) || most < 1.0) return "The most notes is a whole number, 1 or more, such as 1000.";
+        if (! number ("step", chosen.spearStep) || chosen.spearStep < 1.0) return "The time from chord to chord is a number of milliseconds, 1 or more, such as 100.";
+        chosen.spearVoices = juce::roundToInt (voices);
+        chosen.spearMost = juce::roundToInt (most);
+        return {};
+    };
+    const auto tell = [window, analysis, pitch, read]
+    {
+        if (window == nullptr) return;
+        maket::transfer::ImportPlan chosen;
+        auto text = read (chosen);
+        if (text.isEmpty())
+        {
+            maket::Roll roll;
+            spear::Facts facts;
+            const auto made = spear::toRoll (*analysis, maket::rollFileOptionsOf (&chosen, nullptr, pitch).spear, roll, &facts);
+            text = made.failed() ? made.getErrorMessage()
+                                 : facts.remark().substring (0, 1).toUpperCase() + facts.remark().substring (1) + " " + juce::String (facts.lengthMs / 1000.0, 1) + " s; a' = "
+                                       + juce::String (pitch, 1).upToLastOccurrenceOf (".0", false, false) + " Hz.";
+        }
+        window->setMessage (text);
+    };
+    for (const char* name : { "way", "glides" }) w->getComboBoxComponent (name)->onChange = tell;
+    for (const char* name : { "voices", "shortest", "softest", "most", "step" }) w->getTextEditor (name)->onTextChange = tell;
+    tell();
+
+    juce::Component::SafePointer<LibraryPage> safe (this);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, window, file, read] (int result)
+    {
+        if (result != 1 || safe == nullptr || window == nullptr) return;
+        maket::transfer::ImportPlan chosen;
+        const auto wrong = read (chosen);
+        if (wrong.isNotEmpty()) { safe->setNotice ("Not opened. " + wrong, true); return; }
+        lastSpearOpen() = chosen;
+        safe->openLooseRollWith (file, &chosen);
+    }), true);
+}
+
+bool LibraryPage::openLooseRollWith (const juce::File& file, const maket::transfer::ImportPlan* choices)
+{
+    for (size_t i = 0; i < open.size(); ++i)
+        if (open[i].id.isEmpty() && open[i].file == file) { bringToFront ((int) i); return true; }
+
     auto& o = addEditor();
     o.file = file;
-    if (! o.page->openFile (file))
+    if (! o.page->openFile (file, choices))
     {
         removeChildComponent (o.page.get());
         open.pop_back();
@@ -1049,6 +1194,124 @@ bool LibraryPage::openLooseRoll (const juce::File& file)
     }
     bringToFront ((int) open.size() - 1);
     return true;
+}
+
+// --- Stage 10d: the library, or a choice of it, as a shelf for a bach.shelf in Max ---
+
+namespace
+{
+    /** The note snippets with a tick each, in a list that scrolls. */
+    struct ShelfChoice : public juce::Component
+    {
+        ShelfChoice (const std::vector<maket::SnippetInfo>& snippets)
+        {
+            for (const auto& s : snippets)
+            {
+                if (s.kind != "notes") continue;
+                auto* tick = ticks.add (new juce::ToggleButton (s.name + "   (" + juce::String (s.voices) + (s.voices == 1 ? " voice, " : " voices, ") + juce::String (s.notes) + (s.notes == 1 ? " note)" : " notes)")));
+                tick->setToggleState (true, juce::dontSendNotification);
+                tick->setColour (juce::ToggleButton::textColourId, Theme::text);
+                tick->setColour (juce::ToggleButton::tickColourId, Theme::text);
+                inner.addAndMakeVisible (tick);
+                ids.add (s.id);
+            }
+            view.setViewedComponent (&inner, false);
+            view.setScrollBarsShown (true, false);
+            addAndMakeVisible (view);
+            for (auto* b : { &all, &none })
+            {
+                b->setColour (juce::TextButton::buttonColourId, Theme::panel2);
+                b->setColour (juce::TextButton::textColourOffId, Theme::text);
+                addAndMakeVisible (*b);
+            }
+            all.onClick = [this] { for (auto* t : ticks) t->setToggleState (true, juce::dontSendNotification); };
+            none.onClick = [this] { for (auto* t : ticks) t->setToggleState (false, juce::dontSendNotification); };
+            setSize (460, juce::jlimit (90, 330, 34 + 24 * ticks.size()));
+        }
+        void resized() override
+        {
+            auto area = getLocalBounds();
+            auto buttons = area.removeFromBottom (26);
+            all.setBounds (buttons.removeFromLeft (70));
+            buttons.removeFromLeft (8);
+            none.setBounds (buttons.removeFromLeft (70));
+            area.removeFromBottom (6);
+            view.setBounds (area);
+            inner.setSize (area.getWidth() - 14, 24 * ticks.size());
+            for (int i = 0; i < ticks.size(); ++i) ticks[i]->setBounds (0, 24 * i, inner.getWidth(), 22);
+        }
+        juce::StringArray chosen() const
+        {
+            juce::StringArray out;
+            for (int i = 0; i < ticks.size(); ++i) if (ticks[i]->getToggleState()) out.add (ids[i]);
+            return out;
+        }
+        juce::OwnedArray<juce::ToggleButton> ticks;
+        juce::StringArray ids;
+        juce::Component inner;
+        juce::Viewport view;
+        juce::TextButton all { "All" }, none { "None" };
+    };
+}
+
+void LibraryPage::exportShelf()
+{
+    if (! project.isOpen()) { setNotice ("Open a project first: a shelf is written from its library.", true); return; }
+    flushChanges();                 // (what is still being edited goes on the shelf as it stands)
+    auto choice = std::make_shared<ShelfChoice> (project.getSnippets());
+    if (choice->ids.isEmpty()) { setNotice ("The library holds no note snippet to put on a shelf.", true); return; }
+
+    namespace transfer = maket::transfer;
+    auto* w = new juce::AlertWindow ("Export the library as a bach shelf",
+                                     "The file is a shelf as a bach.shelf object in Max writes one: each ticked note snippet is a bach.roll under its name. "
+                                     "In Max, send the message read (or readappend, to add to what is there) to the bach.shelf and choose the file. "
+                                     "Sound snippets have no place on a shelf.",
+                                     juce::MessageBoxIconType::NoIcon);
+    w->addCustomComponent (choice.get());
+    juce::StringArray curveChoices { transfer::ExportPlan::titleOf ("maket"), transfer::ExportPlan::titleOf ("scast") };
+    const auto kept = project.getExportPlan();
+    if (kept.preset == "own") curveChoices.add ("The ranges typed at the last Export of this project");
+    w->addComboBox ("curves", curveChoices, "Curves");
+    w->getComboBoxComponent ("curves")->setSelectedItemIndex (kept.preset == "own" ? 2 : kept.preset == "scast" ? 1 : 0, juce::dontSendNotification);
+    w->addButton (juce::String::fromUTF8 ("Choose the file\xe2\x80\xa6"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<juce::AlertWindow> window (w);
+    juce::Component::SafePointer<LibraryPage> safe (this);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, window, choice, kept] (int result)
+    {
+        if (result != 1 || safe == nullptr || window == nullptr) return;
+        const auto ids = choice->chosen();
+        if (ids.isEmpty()) { safe->setNotice ("Not exported: no snippet was ticked.", true); return; }
+        const int which = window->getComboBoxComponent ("curves")->getSelectedItemIndex();
+        maket::transfer::ExportPlan plan;
+        if (which == 2) plan = kept;
+        else plan.preset = which == 1 ? "scast" : "maket";
+        safe->writeShelf (ids, plan);
+    }), true);
+}
+
+void LibraryPage::writeShelf (const juce::StringArray& ids, const maket::transfer::ExportPlan& plan)
+{
+    if (! project.isOpen()) return;
+    const auto proposed = settings.getFolder ("importsFolder").getChildFile (juce::File::createLegalFileName (project.getName()) + " shelf.json");
+    chooser = std::make_unique<juce::FileChooser> ("Export the library as a bach shelf", proposed, "*.json");
+    juce::Component::SafePointer<LibraryPage> safe (this);
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                          [safe, ids, plan] (const juce::FileChooser& fc)
+                          {
+                              auto file = fc.getResult();
+                              if (file == juce::File() || safe == nullptr || ! safe->project.isOpen()) return;
+                              if (file.getFileExtension().isEmpty()) file = file.withFileExtension ("json");
+                              juce::StringArray written, remarks;
+                              juce::MouseCursor::showWaitCursor();
+                              const auto wrote = safe->project.exportShelf (file, ids, plan, written, remarks);
+                              juce::MouseCursor::hideWaitCursor();
+                              if (wrote.failed()) { safe->setNotice ("Not exported. " + wrote.getErrorMessage(), true); return; }
+                              safe->setNotice ("Shelf written to " + file.getFileName() + " in " + file.getParentDirectory().getFileName() + ": " + juce::String (written.size())
+                                               + (written.size() == 1 ? " roll (" : " rolls (") + written.joinIntoString (", ").substring (0, 160)
+                                               + (written.joinIntoString (", ").length() > 160 ? juce::String::fromUTF8 ("\xe2\x80\xa6") : juce::String()) + "). "
+                                               + remarks.joinIntoString (" "));
+                          });
 }
 
 void LibraryPage::bringToFront (int index)

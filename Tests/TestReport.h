@@ -154,3 +154,4 @@ void testScriptMaterial (const juce::File& workFolder, const juce::File& tempFol
 void testMidiFiles (const juce::File& workFolder, const juce::File& tempFolder);            // stage 10a
 void testOpenMusic (const juce::File& workFolder, const juce::File& tempFolder);            // stage 10b
 void testSpear (const juce::File& workFolder, const juce::File& tempFolder);                // stage 10c
+void testShelf (const juce::File& workFolder, const juce::File& tempFolder);                // stage 10d

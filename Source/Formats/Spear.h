@@ -90,6 +90,8 @@ struct Options
     double glideCents = 5.0;        // glides: how far a thinned glide may lie from the partial
     double levelTolerance = 0.02;   // how far a thinned level curve may lie from the partial, of the slot's height
     double standardPitch = 440.0;
+    int voices = 1;                 // stage 10e: the notes spread over so many voices (1 to 16) by register: bands of equal width in pitch
+                                    // between the lowest and the highest note, the first voice the highest band
     const slots::Plan* table = nullptr;     // the slot table the roll gets (null: Maket's own)
 };
 
@@ -101,11 +103,14 @@ struct Facts
     int tooShort = 0, tooSoft = 0, overTheMost = 0;
     int glides = 0, curves = 0, chords = 0;
     double lengthMs = 0.0;
+    std::vector<int> perVoice;          // stage 10e: with more voices than one, the notes of each, from the first (the highest band)
+    double bandCents = 0.0;             //            and the width of a band
 
     juce::String remark() const;        // one or two sentences, never empty
 };
 
-/** The analysis as a roll of one voice, "Partials". Fails with a sentence when no note is left. */
+/** The analysis as a roll: one voice, "Partials", or `options.voices` voices by register, "Partials 1" (the highest) to
+    "Partials n". Fails with a sentence when no note is left. */
 juce::Result toRoll (const Analysis&, const Options&, Roll&, Facts* = nullptr);
 juce::Result readFile (const juce::File&, Roll&, juce::StringArray& remarks, const Options& = {}, Facts* = nullptr);
 

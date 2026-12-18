@@ -429,6 +429,56 @@ void testSpear (const juce::File& work, const juce::File& temp)
         checkRow (ok, "Joost's own analysis, when it lies in `Temp/from Joost` (`Ab_low_001 (partials).txt`, `Ab_low_001 - EI.sdif`, `Ab_low_001 - RF.sdif`): " + told);
     }
 
+    // --- Stage 10e: the notes spread over voices by register (Joost, 18 Dec) ---
+    {
+        sp::Analysis analysis;
+        const auto text = asPartialsText (fourPartials());
+        const bool read = sp::readAnalysisText (text.toRawUTF8(), text.getNumBytesAsUTF8(), analysis).wasOk();
+        sp::Options options;
+        options.glides = false;
+        Roll one, three, two, sixteen;
+        sp::Facts oneFacts, threeFacts, twoFacts, sixteenFacts;
+        const bool single = read && sp::toRoll (analysis, options, one, &oneFacts).wasOk() && one.voices.size() == 1 && one.voices[0].name == "Partials" && oneFacts.perVoice.empty();
+        options.voices = 3;
+        const bool spread = single && sp::toRoll (analysis, options, three, &threeFacts).wasOk() && three.voices.size() == 3;
+        auto firstOf = [] (const Roll& roll, int voice) { return roll.voices[(size_t) voice].chords.empty() ? -1 : juce::roundToInt (roll.voices[(size_t) voice].chords[0].notes[0].cents); };
+        checkRow (spread && three.voices[0].name == "Partials 1" && three.voices[2].name == "Partials 3" && firstOf (three, 0) == 8404 && firstOf (three, 1) == 7702 && firstOf (three, 2) == 6900
+                      && threeFacts.notes == oneFacts.notes && threeFacts.perVoice == std::vector<int> ({ 1, 1, 1 }) && std::abs (threeFacts.bandCents - (8403.91 - 6900.0) / 3.0) < 0.1
+                      && threeFacts.remark().contains ("In 3 voices by register, bands of 501 cents, from the highest: 1, 1, 1 notes."),
+                  "The three notes of the analysis (6900, 7702 and 8404 cents) over three voices: the span from the lowest to the highest note is cut in three bands of equal width in pitch, "
+                  "\"Partials 1\" holds the highest band, \"Partials 3\" the lowest; with one voice it is \"Partials\" as before");
+        options.voices = 2;
+        const bool halves = spread && sp::toRoll (analysis, options, two, &twoFacts).wasOk() && two.voices.size() == 2;
+        options.voices = 16;
+        const bool many = halves && sp::toRoll (analysis, options, sixteen, &sixteenFacts).wasOk();
+        int empty = 0;
+        if (many) for (const auto& voice : sixteen.voices) if (voice.chords.empty()) ++empty;
+        checkRow (many && twoFacts.perVoice == std::vector<int> ({ 2, 1 }) && firstOf (two, 1) == 6900 && sixteen.voices.size() == 16 && empty == 13
+                      && firstOf (sixteen, 0) == 8404 && firstOf (sixteen, 15) == 6900 && sixteenFacts.notes == 3,
+                  "Over two voices the upper band holds two notes and the lower one; over sixteen there are sixteen voices, thirteen of them without a note (a band that holds nothing keeps its voice)");
+
+        options = {};
+        options.way = sp::Way::chords;
+        options.softestDb = -40.0;
+        Roll chordsOne, chordsFour;
+        sp::Facts chordsOneFacts, chordsFourFacts;
+        const bool a = read && sp::toRoll (analysis, options, chordsOne, &chordsOneFacts).wasOk();
+        options.voices = 4;
+        const bool b = a && sp::toRoll (analysis, options, chordsFour, &chordsFourFacts).wasOk() && chordsFour.voices.size() == 4;
+        int total = 0;
+        if (b) for (const int n : chordsFourFacts.perVoice) total += n;
+        checkRow (b && chordsFourFacts.chords == chordsOneFacts.chords && chordsFourFacts.notes == chordsOneFacts.notes && total == chordsOneFacts.notes && chordsFour.numNotes() == chordsOne.numNotes(),
+                  "The way with chords over four voices: the same " + juce::String (chordsOneFacts.notes) + " notes at the same " + juce::String (chordsOneFacts.chords)
+                      + " moments, each note in the voice of its band");
+
+        maket::transfer::ImportPlan choices, kept, standard;
+        choices.spearVoices = 6;
+        kept.fromVar (choices.toVar());
+        const auto asOptions = maket::rollFileOptionsOf (&kept, nullptr, 442.0).spear;
+        checkRow (kept.spearVoices == 6 && asOptions.voices == 6 && ! standard.toVar().getDynamicObject()->hasProperty ("spearVoices") && maket::rollFileOptionsOf (nullptr, nullptr, 442.0).spear.voices == 1,
+                  "The number of voices is kept with the choices of the import (and so with a preset and for \"Update from file\"); left alone it is 1");
+    }
+
     // --- A file to open in SPEAR ---
     {
         const auto out = temp.getChildFile ("written by Maket");

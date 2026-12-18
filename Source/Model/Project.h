@@ -36,6 +36,7 @@ struct SnippetInfo
     juce::String kind = "notes";    // notes; audio from 3c; curve from step 12
     juce::String name;
     juce::String sourcePath;        // the file it was imported from, for "update from file"; may be empty
+    juce::String sourceItem;        // stage 10d: when that file is a bach shelf, the name it has on the shelf (stored)
     juce::int64 sourceModified = 0; // that file's time of change when it was read, ms
     juce::String added;             // ISO date and time
     bool edited = false;            // stage 4a: its notes were changed in Maket since they were read from its file (stored)
@@ -231,6 +232,14 @@ public:
     /** Stage 4e.9: the same with the choices of the import window; what they did is added to the remarks. The
         plan is kept with the snippet, and "update from file" applies it again. */
     juce::Result importRoll (const juce::File& bachFile, juce::String& newId, juce::StringArray& remarks, const transfer::ImportPlan* plan);
+    /** Stage 10d: a bach shelf (the JSON file a bach.shelf writes): every roll on it becomes a note snippet of its name,
+        by the same choices. Scores and what is no roll are passed over and named in `remarks`. */
+    juce::Result importShelf (const juce::File& shelfFile, juce::StringArray& newIds, juce::StringArray& remarks, const transfer::ImportPlan* plan);
+    /** Stage 10d: note snippets as a shelf for a bach.shelf in Max, each under its name (a name that comes twice gets a
+        number). The curves are written by `curvePlan` (its preset worked out for each roll), as "Export" writes one roll.
+        `written` gets the names as they stand on the shelf; snippets that are no notes are passed over into `remarks`. */
+    juce::Result exportShelf (const juce::File& shelfFile, const juce::StringArray& ids, const transfer::ExportPlan& curvePlan,
+                              juce::StringArray& written, juce::StringArray& remarks) const;
 
     // --- Stage 4e.9: the choices for rolls that come in ---
 

@@ -51,7 +51,8 @@ public:
     void chooseFile();
 
     /** Opens a bach.roll text file; false, with the reason shown on the page, when it cannot be read. */
-    bool openFile (const juce::File&);
+    /** `choices`: how a SPEAR analysis is turned into notes (stage 10e: asked at File > Open); null: the standard ones. */
+    bool openFile (const juce::File&, const maket::transfer::ImportPlan* choices = nullptr);
 
     /** Stage 3b: shows a roll that comes from the library and not from a file. */
     void showRoll (const maket::Roll&, const juce::String& name);

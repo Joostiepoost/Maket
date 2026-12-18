@@ -107,7 +107,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 9f.2 | Scripts, second sitting: Mikrolab's functions under their names, new material from a script into a new snippet, Edition commands and presets called from a script, a script's own settings as fields in the panel, and libraries (files of own functions) | tested by Joost on 18 Dec |
 | 9 | Edition: editing commands and scripting | closed on 18 Dec with the test of 9f.2 (no closing test 9g, by Joost's word) |
 | 10a | Step 10, interchange. 10a: MIDI files. A snippet or roll is written as a MIDI file with the messages its instruments send to a port (a track for each voice, exact pitch by bends, the curves as controllers); a MIDI file is imported as a snippet, or opened by itself. With it: `hairpin` in a script marks the first and the last note only | tested by Joost on 18 Dec |
-| 10b, 10c | OpenMusic instances and SPEAR analyses, built together by Joost's word of 18 Dec. An instance (`.omi`) with a chord-seq or a multi-seq is imported as a snippet, and a roll is written as one; OpenMusic's scale (`:approx`) is kept. A SPEAR analysis (text or SDIF) is imported as notes in one of three ways (a note for each partial, partials cut where their pitch moves on, a chord every so many ms), and a roll is written as partials. With it: channel 10 is a channel like any other in the MIDI export | built 18 Dec |
+| 10b, 10c | OpenMusic instances and SPEAR analyses, built together by Joost's word of 18 Dec. An instance (`.omi`) with a chord-seq or a multi-seq is imported as a snippet, and a roll is written as one; OpenMusic's scale (`:approx`) is kept. A SPEAR analysis (text or SDIF) is imported as notes in one of three ways (a note for each partial, partials cut where their pitch moves on, a chord every so many ms), and a roll is written as partials. With it: channel 10 is a channel like any other in the MIDI export | tested by Joost on 18 Dec |
+| 10d, 10e | The bach shelf and the closing test of step 10, in one stage by Joost's word of 18 Dec. A shelf (the JSON file a `bach.shelf` in Max writes) is imported, each roll on it a note snippet; ticked note snippets are written as a shelf. From his test of 10c: a SPEAR analysis can be spread over 1 to 16 voices by register, and File > Open of an analysis asks how its partials become notes | built 18 Dec |
 | 10 | Interchange: MIDI files (10a), OpenMusic instances (10b), SPEAR (10c), the bach shelf (10d), the closing test (10e) | under way |
 | 11 | Quantize, musical time and MusicXML export: quantizer, engraved preview; bach.score items turned into rolls | laid out; Joost's words of 15 Dec |
 | 12 | BPF snippets: curve editor, curves on the surface, baking into slots | |
@@ -3247,11 +3248,11 @@ The three ways are Mikrolab's (`partialsToVoice`); the code is written anew.
 - **A partial whose pitch moves is a note with a glide.** With the tick a note whose partial leaves its mean pitch by more than 10 cents gets a glide that follows the partial (bach's pitch breakpoints), thinned so that it stays within 5 cents of the partial. Without it every note stays on its mean pitch, weighted by loudness. Chords never glide.
 - **Left out.** Partials (or pieces) of 50 ms or shorter; partials whose loudest point lies more than 60 dB under the loudest point of the whole analysis; and, when more than 1000 notes come out, the weakest. The three numbers can be changed. The box in the window says how many were left out by each.
 
-What a note gets: its **pitch** from the frequency by the project's standard pitch, so that a partial of 442 Hz in a project at 442 Hz is the A above middle C; its **velocity** from the partial's loudest point (the loudest of the analysis is 127, the softest still taken is 1); and the course of its loudness as **the curve of slot 2**, measured in dB under the partial's own loudest point. All notes stand in one voice, "Partials", on the synth unless the window says otherwise.
+What a note gets: its **pitch** from the frequency by the project's standard pitch, so that a partial of 442 Hz in a project at 442 Hz is the A above middle C; its **velocity** from the partial's loudest point (the loudest of the analysis is 127, the softest still taken is 1); and the course of its loudness as **the curve of slot 2**, measured in dB under the partial's own loudest point. All notes stand in one voice, "Partials", on the synth unless the window says otherwise. (Since stage 10e they can be spread over more voices; see below.)
 
 The box of the import window is counted anew at every change, so the three ways can be compared before anything is imported: for Joost's analysis it says 21 notes (5 with a glide) for the first way, and 73 chords with 486 notes for the third.
 
-**File > Open (⌘O)** opens an analysis by itself with the standard choices (a note for each partial, glides, 50 ms, -60 dB). The other ways are in the window of Import.
+**File > Open (⌘O)** opens an analysis by itself. (In 10c with the standard choices; since stage 10e it asks, see below.)
 
 ### Export as SPEAR partials (10c)
 
@@ -3271,6 +3272,75 @@ Not built, and said plainly: Mikrolab's script functions `partials()` and `parti
 Known and left as it is: the choices of the two export windows are remembered until Maket is closed, not longer. An instance is read with the notes' offsets worked into the chords, so an instance with offsets does not come back letter for letter. A roll written as partials and read again comes back as one voice.
 
 
+### After the test of 10b and 10c (18 Dec)
+
+All 684 checks passed on Joost's Mac and every row of the checklist is OK. His answers to the calls are "OK" but for two wishes, both built in the next stage:
+
+- the partials of a SPEAR analysis spread over a number of voices, 1 to 16, by frequency band;
+- File > Open of an analysis should ask how its partials become notes, as Import does.
+
+Mikrolab's `partials()` and `partialsToVoice()` are not needed in scripts.
+
+
+## Using stages 10d and 10e: the bach shelf, and the closing test of step 10
+
+One stage, by Joost's word of 18 Dec.
+
+### What a shelf is
+
+In Max a `bach.shelf` object keeps lists under names, and ScAst keeps its library on one: each item is a bach.roll under the snippet's name. The object writes its content to a JSON file (message `write`) and reads it back (`read`, or `readappend` to add to what it holds). That file is what Maket reads and writes. Its form is taken from bach's own code: the names first, then each list as Max atoms, 4096 to a line, a real number as a marker followed by the two halves of its 64 bits, so that no digit of a pitch or a time is lost.
+
+### A shelf into a project
+
+**File > Import (⇧⌘I)**, or a drag into the library: a `.json` file that a bach.shelf wrote. Every roll on it becomes a note snippet under the name it has on the shelf.
+
+- The import window opens as for bach.roll text files, with one line for each roll in its box and, before the first, a line that says what the shelf holds. The choices count for every roll of the shelf alike: the engines (by ScAst's channel codes, or one engine for all), the project's slot table and the moves of slots, a preset. Older shelves have other slot layouts than ScAst's of today; "Move slots" is there for those.
+- **A bach.score on a shelf is passed over** and named in the bar under the library, and so is anything that is no roll. (Scores become rolls in step 11, Joost's word of 15 Dec.)
+- **"Update from file"** on such a snippet reads its roll again from the shelf, by its name. When the shelf no longer holds that name the snippet stays as it was and the bar says so.
+- File > Open (⌘O) on a shelf brings it into the open project the same way. A shelf cannot be one tab, as it holds many rolls; without a project the bar says so.
+
+### The library as a shelf
+
+**File > Export the Library as a bach Shelf…** It has no key until you give it one under Utilities > Keys and mouse.
+
+A window lists the note snippets of the library, each with a tick, all ticked at first; "All" and "None" tick or clear them. Under the list is one choice, **Curves**: as Maket keeps them (heights from 0 to 1), or as ScAst reads them (slot 2 from 0 to 127, slot 3 in dB), the same choice as in File > Export. Each ticked snippet goes on the shelf as the bach.roll that File > Export would write for it, with the engine codes of its voices as MIDI channels.
+
+- A name stands once on a shelf: of two snippets called "phrase" the second is written as "phrase 2".
+- Sound snippets have no place on a shelf and are not listed.
+- In Max: send `read` to the bach.shelf and choose the file, or `readappend` to keep what is there.
+
+### SPEAR: over more voices, and Open asks
+
+From Joost's test of 10c.
+
+- **Voices.** The import window has a field "Voices" beside the way, 1 to 16. With more than 1 the notes are spread by register: the span from the lowest to the highest note is cut in so many bands of equal width in pitch, and each note goes to the voice of its band. "Partials 1" holds the highest band, as the top staff of a score. Each voice gets the clef that fits its notes. A band that holds no note keeps its voice, so there are always as many voices as asked. The box says how many notes each voice gets and how wide a band is.
+- **File > Open (⌘O) of an analysis asks first**: the way, glides or not, the voices, what is left out, the time between chords. The window says what the choices give, and counts again at every change, as the import window does. It remembers the choices until Maket is closed.
+
+### The closing test of step 10
+
+The plan's closing test has four parts. Three are tested already in their own stages:
+
+| Part | Where |
+|---|---|
+| Both `.omi` examples are read, written and open in OpenMusic | 10b, rows 35 to 43: OK |
+| A SPEAR analysis becomes a snippet | 10c, rows 44 to 53: OK |
+| A MIDI file written by Maket plays with the right pitches in another program | 10a, rows 1 to 24: OK but row 17, which waits for a file of that kind |
+| An exported shelf loads in `bach.shelf` | this stage |
+
+So the closing checklist is the shelf's rows and one passage through all four formats with material of his own.
+
+### Testing stages 10d and 10e
+
+1. `git pull`, then `./build.sh` and `./build.sh tests`; the tests should end with "All 707 checks passed"; please push the report. Section 54 (the bach shelf) is new, and section 53 (SPEAR) has four rows more.
+2. The test run leaves `bach shelf of 10d by Maket.json` in `Temp/written by Maket`, to load in a bach.shelf in Max without doing anything in Maket first.
+3. One row of section 54 reads Joost's own shelves when they lie in `Temp/from Joost` (any `.json` file a bach.shelf wrote), and writes each roll back to see that nothing changes. Without them the row passes and says none is there. The files themselves are not in the repository.
+4. The checklist "Stage 10d and 10e" in the Claude doc "Maket — step 10: interchange, sign-off checklists".
+
+Not tried here: a shelf of Joost's own (none is on the cloud machine: the shelves of the checks are written by hand in the form bach's code gives them, and a survey of his shelves in November read them with the same rules), and the written shelf in Max. Both are rows of the checklist.
+
+Known and left as it is: a shelf is imported whole; rolls cannot be picked from it in the import window (they can be deleted from the library afterwards). The window of File > Open for an analysis has no presets.
+
+
 ## The repository
 
 ```
@@ -3282,7 +3352,7 @@ Source/             the application
   UI/                 interface code: tab row (with the Audio switch), panel buttons and edges, pages, the library with its tabs and start panel, preferences, inspector, colours, the roll view, the music font, the keys page
   Platform/           what differs per operating system (on macOS: telling the system that Maket is busy)
   Model/              no interface code: the settings; what the window remembers; the project on disk and its library; the name, version and build stage; bach's list type; the roll; the keys and mouse table (`Bindings`); selecting, changing and undoing in a roll (`RollEdit`); the Edition commands and their presets (`Edition`); scripts on the selected notes (`Script`)
-  Formats/            no interface code: reading and writing files (bach's text, bach.roll, MIDI files, OpenMusic instances, SPEAR analyses)
+  Formats/            no interface code: reading and writing files (bach's text, bach.roll, the bach shelf, MIDI files, OpenMusic instances, SPEAR analyses)
   Engine/             no interface code: OSC messages, the sender and its thread, the ePlayer's commands, the timing test; what of a roll plays from where to where and on which engine (`Playing`), the transport (`Transport`), the synth (`Synth`) and the clock of the audio stream (`StreamClock`)
   Sound/              no interface code: a sound in memory, importing a sound file as a lossless copy, the change of sample rate, the player of one sound
   Audio/              the audio output: the device, and the call in which the synth fills each block

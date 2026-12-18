@@ -40,6 +40,7 @@ RollFileOptions rollFileOptionsOf (const transfer::ImportPlan* plan, const slots
         options.spear.softestDb = plan->spearSoftest;
         options.spear.mostNotes = plan->spearMost;
         options.spear.chordStepMs = plan->spearStep;
+        options.spear.voices = plan->spearVoices;
     }
     return options;
 }

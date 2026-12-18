@@ -364,6 +364,13 @@ juce::String Facts::remark() const
     if (tooSoft > 0) left.add (juce::String (tooSoft) + " too soft");
     if (overTheMost > 0) left.add (juce::String (overTheMost) + " over the most notes asked for (the weakest)");
     if (! left.isEmpty()) text << " Left out: " << left.joinIntoString (", ") << ".";
+    if (perVoice.size() > 1)
+    {
+        juce::StringArray counts;
+        for (const int n : perVoice) counts.add (juce::String (n));
+        text << " In " << (int) perVoice.size() << " voices by register, bands of " << juce::roundToInt (bandCents) << " cents, from the highest: "
+             << counts.joinIntoString (", ") << (notes == 1 ? " note." : " notes.");
+    }
     return text;
 }
 
@@ -553,11 +560,26 @@ juce::Result toRoll (const Analysis& analysis, const Options& options, Roll& rol
                                    + juce::String (facts.tooShort) + " too short, " + juce::String (facts.tooSoft) + " too soft. The limits can be widened in the import window.");
     std::stable_sort (notes.begin(), notes.end(), [] (const Made& a, const Made& b) { return a.onset < b.onset || (! (b.onset < a.onset) && a.note.cents < b.note.cents); });
 
-    Voice voice;
-    voice.name = "Partials";
-    voice.midiChannel = slots::channelOf (playing::VoiceEngine::synth);
+    // Stage 10e: one voice, or so many by register (Joost, 18 Dec): bands of equal width in pitch between the lowest
+    // and the highest note, the first voice the highest band. A voice whose band holds no note is there all the same.
+    const int count = juce::jlimit (1, 16, options.voices);
+    double lowest = notes.front().note.cents, highest = lowest;
+    for (const auto& m : notes) { lowest = std::min (lowest, m.note.cents); highest = std::max (highest, m.note.cents); }
+    const double band = count > 1 ? (highest - lowest) / count : 0.0;
+    std::vector<Voice> spread ((size_t) count);
+    for (int v = 0; v < count; ++v)
+    {
+        spread[(size_t) v].name = count == 1 ? juce::String ("Partials") : "Partials " + juce::String (v + 1);
+        spread[(size_t) v].midiChannel = slots::channelOf (playing::VoiceEngine::synth);
+    }
+    int moments = 0;
+    double momentBefore = 0.0;
     for (auto& m : notes)
     {
+        if (moments == 0 || momentBefore < m.onset) { ++moments; momentBefore = m.onset; }
+        int place = 0;
+        if (count > 1 && band > 0.0) place = count - 1 - juce::jlimit (0, count - 1, (int) std::floor ((m.note.cents - lowest) / band));
+        auto& voice = spread[(size_t) place];
         if (voice.chords.empty() || voice.chords.back().onset < m.onset || m.onset < voice.chords.back().onset)
         {
             Chord chord;
@@ -568,9 +590,16 @@ juce::Result toRoll (const Analysis& analysis, const Options& options, Roll& rol
         voice.chords.back().notes.push_back (std::move (m.note));
         ++facts.notes;
     }
-    if (options.way == Way::chords) facts.chords = (int) voice.chords.size();
-    voice.clef = voices::autoClef (voice);
-    made.voices.push_back (std::move (voice));
+    if (options.way == Way::chords) facts.chords = moments;
+    facts.bandCents = band;
+    for (auto& voice : spread)
+    {
+        int held = 0;
+        for (const auto& chord : voice.chords) held += (int) chord.notes.size();
+        if (count > 1) facts.perVoice.push_back (held);
+        voice.clef = voice.chords.empty() ? juce::String ("G") : voices::autoClef (voice);
+        made.voices.push_back (std::move (voice));
+    }
     voices::syncHeader (made);
     roll = std::move (made);
     if (factsOut != nullptr) *factsOut = facts;

@@ -122,7 +122,8 @@ ImportWindow::ImportWindow (std::vector<File> rollsIn, slots::Plan tableIn, juce
     style (mostAfter, "notes.");
     style (stepBefore, "A chord every");
     style (stepAfter, "ms");
-    for (auto* field : { &shortestField, &softestField, &mostField, &stepField })
+    style (voicesBefore, "Voices");
+    for (auto* field : { &shortestField, &softestField, &mostField, &stepField, &voicesField })
     {
         field->setFont (Theme::font (14.0f));
         field->setJustification (juce::Justification::centred);
@@ -133,11 +134,13 @@ ImportWindow::ImportWindow (std::vector<File> rollsIn, slots::Plan tableIn, juce
     softestField.setTooltip ("Partials whose loudest point lies more than this many dB under the loudest point of the whole analysis make no note. -60 keeps nearly all; -30 keeps the strong ones.");
     mostField.setTooltip ("When more notes than this come out, the weakest are left out.");
     stepField.setTooltip ("For the way with chords: the time from one chord to the next.");
+    voicesField.setTooltip ("Over how many voices the notes are spread, 1 to 16, by register: the span from the lowest to the highest note is cut in so many bands "
+                            "of equal width in pitch. \"Partials 1\" gets the highest band. With 1 all notes stand in one voice, \"Partials\".");
     addChildComponent (spearWay);
     addChildComponent (spearGlides);
-    for (auto* label : { &spearLabel, &limitsLabel, &shortestAfter, &softestBefore, &softestAfter, &mostBefore, &mostAfter, &stepBefore, &stepAfter }) addChildComponent (*label);
+    for (auto* label : { &spearLabel, &limitsLabel, &shortestAfter, &softestBefore, &softestAfter, &mostBefore, &mostAfter, &stepBefore, &stepAfter, &voicesBefore }) addChildComponent (*label);
     for (auto* part : std::initializer_list<juce::Component*> { &spearLabel, &limitsLabel, &shortestAfter, &softestBefore, &softestAfter, &mostBefore, &mostAfter, &stepBefore, &stepAfter,
-                                                                &spearWay, &spearGlides, &shortestField, &softestField, &mostField, &stepField })
+                                                                &voicesBefore, &spearWay, &spearGlides, &shortestField, &softestField, &mostField, &stepField, &voicesField })
         part->setVisible (hasSpear());
 
     buildRows();
@@ -223,13 +226,15 @@ void ImportWindow::spearChoices (transfer::ImportPlan& chosen) const
     chosen.spearSoftest = number (softestField, standard.spearSoftest);
     chosen.spearMost = juce::roundToInt (number (mostField, (double) standard.spearMost));
     chosen.spearStep = number (stepField, standard.spearStep);
+    chosen.spearVoices = juce::roundToInt (number (voicesField, (double) standard.spearVoices));
 }
 
 void ImportWindow::readSpearFiles()
 {
     transfer::ImportPlan chosen;
     spearChoices (chosen);
-    if (chosen.spearShortest < 0.0 || chosen.spearSoftest >= 0.0 || chosen.spearMost < 1 || chosen.spearStep < 1.0) return;        // (the box says what is wrong; the notes stay as they were)
+    if (chosen.spearShortest < 0.0 || chosen.spearSoftest >= 0.0 || chosen.spearMost < 1 || chosen.spearStep < 1.0
+        || chosen.spearVoices < 1 || chosen.spearVoices > 16) return;        // (the box says what is wrong; the notes stay as they were)
     const auto options = maket::rollFileOptionsOf (&chosen, &table, standardPitch).spear;
     for (auto& file : rolls)
     {
@@ -334,6 +339,7 @@ void ImportWindow::show (const transfer::ImportPlan& chosen)
         softestField.setText (plain (chosen.spearSoftest), false);
         mostField.setText (juce::String (chosen.spearMost), false);
         stepField.setText (plain (chosen.spearStep), false);
+        voicesField.setText (juce::String (chosen.spearVoices), false);
         readSpearFiles();
         buildRows();
     }
@@ -398,6 +404,7 @@ juce::Result ImportWindow::plan (transfer::ImportPlan& chosen) const
         if (! isNumber (softestField) || chosen.spearSoftest >= 0.0 || chosen.spearSoftest < -200.0) return juce::Result::fail ("SPEAR analyses: the softest partial is a number of dB under 0, such as -60.");
         if (! isNumber (mostField) || chosen.spearMost < 1) return juce::Result::fail ("SPEAR analyses: the most notes is a whole number, 1 or more, such as 1000.");
         if (! isNumber (stepField) || chosen.spearStep < 1.0) return juce::Result::fail ("SPEAR analyses: the time from chord to chord is a number of milliseconds, 1 or more, such as 100.");
+        if (! isNumber (voicesField) || chosen.spearVoices < 1 || chosen.spearVoices > 16) return juce::Result::fail ("SPEAR analyses: the voices are a whole number from 1 to 16.");
         for (const auto& file : rolls)
             if (file.spear != juce::File() && file.roll.voices.empty()) return juce::Result::fail (file.name + ": " + file.midiFacts);
     }
@@ -437,6 +444,7 @@ void ImportWindow::refresh()
                         + (voice.becomes.isNotEmpty() ? " as " + voice.becomes : juce::String()));
             if (shown.count (voice.name) == 0) shown[voice.name] = voice;
         }
+        if (file.heading.isNotEmpty()) lines.add (file.heading);
         lines.add (file.name + ": " + voices.joinIntoString (", ") + ".");
         if (file.midiFacts.isNotEmpty()) lines.add ("    " + file.midiFacts);
         if (chosen.applyTable && preview.lost.isEmpty()) lines.add ("    The project's slot table fits: nothing is lost.");
@@ -510,8 +518,11 @@ void ImportWindow::resized()
     if (hasSpear())
     {
         auto way = line (spearLabel);
-        spearWay.setBounds (way.removeFromLeft (300));
-        way.removeFromLeft (12);
+        spearWay.setBounds (way.removeFromLeft (290));
+        way.removeFromLeft (14);
+        voicesBefore.setBounds (way.removeFromLeft (48));
+        voicesField.setBounds (way.removeFromLeft (40));
+        way.removeFromLeft (14);
         spearGlides.setBounds (way);
         auto limits = line (limitsLabel);
         auto put = [&limits] (juce::Component& part, int width) { part.setBounds (limits.removeFromLeft (width)); limits.removeFromLeft (4); };

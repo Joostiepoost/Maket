@@ -61,6 +61,8 @@ public:
     // --- A single roll outside any project ---
     void chooseRoll();
     bool openLooseRoll (const juce::File&);
+    /** Stage 10d: asks which note snippets go on a shelf for a bach.shelf in Max, then for the file, and writes it. */
+    void exportShelf();
 
     // --- The editor in front: of a roll, or of a sound (stage 3c); null when it is of the other kind or nothing is open ---
     EditionPage* front() const;
@@ -198,6 +200,10 @@ private:
     juce::String notice;
     bool noticeIsProblem = false;
     std::unique_ptr<juce::FileChooser> chooser;
+    /** Stage 10e: File > Open of a SPEAR analysis asks how its partials become notes, then opens it. */
+    void askSpearThenOpen (const juce::File&);
+    bool openLooseRollWith (const juce::File&, const maket::transfer::ImportPlan* choices);
+    void writeShelf (const juce::StringArray& ids, const maket::transfer::ExportPlan&);
 
     static constexpr int tabsHeight = 30;
 

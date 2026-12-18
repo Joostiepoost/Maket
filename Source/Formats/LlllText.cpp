@@ -604,4 +604,15 @@ juce::String writeLlllAtom (const Llll& atom)
     return atom.isList() ? juce::String() : fromUtf8 (atomText (atom));
 }
 
+bool llllSymbolWantsBacktick (const juce::String& symbol)
+{
+    if (symbol == "nil" || symbol == "null") return true;
+    const Str name = symbol.toStdString();
+    Llll probe;
+    if (! (wordToAtom (name, probe) && probe.isSymbol())) return true;
+    const int flags = symbolFlags (name);
+    if ((flags & startsWithBacktick) != 0) return true;
+    return (flags & hasBrackets) != 0 && (flags & hasSeparators) == 0;
+}
+
 } // namespace maket

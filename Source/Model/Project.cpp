@@ -3,6 +3,7 @@
 #include "Project.h"
 #include "../Engine/Playing.h"
 #include "../Formats/BachRoll.h"
+#include "../Formats/BachShelf.h"
 #include "../Formats/RollFiles.h"
 #include "../Sound/Sound.h"
 
@@ -207,6 +208,7 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
         if (auto* source = info->getProperty ("source").getDynamicObject())
         {
             s.sourcePath = source->getProperty ("path").toString();
+            s.sourceItem = source->getProperty ("item").toString();          // stage 10d
             s.sourceModified = (juce::int64) source->getProperty ("modified");
             s.sourceRate = (double) source->getProperty ("sampleRate");
         }
@@ -1047,6 +1049,7 @@ juce::Result Project::writeInfo (const SnippetInfo& s) const
     }
     auto* source = new juce::DynamicObject();
     source->setProperty ("path", s.sourcePath);
+    if (s.sourceItem.isNotEmpty()) source->setProperty ("item", s.sourceItem);
     source->setProperty ("modified", s.sourceModified);
     if (s.isAudio()) source->setProperty ("sampleRate", s.sourceRate);
     if (s.isAudio())
@@ -1159,6 +1162,78 @@ juce::Result Project::importRoll (const juce::File& bachFile, juce::String& idOu
     learnVoices (roll);
     dropUnused();                   // stage 7g: no line is left behind that nothing plays on
     return writeProjectFile();
+}
+
+// --- Stage 10d: the bach shelf ----------------------------------------------------------
+
+juce::Result Project::importShelf (const juce::File& shelfFile, juce::StringArray& newIds, juce::StringArray& remarks, const transfer::ImportPlan* choices)
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    std::vector<shelf::RollItem> rolls;
+    shelf::ReadFacts facts;
+    if (const auto read = shelf::readRolls (shelfFile, rolls, &facts); read.failed()) return read;
+    if (! rollFile ("x").getParentDirectory().createDirectory().wasOk()) return juce::Result::fail ("The project's Snippets folder could not be made.");
+
+    const auto modified = shelfFile.getLastModificationTime().toMilliseconds();
+    juce::StringArray changedBy;
+    for (auto& item : rolls)
+    {
+        juce::StringArray enginesChosen;
+        if (choices != nullptr)
+        {
+            const auto done = transfer::apply (item.roll, *choices, plan);
+            if (done.summary().isNotEmpty() && ! changedBy.contains (done.summary())) changedBy.add (done.summary());
+            for (const auto& voice : item.roll.voices) enginesChosen.add (voice.engine);
+        }
+        SnippetInfo s;
+        s.id = newId();
+        s.name = cleanName (item.name);
+        s.sourcePath = shelfFile.getFullPathName();
+        s.sourceItem = item.name;
+        s.sourceModified = modified;
+        s.added = juce::Time::getCurrentTime().toISO8601 (true);
+        s.engines = enginesChosen;
+        if (choices != nullptr) s.importPlan = choices->toVar();
+        measure (s, item.roll);
+        if (const auto wrote = writeBachRollFile (rollFile (s.id), item.roll); wrote.failed()) return wrote;
+        if (const auto info = writeInfo (s); info.failed()) return info;
+        newIds.add (s.id);
+        snippets.push_back (std::move (s));
+        learnVoices (item.roll);
+    }
+    remarks.add (shelfFile.getFileNameWithoutExtension() + ": " + facts.remark());
+    if (! changedBy.isEmpty()) remarks.add (changedBy.joinIntoString ("; ") + ".");
+    dropUnused();
+    return writeProjectFile();
+}
+
+juce::Result Project::exportShelf (const juce::File& shelfFile, const juce::StringArray& ids, const transfer::ExportPlan& curvePlan,
+                                   juce::StringArray& written, juce::StringArray& remarks) const
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    juce::StringArray wanted, noNotes;
+    std::vector<Roll> rolls;
+    for (const auto& id : ids)
+    {
+        const auto* s = find (id);
+        if (s == nullptr) continue;
+        if (s->kind != "notes") { noNotes.add (s->name); continue; }
+        Roll roll;
+        juce::StringArray odd;
+        if (const auto loaded = loadRoll (id, roll, odd); loaded.failed()) return juce::Result::fail ("\"" + s->name + "\" could not be read: " + loaded.getErrorMessage());
+        // The curves in the numbers the plan names, as "Export" writes one roll (a preset is worked out for each roll).
+        auto planForThis = curvePlan;
+        if (planForThis.preset != "own") planForThis = transfer::ExportPlan::of (planForThis.preset, roll);
+        planForThis.channels.clear();
+        rolls.push_back (planForThis.changesNothing (roll) ? std::move (roll) : transfer::forExport (roll, planForThis));
+        wanted.add (s->name);
+    }
+    if (rolls.empty()) return juce::Result::fail ("No note snippet was chosen: a shelf holds rolls.");
+    written = shelf::uniqueNames (wanted);
+    std::vector<shelf::Item> items;
+    for (size_t i = 0; i < rolls.size(); ++i) items.push_back (shelf::itemOf (written[(int) i], rolls[i]));
+    if (! noNotes.isEmpty()) remarks.add ("Not on the shelf, no note snippets: " + noNotes.joinIntoString (", ") + ".");
+    return shelf::writeFile (shelfFile, items);
 }
 
 // --- Stage 4e.1 -------------------------------------------------------------------------
@@ -1413,7 +1488,8 @@ juce::Result Project::updateFromFile (const juce::String& id, juce::StringArray&
     // (Stage 10a: a MIDI file is read again with the tick for its controllers it came in with.)
     transfer::ImportPlan kept;
     if (! s->importPlan.isVoid()) kept.fromVar (s->importPlan);
-    const auto read = readRollFile (source, roll, remarks, rollFileOptionsOf (s->importPlan.isVoid() ? nullptr : &kept, &plan, standardPitch));
+    const auto read = s->sourceItem.isNotEmpty() ? shelf::readRoll (source, s->sourceItem, roll, remarks)      // (stage 10d: its roll on the shelf it came from)
+                                                 : readRollFile (source, roll, remarks, rollFileOptionsOf (s->importPlan.isVoid() ? nullptr : &kept, &plan, standardPitch));
     if (read.failed()) return read;             // the snippet stays as it was
     if (! s->importPlan.isVoid())
     {
