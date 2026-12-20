@@ -199,9 +199,10 @@ void testShelf (const juce::File& work, const juce::File& temp)
         sh::ReadFacts facts;
         const bool read = wrote && sh::readRolls (shelfFile, rolls, &facts).wasOk();
         checkRow (read && rolls.size() == 2 && rolls[0].name == "opening" && rolls[1].name == "second phrase" && facts.items == 4 && facts.rolls == 2
-                      && facts.scores.joinIntoString ("|") == "a score" && facts.others.size() == 1 && facts.others[0].startsWith ("numbers: ")
-                      && facts.remark() == "a bach shelf of 4 items: 2 rolls. Passed over: 1 bach.score (a score), 1 item that is no roll (numbers: it begins with `1`).",
-                  "A shelf with two rolls, a bach.score and a plain list: the two rolls come out, the score and the list are passed over and named (\"" + facts.remark() + "\")");
+                      && facts.scores.isEmpty() && facts.others.size() == 2 && facts.others[0] == "a score: a bach.score without a note" && facts.others[1].startsWith ("numbers: ")
+                      && facts.remark() == "a bach shelf of 4 items: 2 rolls. Passed over: 2 items that are no rolls (a score: a bach.score without a note; numbers: it begins with `1`).",
+                  "A shelf with two rolls, a bach.score that holds no note and a plain list: the two rolls come out, the empty score and the list are passed over and named (\"" + facts.remark() + "\"). "
+                  "(A score with notes comes in as a roll since stage 11a.1: section 56)");
 
         const auto bachText = work.getChildFile ("a roll for the shelf checks.txt");
         maket::writeBachRollFile (bachText, a);
@@ -282,7 +283,7 @@ void testShelf (const juce::File& work, const juce::File& temp)
         Roll loaded;
         juce::StringArray odd;
         checkRow (imported && first->name == "opening" && second->name == "second phrase" && first->sourceItem == "opening" && second->voices == 2 && second->notes == 7
-                      && project.loadRoll (ids[1], loaded, odd).wasOk() && loaded.numNotes() == 7 && remarks.joinIntoString (" ").contains ("Passed over: 1 bach.score (a score)"),
+                      && project.loadRoll (ids[1], loaded, odd).wasOk() && loaded.numNotes() == 7 && remarks.joinIntoString (" ").contains ("a score: a bach.score without a note"),
                   "Import of a shelf into a project: each roll is a note snippet under its name on the shelf (\"opening\", \"second phrase\" with 2 voices and 7 notes), "
                   "and the remark names what was passed over");
 

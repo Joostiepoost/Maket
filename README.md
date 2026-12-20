@@ -111,7 +111,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 10d, 10e | The bach shelf and the closing test of step 10, in one stage by Joost's word of 18 Dec. A shelf (the JSON file a `bach.shelf` in Max writes) is imported, each roll on it a note snippet; ticked note snippets are written as a shelf. From his test of 10c: a SPEAR analysis can be spread over 1 to 16 voices by register, and File > Open of an analysis asks how its partials become notes | tested by Joost on 20 Dec |
 | 10 | Interchange: MIDI files (10a), OpenMusic instances (10b), SPEAR (10c), the bach shelf (10d), the closing test (10e) | closed on 20 Dec with the test of 10d and 10e |
 | 11a | Step 11, quantize and musical time. 11a: the bars made comfortable. The roll draws the bars its markers give (bar lines, time signatures, divisions): a line and a number for each, the metre where it changes, the beats, and the tempo of each bar worked out from its length. The selected markers are copied, cut and pasted; "Add Bar Line"; all markers, or those of one role, selected in one step; a bar's tempo typed. With it, from the test of 10d: a tick for each roll of a shelf in the import window | tested by Joost on 20 Dec |
-| 11 | Quantize, musical time and MusicXML export, in six stages (11a to 11f): the bars, the quantizer, the engraved preview, quantizing inside a snippet and re-barring, MusicXML export, bach.score items turned into rolls with the closing test | under way |
+| 11a.1 | bach.score items turned into rolls (brought forward by Joost on 20 Dec, before the quantizer). A bach.score, as a text file or as an item of a bach shelf, comes in as a roll through Open, Import and "Update from file": every chord at the time bach gives it when it plays the score (tempi, tempi that move, tuplets), tied notes as one note, grace chords before their beat, the measures and tempi kept as bar markers that the roll draws | built on 20 Dec, to be tested by Joost |
+| 11 | Quantize, musical time and MusicXML export, in six stages (11a to 11f): the bars, the quantizer, the engraved preview, quantizing inside a snippet and re-barring, MusicXML export, the closing test (bach.score items turned into rolls came first, as 11a.1) | under way |
 | 12 | BPF snippets: curve editor, curves on the surface, baking into slots | |
 | 13 | Build surface, second part: containers and nesting, stretch, window, warp, transposition, voice map; a proportional ruler beside the time ruler, as in Projet | |
 | 14 | Render and freeze | |
@@ -3296,7 +3297,7 @@ In Max a `bach.shelf` object keeps lists under names, and ScAst keeps its librar
 **File > Import (⇧⌘I)**, or a drag into the library: a `.json` file that a bach.shelf wrote. Every roll on it becomes a note snippet under the name it has on the shelf.
 
 - The import window opens as for bach.roll text files, with one line for each roll in its box and, before the first, a line that says what the shelf holds. The choices count for every roll of the shelf alike: the engines (by ScAst's channel codes, or one engine for all), the project's slot table and the moves of slots, a preset. Older shelves have other slot layouts than ScAst's of today; "Move slots" is there for those.
-- **A bach.score on a shelf is passed over** and named in the bar under the library, and so is anything that is no roll. (Scores become rolls in step 11, Joost's word of 15 Dec.)
+- **A bach.score on a shelf is passed over** and named in the bar under the library, and so is anything that is no roll. (Scores become rolls in step 11, Joost's word of 15 Dec. Since stage 11a.1 they do: a score on a shelf comes in as a roll.)
 - **"Update from file"** on such a snippet reads its roll again from the shelf, by its name. When the shelf no longer holds that name the snippet stays as it was and the bar says so.
 - File > Open (⌘O) on a shelf brings it into the open project the same way. A shelf cannot be one tab, as it holds many rolls; without a project the bar says so.
 
@@ -3411,6 +3412,79 @@ One row in section 54 of the report makes such a project, breaks it the old way 
 A build from nothing, when wanted: `rm -rf build build-tests`, then `./build.sh`. It was not needed for this fault, and the update of macOS had no part in it.
 
 
+## Using stage 11a.1: a bach.score comes in as a roll
+
+Maket works in proportional time: its paper is a roll. A bach.score is measured music, so it comes in **as the roll bach itself would play**: each chord stands at the millisecond at which bach sounds it, and the measures stay visible as bar markers, which the roll draws since stage 11a.
+
+### Where a score comes in
+
+Everywhere a bach.roll does, and nothing new has to be chosen:
+
+- **File > Import** (⌘I) and a drop on the library: a text file that begins with `score` becomes a note snippet. The import window shows its voices as for a roll.
+- **A bach shelf**: an item that holds a score becomes a note snippet like the rolls beside it (before, it was passed over). The line under the library says how many of the items were scores, by name. A score without a single note is still passed over, and named.
+- **File > Open a bach roll** (⌘O), outside any project.
+- **Update from file** reads the score again and converts it again.
+
+The line under the library says what was done, for instance: "A bach.score of 2 voices and 2 measures, turned into a roll: 11 notes, 6 ties joined. The bars are kept as markers."
+
+### What becomes of what
+
+- **Time.** A duration is a part of a whole note; a whole note lasts 240 / tempo seconds (tempo counted in quarters; a tempo in another note value, such as a dotted quarter = 40, is counted over). A score without a tempo plays at a quarter = 60, as in bach. A tempo that begins inside a measure counts from its place.
+- **A tempo that moves** (accelerando, rallentando: bach's interpolation switch) changes evenly towards the next tempo, by bach's own rule, so the notes stand where bach plays them.
+- **Tuplets, beams and the other levels of the rhythmic tree** need no care: every chord carries its own written duration, and the levels are passed through.
+- **Rests** take their time and leave no note.
+- **Tied notes are one note** of their whole length. The note keeps the velocity, the slots and the breakpoints of the first of the tied notes. A tie does not reach over a rest. A tie with no note of that pitch after it is left, and counted in the line under the library.
+- **Grace chords** stand before the chord they lead to. Each takes an eighth of its written value times bach's grace note equivalent (1/64 by default): a grace eighth at a quarter = 60 lasts 62.5 ms. When they would need more time than the chord before them has, they are pressed together into nine tenths of it.
+- **Slots, breakpoints, velocities, voice names, clefs, MIDI channels, the slot definitions**: kept as they are; a roll has the same places for them.
+- **Articulations** are left behind and counted (a roll has no place for them, and Joost uses none).
+- **The measures become markers**: a time signature marker where the metre is set or changes, a bar line marker at every other measure, a bar line that closes the last measure, and a tempo marker at each tempo. With them the roll draws the bars, numbers, metres and tempi of the score (View settings > Bars), and they are what the quantizer of 11b will read. The score's own markers are kept, those tied to a place in a measure at the time of that place.
+- **Voices with different measures** (bach allows that): the bar markers follow the first voice, since a roll has one row of markers. The line under the library says so.
+
+The rules are read from bach's own code (`notation_commons.c`, `score_api.c`), not guessed.
+
+### Limits, known
+
+- The roll does not go back into a score here: that is the quantizer's work (11b onward).
+- The bar line that closes the last measure opens a bar of its own after the music, as every last bar marker of a roll does since 11a.
+- A tempo marker in the roll shows the tempo at that moment; of a tempo that moves, the roll's bars show the tempo worked out from each bar's length, as for any roll.
+
+
+## Testing stage 11a.1
+
+1. `git pull`, then `./build.sh tests`. Expected last line: **All 729 checks passed.** Push `Measurements/report.md` as always. Section 56 of the report is new; its last row reads every bach.score in `Temp/from Joost`, `Temp/scores` and `Temp/quantise examples` and lays each beside the roll it was quantized from.
+2. `./build.sh`, open a project, and import the score of "voorzin" (`voorzin_score_v1a.txt`; File > Import). It should arrive as a note snippet of 18 voices. Put in `Temp/from Joost` (which git leaves out) together with its `_roll` file, it is also read by the test program at every run. Open it: the notes stand at their times, the bars are drawn with numbers, metres and tempi.
+3. The same with one of the five scores in `Temp/quantise examples` (the files with an `s`), and its roll (the file with an `r`) beside it: the two snippets should look alike, the score's notes on its grid.
+4. The best check is against bach itself: send a score through `bach.score2roll` in Max, write that roll to a file, and import both into Maket. The two snippets should look and play the same.
+5. A shelf with a score on it: import it; the score is a snippet among the rolls.
+
+The checklist with its rows is in the sign-off document of step 11.
+
+Tried here: all 729 checks with both compilers, without warnings; the memory checker; the score of bach's own help file for `bach.score2roll` (two voices, tuplets of three and five, chains of ties, a marker tied to a place in a measure), which is one of the checks; a score file opened and imported on a virtual screen.
+
+### Joost's own scores (20 Dec)
+
+Joost sent the score of "voorzin" (kept out of the repository, in `Temp/from Joost` on the cloud machine) (18 voices, 19 measures, 27 tempi that move) and pushed five pairs in `Temp/quantise examples`: a roll and the score bach.quantize made of it. All six scores come in. The first version refused three of them: bach writes a `tupletinfo` note inside a tuplet's level, which the help file's score does not have; such notes are now passed over like `leveltype`.
+
+Laid beside the roll each was quantized from (the first notes on each other), the notes of the converted score stand where the roll has them, as near as the quantizing left them:
+
+| Score | Notes | Half of the notes within | Nine in ten within |
+|---|---|---|---|
+| 1s, strong pulse (accelerando) | 20, as the roll | 9 ms | 30 ms |
+| 2s, irregular rhythms | 37, as the roll | 248 ms | 973 ms |
+| 3s, chords | 49, as the roll | 0 ms | 125 ms |
+| 4s, independent voices | 201, as the roll | 121 ms | 397 ms |
+| 5s, long glissandi | 25 (the roll: 18, in fewer voices) | 43 ms | 107 ms |
+
+Two things in these files are worth knowing, and are no fault of the conversion:
+
+- **`2s` holds no tempo at all** (every measure has an empty tempo), so bach, and Maket with it, plays it at a quarter = 60, while the roll's bars stand for about 48. That is why its notes drift from the roll's. If that score was meant to carry its tempi, the export from Max left them out.
+- **Scores 1, 4 and 5 begin later than their rolls** (2.5 s, 2.7 s, 0.6 s): they have an empty measure or two before the music where the roll has less time before its first bar. The converted roll keeps what the score says.
+
+The file `voorzin_score_v1a_roll.txt` has 232 notes where the converted score has 246; as its name is the one the Python script gives its output, the difference is taken to be that script's (Joost: "it still had a lot of bugs"). The Python script was not used as a model: the rules come from bach's code.
+
+Not tried here: a comparison against a roll that `bach.score2roll` itself made in Max of one of these scores (row 4 above). The times are worked out by bach's rules as read from its code; the pairs above confirm the plain tempi and the tuplets, but for the tempi that move (voorzin) and for grace chords there is no roll of bach's own here to lay beside.
+
+
 ## The repository
 
 ```
@@ -3422,7 +3496,7 @@ Source/             the application
   UI/                 interface code: tab row (with the Audio switch), panel buttons and edges, pages, the library with its tabs and start panel, preferences, inspector, colours, the roll view, the music font, the keys page
   Platform/           what differs per operating system (on macOS: telling the system that Maket is busy)
   Model/              no interface code: the settings; what the window remembers; the project on disk and its library; the name, version and build stage; bach's list type; the roll; the keys and mouse table (`Bindings`); selecting, changing and undoing in a roll (`RollEdit`); the Edition commands and their presets (`Edition`); scripts on the selected notes (`Script`)
-  Formats/            no interface code: reading and writing files (bach's text, bach.roll, the bach shelf, MIDI files, OpenMusic instances, SPEAR analyses)
+  Formats/            no interface code: reading and writing files (bach's text, bach.roll, bach.score into a roll, the bach shelf, MIDI files, OpenMusic instances, SPEAR analyses)
   Engine/             no interface code: OSC messages, the sender and its thread, the ePlayer's commands, the timing test; what of a roll plays from where to where and on which engine (`Playing`), the transport (`Transport`), the synth (`Synth`) and the clock of the audio stream (`StreamClock`)
   Sound/              no interface code: a sound in memory, importing a sound file as a lossless copy, the change of sample rate, the player of one sound
   Audio/              the audio output: the device, and the call in which the synth fills each block

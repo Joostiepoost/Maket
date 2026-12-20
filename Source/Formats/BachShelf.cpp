@@ -433,8 +433,8 @@ juce::Result writeFile (const juce::File& file, const std::vector<Item>& items)
 juce::String ReadFacts::remark() const
 {
     juce::String text = "a bach shelf of " + juce::String (items) + (items == 1 ? " item: " : " items: ") + juce::String (rolls) + (rolls == 1 ? " roll." : " rolls.");
+    if (! scores.isEmpty()) text << " Of them " << juce::String (scores.size()) << (scores.size() == 1 ? " is a bach.score, turned into a roll (" : " are bach.scores, turned into rolls (") << scores.joinIntoString (", ") << ").";
     juce::StringArray passed;
-    if (! scores.isEmpty()) passed.add (juce::String (scores.size()) + (scores.size() == 1 ? " bach.score (" : " bach.scores (") + scores.joinIntoString (", ") + ")");
     if (! others.isEmpty()) passed.add (juce::String (others.size()) + (others.size() == 1 ? " item that is no roll (" : " items that are no rolls (") + others.joinIntoString ("; ") + ")");
     if (! passed.isEmpty()) text << " Passed over: " << passed.joinIntoString (", ") << ".";
     return text;
@@ -450,9 +450,17 @@ juce::Result readRolls (const juce::File& file, std::vector<RollItem>& rolls, Re
     for (auto& item : items)
     {
         const auto head = item.content.size() > 0 && item.content[0].isSymbol() ? item.content[0].text : juce::String();
-        if (head == "score") { facts.scores.add (item.name); continue; }
         RollItem made;
         made.name = item.name;
+        if (head == "score")
+        {
+            // Stage 11a.1: a bach.score on the shelf comes in as a roll (`readBachRoll` turns it into one).
+            if (const auto read = readBachRoll (item.content, made.roll, made.remarks); read.failed()) { facts.others.add (item.name + ": " + read.getErrorMessage()); continue; }
+            if (made.roll.numNotes() == 0) { facts.others.add (item.name + ": a bach.score without a note"); continue; }
+            facts.scores.add (item.name);
+            rolls.push_back (std::move (made));
+            continue;
+        }
         const bool startsAsRoll = head == "roll" || (item.content.size() > 0 && item.content[0].isList());
         if (! startsAsRoll) { facts.others.add (item.name + ": " + (item.content.size() == 0 ? juce::String ("an empty list") : "it begins with `" + item.content[0].toLine().substring (0, 24) + "`")); continue; }
         if (const auto read = readBachRoll (item.content, made.roll, made.remarks); read.failed()) { facts.others.add (item.name + ": " + read.getErrorMessage()); continue; }

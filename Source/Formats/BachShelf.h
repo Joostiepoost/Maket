@@ -62,7 +62,7 @@ struct RollItem
 struct ReadFacts
 {
     int items = 0, rolls = 0;
-    juce::StringArray scores;       // the names of the items that hold a bach.score
+    juce::StringArray scores;       // the names of the items that hold a bach.score (since stage 11a.1 they come in as rolls, and count among `rolls`)
     juce::StringArray others;       // the names of the items that are neither, each with why
     juce::String remark() const;    // "a bach shelf of 12 items: 10 rolls. Passed over: ..."
 };

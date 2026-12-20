@@ -1,6 +1,7 @@
 // BachRoll.cpp
 
 #include "BachRoll.h"
+#include "BachScore.h"
 
 #include <map>
 #include "LlllText.h"
@@ -259,7 +260,7 @@ juce::Result readBachRoll (const Llll& fileContent, Roll& roll, juce::StringArra
     {
         const auto kind = fileContent[0].text;
         if (kind == "score")
-            return juce::Result::fail ("This is a bach.score file. Maket reads bach.roll files.");
+            return score::read (fileContent, roll, remarks);        // stage 11a.1: a bach.score comes in as a roll
         if (kind != "roll")
             return juce::Result::fail ("This does not begin with `roll`, so it is not a bach.roll file (it begins with `" + kind + "`).");
         first = 1;

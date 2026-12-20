@@ -156,3 +156,4 @@ void testOpenMusic (const juce::File& workFolder, const juce::File& tempFolder);
 void testSpear (const juce::File& workFolder, const juce::File& tempFolder);                // stage 10c
 void testShelf (const juce::File& workFolder, const juce::File& tempFolder);                // stage 10d
 void testBars (const juce::File& workFolder, const juce::File& tempFolder);                 // stage 11a
+void testScores (const juce::File& workFolder, const juce::File& tempFolder);               // stage 11a.1

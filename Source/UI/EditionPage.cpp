@@ -342,7 +342,7 @@ void EditionPage::keysChanged()
 void EditionPage::chooseFile()
 {
     const auto start = current.existsAsFile() ? current.getParentDirectory() : settings.getFolder ("importsFolder");
-    chooser = std::make_unique<juce::FileChooser> ("Open a bach.roll text file, a MIDI file, an OpenMusic instance or a SPEAR analysis", start, maket::rollFilePattern());
+    chooser = std::make_unique<juce::FileChooser> ("Open a bach.roll or bach.score text file, a MIDI file, an OpenMusic instance or a SPEAR analysis", start, maket::rollFilePattern());
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [this] (const juce::FileChooser& fc)
                           {
