@@ -263,6 +263,94 @@ juce::Result setRole (Roll& roll, int index, const juce::String& role, const juc
     return juce::Result::ok();
 }
 
+// --- Stage 11a ---------------------------------------------------------------------
+
+juce::String Clip::describe() const
+{
+    const int count = (int) markers.size();
+    auto text = count == 1 ? juce::String ("1 marker") : juce::String (count) + " markers";
+    juce::StringArray kinds;
+    auto tell = [this, &kinds] (const char* role, const char* one, const char* more)
+    {
+        int n = 0;
+        for (const auto& marker : markers)
+            if (marker.role == role) ++n;
+        if (n == 1) kinds.add (one);
+        else if (n > 1) kinds.add (juce::String (n) + " " + more);
+    };
+    tell ("barline", "a bar line", "bar lines");
+    tell ("timesig", "a time signature", "time signatures");
+    tell ("tempo", "a tempo", "tempi");
+    tell ("division", "a division", "divisions");
+    tell ("subdivision", "a subdivision", "subdivisions");
+    if (! kinds.isEmpty()) text << " (" << kinds.joinIntoString (", ") << ")";
+    return text;
+}
+
+Clip copy (const Roll& roll, const std::set<int>& chosen)
+{
+    Clip clip;
+    for (int index : chosen)
+        if (valid (roll, index)) clip.markers.push_back (roll.markers[(size_t) index]);
+    std::stable_sort (clip.markers.begin(), clip.markers.end(), [] (const Marker& a, const Marker& b) { return a.position < b.position; });
+    return clip;
+}
+
+std::set<int> paste (Roll& roll, const Clip& clip, bool keepTimes, double atMs)
+{
+    std::set<int> pasted;
+    if (clip.isEmpty()) return pasted;
+    const double shift = keepTimes ? 0.0 : std::max (0.0, atMs) - clip.markers.front().position;
+    // The new ones are told apart from the old by their place in the list while it is sorted.
+    const size_t before = roll.markers.size();
+    for (const auto& source : clip.markers)
+    {
+        Marker marker = source;
+        marker.position = std::max (0.0, source.position + shift);
+        const auto name = marker.nameAsText();
+        if (name.isNotEmpty()) setName (marker, uniqueName (roll, name));
+        roll.markers.push_back (std::move (marker));
+    }
+    std::vector<int> order (roll.markers.size());
+    for (size_t i = 0; i < order.size(); ++i) order[i] = (int) i;
+    std::stable_sort (order.begin(), order.end(), [&roll] (int a, int b) { return roll.markers[(size_t) a].position < roll.markers[(size_t) b].position; });
+    std::vector<Marker> next;
+    for (size_t i = 0; i < order.size(); ++i)
+    {
+        if ((size_t) order[i] >= before) pasted.insert ((int) i);
+        next.push_back (std::move (roll.markers[(size_t) order[i]]));
+    }
+    roll.markers = std::move (next);
+    return pasted;
+}
+
+int removeAll (Roll& roll, const std::set<int>& chosen)
+{
+    int gone = 0;
+    for (auto it = chosen.rbegin(); it != chosen.rend(); ++it)      // from the last one back
+        if (remove (roll, *it)) ++gone;
+    return gone;
+}
+
+std::set<int> withRole (const Roll& roll, const juce::String& role)
+{
+    std::set<int> found;
+    for (int i = 0; i < (int) roll.markers.size(); ++i)
+    {
+        const auto& has = roll.markers[(size_t) i].role;
+        if (role.isEmpty() || has == role || (role == "none" && has.isEmpty())) found.insert (i);
+    }
+    return found;
+}
+
+int addWithRole (Roll& roll, double ms, const juce::String& role)
+{
+    if (! plainRoles().contains (role)) return -1;
+    const int at = add (roll, ms);
+    if (at >= 0) roll.markers[(size_t) at].role = role;
+    return at;
+}
+
 double snapTarget (const Roll& roll, double ms, double within)
 {
     double best = ms, distance = within;

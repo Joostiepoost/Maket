@@ -12,6 +12,8 @@
 
 #include <JuceHeader.h>
 
+#include <set>
+
 #include "Roll.h"
 #include "RollEdit.h"
 
@@ -47,6 +49,29 @@ juce::String valueText (const Marker&);
     minute, "60", for a quarter note, or a note value before it, "1/8 72" (also "3/8 = 60"). The other roles take
     no value. Fails with a reason. */
 juce::Result setRole (Roll&, int index, const juce::String& role, const juce::String& value);
+
+// --- Stage 11a: the selected markers copied and pasted (Joost, 10 Dec 2026), and a few things that make drawing
+// bars lighter ---
+
+/** Markers taken out of a roll, in the order of time. */
+struct Clip
+{
+    std::vector<Marker> markers;
+    bool isEmpty() const            { return markers.empty(); }
+    /** "3 markers", "1 marker (a bar line)", "4 markers (3 bar lines, a time signature)". */
+    juce::String describe() const;
+};
+Clip copy (const Roll&, const std::set<int>& chosen);
+/** Puts the clip's markers into the roll: the first at `atMs` and the others at their distances from it, or all at
+    the times they were copied from when `keepTimes`. A name the roll already has is made unique ("reprise" gives
+    "reprise 2"); a marker without a name stays without. Returns where the pasted markers stand. */
+std::set<int> paste (Roll&, const Clip&, bool keepTimes, double atMs);
+/** Takes those markers out. Returns how many went. */
+int removeAll (Roll&, const std::set<int>& chosen);
+/** The markers of that role ("none" for the plain ones); every marker when `role` is empty. */
+std::set<int> withRole (const Roll&, const juce::String& role);
+/** A marker at that time with a role that needs no value (a bar line, a division), named as `add` names one. */
+int addWithRole (Roll&, double ms, const juce::String& role);
 
 /** The onset, tail or glide point nearest to `ms`, when one lies within `within` ms of it; else `ms` itself. */
 double snapTarget (const Roll&, double ms, double within);

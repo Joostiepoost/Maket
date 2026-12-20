@@ -246,6 +246,19 @@ void testShelf (const juce::File& work, const juce::File& temp)
         checkRow (withChoices && chosen->engines.size() == 2 && chosen->engines[0] == "synth" && ! chosen->importPlan.isVoid(),
                   "The choices of the import window count for every roll of the shelf alike (here: every voice on the synth), and are kept with each snippet");
 
+        // Stage 11a (Joost's call 88): a roll that is not ticked in the import window stays on the shelf.
+        maket::transfer::ImportPlan ticked;
+        ticked.leftOut.add (maket::transfer::ImportPlan::shelfKey (shelfFile, "opening"));
+        juce::StringArray tickedIds, tickedRemarks;
+        const bool someLeft = imported && project.importShelf (shelfFile, tickedIds, tickedRemarks, &ticked).wasOk() && tickedIds.size() == 1;
+        const auto* onlyOne = someLeft ? project.find (tickedIds[0]) : nullptr;
+        ticked.name = "kept";
+        checkRow (someLeft && onlyOne->name == "second phrase" && tickedRemarks.joinIntoString (" ").contains ("1 roll not ticked and left on the shelf: opening.")
+                      && project.keepImportPlan (ticked).wasOk() && project.getLastImportPlan().leftOut.isEmpty()
+                      && project.getImportPresets().size() == 1 && project.getImportPresets()[0].leftOut.isEmpty(),
+                  "Stage 11a: a roll of the shelf that is not ticked in the import window is left on the shelf (of \"opening\" and \"second phrase\" only the second comes in, "
+                  "and the remark names the other); which rolls were ticked is not kept with the choices made last nor in a preset");
+
         // Update from file: the item's roll on the shelf, by its name.
         auto changed = phrase (7225.0, 9);
         std::vector<sh::Item> now { sh::itemOf ("second phrase", changed) };

@@ -29,6 +29,7 @@
 #include <functional>
 #include <vector>
 
+#include "../Model/Bars.h"
 #include "../Model/Bindings.h"
 #include "../Model/Roll.h"
 #include "../Model/RollEdit.h"
@@ -151,6 +152,11 @@ public:
     bool gridIsFixed() const        { return gridFixed; }
     /** Chords without their stems, notes without the line of their duration (glides stay). */
     void setShown (bool stems, bool durationLines, bool groups = true);
+    /** Stage 11a: the bars the markers draw (Model/Bars.h). `bars`: a line where a bar begins that no marker begins,
+        and along the top of the paper each bar's number and its metre where that changes; `beats`: a faint line at
+        every beat; `tempi`: the tempo of each bar beside its number. */
+    void setBars (bool bars, bool beats, bool tempi);
+    const maket::bars::Layout& barLayout() const        { return bars; }
     /** Stage 4e.3: the text of slot 1 written small beside every note (bach's slot in the background), in letters
         of `size` points; only when the roll's slot 1 is a text slot. */
     void setSlotText (bool shown, int size);
@@ -420,6 +426,10 @@ private:
     double gridPeriodMs = 1000.0;
     int gridParts = 10;
     bool stemsShown = true, durationLinesShown = true, groupsShown = true;
+    bool barsShown = true, beatsShown = true, barTempiShown = true;            // stage 11a
+    maket::bars::Layout bars;
+    int barStripHeight() const;         // the room along the top of the paper for the bars' numbers; 0 when there are none
+    void paintBars (juce::Graphics&, juce::Rectangle<int> area, bool texts);
     bool slotTextShown = true;          // stage 4e.3
     int slotTextSize = 11;
     bool dynamicsShown = true, lyricsShown = true, annotationsShown = true;     // stage 4e.6

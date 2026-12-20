@@ -746,6 +746,7 @@ void LibraryPage::importFiles (const juce::Array<juce::File>& files)
                 ImportWindow::File entry;
                 entry.name = item.name;
                 entry.roll = std::move (item.roll);
+                entry.shelf = file;         // stage 11a: it gets a tick in the window
                 if (first) entry.heading = file.getFileName() + ", " + facts.remark();
                 first = false;
                 rolls.push_back (std::move (entry));

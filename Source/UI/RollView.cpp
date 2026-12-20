@@ -361,6 +361,20 @@ bool RollView::noteSpan (const maket::NoteRef& ref, float& startX, float& endX) 
     return false;
 }
 
+void RollView::setBars (bool barsOn, bool beatsOn, bool tempiOn)
+{
+    if (barsOn == barsShown && beatsOn == beatsShown && tempiOn == barTempiShown) return;
+    barsShown = barsOn;
+    beatsShown = beatsOn;
+    barTempiShown = tempiOn;
+    paperLayer.repaint();
+}
+
+int RollView::barStripHeight() const
+{
+    return barsShown && ! bars.isEmpty() ? 17 : 0;
+}
+
 void RollView::setShown (bool stems, bool durationLines, bool groups)
 {
     if (stems == stemsShown && durationLines == durationLinesShown && groups == groupsShown) return;
@@ -741,6 +755,8 @@ void RollView::rebuild()
         voices.push_back (std::move (item));
     }
 
+    bars = maket::bars::layout (roll);         // stage 11a
+
     markers.clear();
     for (const auto& m : roll.markers)
     {
@@ -1066,10 +1082,12 @@ void RollView::paintPaper (juce::Graphics& g)
             }
 
             paintStaves (g, area.getX(), area.getRight());
+            paintBars (g, area, false);         // stage 11a
             paintMarkers (g, area, false);
             paintNotes (g, area);
             paintTexts (g, area);
-            paintMarkers (g, area, true);
+            paintMarkers (g, area.withTrimmedTop (barStripHeight()), true);     // (the names stand under the bars' numbers)
+            paintBars (g, area, true);
         }
         paintHeader (g, { 0, rulerHeight, headerWidth(), area.getHeight() });
         paintRuler (g, { 0, 0, getWidth() - barThickness, rulerHeight });
@@ -3024,6 +3042,134 @@ void RollView::paintMarkers (juce::Graphics& g, juce::Rectangle<int> area, bool 
             g.setColour (selected.markers.count ((int) i) > 0 ? selectionColour : green.withAlpha (1.0f).darker (0.25f));
             g.setFont (nameFont);
             g.drawText (m.name, box, juce::Justification::centredLeft, false);
+        }
+    }
+}
+
+// --- Stage 11a: the bars the markers draw -------------------------------------------
+
+namespace
+{
+    /** The note that stands for a tempo's note value, from Bravura's small notes for metronome marks; 0 when it has none. */
+    juce::juce_wchar tempoNote (const maket::bars::Figure& figure, bool& dotted)
+    {
+        dotted = figure.num == 3;
+        if (figure.num != 1 && figure.num != 3) return 0;
+        const int plain = dotted ? figure.den / 2 : figure.den;      // 3/8 is a dotted 1/4
+        if (dotted && figure.den % 2 != 0) return 0;
+        switch (plain)
+        {
+            case 1:   return 0xECA2;    // metNoteWhole
+            case 2:   return 0xECA3;    // metNoteHalfUp
+            case 4:   return 0xECA5;    // metNoteQuarterUp
+            case 8:   return 0xECA7;    // metNote8thUp
+            case 16:  return 0xECA9;    // metNote16thUp
+            case 32:  return 0xECAB;    // metNote32ndUp
+            default:  return 0;
+        }
+    }
+}
+
+void RollView::paintBars (juce::Graphics& g, juce::Rectangle<int> area, bool texts)
+{
+    if (bars.isEmpty() || ! (barsShown || beatsShown)) return;
+    const float top = (float) area.getY(), bottom = (float) area.getBottom();
+    const float left = (float) area.getX(), right = (float) area.getRight();
+    const juce::Colour barInk = juce::Colour::fromFloatRGBA (0.13f, 0.42f, 0.42f, 1.0f);        // the colour of a bar line marker, darker
+
+    if (! texts)
+    {
+        for (const auto& bar : bars.bars)
+        {
+            const float x1 = (float) xOf (bar.start), x2 = (float) xOf (bar.end);
+            if (x2 < left - 2.0f) continue;
+            if (x1 > right + 2.0f) break;
+            // A bar that no marker begins (before the first bar marker, after the last): a dashed line of its own.
+            if (barsShown && bar.marker < 0 && x1 >= left - 2.0f)
+            {
+                g.setColour (barInk.withAlpha (0.55f));
+                const float dash[2] = { 3.0f, 3.0f };
+                g.drawDashedLine (juce::Line<float> (x1, top, x1, bottom), dash, 2, 1.0f);
+            }
+            // The beats: faint lines, left out where they would stand closer than six pixels.
+            if (beatsShown && bar.beats.size() > 1 && (x2 - x1) / (float) bar.beats.size() >= 6.0f)
+            {
+                g.setColour (barInk.withAlpha (0.24f));
+                for (size_t b = 1; b < bar.beats.size(); ++b)
+                {
+                    if (bar.beats[b].marked) continue;          // (its division marker is drawn there)
+                    const float x = (float) xOf (bar.beats[b].ms);
+                    if (x >= left && x <= right) g.fillRect (juce::Rectangle<float> (x - 0.5f, top, 1.0f, bottom - top));
+                }
+            }
+        }
+        return;
+    }
+    if (! barsShown) return;
+
+    // Along the top of the paper: each bar's number, its metre where that changes, its tempo.
+    const float height = (float) barStripHeight();
+    g.setColour (paper.withAlpha (0.86f));
+    g.fillRect (juce::Rectangle<float> (left, top, right - left, height));
+    g.setColour (barInk.withAlpha (0.35f));
+    g.fillRect (juce::Rectangle<float> (left, top + height - 1.0f, right - left, 1.0f));
+
+    const auto bold = Theme::font (11.5f).boldened();
+    const auto plain = Theme::font (11.0f);
+    const float noteSpace = 3.1f;       // the staff space the small note of a tempo is drawn at
+    auto& music = MusicFont::get();
+    bool metreOwed = false;             // a metre that found no room in its own bar is written in the next one
+    for (const auto& bar : bars.bars)
+    {
+        const float x1 = (float) xOf (bar.start), x2 = (float) xOf (bar.end);
+        if (x2 < left) continue;
+        if (x1 > right) break;
+        // A tick where the bar begins, so that the number is read with its line.
+        g.setColour (barInk);
+        g.fillRect (juce::Rectangle<float> (x1 - 0.5f, top, 1.0f, height));
+
+        // (A bar laid before the first marker may begin before the roll does: its words begin where the roll begins.)
+        const float from = bar.start < 0.0 ? juce::jmax (x1, (float) xOf (0.0)) : x1;
+        const float room = x2 - from - 7.0f;
+        const auto number = juce::String (bar.number);
+        const auto metre = bar.metreShown || metreOwed ? bar.metre.text() : juce::String();
+        bool dotted = false;
+        const auto note = music.isLoaded() ? tempoNote (bar.figure, dotted) : (juce::juce_wchar) 0;
+        const auto tempoWords = (note != 0 ? juce::String ("= ") : bar.figure.text() + " = ")
+                                + (std::abs (bar.tempo - std::round (bar.tempo)) < 0.05 ? juce::String (juce::roundToInt (bar.tempo)) : juce::String (bar.tempo, 1));
+        const float numberWidth = juce::GlyphArrangement::getStringWidth (bold, number);
+        const float metreWidth = metre.isEmpty() ? 0.0f : juce::GlyphArrangement::getStringWidth (bold, metre) + 7.0f;
+        const float noteWidth = note != 0 ? (dotted ? 11.0f : 7.5f) : 0.0f;
+        const float tempoWidth = barTempiShown ? 8.0f + noteWidth + juce::GlyphArrangement::getStringWidth (plain, tempoWords) : 0.0f;
+        if (numberWidth > room) { metreOwed = metre.isNotEmpty(); continue; }      // too narrow even for its number
+        const bool withMetre = metre.isNotEmpty() && numberWidth + metreWidth <= room;
+        metreOwed = metre.isNotEmpty() && ! withMetre;
+        const bool withTempo = barTempiShown && numberWidth + (withMetre ? metreWidth : 0.0f) + tempoWidth <= room;
+
+        float x = from + 4.0f;
+        const juce::Rectangle<float> line (x, top + 1.0f, room, height - 3.0f);
+        g.setFont (bold);
+        g.setColour (bar.marker >= 0 ? barInk.darker (0.4f) : barInk.withAlpha (0.7f));
+        g.drawText (number, line, juce::Justification::centredLeft, false);
+        x += numberWidth;
+        if (withMetre)
+        {
+            g.setColour (juce::Colour::fromFloatRGBA (0.2f, 0.2f, 0.6f, 1.0f));        // a time signature marker's colour
+            g.drawText (metre, line.withX (x + 7.0f), juce::Justification::centredLeft, false);
+            x += metreWidth;
+        }
+        if (withTempo)
+        {
+            x += 8.0f;
+            g.setColour (juce::Colour (0xff5a5a5a));
+            if (note != 0)
+            {
+                music.draw (g, note, x, top + height - 4.5f, noteSpace);
+                if (dotted) music.draw (g, 0xECB7, x + 6.2f, top + height - 4.5f, noteSpace);      // metAugmentationDot
+                x += noteWidth;
+            }
+            g.setFont (plain);
+            g.drawText (tempoWords, line.withX (x), juce::Justification::centredLeft, false);
         }
     }
 }

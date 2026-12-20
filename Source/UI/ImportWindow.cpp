@@ -143,6 +143,36 @@ ImportWindow::ImportWindow (std::vector<File> rollsIn, slots::Plan tableIn, juce
                                                                 &voicesBefore, &spearWay, &spearGlides, &shortestField, &softestField, &mostField, &stepField, &voicesField })
         part->setVisible (hasSpear());
 
+    // Stage 11a: the rolls of a shelf, each with its tick.
+    for (size_t i = 0; i < rolls.size(); ++i)
+    {
+        if (rolls[i].shelf == juce::File()) continue;
+        ticks.push_back (std::make_unique<Tick>());
+        auto& tick = *ticks.back();
+        tick.roll = i;
+        tick.button.setButtonText (rolls[i].name);
+        tick.button.setToggleState (true, juce::dontSendNotification);
+        tick.button.setColour (juce::ToggleButton::textColourId, Theme::text);
+        tick.button.onClick = [this] { buildRows(); refresh(); };
+        ticksHolder.addAndMakeVisible (tick.button);
+    }
+    style (shelfLabel, "Rolls of the shelf");
+    ticksView.setViewedComponent (&ticksHolder, false);
+    ticksView.setScrollBarsShown (true, false);
+    const auto tickEvery = [this] (bool on)
+    {
+        for (auto& tick : ticks) tick->button.setToggleState (on, juce::dontSendNotification);
+        buildRows();
+        refresh();
+    };
+    tickAll.onClick = [tickEvery] { tickEvery (true); };
+    tickNone.onClick = [tickEvery] { tickEvery (false); };
+    for (auto* part : std::initializer_list<juce::Component*> { &shelfLabel, &ticksView, &tickAll, &tickNone })
+    {
+        addChildComponent (*part);
+        part->setVisible (hasShelf());
+    }
+
     buildRows();
     rowsView.setViewedComponent (&rowsHolder, false);
     rowsView.setScrollBarsShown (true, false);
@@ -167,9 +197,33 @@ ImportWindow::ImportWindow (std::vector<File> rollsIn, slots::Plan tableIn, juce
     addAndMakeVisible (importButton);
     addAndMakeVisible (cancelButton);
 
-    setSize (860, 680 + (hasMidi() ? 70 : 0) + (hasSpear() ? 70 : 0));
+    setSize (860, 680 + (hasMidi() ? 70 : 0) + (hasSpear() ? 70 : 0) + (hasShelf() ? shelfRowsHeight() + 6 : 0));
     presetBox.setSelectedId (1, juce::dontSendNotification);
     show (last);
+}
+
+bool ImportWindow::hasShelf() const     { return ! ticks.empty(); }
+
+bool ImportWindow::isTicked (size_t roll) const
+{
+    for (const auto& tick : ticks)
+        if (tick->roll == roll) return tick->button.getToggleState();
+    return true;
+}
+
+int ImportWindow::shelfRowsHeight() const
+{
+    // Three ticks on a line; up to four lines are shown, the rest is reached by its scroll bar.
+    const int lines = ((int) ticks.size() + 2) / 3;
+    return juce::jlimit (2, 4, lines) * 24;
+}
+
+void ImportWindow::layoutTicks()
+{
+    const int width = juce::jmax (300, ticksView.getWidth() - 14), each = width / 3;
+    for (size_t i = 0; i < ticks.size(); ++i)
+        ticks[i]->button.setBounds ((int) (i % 3) * each, (int) (i / 3) * 24, each - 6, 22);
+    ticksHolder.setSize (width, juce::jmax (24, (((int) ticks.size() + 2) / 3) * 24));
 }
 
 bool ImportWindow::hasMidi() const
@@ -272,7 +326,10 @@ void ImportWindow::buildRows()
     rangeRows.clear();
 
     // One row for every voice name of the files, in the order they come.
-    for (const auto& file : rolls)
+    for (size_t at = 0; at < rolls.size(); ++at)
+    {
+        const auto& file = rolls[at];
+        if (! isTicked (at)) continue;          // (stage 11a: a roll left on the shelf brings no voices)
         for (const auto& voice : file.roll.voices)
         {
             VoiceRow* row = nullptr;
@@ -298,6 +355,7 @@ void ImportWindow::buildRows()
             ++row->files;
             row->fromText = row->fromText || (file.engineCodes && file.midi == juce::File() && file.spear == juce::File());
         }
+    }
     // And one for every curve slot whose range a file does not name.
     for (const auto& file : rolls)
         for (const auto& open : transfer::preview (file.roll, {}, table, orchestra).openRanges)
@@ -408,6 +466,14 @@ juce::Result ImportWindow::plan (transfer::ImportPlan& chosen) const
         for (const auto& file : rolls)
             if (file.spear != juce::File() && file.roll.voices.empty()) return juce::Result::fail (file.name + ": " + file.midiFacts);
     }
+    // Stage 11a: the rolls of a shelf whose tick is off stay there.
+    size_t ticked = 0;
+    for (size_t i = 0; i < rolls.size(); ++i)
+    {
+        if (isTicked (i)) { ++ticked; continue; }
+        chosen.leftOut.add (transfer::ImportPlan::shelfKey (rolls[i].shelf, rolls[i].name));
+    }
+    if (ticked == 0) return juce::Result::fail ("No roll is ticked: there is nothing to import.");
     const auto moves = transfer::readMoves (movesField.getText(), chosen.moves);
     if (moves.failed()) return juce::Result::fail ("Move slots: " + moves.getErrorMessage());
     for (const auto& row : rangeRows)
@@ -434,8 +500,15 @@ void ImportWindow::refresh()
     juce::StringArray lines;
     if (read.failed()) lines.add (read.getErrorMessage());
     std::map<juce::String, transfer::Preview::VoiceLine> shown;
-    for (const auto& file : rolls)
+    for (size_t at = 0; at < rolls.size(); ++at)
     {
+        const auto& file = rolls[at];
+        if (! isTicked (at))
+        {
+            if (file.heading.isNotEmpty()) lines.add (file.heading);
+            lines.add (file.name + ": not ticked, stays on the shelf.");
+            continue;
+        }
         const auto preview = transfer::preview (file.roll, chosen, table, orchestra);
         juce::StringArray voices;
         for (const auto& voice : preview.voices)
@@ -510,10 +583,22 @@ void ImportWindow::resized()
     enginesBox.setBounds (line (enginesLabel));
     if (hasMidi())
     {
-        auto ticks = line (midiLabel);
-        midiCurves.setBounds (ticks.removeFromLeft (juce::jmin (420, ticks.getWidth() * 2 / 3)));
-        midiPerTrack.setBounds (ticks);
+        auto midiTicks = line (midiLabel);
+        midiCurves.setBounds (midiTicks.removeFromLeft (juce::jmin (420, midiTicks.getWidth() * 2 / 3)));
+        midiPerTrack.setBounds (midiTicks);
         centsField.setBounds (line (centsLabel));
+    }
+    if (hasShelf())
+    {
+        auto row = area.removeFromTop (shelfRowsHeight());
+        area.removeFromTop (6);
+        auto left = row.removeFromLeft (labelWidth);
+        shelfLabel.setBounds (left.removeFromTop (rowHeight - 4));
+        auto both = left.removeFromTop (22).withTrimmedRight (10);
+        tickAll.setBounds (both.removeFromLeft (both.getWidth() / 2).reduced (2, 0));
+        tickNone.setBounds (both.reduced (2, 0));
+        ticksView.setBounds (row);
+        layoutTicks();
     }
     if (hasSpear())
     {

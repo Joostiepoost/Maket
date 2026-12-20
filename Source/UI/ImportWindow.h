@@ -38,6 +38,7 @@ public:
         juce::File spear;           // stage 10c: the SPEAR analysis the roll was read from; none otherwise
         bool engineCodes = true;    // its voices' MIDI channels are ScAst's codes for the engines (a bach.roll text); false for the other kinds
         juce::String heading;       // stage 10d: a line of its own before this one in the box (what a shelf holds, before its first roll)
+        juce::File shelf;           // stage 11a: the bach shelf it stands on (its `name` is then its name there); such a roll has a tick
     };
 
     ImportWindow (std::vector<File> rolls, maket::slots::Plan table, juce::StringArray orchestra,
@@ -72,6 +73,10 @@ private:
     bool hasMidi() const;
     void readSpearFiles();                               // stage 10c: the SPEAR analyses turned into notes anew, by the choices for them
     bool hasSpear() const;
+    bool hasShelf() const;                               // stage 11a: a roll of a shelf is among them: each has a tick
+    bool isTicked (size_t roll) const;                   // false for a roll of a shelf whose tick is off
+    int shelfRowsHeight() const;
+    void layoutTicks();
     void spearChoices (maket::transfer::ImportPlan&) const;     // what the SPEAR controls say, into a plan (as far as it can be read)
     void refresh();                                      // what the choices give, in the rows and the box
     void layoutRows();
@@ -97,6 +102,13 @@ private:
     juce::TextButton removePreset { "Remove preset" }, importButton { "Import" }, cancelButton { "Cancel" };
     juce::TextEditor movesField, nameField, summary;
     juce::ToggleButton withoutAsking { "From now on import without asking, with these choices (Preferences switches the question on again)" };
+    // Stage 11a (Joost at the test of 10d): a tick for every roll of a shelf; without it the roll stays on the shelf.
+    struct Tick { size_t roll = 0; juce::ToggleButton button; };
+    std::vector<std::unique_ptr<Tick>> ticks;
+    juce::Label shelfLabel;
+    juce::TextButton tickAll { "All" }, tickNone { "None" };
+    juce::Viewport ticksView;
+    juce::Component ticksHolder;
     juce::Viewport rowsView;
     juce::Component rowsHolder;
     std::vector<std::unique_ptr<VoiceRow>> voiceRows;

@@ -349,6 +349,7 @@ private:
 
     // --- Stage 4f.2: the markers (the same field serves for their names) ---
     void addMarker (double ms);
+    void addBarLine (double ms);     // stage 11a
     void showMarkerMenu (int marker);
     void editMarkerName (int marker);
     int nameFieldMarker = -1;

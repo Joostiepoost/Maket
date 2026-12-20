@@ -1312,10 +1312,41 @@ void EditionPage::addMarker (double ms)
     if (at >= 0 && document != nullptr) setNotice ("\"" + document->markers[(size_t) at].nameAsText() + "\" added; a double click on its name renames it");
 }
 
+namespace
+{
+    /** Stage 11a: the markers that were copied last, and whether they were what was copied last of all. */
+    maket::markers::Clip& markerClipboard()
+    {
+        static maket::markers::Clip clip;
+        return clip;
+    }
+    bool& markersCopiedLast()
+    {
+        static bool last = false;
+        return last;
+    }
+}
+
+void EditionPage::addBarLine (double ms)
+{
+    // Stage 11a: a marker that is a bar line at once, without the trip through the Role menu.
+    int at = -1;
+    change ("Add Bar Line", [&] (maket::Roll& roll, maket::RollSelection& now)
+    {
+        at = maket::markers::addWithRole (roll, ms, "barline");
+        now = {};
+        if (at >= 0) now.markers.insert (at);
+        return at >= 0;
+    });
+    if (at < 0 || document == nullptr) return;
+    const auto words = maket::bars::describe (maket::bars::layout (*document), at);
+    setNotice ("Bar line added at " + juce::String (juce::roundToInt (document->markers[(size_t) at].position)) + " ms" + (words.isNotEmpty() ? ". " + words : juce::String()));
+}
+
 void EditionPage::showMarkerMenu (int marker)
 {
     if (document == nullptr || marker < 0 || marker >= (int) document->markers.size()) return;
-    enum { renameIt = 1, deleteIt, roleFirst = 10 };
+    enum { renameIt = 1, deleteIt, copyIt, cutIt, pasteOverIt, allMarkers, sameRole, roleFirst = 20 };
     const auto& m = document->markers[(size_t) marker];
     const auto role = m.role.isEmpty() ? juce::String ("none") : m.role;
     juce::PopupMenu menu, roles;
@@ -1330,6 +1361,16 @@ void EditionPage::showMarkerMenu (int marker)
     }
     menu.addSubMenu ("Role", roles);
     menu.addSeparator();
+    // Stage 11a: copy and paste, and the two ways to select many markers at once.
+    const bool amongChosen = selection.markers.count (marker) > 0 && selection.markers.size() > 1;
+    const auto many = amongChosen ? " " + juce::String ((int) selection.markers.size()) + " Markers" : juce::String (" Marker");
+    menu.addItem (copyIt, "Copy" + many);
+    menu.addItem (cutIt, "Cut" + many);
+    menu.addItem (pasteOverIt, amongChosen ? "Paste Markers in Place of These" : "Paste Markers in Place of This One", markersCopiedLast() && ! markerClipboard().isEmpty());
+    menu.addSeparator();
+    menu.addItem (allMarkers, "Select All Markers");
+    menu.addItem (sameRole, role == "none" ? juce::String ("Select All Markers Without a Role") : "Select All Markers With This Role (" + maket::markers::roleTitle (role) + ")");
+    menu.addSeparator();
     menu.addItem (deleteIt, "Delete Marker");
     juce::Component::SafePointer<EditionPage> safe (this);
     menu.showMenuAsync (juce::PopupMenu::Options(), [safe, marker] (int chosen)
@@ -1337,6 +1378,22 @@ void EditionPage::showMarkerMenu (int marker)
         if (safe == nullptr || chosen == 0) return;
         auto& page = *safe;
         if (chosen == renameIt) page.editMarkerName (marker);
+        else if (chosen == copyIt || chosen == cutIt || chosen == pasteOverIt || chosen == allMarkers || chosen == sameRole)
+        {
+            if (page.document == nullptr || marker >= (int) page.document->markers.size()) return;
+            maket::RollSelection now;
+            if (chosen == allMarkers)       now.markers = maket::markers::withRole (*page.document, {});
+            else if (chosen == sameRole)    now.markers = maket::markers::withRole (*page.document, page.document->markers[(size_t) marker].role.isEmpty() ? juce::String ("none") : page.document->markers[(size_t) marker].role);
+            else if (page.selection.markers.count (marker) > 0) now.markers = page.selection.markers;
+            else                            now.markers.insert (marker);
+            page.selection = now;
+            page.view.setSelection (now);
+            page.selectionChanged();
+            if (chosen == copyIt)           page.copySelection (false);
+            else if (chosen == cutIt)       page.copySelection (true);
+            else if (chosen == pasteOverIt) page.pasteClip (Paste::replace);
+            else                            page.setNotice (juce::String ((int) now.markers.size()) + (now.markers.size() == 1 ? " marker selected." : " markers selected."));
+        }
         else if (chosen == deleteIt) page.change ("Delete Marker", [marker] (maket::Roll& roll, maket::RollSelection&) { return maket::markers::remove (roll, marker); });
         else if (chosen >= roleFirst && chosen < roleFirst + maket::markers::allRoles().size())
         {
@@ -2148,6 +2205,7 @@ void EditionPage::copySlotOf (const maket::NoteRef& from, int number)
         if (const auto label = maket::slots::shownSlot (*document, from.voice, plan(), number).label; label.isNotEmpty()) clip.entries.front().name = label;
     slotClipboard() = clip;
     slotCopiedLast() = true;
+    markersCopiedLast() = false;
     setNotice ("Copied " + clip.describe());
 }
 
@@ -2164,6 +2222,7 @@ bool EditionPage::copyOfSlotWindow (bool cut)
     if (const auto label = maket::slots::shownSlot (*document, owner.voice, plan(), number).label; label.isNotEmpty()) clip.entries.front().name = label;
     slotClipboard() = clip;
     slotCopiedLast() = true;
+    markersCopiedLast() = false;
     if (! cut) { setNotice ("Copied " + clip.describe()); return true; }
 
     if (maket::edit::isLocked (*document, owner)) { setNotice ("Copied; the note is locked"); return true; }
@@ -2257,7 +2316,7 @@ void EditionPage::pasteSlotClip (int into, bool keepBetween)
 
 bool EditionPage::canPaste()
 {
-    return ! clipboard().isEmpty();
+    return ! clipboard().isEmpty() || (markersCopiedLast() && ! markerClipboard().isEmpty());
 }
 
 void EditionPage::copySelection (bool cut)
@@ -2267,6 +2326,23 @@ void EditionPage::copySelection (bool cut)
     if (copyOfSlotWindow (cut)) return;
     slotCopiedLast() = false;
     if (selection.isEmpty()) { setNotice ("Nothing is selected."); return; }
+    if (! selection.markers.empty())
+    {
+        // Stage 11a: the selected markers are what is copied; Paste then gives markers.
+        markerClipboard() = maket::markers::copy (*document, selection.markers);
+        markersCopiedLast() = true;
+        const auto words = markerClipboard().describe();
+        if (! cut) { setNotice ("Copied " + words + "."); return; }
+        const auto chosen = selection.markers;
+        change (chosen.size() == 1 ? "Cut Marker" : "Cut Markers", [&chosen] (maket::Roll& roll, maket::RollSelection& now)
+        {
+            now = {};
+            return maket::markers::removeAll (roll, chosen) > 0;
+        });
+        setNotice ("Cut " + words + ".");
+        return;
+    }
+    markersCopiedLast() = false;
     clipboard() = maket::edit::copy (*document, selection);
     const auto count = countOfNotes (clipboard().numNotes());
     if (! cut) { setNotice ("Copied " + count + "."); return; }
@@ -2301,6 +2377,34 @@ void EditionPage::pasteClip (Paste how)
     if (! view.hasRoll()) return;
     // Stage 4e.5, as bach: when a slot was copied last, Paste gives it to the selected notes.
     if (how == Paste::atMouse && slotCopiedLast() && ! slotClipboard().isEmpty()) { pasteSlotClip (0, false); return; }
+    if (markersCopiedLast() && ! markerClipboard().isEmpty())
+    {
+        // Stage 11a: markers were copied last. They land with the first one under the mouse (at the playhead when
+        // the mouse is not over the paper); "in place" at the times they came from; "replace" in place of the
+        // selected markers, the first at the first of those.
+        const auto place = view.mousePlace();
+        const auto& clip = markerClipboard();
+        const bool keep = how == Paste::inPlace;
+        double at = place.voice >= 0 ? place.ms : view.playhead();
+        std::set<int> away;
+        if (how == Paste::replace)
+        {
+            if (selection.markers.empty()) { setNotice ("No marker is selected: this paste puts the copied markers in place of the selected ones."); return; }
+            away = selection.markers;
+            at = document->markers[(size_t) *away.begin()].position;
+            for (const int each : away) at = juce::jmin (at, document->markers[(size_t) each].position);
+        }
+        at = juce::jmax (0.0, at);
+        change (clip.markers.size() == 1 ? "Paste Marker" : "Paste Markers", [&] (maket::Roll& roll, maket::RollSelection& now)
+        {
+            if (! away.empty()) maket::markers::removeAll (roll, away);
+            now = {};
+            now.markers = maket::markers::paste (roll, clip, keep, at);
+            return ! now.markers.empty();
+        });
+        setNotice ("Pasted " + clip.describe() + (keep ? " at the times they were copied from." : " from " + juce::String (juce::roundToInt (at)) + " ms on."));
+        return;
+    }
     if (clipboard().isEmpty()) { setNotice ("Nothing was copied yet."); return; }
     const auto mouse = view.mousePlace();
     if (how == Paste::replace)
@@ -2533,6 +2637,7 @@ void EditionPage::applyViewSettings()
 {
     view.setGrid (settings.isOn ("gridFixed"), settings.getDouble ("gridPeriod"), settings.getInt ("gridParts"));
     view.setShown (settings.isOn ("showStems"), settings.isOn ("showDurationLines"), settings.isOn ("showGroups"));
+    view.setBars (settings.isOn ("showBars"), settings.isOn ("showBeats"), settings.isOn ("showBarTempi"));      // stage 11a
     view.setSlotText (settings.isOn ("showSlotText"), settings.getInt ("slotTextSize"));
     // Stage 4e.4: the curves behind the notes.
     std::vector<int> curveSlots;
@@ -2560,7 +2665,7 @@ void EditionPage::setSetting (const char* key, const juce::String& value)
 
 void EditionPage::showViewSettings()
 {
-    enum { pitch = 1, onsets, tails, fixedGrid, linearSnap, linearJump, linearSound, stems, lines, groups, slotText, curvesOn, dynamicsOn, lyricsOn, annotationsOn, periodFirst = 100, slotSizeFirst = 400, partsFirst = 200, stepFirst = 300, curveSlotFirst = 500, curveStrengthFirst = 600 };
+    enum { pitch = 1, onsets, tails, fixedGrid, linearSnap, linearJump, linearSound, stems, lines, groups, slotText, curvesOn, dynamicsOn, lyricsOn, annotationsOn, barsOn, beatsOn, barTempiOn, periodFirst = 100, slotSizeFirst = 400, partsFirst = 200, stepFirst = 300, curveSlotFirst = 500, curveStrengthFirst = 600 };
     static const int periods[] = { 250, 500, 1000, 2000, 5000, 10000 };
     static const int parts[] = { 1, 2, 3, 4, 5, 8, 10, 16 };
     static const int steps[] = { 10, 25, 50, 100, 125, 200, 250, 500, 1000 };
@@ -2600,6 +2705,9 @@ void EditionPage::showViewSettings()
     toggle (menu, stems, "showStems", "Stems");
     toggle (menu, lines, "showDurationLines", "Duration lines");
     toggle (menu, groups, "showGroups", "Groups as beams");
+    toggle (menu, barsOn, "showBars", "Bars from the markers: lines and numbers");
+    toggle (menu, beatsOn, "showBeats", "The beats of those bars");
+    toggle (menu, barTempiOn, "showBarTempi", "The tempo of each bar");
     toggle (menu, slotText, "showSlotText", "The text of slot 1 beside the notes");
     {
         // The size of those letters, picked from a list (Joost at the test of 4e.3, in place of "smaller" and "larger").
@@ -2697,6 +2805,9 @@ void EditionPage::showViewSettings()
             case stems:             flip ("showStems"); return;
             case lines:             flip ("showDurationLines"); return;
             case groups:            flip ("showGroups"); return;
+            case barsOn:            flip ("showBars"); return;
+            case beatsOn:           flip ("showBeats"); return;
+            case barTempiOn:        flip ("showBarTempi"); return;
             case slotText:          flip ("showSlotText"); return;
             case curvesOn:          flip ("showCurves"); return;
             case dynamicsOn:        flip ("showDynamics"); return;
@@ -4044,7 +4155,7 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
 {
     enum { inspect = 1, lock, unlock, mute, unmute, solo, unsolo, noSolos, noMutes, sound, tillHere, fromHere, deleteThem, sliceNote,
            snapToGrid, retranscribe, rippleDeleteThem, copyThem, pasteReplace, alignThem, distributeThem, legatoThem, pasteHere, pasteOriginal,
-           alignMergeThem, groupThem, copyLineOfIt, pasteLineToThem, addMarkerHere,
+           alignMergeThem, groupThem, copyLineOfIt, pasteLineToThem, addMarkerHere, addBarLineHere,
            spellingFirst = 100, slotFirst = 300, copySlotFirst = 400, pasteSlotFirst = 500 };
     const auto clickedPlace = view.mousePlace();        // the menu opens under the mouse: the voice a "Paste" on empty paper goes to
     const bool onNote = where != 0;
@@ -4141,6 +4252,7 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
         menu.addItem (noSolos, "No Solos");
         menu.addItem (noMutes, "No Mutes");
         menu.addItem (addMarkerHere, "Add Marker");      // stage 4f.2 (P12)
+        menu.addItem (addBarLineHere, "Add Bar Line");   // stage 11a
         menu.addSeparator();
         menu.addItem (sound, "Dump Selection: let it sound at once");
     }
@@ -4150,6 +4262,7 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
         menu.addItem (noMutes, "No Mutes");
         menu.addSeparator();
         menu.addItem (addMarkerHere, "Add Marker");      // stage 4f.2 (P33)
+        menu.addItem (addBarLineHere, "Add Bar Line");   // stage 11a
         menu.addItem (tillHere, "Select All Items Till Here");
         menu.addItem (fromHere, "Select All Items From Here");
         menu.addSeparator();
@@ -4218,6 +4331,7 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
                     page.setNotice ("The note is not cut: the click was too near one of its ends.");
                 break;
             case addMarkerHere: page.addMarker (ms); break;
+            case addBarLineHere: page.addBarLine (ms); break;
             case tillHere:
             case fromHere:
                 page.selection = chosen == tillHere ? maket::edit::until (*page.document, ms) : maket::edit::from (*page.document, ms);
@@ -4456,13 +4570,22 @@ void EditionPage::refreshInspector()
                 {
                     return set (role == "timesig" ? "Time Signature" : "Tempo", [&] (maket::Roll& r, int& at) { return maket::markers::setRole (r, at, role, typed); });
                 } });
+            // Stage 11a: the bar that begins at this marker, and its tempo, which can be typed.
+            const auto barLayout = maket::bars::layout (roll);
+            if (const auto* bar = barLayout.ofMarker (index); bar != nullptr && bar->kind == maket::bars::Bar::Kind::drawn)
+                fields.push_back ({ "Tempo of its bar", bar->tempoText(), [set] (const juce::String& typed)
+                {
+                    return set ("Tempo of a Bar", [&typed] (maket::Roll& r, int& at) { return maket::bars::setTempo (r, at, typed); });
+                } });
             note = juce::String::fromUTF8 ("Drag it to move it; \xe2\x8c\xab deletes it. The role is chosen from a list. "
                                            "A time signature is typed as 3 4, a tempo as 60 (a quarter note) or 1/8 72.");
+            if (const auto words = maket::bars::describe (barLayout, index); words.isNotEmpty())
+                note = words + juce::String::fromUTF8 (". A tempo typed for the bar (72, or 1/8 144) moves the next bar line alone: what follows it stays.\n") + note;
         }
         else
         {
             name = juce::String ((int) selection.markers.size()) + " selected";
-            note = juce::String::fromUTF8 ("\xe2\x8c\xab deletes them.");
+            note = juce::String::fromUTF8 ("\xe2\x8c\xab deletes them. Copy, Cut and Paste work on them: a paste lands with the first one under the mouse.");
         }
         inspector->showFields (this, "Marker", name, std::move (fields), note);
         return;

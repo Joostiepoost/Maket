@@ -54,6 +54,10 @@ struct ImportPlan
     double spearStep = 100.0;                               // chords: a chord every so many ms
     int spearVoices = 1;                                    // stage 10e: the notes spread over so many voices (1 to 16) by register
     juce::String midiCents;                                 // with midiPerTrack: "0 25 50 75", the cents of channels 1, 2, 3…; empty: none
+    // Stage 11a (Joost's call 88 of step 10): the rolls of a shelf that are not ticked in the import window, each as
+    // `shelfKey` names it. Counts for one import only: it is not kept with the choices made last nor in a preset.
+    juce::StringArray leftOut;
+    static juce::String shelfKey (const juce::File& shelf, const juce::String& item)   { return shelf.getFullPathName() + "\n" + item; }
 
     bool changesNothing() const;        // Maket's guess, the roll's own table: what an import was before this stage
     juce::var toVar() const;

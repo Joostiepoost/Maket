@@ -1175,9 +1175,11 @@ juce::Result Project::importShelf (const juce::File& shelfFile, juce::StringArra
     if (! rollFile ("x").getParentDirectory().createDirectory().wasOk()) return juce::Result::fail ("The project's Snippets folder could not be made.");
 
     const auto modified = shelfFile.getLastModificationTime().toMilliseconds();
-    juce::StringArray changedBy;
+    juce::StringArray changedBy, leftOut;
     for (auto& item : rolls)
     {
+        // Stage 11a: a roll that was not ticked in the import window stays on the shelf.
+        if (choices != nullptr && choices->leftOut.contains (transfer::ImportPlan::shelfKey (shelfFile, item.name))) { leftOut.add (item.name); continue; }
         juce::StringArray enginesChosen;
         if (choices != nullptr)
         {
@@ -1202,6 +1204,7 @@ juce::Result Project::importShelf (const juce::File& shelfFile, juce::StringArra
         learnVoices (item.roll);
     }
     remarks.add (shelfFile.getFileNameWithoutExtension() + ": " + facts.remark());
+    if (! leftOut.isEmpty()) remarks.add (juce::String (leftOut.size()) + (leftOut.size() == 1 ? " roll" : " rolls") + " not ticked and left on the shelf: " + leftOut.joinIntoString (", ") + ".");
     if (! changedBy.isEmpty()) remarks.add (changedBy.joinIntoString ("; ") + ".");
     dropUnused();
     return writeProjectFile();
@@ -1267,12 +1270,13 @@ juce::Result Project::keepImportPlan (const transfer::ImportPlan& choices)
 {
     if (! isOpen()) return juce::Result::fail ("No project is open.");
     lastImportPlan = choices;
+    lastImportPlan.leftOut.clear();         // (which rolls of a shelf were ticked counts for that import only)
     if (choices.name.isNotEmpty())
     {
         bool replaced = false;
         for (auto& preset : importPresets)
-            if (preset.name == choices.name) { preset = choices; replaced = true; }
-        if (! replaced) importPresets.push_back (choices);
+            if (preset.name == choices.name) { preset = lastImportPlan; replaced = true; }
+        if (! replaced) importPresets.push_back (lastImportPlan);
     }
     return writeProjectFile();
 }

@@ -108,9 +108,10 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 9 | Edition: editing commands and scripting | closed on 18 Dec with the test of 9f.2 (no closing test 9g, by Joost's word) |
 | 10a | Step 10, interchange. 10a: MIDI files. A snippet or roll is written as a MIDI file with the messages its instruments send to a port (a track for each voice, exact pitch by bends, the curves as controllers); a MIDI file is imported as a snippet, or opened by itself. With it: `hairpin` in a script marks the first and the last note only | tested by Joost on 18 Dec |
 | 10b, 10c | OpenMusic instances and SPEAR analyses, built together by Joost's word of 18 Dec. An instance (`.omi`) with a chord-seq or a multi-seq is imported as a snippet, and a roll is written as one; OpenMusic's scale (`:approx`) is kept. A SPEAR analysis (text or SDIF) is imported as notes in one of three ways (a note for each partial, partials cut where their pitch moves on, a chord every so many ms), and a roll is written as partials. With it: channel 10 is a channel like any other in the MIDI export | tested by Joost on 18 Dec |
-| 10d, 10e | The bach shelf and the closing test of step 10, in one stage by Joost's word of 18 Dec. A shelf (the JSON file a `bach.shelf` in Max writes) is imported, each roll on it a note snippet; ticked note snippets are written as a shelf. From his test of 10c: a SPEAR analysis can be spread over 1 to 16 voices by register, and File > Open of an analysis asks how its partials become notes | built 18 Dec |
-| 10 | Interchange: MIDI files (10a), OpenMusic instances (10b), SPEAR (10c), the bach shelf (10d), the closing test (10e) | under way |
-| 11 | Quantize, musical time and MusicXML export: quantizer, engraved preview; bach.score items turned into rolls | laid out; Joost's words of 15 Dec |
+| 10d, 10e | The bach shelf and the closing test of step 10, in one stage by Joost's word of 18 Dec. A shelf (the JSON file a `bach.shelf` in Max writes) is imported, each roll on it a note snippet; ticked note snippets are written as a shelf. From his test of 10c: a SPEAR analysis can be spread over 1 to 16 voices by register, and File > Open of an analysis asks how its partials become notes | tested by Joost on 20 Dec |
+| 10 | Interchange: MIDI files (10a), OpenMusic instances (10b), SPEAR (10c), the bach shelf (10d), the closing test (10e) | closed on 20 Dec with the test of 10d and 10e |
+| 11a | Step 11, quantize and musical time. 11a: the bars made comfortable. The roll draws the bars its markers give (bar lines, time signatures, divisions): a line and a number for each, the metre where it changes, the beats, and the tempo of each bar worked out from its length. The selected markers are copied, cut and pasted; "Add Bar Line"; all markers, or those of one role, selected in one step; a bar's tempo typed. With it, from the test of 10d: a tick for each roll of a shelf in the import window | built 20 Dec |
+| 11 | Quantize, musical time and MusicXML export, in six stages (11a to 11f): the bars, the quantizer, the engraved preview, quantizing inside a snippet and re-barring, MusicXML export, bach.score items turned into rolls with the closing test | under way |
 | 12 | BPF snippets: curve editor, curves on the surface, baking into slots | |
 | 13 | Build surface, second part: containers and nesting, stretch, window, warp, transposition, voice map; a proportional ruler beside the time ruler, as in Projet | |
 | 14 | Render and freeze | |
@@ -3339,6 +3340,59 @@ So the closing checklist is the shelf's rows and one passage through all four fo
 Not tried here: a shelf of Joost's own (none is on the cloud machine: the shelves of the checks are written by hand in the form bach's code gives them, and a survey of his shelves in November read them with the same rules), and the written shelf in Max. Both are rows of the checklist.
 
 Known and left as it is: a shelf is imported whole; rolls cannot be picked from it in the import window (they can be deleted from the library afterwards). The window of File > Open for an analysis has no presets.
+
+
+### After the test of 10d and 10e (20 Dec)
+
+All 707 checks passed on Joost's Mac and every row of the checklist is OK; step 10 is closed by his word. Of his answers to the calls one asks for something: a tick for each roll of a shelf in the import window, built in stage 11a. MIDI row 17 (a file with pitch bends from another program) stays open until such a file turns up.
+
+
+## Using stage 11a: the bars made comfortable
+
+Step 11 turns a passage of a roll into measured music. Joost draws his bars in the roll with markers, as in bach.roll: a marker with the role "bar line" or "time signature" begins a bar, "measure division" markers place its beats. This stage makes that work lighter and shows what the markers say, before any note is quantized. Nothing of it changes how a roll sounds or how it is written to a file.
+
+### The bars in the roll
+
+When a roll has at least one marker that is a bar line or a time signature, Maket lays out its bars and draws them:
+
+- **A strip along the top of the paper** holds each bar's number, its metre where that changes (3/4), and its tempo as a small note and a number (♩ = 49.9). The marker names stand under the strip.
+- **The tempo of a bar is worked out**, not typed: it is the tempo at which the bar's metre fills the time between its two bar lines. Three quarters in 3000 ms are a quarter at 60. It is counted in the note value bach uses for the metre: a quarter in 3/4 and 4/4, a dotted quarter in 6/8, a half in 2/2. One decimal is shown, none for a whole number.
+- **The beats** are faint lines: at the bar's "measure division" markers when it has them, else at equal parts by its metre. They are left out where they would stand closer than a few points (zoom in to see them).
+- **Bars that no marker begins** have a dashed line and a paler number: the bars laid before the first bar marker back to the start of the roll, and the bars that follow the last bar marker until the last note has ended.
+
+The rules are those of bach.quantize with its settings as they come ("auto" measures, tempo from the bar lines), read from bach's own code:
+
+- Before any time signature the metre is 4/4. A time signature counts from its marker on.
+- A bar line and a time signature on one place begin one bar.
+- A first bar marker that stands closer to the start than a fifth of a beat gets no bar before it: its bar begins at 0.
+- The bar of the last bar marker has no bar line to end it. It takes the tempo of the bar before it, or of a "tempo" marker that stands in that bar.
+- Division markers cut their bar into beats. Subdivision markers that give the beats unequal counts (2 and 3 in a 5/8 bar) make a metre in groups (2+3/8); counts that do not fit the metre are dropped.
+
+Two places where Maket goes its own way, both calls in the checklist: a metre such as 5/8 without division markers is counted 3+2 (bach's quantizer counts it 2+3, its notation 3+2); and a roll with a single bar marker takes the tempo of a tempo marker that stands before it (bach takes a quarter at 60).
+
+Three switches under **View settings > Show** (and under Utilities > Preferences, "Editing a roll"): "Bars from the markers: lines and numbers", "The beats of those bars", "The tempo of each bar". All are on at first.
+
+### Working with the markers
+
+- **Copy, Cut and Paste (⌘C, ⌘X, ⌘V) work on the selected markers**, with their roles and values. A paste lands with the first marker under the mouse and the others at their distances from it; with the mouse away from the paper, at the playhead. "Paste At Original Position" in the paper's menu puts them at the times they were copied from, which is the way to carry the bars of one roll into another. A name the roll already has is made unique ("reprise 2"). As with notes and slots, Paste gives what was copied last.
+- **A marker's menu** (right button on the marker) has Copy and Cut for that marker, or for all selected markers when it is one of several; "Paste Markers in Place of This One"; **"Select All Markers"** and **"Select All Markers With This Role"** (all bar lines of the roll in one step, to copy or delete them).
+- **"Add Bar Line"** in the paper's menu (right button on empty paper or on a note) puts a marker there that is a bar line at once. The bar under the roll's name tells which bar it begins, its metre, tempo and length.
+- **The inspector of a marker that begins a bar** says which bar it is ("Bar 3 of 36: 3/4, 1/4 = 41.2, 4367.79 ms") and has a field **"Tempo of its bar"**. A tempo typed there (72, or 1/8 144 to count in eighths) moves the bar line that ends the bar, alone: everything after it stays where it is, so the next bar becomes shorter or longer. It is refused, with a sentence, for the bar of the last bar marker and when the bar would run past the bar line after the next.
+- Dragging a marker, renaming it and the Role menu are as before; the bars follow at once, and every change is one undo.
+
+### A tick for each roll of a shelf
+
+From Joost's test of 10d. When a bach shelf is among the files of an import, the window shows **"Rolls of the shelf"**: the names of its rolls, each with a tick, all ticked at first, with "All" and "None". A roll without its tick stays on the shelf: it brings no voices into the list, the box says "not ticked, stays on the shelf", and the bar under the library names what was left. Which rolls were ticked counts for that one import: it is not kept with "the choices made last" nor in a preset. With "import without asking" switched on, a shelf comes in whole, as before.
+
+### Testing stage 11a
+
+1. `git pull`, then `./build.sh` and `./build.sh tests`; the tests should end with "All 718 checks passed"; please push the report. Section 55 (the bars from the markers) is new, with ten rows; section 54 (the bach shelf) has one row more.
+2. The last row of section 55 lays out the bars of four of Joost's rolls in `Temp/Roll view 2/roll txt` and names what it finds (Doodsbed: 36 bars in 3/4, a quarter from 18.5 to 67.8).
+3. The checklist "Stage 11a" in the Claude doc "Maket — step 11: quantize and musical time, sign-off checklists".
+
+Tried here on a virtual screen with Doodsbed: the strip with numbers, metre and tempi, the dashed first bar, a marker's menu, a bar line copied and pasted under the mouse (the bars renumber and the tempi of the two halves show), the inspector with "Tempo of its bar", the paper's menu with "Add Bar Line", the three switches in View settings. Not tried here: the keys with ⌘ on a Mac, the look of the small tempo note on a Retina screen, and the import window with a shelf (no shelf of Joost's is on the cloud machine; the model under the ticks is checked in section 54).
+
+Known and left for later: markers are selected by click and ⇧-click, not by a rectangle, and several selected markers cannot be dragged together (copy and paste does that work for now). The bar numbers count the bars laid before the first marker too, as the measures of the score will be numbered. Nothing is quantized yet: that is stage 11b, which needs Joost's bach.quantize settings first.
 
 
 ## The repository
