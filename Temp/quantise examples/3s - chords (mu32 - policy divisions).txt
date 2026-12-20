@@ -1,0 +1,2073 @@
+score
+	[ slotinfo
+		[ 1
+			[ name cpe_timbre ]
+			[ type text ]
+			[ key t ]
+			[ color 0.181388 0.594505 0.173125 1.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 0 ]
+			[ access readandwrite ]
+		]
+		[ 2
+			[ name modulation ]
+			[ type function ]
+			[ key m ]
+			[ range 0.0 127.0 ]
+			[ slope 0.0 ]
+			[ representation ]
+			[ grid ]
+			[ ysnap 1.0 ]
+			[ domain 0.0 1.0 ]
+			[ domainslope 0.0 ]
+			[ color 0.759341 0.13351 0.13351 1.0 ]
+			[ temporalmode milliseconds ]
+			[ extend 0 ]
+			[ width auto ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 0 ]
+			[ access readandwrite ]
+		]
+		[ 3
+			[ name "cpe_gain-presence dB" ]
+			[ type function ]
+			[ key p ]
+			[ range -20.0 20.0 ]
+			[ slope 0.0 ]
+			[ representation ]
+			[ grid ]
+			[ ysnap 0.0 ]
+			[ domain 0.0 1.0 ]
+			[ domainslope 0.0 ]
+			[ color 0.04776 0.295505 0.869231 1.0 ]
+			[ temporalmode milliseconds ]
+			[ extend 0 ]
+			[ width auto ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 4
+			[ name cpe_noteon_options ]
+			[ type llll ]
+			[ key o ]
+			[ color 0.462637 0.413563 0.091511 1.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 5
+			[ name buffer# ]
+			[ type int ]
+			[ key 0 ]
+			[ range 0.0 127.0 ]
+			[ slope 0.0 ]
+			[ representation ]
+			[ color 0.04776 0.295505 0.869231 1.0 ]
+			[ default 64.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 6
+			[ name waveshape ]
+			[ type function ]
+			[ key i ]
+			[ range 0.0 1.0 ]
+			[ slope 0.0 ]
+			[ representation ]
+			[ grid ]
+			[ ysnap ]
+			[ domain 0.0 1.0 ]
+			[ domainslope 0.0 ]
+			[ color 0.673113 0.736856 0.935164 1.0 ]
+			[ temporalmode milliseconds ]
+			[ extend 0 ]
+			[ width auto ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 7
+			[ name "slot text" ]
+			[ type text ]
+			[ key 0 ]
+			[ color 0.0 0.82 0.12 1.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 0 ]
+			[ access readandwrite ]
+		]
+		[ 8
+			[ name Soundfile ]
+			[ type filelist ]
+			[ key s ]
+			[ color 0.514622 0.234852 0.694401 1.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 150.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 9
+			[ name "slot spat" ]
+			[ type spat ]
+			[ key 0 ]
+			[ range 0.0 10.0 ]
+			[ slope 0.0 ]
+			[ representation ]
+			[ color 0.0 0.82 0.12 1.0 ]
+			[ temporalmode relative ]
+			[ extend 0 ]
+			[ width auto ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 0 ]
+			[ access readandwrite ]
+		]
+		[ 10
+			[ name vibrato ]
+			[ type function ]
+			[ key w ]
+			[ range 0.0 127.0 ]
+			[ slope 0.0 ]
+			[ representation ]
+			[ grid ]
+			[ ysnap ]
+			[ domain 0.0 1.0 ]
+			[ domainslope 0.0 ]
+			[ color 0.04776 0.295505 0.869231 1.0 ]
+			[ temporalmode milliseconds ]
+			[ extend 0 ]
+			[ width auto ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 0 ]
+			[ access readandwrite ]
+		]
+		[ 11
+			[ name expression ]
+			[ type function ]
+			[ key x ]
+			[ range 0.0 127.0 ]
+			[ slope 0.0 ]
+			[ representation ]
+			[ grid ]
+			[ ysnap 0.0 ]
+			[ domain 0.0 1.0 ]
+			[ domainslope 0.0 ]
+			[ color 0.407692 0.156805 0.156805 1.0 ]
+			[ temporalmode milliseconds ]
+			[ extend 0 ]
+			[ width auto ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 12
+			[ name automation4 ]
+			[ type function ]
+			[ key 0 ]
+			[ range 0.0 127.0 ]
+			[ slope 0.0 ]
+			[ representation ]
+			[ grid ]
+			[ ysnap ]
+			[ domain 0.0 1.0 ]
+			[ domainslope 0.0 ]
+			[ color 0.04776 0.295505 0.869231 1.0 ]
+			[ temporalmode milliseconds ]
+			[ extend 0 ]
+			[ width auto ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 13
+			[ name automation5 ]
+			[ type function ]
+			[ key 0 ]
+			[ range 0.0 127.0 ]
+			[ slope 0.0 ]
+			[ representation ]
+			[ grid ]
+			[ ysnap ]
+			[ domain 0.0 1.0 ]
+			[ domainslope 0.0 ]
+			[ color 0.04776 0.295505 0.869231 1.0 ]
+			[ temporalmode milliseconds ]
+			[ extend 0 ]
+			[ width auto ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 14
+			[ name automation6 ]
+			[ type function ]
+			[ key 0 ]
+			[ range 0.0 127.0 ]
+			[ slope 0.0 ]
+			[ representation ]
+			[ grid ]
+			[ ysnap ]
+			[ domain 0.0 1.0 ]
+			[ domainslope 0.0 ]
+			[ color 0.04776 0.295505 0.869231 1.0 ]
+			[ temporalmode milliseconds ]
+			[ extend 0 ]
+			[ width auto ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 15
+			[ name automation7 ]
+			[ type function ]
+			[ key 0 ]
+			[ range 0.0 127.0 ]
+			[ slope 0.0 ]
+			[ representation ]
+			[ grid ]
+			[ ysnap ]
+			[ domain 0.0 1.0 ]
+			[ domainslope 0.0 ]
+			[ color 0.04776 0.295505 0.869231 1.0 ]
+			[ temporalmode milliseconds ]
+			[ extend 0 ]
+			[ width auto ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 16
+			[ name automation8 ]
+			[ type function ]
+			[ key 0 ]
+			[ range 0.0 127.0 ]
+			[ slope 0.0 ]
+			[ representation ]
+			[ grid ]
+			[ ysnap ]
+			[ domain 0.0 1.0 ]
+			[ domainslope 0.0 ]
+			[ color 0.04776 0.295505 0.869231 1.0 ]
+			[ temporalmode milliseconds ]
+			[ extend 0 ]
+			[ width auto ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 17
+			[ name automation9 ]
+			[ type function ]
+			[ key 0 ]
+			[ range 0.0 127.0 ]
+			[ slope 0.0 ]
+			[ representation ]
+			[ grid ]
+			[ ysnap ]
+			[ domain 0.0 1.0 ]
+			[ domainslope 0.0 ]
+			[ color 0.04776 0.295505 0.869231 1.0 ]
+			[ temporalmode milliseconds ]
+			[ extend 0 ]
+			[ width auto ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 18
+			[ name automation10 ]
+			[ type function ]
+			[ key 0 ]
+			[ range 0.0 127.0 ]
+			[ slope 0.0 ]
+			[ representation ]
+			[ grid ]
+			[ ysnap ]
+			[ domain 0.0 1.0 ]
+			[ domainslope 0.0 ]
+			[ color 0.04776 0.295505 0.869231 1.0 ]
+			[ temporalmode milliseconds ]
+			[ extend 0 ]
+			[ width auto ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 19
+			[ name "slot 19" ]
+			[ type none ]
+			[ key 0 ]
+			[ color 0.04776 0.295505 0.869231 1.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 20
+			[ name dynamics ]
+			[ type dynamics ]
+			[ key d ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 70.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 0 ]
+			[ access readandwrite ]
+		]
+		[ 21
+			[ name lyrics ]
+			[ type text ]
+			[ key l ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 0 ]
+			[ access readandwrite ]
+		]
+		[ 22
+			[ name articulations ]
+			[ type articulations ]
+			[ key a ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 110.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 23
+			[ name notehead ]
+			[ type notehead ]
+			[ key h ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 110.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 24
+			[ name velocities ]
+			[ type int ]
+			[ key 0 ]
+			[ range 0.0 127.0 ]
+			[ slope 0.0 ]
+			[ representation ]
+			[ color 0.836264 0.587301 0.034461 1.0 ]
+			[ default 0.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 25
+			[ name "slot 25" ]
+			[ type none ]
+			[ key 0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 26
+			[ name "slot 26" ]
+			[ type none ]
+			[ key 0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 27
+			[ name "slot 27" ]
+			[ type none ]
+			[ key 0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 28
+			[ name amplitude ]
+			[ type function ]
+			[ key u ]
+			[ range 0.0 1.0 ]
+			[ slope 0.0 ]
+			[ representation ]
+			[ grid ]
+			[ ysnap 0.0 ]
+			[ domain 0.0 1.0 ]
+			[ domainslope 0.0 ]
+			[ temporalmode relative ]
+			[ extend 0 ]
+			[ width auto ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 29
+			[ name "fixed cc" ]
+			[ type llll ]
+			[ key y ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 30
+			[ name "iac port & ch" ]
+			[ type llll ]
+			[ key @ ]
+			[ color 0.0532 0.071039 0.88022 1.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+	]
+	[ commands
+		[ 1
+			[ name command ]
+			[ note applyvelocity ]
+			[ chord chord ]
+			[ rest rest ]
+			[ marker marker ]
+			[ start none ]
+			[ end none ]
+			[ key i ]
+		]
+		[ 2
+			[ name command ]
+			[ note note ]
+			[ chord chord ]
+			[ rest rest ]
+			[ marker marker ]
+			[ start none ]
+			[ end none ]
+			[ key 0 ]
+		]
+		[ 3
+			[ name command ]
+			[ note note ]
+			[ chord chord ]
+			[ rest rest ]
+			[ marker marker ]
+			[ start none ]
+			[ end none ]
+			[ key 0 ]
+		]
+		[ 4
+			[ name command ]
+			[ note note ]
+			[ chord chord ]
+			[ rest rest ]
+			[ marker marker ]
+			[ start none ]
+			[ end none ]
+			[ key 0 ]
+		]
+		[ 5
+			[ name command ]
+			[ note note ]
+			[ chord chord ]
+			[ rest rest ]
+			[ marker marker ]
+			[ start none ]
+			[ end none ]
+			[ key 0 ]
+		]
+	]
+	[ clefs FG ]
+	[ keys CM ]
+	[ voicenames
+		[ ]
+	]
+	[ voicespacing 17.0 17.0 ]
+	[ hidevoices 0 ]
+	[ markers ]
+	[ stafflines 5 ]
+	[ midichannels 1 ]
+	[ notationstyles et ]
+	[ articulationinfo ]
+	[ noteheadinfo ]
+	[ numparts 1 ]
+	[ loop
+		[ 1 1 0 ]
+		[ 1 1 43/160 ]
+	]
+	[
+		[
+			[
+				[ 2 4 ]
+				[
+					[ 1/4 64.93 ]
+					[ 1/4 60 1/4 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 3200.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 3850.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4675.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5225.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6000.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6275.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[
+					[ leveltype 2 ]
+					[ 1/32
+						[ 3200.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 3375.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 3850.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 3950.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 4675.0 100 0
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 4725.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 5275.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6000.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6275.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6300.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6750.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6750.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+					0 ]
+					[ 1/32
+						[ 3200.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 3375.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 3850.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 3950.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 4725.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 5275.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6000.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6275.0 100 0
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6300.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6750.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6750.0 100 0
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+					0 ]
+				]
+				[ 1/16
+					[ 3200.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 3375.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 3850.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 3950.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4725.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5275.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6000.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+				0 ]
+				[ 1/32
+					[ 3375.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 3950.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4725.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5275.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6000.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+				0 ]
+				[ 3/32
+					[ 3375.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4725.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5275.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6000.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 2 4 ]
+				[ ]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 3/32
+					[ 3500.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4050.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4725.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4775.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5275.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6025.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+				0 ]
+				[ 1/32
+					[ 3500.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4050.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4775.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6025.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+				0 ]
+				[ 1/16
+					[ 4775.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5300.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+				0 ]
+				[
+					[ leveltype 2 ]
+					[ 1/32
+						[ 4775.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6300.0 100 0
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6300.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6750.0 100 0
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+					0 ]
+					[ 1/32
+						[ 4775.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6300.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+					0 ]
+				]
+			]
+			[
+				[ leveltype 8 ]
+				[
+					[ leveltype 32 ]
+				g
+					[ 1/8
+						[ 3650.0 100 0
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 4150.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 4775.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 4850.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 5325.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6050.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6300.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6300.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6750.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+					0 ]
+				]
+				[ 1/32
+					[ 4150.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4775.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4850.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5325.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6050.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6300.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+				0 ]
+				[ 1/8
+					[ 4150.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4775.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4850.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5325.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6050.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+				0 ]
+				[ 3/32
+					[ 4150.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4850.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5325.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6050.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 2 4 ]
+				[
+					[ 1/4 60.01 1/4 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/32
+					[ 3750.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4150.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4225.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4850.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4875.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5325.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5375.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6050.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6050.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+				0 ]
+				[ 1/16
+					[ 4150.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4225.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4850.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4875.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5325.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5375.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6050.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6050.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+				0 ]
+				[ 1/32
+					[ 4150.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4225.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4850.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4875.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5325.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5375.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6050.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+				0 ]
+				[ 3/32
+					[ 4225.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4875.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5375.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6050.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6300.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+				0 ]
+				[ 1/32
+					[ 4225.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4875.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5375.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6050.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/16
+					[ 3875.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4875.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4925.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5400.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6050.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6075.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6325.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+				0 ]
+				[ 1/16
+					[ 3875.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4300.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4925.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5400.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6050.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6075.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6300.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6325.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+				0 ]
+				[
+					[ leveltype 2 ]
+					[ 1/32
+						[ 3875.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 4300.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 4925.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 5400.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6050.0 100 0
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6325.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6750.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6750.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+					0 ]
+					[ 1/32
+						[ 3875.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 4300.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 4925.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 5400.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6325.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6750.0 100 0
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6750.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+					0 ]
+					[ 1/32
+						[ 3875.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 4300.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 4925.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 5400.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6325.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6750.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+					0 ]
+					[ 1/32
+						[ 3875.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 3975.0 100 0
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 4300.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 4375.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 4925.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 4975.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 5400.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 5425.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6075.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6325.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6325.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6750.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6750.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+					0 ]
+				]
+			]
+		0 ]
+		[
+			[
+				[ 2 4 ]
+				[
+					[ 1/4 70.01 ]
+					[ 1/4 68.48 1/4 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 3/32
+					[ 3875.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4300.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4375.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4925.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4975.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5400.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5425.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6075.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6325.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6325.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+				0 ]
+				[ 1/16
+					[ 3875.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4375.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4925.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 4975.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5400.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5425.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6075.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6325.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6325.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+				0 ]
+				[
+					[ leveltype 2 ]
+					[ 1/32
+						[ 3875.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 4375.0 100 0
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 4925.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 4975.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 5425.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6075.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6325.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6325.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6750.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6750.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+					0 ]
+					[ 1/32
+						[ 3875.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 4925.0 100 0
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 4975.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 5425.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6075.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6325.0 100 0
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6325.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6750.0 100 0
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6750.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+					0 ]
+					[ 1/32
+						[ 3875.0 100 0
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 4975.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 5425.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6075.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6325.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+						[ 6750.0 100 1
+							[ slots
+								[ 24 100 ]
+							]
+						0 ]
+					0 ]
+				]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/16
+					[ 4975.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 5425.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6075.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6325.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6750.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+				0 ]
+				[ 1/32
+					[ 4975.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6075.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6325.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+				0 ]
+				[ 3/32
+					[ 4975.0 100 1
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+					[ 6325.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+				0 ]
+				[ 1/16
+					[ 4975.0 100 0
+						[ slots
+							[ 24 100 ]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 2 4 ]
+				[
+					[ 1/4 69.25 ]
+				]
+			]
+			[ -1/2 0 ]
+		0 ]
+	0 ]

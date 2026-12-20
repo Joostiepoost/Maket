@@ -1,0 +1,6416 @@
+score
+	[ slotinfo
+		[ 1
+			[ name Timbre ]
+			[ type text ]
+			[ key t ]
+			[ color 0.0 0.71824 0.957143 1.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 0 ]
+			[ access readandwrite ]
+		]
+		[ 2
+			[ name Modulation ]
+			[ type function ]
+			[ key m ]
+			[ range 0.0 127.0 ]
+			[ slope 0.0 ]
+			[ representation ]
+			[ grid ]
+			[ ysnap 1.0 ]
+			[ domain 0.0 1.0 ]
+			[ domainslope 0.0 ]
+			[ color 1.0 0.0 0.0 1.0 ]
+			[ temporalmode milliseconds ]
+			[ extend 0 ]
+			[ width auto ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 0 ]
+			[ access readandwrite ]
+		]
+		[ 3
+			[ name `gain\ (dB) ]
+			[ type function ]
+			[ key p ]
+			[ range -20.0 20.0 ]
+			[ slope 0.0 ]
+			[ representation dB ]
+			[ grid ]
+			[ ysnap 0.0 ]
+			[ domain 0.0 0.0 ]
+			[ domainslope 0.0 ]
+			[ color 0.04776 0.295505 0.869231 1.0 ]
+			[ temporalmode milliseconds ]
+			[ extend 0 ]
+			[ width auto ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 4
+			[ name "slot floatlist" ]
+			[ type floatlist ]
+			[ key 0 ]
+			[ range 0.0 1.0 ]
+			[ slope 0.0 ]
+			[ representation ]
+			[ color 0.036391 0.946154 0.946154 1.0 ]
+			[ default 0.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 5
+			[ name "slot int" ]
+			[ type int ]
+			[ key 0 ]
+			[ range 0.0 127.0 ]
+			[ slope 0.0 ]
+			[ representation ]
+			[ color 0.04776 0.295505 0.869231 1.0 ]
+			[ default 64.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 6
+			[ name "slot float" ]
+			[ type float ]
+			[ key 0 ]
+			[ range 0.0 1.0 ]
+			[ slope 0.0 ]
+			[ representation ]
+			[ color 0.673113 0.736856 0.935164 1.0 ]
+			[ default 0.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 7
+			[ name "slot text" ]
+			[ type text ]
+			[ key 0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 0 ]
+			[ access readandwrite ]
+		]
+		[ 8
+			[ name "slot filelist" ]
+			[ type filelist ]
+			[ key s ]
+			[ color 0.514622 0.234852 0.694401 1.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 150.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 9
+			[ name "slot spat" ]
+			[ type spat ]
+			[ key 0 ]
+			[ range 0.0 10.0 ]
+			[ slope 0.0 ]
+			[ representation ]
+			[ temporalmode relative ]
+			[ extend 0 ]
+			[ width auto ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 0 ]
+			[ access readandwrite ]
+		]
+		[ 10
+			[ name "slot llll" ]
+			[ type llll ]
+			[ key 0 ]
+			[ color 0.04776 0.295505 0.869231 1.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 0 ]
+			[ access readandwrite ]
+		]
+		[ 11
+			[ name "slot 11" ]
+			[ type none ]
+			[ key 0 ]
+			[ color 0.407692 0.156805 0.156805 1.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 12
+			[ name "slot 12" ]
+			[ type none ]
+			[ key 0 ]
+			[ color 0.04776 0.295505 0.869231 1.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 13
+			[ name "slot 13" ]
+			[ type none ]
+			[ key 0 ]
+			[ color 0.04776 0.295505 0.869231 1.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 14
+			[ name "slot 14" ]
+			[ type none ]
+			[ key 0 ]
+			[ color 0.04776 0.295505 0.869231 1.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 15
+			[ name "slot 15" ]
+			[ type none ]
+			[ key 0 ]
+			[ color 0.04776 0.295505 0.869231 1.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 16
+			[ name "slot 16" ]
+			[ type none ]
+			[ key 0 ]
+			[ color 0.04776 0.295505 0.869231 1.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 17
+			[ name "slot 17" ]
+			[ type none ]
+			[ key 0 ]
+			[ color 0.04776 0.295505 0.869231 1.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 18
+			[ name "slot 18" ]
+			[ type none ]
+			[ key 0 ]
+			[ color 0.04776 0.295505 0.869231 1.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 19
+			[ name "slot 19" ]
+			[ type none ]
+			[ key 0 ]
+			[ color 0.04776 0.295505 0.869231 1.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 20
+			[ name dynamics ]
+			[ type dynamics ]
+			[ key d ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 70.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 0 ]
+			[ access readandwrite ]
+		]
+		[ 21
+			[ name lyrics ]
+			[ type text ]
+			[ key l ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 0 ]
+			[ access readandwrite ]
+		]
+		[ 22
+			[ name articulations ]
+			[ type articulations ]
+			[ key a ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 110.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 23
+			[ name notehead ]
+			[ type notehead ]
+			[ key h ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 110.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 24
+			[ name "slot 24" ]
+			[ type none ]
+			[ key 0 ]
+			[ color 0.836264 0.587301 0.034461 1.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 25
+			[ name "slot 25" ]
+			[ type none ]
+			[ key 0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 26
+			[ name "slot 26" ]
+			[ type none ]
+			[ key 0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 27
+			[ name "slot 27" ]
+			[ type none ]
+			[ key 0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 28
+			[ name "slot 28" ]
+			[ type none ]
+			[ key 0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 29
+			[ name "slot 29" ]
+			[ type none ]
+			[ key 0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+		[ 30
+			[ name "slot 30" ]
+			[ type none ]
+			[ key 0 ]
+			[ color 0.0532 0.071039 0.88022 1.0 ]
+			[ temporalmode none ]
+			[ extend 0 ]
+			[ width 100.0 ]
+			[ height auto ]
+			[ singleslotfortiednotes 1 ]
+			[ copywhensplit 1 ]
+			[ access readandwrite ]
+		]
+	]
+	[ commands
+		[ 1
+			[ name command ]
+			[ note note ]
+			[ chord chord ]
+			[ rest rest ]
+			[ marker marker ]
+			[ start none ]
+			[ end none ]
+			[ key 0 ]
+		]
+		[ 2
+			[ name command ]
+			[ note note ]
+			[ chord chord ]
+			[ rest rest ]
+			[ marker marker ]
+			[ start none ]
+			[ end none ]
+			[ key 0 ]
+		]
+		[ 3
+			[ name command ]
+			[ note note ]
+			[ chord chord ]
+			[ rest rest ]
+			[ marker marker ]
+			[ start none ]
+			[ end none ]
+			[ key 0 ]
+		]
+		[ 4
+			[ name command ]
+			[ note note ]
+			[ chord chord ]
+			[ rest rest ]
+			[ marker marker ]
+			[ start none ]
+			[ end none ]
+			[ key 0 ]
+		]
+		[ 5
+			[ name command ]
+			[ note note ]
+			[ chord chord ]
+			[ rest rest ]
+			[ marker marker ]
+			[ start none ]
+			[ end none ]
+			[ key 0 ]
+		]
+	]
+	[ clefs `G8vb `G8vb F G ]
+	[ keys CM CM CM CM ]
+	[ voicenames Vlc Fl Cl Vla ]
+	[ voicespacing 17.0 54.0 53.0 70.0 17.0 ]
+	[ hidevoices 0 0 0 0 ]
+	[ markers
+		[ 943.024259
+			[ START STROFE1 ]
+		none ]
+		[ 7186.408747 "D'aarde is niet uit haar " none ]
+		[ 10337.721515
+			[ marker 17 ]
+		none ]
+		[ 11562.389125 "baan getreden" none ]
+		[ 15504.859623
+			[ toen uw hartje ]
+		none ]
+		[ 19348.169933
+			[ stil bleef staan ]
+		none ]
+		[ 23966.605168
+			[ De sterren zijn niet ]
+		none ]
+		[ 27286.058231
+			[ uitgegaan... en't ]
+		none ]
+		[ 32085.539218
+			[ ]
+		none ]
+		[ 32094.297656
+			[ huis.. is over- ]
+		none ]
+		[ 35407.0514
+			[ -eind gebleven ]
+		none ]
+		[ 40435.033223
+			[ EIND STROFE1 ]
+		none ]
+		[ 46494.584357
+			[ START STROFE 2 ]
+		none ]
+		[ 180022.832073
+			[ marker 3 ]
+		none ]
+	]
+	[ stafflines 5 5 5 5 ]
+	[ midichannels 1 1 1 1 ]
+	[ notationstyles et et et et ]
+	[ articulationinfo ]
+	[ noteheadinfo ]
+	[ numparts 1 1 1 1 ]
+	[ loop
+		[ 1 1 0 ]
+		[ 1 1 21/100 ]
+	]
+	[
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 49.9 ]
+				]
+			]
+			[ -3/4 0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[ ]
+			]
+			[ -3/4 0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 41.22 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -3/16 0 ]
+				[ 1/16
+					[ 6690.0 1 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 50.0 0.0 ]
+						]
+						[ slots
+							[ 1 "sul tasto" ]
+							[ 2
+								[ 0.0 0.0 0.0 ]
+								[ 500.0 16.846475 0.0 ]
+							]
+							[ 3
+								[ 0.0 5.777778 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 6690.0 1 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 50.0 0.0 ]
+						]
+						[ slots
+							[ 3
+								[ 0.0 5.777778 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 45.08 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 6690.0 1 0
+					[ breakpoints
+						[ 0.0 0.0 0.0 ]
+						[ 1.0 50.0 0.0 ]
+					]
+					[ slots
+						[ 3
+							[ 0.0 5.777778 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 6740.0 15 1
+						[ slots
+							[ 2
+								[ 0.0 16.933333 0.0 ]
+								[ 500.0 36.688889 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 45.19 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 6740.0 15 1 0 ]
+			0 ]
+			[
+				[ leveltype 8 ]
+				[ 1/16
+					[ 6740.0 15 0 0 ]
+				0 ]
+				[ 3/16
+					[ 6768.0 36 1
+						[ slots
+							[ 2
+								[ 1.89794 33.866667 0.0 ]
+								[ 500.0 50.8 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 25.5 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 6768.0 36 1 0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[
+					[ leveltype 18 ]
+					[ 1/24
+						[ 6768.0 36 0
+							[ slots
+								[ 2
+									[ 1.89794 33.866667 0.0 ]
+									[ 500.0 50.8 0.0 ]
+								]
+							]
+						0 ]
+						[ 6786.0 51 1
+							[ breakpoints
+								[ 0.0 0.0 0.0 ]
+								[ 1.0 16.0 0.0 ]
+							]
+							[ slots
+								[ 2
+									[ 34.106086 67.733333 0.0 ]
+									[ 500.0 28.222222 0.0 ]
+									[ 500.0 11.288889 0.0 ]
+									[ 500.0 5.644444 0.0 ]
+									[ 500.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+					[ 1/12
+						[ 6786.0 51 1
+							[ slots
+								[ 2
+									[ 34.106086 67.733333 0.0 ]
+									[ 500.0 28.222222 0.0 ]
+									[ 500.0 11.288889 0.0 ]
+									[ 500.0 5.644444 0.0 ]
+									[ 500.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+				]
+				[ 1/8
+					[ 6786.0 51 1 0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 6786.0 51 1 0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 54.17 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/16
+					[ 6786.0 51 0
+						[ slots
+							[ 2
+								[ 34.106086 67.733333 0.0 ]
+								[ 500.0 28.222222 0.0 ]
+								[ 500.0 11.288889 0.0 ]
+								[ 500.0 5.644444 0.0 ]
+								[ 500.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+					[ 6802.0 1 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 50.0 0.0 ]
+						]
+						[ slots
+							[ 1 ordinario ]
+							[ 2
+								[ 0.0 0.0 0.0 ]
+								[ 500.0 11.82846 0.0 ]
+							]
+							[ 3
+								[ 0.0 5.777778 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ 3/16
+					[ 6802.0 1 1
+						[ slots
+							[ 1 ordinario ]
+							[ 2
+								[ 0.0 0.0 0.0 ]
+								[ 500.0 11.82846 0.0 ]
+							]
+							[ 3
+								[ 0.0 5.777778 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[ 1/2
+				[ 6802.0 1 0
+					[ slots
+						[ 3
+							[ 0.0 5.777778 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 22.16 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 6840.0 15 1
+						[ slots
+							[ 2
+								[ 0.0 16.933333 0.0 ]
+								[ 500.0 37.037746 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 24 ]
+				[ 1/12
+					[ 6840.0 15 0 0 ]
+				0 ]
+				[ 1/6
+					[ 6886.0 36 1
+						[ slots
+							[ 2
+								[ 0.0 39.511111 0.0 ]
+								[ 500.0 45.155556 0.0 ]
+								[ 500.0 73.377778 0.0 ]
+								[ 500.0 98.777778 0.0 ]
+								[ 500.0 127.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 6886.0 36 0 0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 22.52 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 6900.0 100 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 16.0 0.0 ]
+						]
+						[ slots
+							[ 1 "sul ponticello" ]
+							[ 2
+								[ 0.0 112.888889 0.0 ]
+								[ 500.0 93.133333 0.0 ]
+								[ 500.0 62.088889 0.0 ]
+								[ 500.0 33.866667 0.0 ]
+								[ 500.0 14.111111 0.0 ]
+								[ 500.0 0.0 0.0 ]
+								[ 500.0 0.0 0.0 ]
+							]
+							[ 3
+								[ 14.553494 5.777778 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 24 ]
+				[ 1/6
+					[ 6900.0 100 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 16.0 0.0 ]
+						]
+						[ slots
+							[ 3
+								[ 14.553494 5.777778 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[
+					[ leveltype 2 ]
+					[ 1/24
+						[ 6900.0 100 0
+							[ slots
+								[ 1 "sul ponticello" ]
+								[ 2
+									[ 0.0 112.888889 0.0 ]
+									[ 500.0 93.133333 0.0 ]
+									[ 500.0 62.088889 0.0 ]
+									[ 500.0 33.866667 0.0 ]
+									[ 500.0 14.111111 0.0 ]
+									[ 500.0 0.0 0.0 ]
+									[ 500.0 0.0 0.0 ]
+								]
+								[ 3
+									[ 14.553494 5.777778 0.0 ]
+								]
+							]
+						0 ]
+						[ 6902.0 84 1
+							[ slots
+								[ 1 "flautando.sul ponticello" ]
+								[ 2
+									[ 17.946586 81.844444 0.0 ]
+									[ 500.0 33.584444 0.0 ]
+									[ 500.0 23.123989 0.0 ]
+								]
+								[ 3
+									[ 62.006466 5.777778 0.0 ]
+									[ 500.0 0.444444 0.0 ]
+									[ 500.0 -11.111111 0.0 ]
+									[ 500.0 -17.333333 0.0 ]
+									[ 500.0 -19.080452 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+					[ 1/24
+						[ 6902.0 84 1
+							[ slots
+								[ 1 "flautando.sul ponticello" ]
+								[ 2
+									[ 17.946586 81.844444 0.0 ]
+									[ 500.0 33.584444 0.0 ]
+									[ 500.0 23.123989 0.0 ]
+								]
+								[ 3
+									[ 62.006466 5.777778 0.0 ]
+									[ 500.0 0.444444 0.0 ]
+									[ 500.0 -11.111111 0.0 ]
+									[ 500.0 -17.333333 0.0 ]
+									[ 500.0 -19.080452 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+				]
+			]
+			[
+				[ leveltype 8 ]
+				[ 3/16
+					[ 6902.0 84 0
+						[ slots
+							[ 3
+								[ 62.006466 5.777778 0.0 ]
+								[ 500.0 0.444444 0.0 ]
+								[ 500.0 -11.111111 0.0 ]
+								[ 500.0 -17.333333 0.0 ]
+								[ 500.0 -19.080452 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ -1/16 0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 22.92 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -1/16 0 ]
+				[ 3/16
+					[ 6950.0 46 1
+						[ slots
+							[ 1 ordinario ]
+							[ 2
+								[ 0.0 0.0 0.0 ]
+								[ 500.0 22.577778 0.0 ]
+								[ 500.0 50.8 0.0 ]
+								[ 500.0 64.911111 0.0 ]
+							]
+							[ 3
+								[ 0.0 5.777778 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 6950.0 46 0
+						[ slots
+							[ 3
+								[ 0.0 5.777778 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 58.29 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 6650.0 74 1
+					[ slots
+						[ 2
+							[ 0.0 79.022222 0.0 ]
+							[ 500.0 53.622222 0.0 ]
+							[ 500.0 33.866667 0.0 ]
+							[ 500.0 22.577778 0.0 ]
+							[ 500.0 22.577778 0.0 ]
+							[ 500.0 39.511111 0.0 ]
+							[ 500.0 61.033865 0.0 ]
+						]
+						[ 3
+							[ 0.0 5.777778 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 60.64 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 6650.0 74 0
+					[ slots
+						[ 3
+							[ 0.0 5.777778 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 37.29 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 5850.0 74 0
+					[ slots
+						[ 2
+							[ 1.986609 45.155556 0.0 ]
+							[ 500.0 19.755556 0.0 ]
+							[ 500.0 8.466667 0.0 ]
+							[ 500.0 8.466667 0.0 ]
+							[ 500.0 19.755556 0.0 ]
+							[ 500.0 0.0 0.0 ]
+						]
+						[ 3
+							[ 0.0 5.777778 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 65.48 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 3625.0 70 1
+					[ slots
+						[ 1 "tremolo.sul ponticello" ]
+						[ 2
+							[ 0.0 87.488889 0.0 ]
+							[ 368.084722 22.577778 0.0 ]
+							[ 500.0 14.111111 0.0 ]
+							[ 500.0 11.288889 0.0 ]
+							[ 500.0 2.822222 0.0 ]
+							[ 500.0 0.0 0.0 ]
+						]
+						[ 3
+							[ 0.0 5.777778 0.0 ]
+							[ 500.0 3.111111 0.0 ]
+							[ 500.0 -1.333333 0.0 ]
+							[ 500.0 -7.555556 0.0 ]
+							[ 500.0 -12.0 0.0 ]
+							[ 500.0 -20.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 67.78 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 3625.0 70 1
+					[ slots
+						[ 3
+							[ 0.0 5.777778 0.0 ]
+							[ 500.0 3.111111 0.0 ]
+							[ 500.0 -1.333333 0.0 ]
+							[ 500.0 -7.555556 0.0 ]
+							[ 500.0 -12.0 0.0 ]
+							[ 500.0 -20.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 54.74 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 3625.0 70 1
+					[ slots
+						[ 3
+							[ 0.0 5.777778 0.0 ]
+							[ 500.0 3.111111 0.0 ]
+							[ 500.0 -1.333333 0.0 ]
+							[ 500.0 -7.555556 0.0 ]
+							[ 500.0 -12.0 0.0 ]
+							[ 500.0 -20.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+			[
+				[ leveltype 8 ]
+				[ 1/16
+					[ 3625.0 70 0
+						[ slots
+							[ 3
+								[ 0.0 5.777778 0.0 ]
+								[ 500.0 3.111111 0.0 ]
+								[ 500.0 -1.333333 0.0 ]
+								[ 500.0 -7.555556 0.0 ]
+								[ 500.0 -12.0 0.0 ]
+								[ 500.0 -20.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ -3/16 0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 49.53 ]
+				]
+			]
+			[ -3/4 0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 37.2 ]
+				]
+			]
+			[ -3/4 0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 33.22 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 282 ]
+				[ tupletinfo 2/3 1/16 1 2 ]
+				[ 1/24
+					[ 4575.0 7 0
+						[ slots
+							[ 1 pizz ]
+							[ 3
+								[ 3.397812 5.777778 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ 1/12
+					[ 5350.0 42 0 0 ]
+				0 ]
+				[ 1/24
+					[ 6000.0 53 0
+						[ slots
+							[ 1 pizz.natharm ]
+						]
+					0 ]
+				0 ]
+				[ 1/12
+					[ 6700.0 49 0 0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 3/32
+					[ 6700.0 28 0 0 ]
+				0 ]
+				[ 1/16
+					[ 6000.0 22 0 0 ]
+				0 ]
+				[ -1/32 0 ]
+				[ 1/16
+					[ 5350.0 9 1
+						[ slots
+							[ 1 pizz ]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 282 ]
+				[ tupletinfo 2/3 1/16 1 2 ]
+				[
+					[ leveltype 2 ]
+					[ 1/24
+						[ 5350.0 9 0 0 ]
+					0 ]
+					[ 1/6
+						[ 4575.0 7 0
+							[ slots
+								[ 2
+									[ 24.714085 14.111111 0.0 ]
+									[ 500.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+				]
+				[ -1/24 0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 42.58 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ -1/2 0 ]
+			[
+				[ leveltype 8 ]
+				[ -3/16 0 ]
+				[ 1/16
+					[ 5500.0 7 1
+						[ slots
+							[ 1 pizz ]
+							[ 3
+								[ 3.397812 5.777778 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 33.17 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 282 ]
+				[ tupletinfo 2/3 1/16 1 2 ]
+				[ 1/24
+					[ 5500.0 7 0
+						[ slots
+							[ 3
+								[ 3.397812 5.777778 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ 1/12
+					[ 6275.0 42 0 0 ]
+				0 ]
+				[ 1/24
+					[ 6900.0 53 0
+						[ slots
+							[ 1 pizz.natharm ]
+						]
+					0 ]
+				0 ]
+				[ 1/12
+					[ 7625.0 49 0 0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 3/32
+					[ 7625.0 28 0 0 ]
+				0 ]
+				[ 1/16
+					[ 6900.0 22 0 0 ]
+				0 ]
+				[ 3/32
+					[ 6275.0 9 0
+						[ slots
+							[ 1 pizz ]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 24 ]
+				[ 1/6
+					[ 5500.0 7 1
+						[ slots
+							[ 2
+								[ 24.714085 14.111111 0.0 ]
+								[ 500.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ 1/24
+					[ 5500.0 7 0 0 ]
+				0 ]
+				[ -1/24 0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 30.28 ]
+				]
+			]
+			[ -3/4 0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 38.35 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 282 ]
+				[ tupletinfo 2/3 1/16 1 2 ]
+				[ 1/24
+					[ 4875.0 7 0
+						[ slots
+							[ 1 pizz ]
+							[ 3
+								[ 3.397812 5.777778 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ 1/12
+					[ 5675.0 42 0 0 ]
+				0 ]
+				[ 1/12
+					[ 6300.0 53 0 0 ]
+				0 ]
+				[ 1/24
+					[ 7150.0 49 1 0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/32
+					[ 7150.0 49 0 0 ]
+				0 ]
+				[ 3/32
+					[ 7150.0 28 1 0 ]
+				0 ]
+				[ 1/32
+					[ 6300.0 22 1 0 ]
+					[ 7150.0 28 0 0 ]
+				0 ]
+				[ 1/16
+					[ 6300.0 22 0 0 ]
+				0 ]
+				[ 1/32
+					[ 5675.0 9 1 0 ]
+				0 ]
+			]
+			[
+				[ leveltype 24 ]
+				[ 1/12
+					[ 5675.0 9 0 0 ]
+				0 ]
+				[ 1/6
+					[ 4875.0 7 1
+						[ slots
+							[ 2
+								[ 24.714085 14.111111 0.0 ]
+								[ 500.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 32.34 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/16
+					[ 4875.0 7 0 0 ]
+				0 ]
+				[ -3/16 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 7275.0 1 1
+						[ slots
+							[ 1 ordinario ]
+							[ 2
+								[ 0.0 0.0 0.0 ]
+								[ 500.0 0.0 0.0 ]
+								[ 500.0 56.444444 0.0 ]
+							]
+							[ 3
+								[ 0.0 5.777778 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 18.52 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 7275.0 1 1
+					[ slots
+						[ 3
+							[ 0.0 5.777778 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+			[
+				[ leveltype 24 ]
+				[ 1/6
+					[ 7275.0 1 0
+						[ slots
+							[ 3
+								[ 0.0 5.777778 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ 1/12
+					[ 7275.0 1 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 0.834274 0.0 0.0 ]
+							[ 1.0 25.0 0.0 ]
+						]
+						[ slots
+							[ 1 "sul tasto" ]
+							[ 2
+								[ 0.0 0.0 0.0 ]
+								[ 500.0 61.204971 0.0 ]
+							]
+							[ 3
+								[ 0.0 5.777778 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 25.14 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 7275.0 1 1
+					[ breakpoints
+						[ 0.0 0.0 0.0 ]
+						[ 0.834274 0.0 0.0 ]
+						[ 1.0 25.0 0.0 ]
+					]
+					[ slots
+						[ 3
+							[ 0.0 5.777778 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 27.7 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 7275.0 1 0
+					[ breakpoints
+						[ 0.0 0.0 0.0 ]
+						[ 0.834274 0.0 0.0 ]
+						[ 1.0 25.0 0.0 ]
+					]
+					[ slots
+						[ 3
+							[ 0.0 5.777778 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 7300.0 59 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 0.667159 0.0 0.0 ]
+							[ 1.0 75.0 0.0 ]
+						]
+						[ slots
+							[ 1 "sul tasto" ]
+							[ 2
+								[ 0.0 59.266667 0.0 ]
+								[ 500.0 79.022222 0.0 ]
+							]
+							[ 3
+								[ 0.0 5.777778 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 36.04 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 7300.0 59 1
+					[ breakpoints
+						[ 0.0 0.0 0.0 ]
+						[ 0.667159 0.0 0.0 ]
+						[ 1.0 75.0 0.0 ]
+					]
+					[ slots
+						[ 3
+							[ 0.0 5.777778 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+			[
+				[ leveltype 8 ]
+				[ 3/16
+					[ 7300.0 59 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 0.667159 0.0 0.0 ]
+							[ 1.0 75.0 0.0 ]
+						]
+						[ slots
+							[ 3
+								[ 0.0 5.777778 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ 1/16
+					[ 7400.0 77 1
+						[ slots
+							[ 1 ordinario ]
+							[ 2
+								[ 0.0 76.2 0.0 ]
+								[ 500.0 25.4 0.0 ]
+								[ 500.0 8.466667 0.0 ]
+								[ 500.0 3.791823 0.0 ]
+							]
+							[ 3
+								[ 0.0 5.777778 0.0 ]
+								[ 500.0 -1.333333 0.0 ]
+								[ 500.0 -10.222222 0.0 ]
+								[ 500.0 -20.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 25.39 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 18 ]
+				[ 1/3
+					[ 7400.0 77 0
+						[ slots
+							[ 3
+								[ 0.0 5.777778 0.0 ]
+								[ 500.0 -1.333333 0.0 ]
+								[ 500.0 -10.222222 0.0 ]
+								[ 500.0 -20.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ -1/6 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -3/16 0 ]
+				[ 1/16
+					[ 5200.0 1 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 25.0 0.0 ]
+						]
+						[ slots
+							[ 1 "con sordino" ]
+							[ 2
+								[ 0.0 0.0 0.0 ]
+								[ 500.0 19.755556 0.0 ]
+							]
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 35.85 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 5200.0 1 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 25.0 0.0 ]
+						]
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/16
+					[ 5200.0 1 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 25.0 0.0 ]
+						]
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ 3/16
+					[ 5225.0 21 1
+						[ slots
+							[ 2
+								[ 0.0 22.577778 0.0 ]
+								[ 500.0 36.688889 0.0 ]
+								[ 500.0 64.911111 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 5225.0 21 1 0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 45.63 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 2 ]
+				[ 3/8
+					[ 5225.0 21 0 0 ]
+				0 ]
+				[ 1/8
+					[ 5300.0 100 1
+						[ slots
+							[ 2
+								[ 0.0 64.911111 0.0 ]
+								[ 500.0 11.288889 0.0 ]
+								[ 500.0 2.868636 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 5300.0 100 1 0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 35.62 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 5300.0 100 0 0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -3/16 0 ]
+				[ 1/16
+					[ 5350.0 110 1
+						[ slots
+							[ 1 "tremolo.sul ponticello" ]
+							[ 2
+								[ 0.0 107.244444 0.0 ]
+								[ 500.0 14.111111 0.0 ]
+								[ 500.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 41.77 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 2 ]
+				[ 3/8
+					[ 5350.0 110 0 0 ]
+				0 ]
+				[ -1/8 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 31.75 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ -1/2 0 ]
+			[
+				[ leveltype 8 ]
+				[ -3/16 0 ]
+				[ 1/16
+					[ 4250.0 1 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 25.0 0.0 ]
+						]
+						[ slots
+							[ 1 "con sordino" ]
+							[ 3
+								[ 0.0 -5.777778 0.0 ]
+								[ 500.0 -7.555556 0.0 ]
+								[ 500.0 -10.222222 0.0 ]
+								[ 500.0 -13.777778 0.0 ]
+								[ 500.0 -15.555556 0.0 ]
+								[ 500.0 -18.222222 0.0 ]
+								[ 500.0 -20.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 32.47 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 4250.0 1 1
+					[ breakpoints
+						[ 0.0 0.0 0.0 ]
+						[ 1.0 25.0 0.0 ]
+					]
+					[ slots
+						[ 3
+							[ 0.0 -5.777778 0.0 ]
+							[ 500.0 -7.555556 0.0 ]
+							[ 500.0 -10.222222 0.0 ]
+							[ 500.0 -13.777778 0.0 ]
+							[ 500.0 -15.555556 0.0 ]
+							[ 500.0 -18.222222 0.0 ]
+							[ 500.0 -20.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[ ]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 4250.0 1 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 25.0 0.0 ]
+						]
+						[ slots
+							[ 3
+								[ 0.0 -5.777778 0.0 ]
+								[ 500.0 -7.555556 0.0 ]
+								[ 500.0 -10.222222 0.0 ]
+								[ 500.0 -13.777778 0.0 ]
+								[ 500.0 -15.555556 0.0 ]
+								[ 500.0 -18.222222 0.0 ]
+								[ 500.0 -20.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 24 ]
+				[ 1/6
+					[ 4250.0 1 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 25.0 0.0 ]
+						]
+						[ slots
+							[ 3
+								[ 0.0 -5.777778 0.0 ]
+								[ 500.0 -7.555556 0.0 ]
+								[ 500.0 -10.222222 0.0 ]
+								[ 500.0 -13.777778 0.0 ]
+								[ 500.0 -15.555556 0.0 ]
+								[ 500.0 -18.222222 0.0 ]
+								[ 500.0 -20.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ -1/12 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+		0 ]
+	0 ]
+	[
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 49.9 ]
+				]
+			]
+			[ -3/4 0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[ ]
+			]
+			[ -3/4 0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 41.22 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -3/16 0 ]
+				[ 1/16
+					[ 6375.0 40 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 -100.0 0.0 ]
+						]
+						[ slots
+							[ 1 "flute.flutter-tongue.throat-R.with air noise" ]
+							[ 2
+								[ 4.160288 39.511111 0.0 ]
+								[ 500.0 28.222222 0.0 ]
+								[ 500.0 4.797778 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 6375.0 40 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 -100.0 0.0 ]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 45.08 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 6250.0 34 0
+					[ breakpoints
+						[ 0.0 0.0 0.0 ]
+						[ 1.0 -25.0 0.0 ]
+					]
+					[ slots
+						[ 1 "bass flute.bisbigliando" ]
+					]
+				0 ]
+			0 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 7375.0 1 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 -275.0 0.0 ]
+						]
+						[ slots
+							[ 1 "bass flute.flutter-tongue.tongue-R" ]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 45.19 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 6000.0 17 0
+					[ slots
+						[ 1 "bass flute.bisbigliando" ]
+					]
+				0 ]
+			0 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 7325.0 1 0
+						[ slots
+							[ 1 "bass flute.flutter-tongue.tongue-R" ]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 25.5 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/8
+					[ 6350.0 65 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 -225.0 0.0 ]
+						]
+					0 ]
+				0 ]
+				[ 1/8
+					[ 5450.0 117 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 -50.0 0.0 ]
+						]
+					0 ]
+				0 ]
+			]
+			[ 1/2
+				[ 4850.0 62 1
+					[ slots
+						[ 1 "bass flute.ordinario" ]
+						[ 2
+							[ 0.0 0.0 0.0 ]
+							[ 149.321448 73.377778 0.0 ]
+							[ 500.0 118.533333 0.0 ]
+							[ 500.0 121.355556 0.0 ]
+							[ 500.0 79.022222 0.0 ]
+							[ 500.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 54.17 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 3/16
+					[ 4850.0 62 0 0 ]
+				0 ]
+				[ -1/16 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 7750.0 10 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 -200.0 0.0 ]
+						]
+						[ slots
+							[ 1 "bass flute.bisbigliando" ]
+							[ 2
+								[ 0.0 0.0 0.0 ]
+								[ 239.271507 31.044444 0.0 ]
+								[ 500.0 53.622222 0.0 ]
+								[ 500.0 64.911111 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 22.16 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 3/16
+					[ 7500.0 56 0
+						[ slots
+							[ 2
+								[ 0.0 67.733333 0.0 ]
+								[ 495.577129 19.755556 0.0 ]
+								[ 500.0 2.822222 0.0 ]
+								[ 500.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ -1/16 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -3/16 0 ]
+				[ 1/16
+					[ 6275.0 1 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 0.766771 0.0 0.0 ]
+							[ 1.0 50.0 0.0 ]
+						]
+						[ slots
+							[ 1 "bass flute.flutter-tongue.tongue-R" ]
+							[ 2
+								[ 60.875985 0.0 0.0 ]
+								[ 500.0 36.688889 0.0 ]
+							]
+							[ 3
+								[ 0.0 -15.555556 0.0 ]
+								[ 500.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 6275.0 1 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 0.766771 0.0 0.0 ]
+							[ 1.0 50.0 0.0 ]
+						]
+						[ slots
+							[ 3
+								[ 0.0 -15.555556 0.0 ]
+								[ 500.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 22.52 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 24 ]
+				[ 1/12
+					[ 6275.0 1 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 0.766771 0.0 0.0 ]
+							[ 1.0 50.0 0.0 ]
+						]
+						[ slots
+							[ 3
+								[ 0.0 -15.555556 0.0 ]
+								[ 500.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ 1/6
+					[ 6250.0 79 1
+						[ slots
+							[ 1 "bass flute.bisbigliando" ]
+							[ 2
+								[ 9.998851 76.2 0.0 ]
+								[ 436.436251 42.333333 0.0 ]
+								[ 500.0 14.111111 0.0 ]
+								[ 500.0 0.0 0.0 ]
+							]
+							[ 3
+								[ 0.0 0.0 0.0 ]
+								[ 500.0 -10.222222 0.0 ]
+								[ 500.0 -16.444444 0.0 ]
+								[ 500.0 -18.45168 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 6250.0 79 1
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+								[ 500.0 -10.222222 0.0 ]
+								[ 500.0 -16.444444 0.0 ]
+								[ 500.0 -18.45168 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 24 ]
+				[ 1/6
+					[ 6250.0 79 1
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+								[ 500.0 -10.222222 0.0 ]
+								[ 500.0 -16.444444 0.0 ]
+								[ 500.0 -18.45168 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ 1/24
+					[ 6250.0 79 0
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+								[ 500.0 -10.222222 0.0 ]
+								[ 500.0 -16.444444 0.0 ]
+								[ 500.0 -18.45168 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ -1/24 0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 22.92 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 3600.0 1 1
+						[ slots
+							[ 1 "bass flute.multiphonic" ]
+							[ 2
+								[ 0.0 0.0 0.0 ]
+								[ 500.0 127.0 0.0 ]
+							]
+							[ 3
+								[ 0.0 -20.0 0.0 ]
+								[ 500.0 -11.111111 0.0 ]
+								[ 500.0 -3.111111 0.0 ]
+								[ 500.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 24 ]
+				[ 1/6
+					[ 3600.0 1 0
+						[ slots
+							[ 3
+								[ 0.0 -20.0 0.0 ]
+								[ 500.0 -11.111111 0.0 ]
+								[ 500.0 -3.111111 0.0 ]
+								[ 500.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ 1/12
+					[ 6850.0 127 1
+						[ slots
+							[ 1 "bass flute.flutter-tongue.tongue-R" ]
+							[ 2
+								[ 0.0 127.0 0.0 ]
+								[ 500.0 62.088889 0.0 ]
+								[ 500.0 33.866667 0.0 ]
+								[ 500.0 21.989621 0.0 ]
+							]
+							[ 3
+								[ 22.642816 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 6850.0 127 0
+						[ slots
+							[ 3
+								[ 22.642816 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 58.29 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 7125.0 30 1
+					[ slots
+						[ 1 "bass flute.ordinario" ]
+						[ 2
+							[ 0.0 31.044444 0.0 ]
+							[ 500.0 0.0 0.0 ]
+							[ 500.0 25.4 0.0 ]
+							[ 500.0 59.266667 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 60.64 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 7125.0 30 0 0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 37.29 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 8700.0 102 0
+					[ slots
+						[ 1 "bass flute.multiphonic" ]
+						[ 22 harm ]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 65.48 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[
+					[ leveltype 2 ]
+					[ 3/32
+						[ 5750.0 65 0
+							[ slots
+								[ 1 pizzicato.tongue ]
+							]
+						0 ]
+					0 ]
+					[ 1/8
+						[ 5750.0 88 0 0 ]
+					0 ]
+				]
+				[ -1/32 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 3/32
+					[ 5750.0 81 0 0 ]
+				0 ]
+				[ -3/32 0 ]
+				[ 1/16
+					[ 5750.0 92 1 0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[
+					[ leveltype 18 ]
+					[ 1/24
+						[ 5750.0 92 0 0 ]
+					0 ]
+					[ -1/12 0 ]
+				]
+				[ 1/8
+					[ 5750.0 87 1 0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 67.78 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/32
+					[ 5750.0 87 0 0 ]
+					[ 5750.0 94 1 0 ]
+				0 ]
+				[ 1/16
+					[ 5750.0 94 0 0 ]
+				0 ]
+				[ -3/32 0 ]
+				[ 1/16
+					[ 5750.0 127 1
+						[ slots
+							[ 1 pizzicato.tongue ]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 24 ]
+				[ 1/12
+					[ 5750.0 127 0 0 ]
+				0 ]
+				[ -1/12 0 ]
+				[ 1/12
+					[ 5750.0 75 1 0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/16
+					[ 5750.0 75 0 0 ]
+				0 ]
+				[ -1/32 0 ]
+				[ 1/16
+					[ 5750.0 103 0 0 ]
+				0 ]
+				[ -1/32 0 ]
+				[ 1/16
+					[ 5750.0 72 1 0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 54.74 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[
+					[ leveltype 2 ]
+					[ 1/32
+						[ 5750.0 72 0 0 ]
+					0 ]
+					[ -1/16 0 ]
+					[ 3/32
+						[ 5750.0 79 0 0 ]
+					0 ]
+				]
+				[ -1/16 0 ]
+			]
+			[
+				[ leveltype 282 ]
+				[ tupletinfo 2/3 1/16 1 2 ]
+				[ -1/12 0 ]
+				[ 1/8
+					[ 5750.0 51 0 0 ]
+				0 ]
+				[ -1/24 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -3/16 0 ]
+				[ 1/16
+					[ 5750.0 32 1 0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 49.53 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/16
+					[ 5750.0 32 0 0 ]
+				0 ]
+				[ -3/16 0 ]
+			]
+			[ -1/2 0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 37.2 ]
+				]
+			]
+			[ -3/4 0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 33.22 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+			[ 1/2
+				[ 6700.0 1 1
+					[ slots
+						[ 1 "bass flute.ordinario" ]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 42.58 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 6700.0 1 0 0 ]
+				0 ]
+			]
+			[ -1/2 0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 33.17 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+			[ 1/2
+				[ 7600.0 1 1
+					[ slots
+						[ 1 "bass flute.ordinario" ]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 30.28 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 7600.0 1 0 0 ]
+			0 ]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 38.35 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -1/16 0 ]
+				[ 3/16
+					[ 7650.0 69 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 0.855932 0.0 0.0 ]
+							[ 1.0 -250.0 0.0 ]
+						]
+						[ slots
+							[ 1 "bass flute.flutter-tongue.tongue-R" ]
+							[ 2
+								[ 0.0 67.733333 0.0 ]
+								[ 500.0 93.133333 0.0 ]
+								[ 500.0 19.755556 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 7650.0 69 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 0.855932 0.0 0.0 ]
+							[ 1.0 -250.0 0.0 ]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 32.34 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 7650.0 69 1
+					[ breakpoints
+						[ 0.0 0.0 0.0 ]
+						[ 0.855932 0.0 0.0 ]
+						[ 1.0 -250.0 0.0 ]
+					]
+				0 ]
+			0 ]
+			[
+				[ leveltype 8 ]
+				[ 3/16
+					[ 7650.0 69 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 0.855932 0.0 0.0 ]
+							[ 1.0 -250.0 0.0 ]
+						]
+					0 ]
+				0 ]
+				[ 1/16
+					[ 7350.0 41 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 -50.0 0.0 ]
+						]
+						[ slots
+							[ 1 "bass flute.ordinario" ]
+							[ 2
+								[ 0.0 50.8 0.0 ]
+								[ 499.713169 16.933333 0.0 ]
+								[ 500.0 7.234594 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 18.52 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 3/16
+					[ 7350.0 41 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 -50.0 0.0 ]
+						]
+					0 ]
+				0 ]
+				[ -1/16 0 ]
+			]
+			[ -1/2 0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 25.14 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 6050.0 1 1
+					[ slots
+						[ 2
+							[ 0.0 0.0 0.0 ]
+							[ 500.0 25.4 0.0 ]
+							[ 500.0 0.0 0.0 ]
+						]
+						[ 3
+							[ 0.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+			[
+				[ leveltype 24 ]
+				[ 1/6
+					[ 6050.0 1 1
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[
+					[ leveltype 2 ]
+					[ 1/24
+						[ 6050.0 1 1
+							[ slots
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+					[ 1/24
+						[ 5975.0 1 1
+							[ slots
+								[ 2
+									[ 0.0 0.0 0.0 ]
+									[ 500.0 25.4 0.0 ]
+									[ 500.0 4.17306 0.0 ]
+								]
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+						[ 6050.0 1 0
+							[ slots
+								[ 2
+									[ 0.0 0.0 0.0 ]
+									[ 500.0 25.4 0.0 ]
+									[ 500.0 0.0 0.0 ]
+								]
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+				]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 27.7 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 5975.0 1 1
+					[ slots
+						[ 2
+							[ 0.0 0.0 0.0 ]
+							[ 500.0 25.4 0.0 ]
+							[ 500.0 4.17306 0.0 ]
+						]
+						[ 3
+							[ 0.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+			[
+				[ leveltype 24 ]
+				[ 1/6
+					[ 5975.0 1 1
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[
+					[ leveltype 2 ]
+					[ 1/24
+						[ 5975.0 1 1
+							[ slots
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+					[ 1/24
+						[ 5900.0 1 1
+							[ slots
+								[ 2
+									[ 0.0 0.0 0.0 ]
+									[ 500.0 25.4 0.0 ]
+									[ 500.0 20.865301 0.0 ]
+								]
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+						[ 5975.0 1 0
+							[ slots
+								[ 2
+									[ 0.0 0.0 0.0 ]
+									[ 500.0 25.4 0.0 ]
+									[ 500.0 4.17306 0.0 ]
+								]
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+				]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 36.04 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 5900.0 1 1
+					[ slots
+						[ 2
+							[ 0.0 0.0 0.0 ]
+							[ 500.0 25.4 0.0 ]
+							[ 500.0 20.865301 0.0 ]
+						]
+						[ 3
+							[ 0.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+			[
+				[ leveltype 24 ]
+				[ 1/6
+					[ 5900.0 1 1
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[
+					[ leveltype 2 ]
+					[ 1/24
+						[ 5900.0 1 1
+							[ slots
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+					[ 1/24
+						[ 5700.0 1 1
+							[ slots
+								[ 2
+									[ 0.0 0.0 0.0 ]
+									[ 500.0 25.4 0.0 ]
+									[ 500.0 0.0 0.0 ]
+								]
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+						[ 5900.0 1 0
+							[ slots
+								[ 2
+									[ 0.0 0.0 0.0 ]
+									[ 500.0 25.4 0.0 ]
+									[ 500.0 20.865301 0.0 ]
+								]
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+				]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 25.39 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 5700.0 1 1
+					[ slots
+						[ 2
+							[ 0.0 0.0 0.0 ]
+							[ 500.0 25.4 0.0 ]
+							[ 500.0 0.0 0.0 ]
+						]
+						[ 3
+							[ 0.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+			[
+				[ leveltype 24 ]
+				[ 1/6
+					[ 5700.0 1 1
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[
+					[ leveltype 2 ]
+					[ 1/24
+						[ 5700.0 1 0
+							[ slots
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+					[ 1/24
+						[ 7275.0 43 1
+							[ breakpoints
+								[ 0.0 0.0 0.0 ]
+								[ 1.0 -100.0 0.0 ]
+							]
+							[ slots
+								[ 1 "bass flute.ordinario" ]
+								[ 2
+									[ 4.160288 39.511111 0.0 ]
+									[ 500.0 28.222222 0.0 ]
+									[ 500.0 15.798366 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+				]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 35.85 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/8
+					[ 7275.0 43 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 -100.0 0.0 ]
+						]
+					0 ]
+				0 ]
+				[
+					[ leveltype 2 ]
+					[ 1/16
+						[ 7150.0 34 1
+							[ breakpoints
+								[ 0.0 0.0 0.0 ]
+								[ 0.443173 -50.0 0.0 ]
+								[ 1.0 -100.0 0.0 ]
+							]
+							[ slots
+								[ 1 "bass flute.bisbigliando" ]
+							]
+						0 ]
+						[ 7275.0 43 0
+							[ slots
+								[ 1 "bass flute.ordinario" ]
+								[ 2
+									[ 4.160288 39.511111 0.0 ]
+									[ 500.0 28.222222 0.0 ]
+									[ 500.0 15.798366 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+					[ 1/16
+						[ 7150.0 34 1
+							[ slots
+								[ 1 "bass flute.bisbigliando" ]
+							]
+						0 ]
+					0 ]
+				]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 7150.0 34 1 0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/32
+					[ 7150.0 34 0 0 ]
+				0 ]
+				[ 3/32
+					[ 6875.0 39 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 50.0 0.0 ]
+						]
+						[ slots
+							[ 2
+								[ 4.160288 39.511111 0.0 ]
+								[ 500.0 28.61702 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ 1/16
+					[ 6875.0 39 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 50.0 0.0 ]
+						]
+					0 ]
+				0 ]
+				[
+					[ leveltype 2 ]
+					[ -1/32 0 ]
+					[ 1/32
+						[ 6950.0 48 1
+							[ slots
+								[ 2
+									[ 0.0 73.377778 0.0 ]
+									[ 500.0 101.6 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+				]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 45.63 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 18 ]
+				[ 1/6
+					[ 6950.0 48 0 0 ]
+				0 ]
+				[ 1/3
+					[ 7000.0 1 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 0.614202 -300.0 0.0 ]
+							[ 1.0 -350.0 0.0 ]
+						]
+						[ slots
+							[ 1 "bass flute.flutter-tongue.tongue-R" ]
+							[ 2
+								[ 0.0 0.0 0.0 ]
+								[ 500.0 45.155556 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 7000.0 1 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 0.614202 -300.0 0.0 ]
+							[ 1.0 -350.0 0.0 ]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 35.62 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 7000.0 1 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 0.614202 -300.0 0.0 ]
+							[ 1.0 -350.0 0.0 ]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -3/16 0 ]
+				[ 1/16
+					[ 7800.0 110 1
+						[ slots
+							[ 1 "bass flute.flutter-tongue.tongue-R" ]
+							[ 2
+								[ 0.0 107.244444 0.0 ]
+								[ 500.0 14.111111 0.0 ]
+								[ 500.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 41.77 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 2 ]
+				[ 3/8
+					[ 7800.0 110 0 0 ]
+				0 ]
+				[ -1/8 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 31.75 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ -1/2 0 ]
+			[
+				[ leveltype 8 ]
+				[ -3/16 0 ]
+				[ 1/16
+					[ 6400.0 1 1
+						[ slots
+							[ 1 "bass flute.ordinario" ]
+							[ 3
+								[ 0.0 -5.777778 0.0 ]
+								[ 500.0 -7.555556 0.0 ]
+								[ 500.0 -10.222222 0.0 ]
+								[ 500.0 -13.777778 0.0 ]
+								[ 500.0 -15.555556 0.0 ]
+								[ 500.0 -18.222222 0.0 ]
+								[ 500.0 -20.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 32.47 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 6400.0 1 1
+					[ slots
+						[ 3
+							[ 0.0 -5.777778 0.0 ]
+							[ 500.0 -7.555556 0.0 ]
+							[ 500.0 -10.222222 0.0 ]
+							[ 500.0 -13.777778 0.0 ]
+							[ 500.0 -15.555556 0.0 ]
+							[ 500.0 -18.222222 0.0 ]
+							[ 500.0 -20.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[ ]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 6400.0 1 1
+						[ slots
+							[ 3
+								[ 0.0 -5.777778 0.0 ]
+								[ 500.0 -7.555556 0.0 ]
+								[ 500.0 -10.222222 0.0 ]
+								[ 500.0 -13.777778 0.0 ]
+								[ 500.0 -15.555556 0.0 ]
+								[ 500.0 -18.222222 0.0 ]
+								[ 500.0 -20.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 24 ]
+				[ 1/6
+					[ 6400.0 1 0
+						[ slots
+							[ 3
+								[ 0.0 -5.777778 0.0 ]
+								[ 500.0 -7.555556 0.0 ]
+								[ 500.0 -10.222222 0.0 ]
+								[ 500.0 -13.777778 0.0 ]
+								[ 500.0 -15.555556 0.0 ]
+								[ 500.0 -18.222222 0.0 ]
+								[ 500.0 -20.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ -1/12 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+		0 ]
+	0 ]
+	[
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 49.9 ]
+				]
+			]
+			[ -3/4 0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[ ]
+			]
+			[ -3/4 0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 41.22 ]
+				]
+			]
+			[ -3/4 0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 45.08 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 3975.0 12 0
+					[ breakpoints
+						[ 0.0 0.0 0.0 ]
+						[ 1.0 -50.0 0.0 ]
+					]
+					[ slots
+						[ 1 ordinario ]
+						[ 2
+							[ 0.0 0.0 0.0 ]
+							[ 500.0 21.731111 0.0 ]
+							[ 500.0 31.891111 0.0 ]
+							[ 500.0 11.571111 0.0 ]
+						]
+						[ 3
+							[ 9.055894 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 45.19 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 4475.0 14 1
+					[ breakpoints
+						[ 0.0 0.0 0.0 ]
+						[ 1.0 50.0 0.0 ]
+					]
+					[ slots
+						[ 2
+							[ 0.0 6.491111 0.0 ]
+							[ 500.0 16.651111 0.0 ]
+							[ 500.0 6.491111 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+			[
+				[ leveltype 8 ]
+				[ 3/16
+					[ 4475.0 14 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 50.0 0.0 ]
+						]
+					0 ]
+				0 ]
+				[ -1/16 0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 25.5 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 3/16
+					[ 3775.0 60 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 0.489193 25.0 0.0 ]
+							[ 1.0 100.0 0.0 ]
+						]
+					0 ]
+				0 ]
+				[ 1/16
+					[ 3950.0 33 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 50.0 0.0 ]
+						]
+						[ slots
+							[ 2
+								[ 0.0 35.277778 0.0 ]
+								[ 500.0 21.731111 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[ 1/2
+				[ 4550.0 4 1
+					[ breakpoints
+						[ 0.0 0.0 0.0 ]
+						[ 0.578028 25.0 0.0 ]
+						[ 1.0 75.0 0.0 ]
+					]
+					[ slots
+						[ 2
+							[ 0.0 0.0 0.0 ]
+							[ 500.0 31.044444 0.0 ]
+							[ 500.0 50.8 0.0 ]
+							[ 500.0 28.222222 0.0 ]
+							[ 500.0 8.466667 0.0 ]
+							[ 500.0 2.822222 0.0 ]
+							[ 500.0 28.104902 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 54.17 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 4550.0 4 0
+					[ breakpoints
+						[ 0.0 0.0 0.0 ]
+						[ 0.578028 25.0 0.0 ]
+						[ 1.0 75.0 0.0 ]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 22.16 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 4750.0 29 1
+						[ slots
+							[ 2
+								[ 0.0 31.044444 0.0 ]
+								[ 500.0 5.644444 0.0 ]
+								[ 500.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 3/16
+					[ 4750.0 29 0 0 ]
+				0 ]
+				[ 1/16
+					[ 4650.0 4 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 75.0 0.0 ]
+						]
+						[ slots
+							[ 1 flutter-tongue.tongue-R ]
+							[ 2
+								[ 0.0 0.0 0.0 ]
+								[ 500.0 42.333333 0.0 ]
+							]
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 4650.0 4 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 75.0 0.0 ]
+						]
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 22.52 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 24 ]
+				[ 1/12
+					[ 4650.0 4 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 75.0 0.0 ]
+						]
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ 1/6
+					[ 4275.0 86 1
+						[ slots
+							[ 2
+								[ 0.0 84.666667 0.0 ]
+								[ 500.0 16.933333 0.0 ]
+							]
+							[ 3
+								[ 23.414437 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/8
+					[ 4275.0 86 0
+						[ slots
+							[ 3
+								[ 23.414437 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ 1/8
+					[ 4275.0 10 1
+						[ slots
+							[ 1 "air noise.flutter-tongue.tongue-R.without surplus air" ]
+							[ 2
+								[ 0.0 11.288889 0.0 ]
+								[ 500.0 0.0 0.0 ]
+							]
+							[ 3
+								[ 0.673258 0.0 0.0 ]
+								[ 500.0 -13.688889 0.0 ]
+								[ 500.0 -17.955556 0.0 ]
+								[ 500.0 -20.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 4275.0 10 1
+						[ slots
+							[ 3
+								[ 0.673258 0.0 0.0 ]
+								[ 500.0 -13.688889 0.0 ]
+								[ 500.0 -17.955556 0.0 ]
+								[ 500.0 -20.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 22.92 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 3375.0 1 1
+						[ slots
+							[ 1 ordinario ]
+							[ 2
+								[ 0.0 0.0 0.0 ]
+								[ 500.0 5.644444 0.0 ]
+								[ 500.0 33.866667 0.0 ]
+								[ 500.0 127.0 0.0 ]
+							]
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+					[ 4275.0 10 1
+						[ slots
+							[ 1 "air noise.flutter-tongue.tongue-R.without surplus air" ]
+							[ 2
+								[ 0.0 11.288889 0.0 ]
+								[ 500.0 0.0 0.0 ]
+							]
+							[ 3
+								[ 0.673258 0.0 0.0 ]
+								[ 500.0 -13.688889 0.0 ]
+								[ 500.0 -17.955556 0.0 ]
+								[ 500.0 -20.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/16
+					[ 3375.0 1 1
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+					[ 4275.0 10 0
+						[ slots
+							[ 3
+								[ 0.673258 0.0 0.0 ]
+								[ 500.0 -13.688889 0.0 ]
+								[ 500.0 -17.955556 0.0 ]
+								[ 500.0 -20.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ 3/16
+					[ 3375.0 1 1
+						[ slots
+							[ 1 ordinario ]
+							[ 2
+								[ 0.0 0.0 0.0 ]
+								[ 500.0 5.644444 0.0 ]
+								[ 500.0 33.866667 0.0 ]
+								[ 500.0 127.0 0.0 ]
+							]
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 3375.0 1 0
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 58.29 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 3425.0 127 1
+					[ breakpoints
+						[ 0.0 0.0 0.0 ]
+						[ 0.915618 0.0 0.0 ]
+						[ 1.0 50.0 0.0 ]
+					]
+					[ slots
+						[ 1 ordinario ]
+						[ 2
+							[ 0.0 127.0 0.0 ]
+							[ 500.0 45.155556 0.0 ]
+							[ 500.0 25.4 0.0 ]
+							[ 500.0 53.622222 0.0 ]
+							[ 500.0 124.177778 0.0 ]
+							[ 500.0 50.8 0.0 ]
+							[ 500.0 28.222222 0.0 ]
+							[ 500.0 28.222222 0.0 ]
+							[ 500.0 79.022222 0.0 ]
+							[ 500.0 28.222222 0.0 ]
+							[ 500.0 22.577778 0.0 ]
+							[ 500.0 67.733333 0.0 ]
+							[ 500.0 31.044444 0.0 ]
+							[ 500.0 22.577778 0.0 ]
+							[ 500.0 39.511111 0.0 ]
+							[ 500.0 70.555556 0.0 ]
+						]
+						[ 3
+							[ 0.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 60.64 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 3425.0 127 0
+					[ breakpoints
+						[ 0.0 0.0 0.0 ]
+						[ 0.915618 0.0 0.0 ]
+						[ 1.0 50.0 0.0 ]
+					]
+					[ slots
+						[ 3
+							[ 0.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 37.29 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 3575.0 84 0
+					[ slots
+						[ 2
+							[ 19.513385 73.377778 0.0 ]
+							[ 500.0 8.466667 0.0 ]
+							[ 500.0 64.911111 0.0 ]
+							[ 500.0 8.466667 0.0 ]
+							[ 500.0 42.333333 0.0 ]
+							[ 500.0 0.0 0.0 ]
+							[ 500.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 65.48 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 3625.0 81 1
+					[ slots
+						[ 1 "air noise.flutter-tongue.tongue-R.without surplus air" ]
+						[ 2
+							[ 0.0 76.2 0.0 ]
+							[ 449.276808 39.511111 0.0 ]
+							[ 500.0 16.933333 0.0 ]
+							[ 500.0 8.466667 0.0 ]
+							[ 500.0 0.0 0.0 ]
+						]
+						[ 3
+							[ 0.0 5.777778 0.0 ]
+							[ 500.0 3.111111 0.0 ]
+							[ 500.0 -1.333333 0.0 ]
+							[ 500.0 -7.555556 0.0 ]
+							[ 500.0 -12.0 0.0 ]
+							[ 500.0 -20.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 67.78 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 3625.0 81 1
+					[ slots
+						[ 3
+							[ 0.0 5.777778 0.0 ]
+							[ 500.0 3.111111 0.0 ]
+							[ 500.0 -1.333333 0.0 ]
+							[ 500.0 -7.555556 0.0 ]
+							[ 500.0 -12.0 0.0 ]
+							[ 500.0 -20.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 54.74 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 3625.0 81 1
+					[ slots
+						[ 3
+							[ 0.0 5.777778 0.0 ]
+							[ 500.0 3.111111 0.0 ]
+							[ 500.0 -1.333333 0.0 ]
+							[ 500.0 -7.555556 0.0 ]
+							[ 500.0 -12.0 0.0 ]
+							[ 500.0 -20.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+			[
+				[ leveltype 8 ]
+				[ 1/16
+					[ 3625.0 81 0
+						[ slots
+							[ 3
+								[ 0.0 5.777778 0.0 ]
+								[ 500.0 3.111111 0.0 ]
+								[ 500.0 -1.333333 0.0 ]
+								[ 500.0 -7.555556 0.0 ]
+								[ 500.0 -12.0 0.0 ]
+								[ 500.0 -20.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ -3/16 0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 49.53 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ -1/2 0 ]
+			[
+				[ leveltype 8 ]
+				[ -3/16 0 ]
+				[ 1/16
+					[ 3600.0 1 1
+						[ slots
+							[ 1 ordinario ]
+							[ 2
+								[ 0.0 0.0 0.0 ]
+								[ 500.0 36.688889 0.0 ]
+								[ 500.0 0.0 0.0 ]
+								[ 500.0 59.266667 0.0 ]
+							]
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 37.2 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 3600.0 1 1
+					[ slots
+						[ 3
+							[ 0.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 33.22 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 3600.0 1 1
+					[ slots
+						[ 3
+							[ 0.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 42.58 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 3600.0 1 1
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 3/16
+					[ 3600.0 1 0
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ 1/16
+					[ 3975.0 57 1
+						[ slots
+							[ 2
+								[ 0.0 62.088889 0.0 ]
+								[ 500.0 16.983551 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 24 ]
+				[ 1/6
+					[ 3975.0 57 1 0 ]
+				0 ]
+				[
+					[ leveltype 2 ]
+					[ 1/24
+						[ 3975.0 57 0 0 ]
+					0 ]
+					[ 1/24
+						[ 3850.0 1 1
+							[ slots
+								[ 1 ordinario ]
+								[ 2
+									[ 0.0 0.0 0.0 ]
+									[ 500.0 33.866667 0.0 ]
+									[ 500.0 5.644444 0.0 ]
+									[ 500.0 53.622222 0.0 ]
+								]
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+				]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 33.17 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 3850.0 1 1
+					[ slots
+						[ 3
+							[ 0.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 30.28 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 3850.0 1 1
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 24 ]
+				[ 1/12
+					[ 3850.0 1 0
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ 1/6
+					[ 4175.0 57 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 -50.0 0.0 ]
+						]
+						[ slots
+							[ 2
+								[ 0.0 62.088889 0.0 ]
+								[ 500.0 19.755556 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 4175.0 57 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 -50.0 0.0 ]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 38.35 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 4300.0 22 1
+					[ slots
+						[ 1 ordinario ]
+						[ 2
+							[ 0.0 22.577778 0.0 ]
+							[ 500.0 45.155556 0.0 ]
+							[ 500.0 16.933333 0.0 ]
+						]
+						[ 3
+							[ 0.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+			[
+				[ leveltype 24 ]
+				[ 1/6
+					[ 4300.0 22 1
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[
+					[ leveltype 2 ]
+					[ 1/24
+						[ 4300.0 22 0
+							[ slots
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+					[ 1/24
+						[ 3525.0 79 1
+							[ slots
+								[ 1 ordinario ]
+								[ 2
+									[ 0.0 11.288889 0.0 ]
+									[ 500.0 47.977778 0.0 ]
+									[ 500.0 0.0 0.0 ]
+								]
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+				]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 32.34 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 3525.0 79 1
+					[ slots
+						[ 3
+							[ 0.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 18.52 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 24 ]
+				[ 1/6
+					[ 3525.0 79 0
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ -1/12 0 ]
+			]
+			[ -1/2 0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 25.14 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 3700.0 1 1
+					[ slots
+						[ 1 ordinario ]
+						[ 2
+							[ 0.0 0.0 0.0 ]
+							[ 500.0 25.4 0.0 ]
+							[ 500.0 0.0 0.0 ]
+						]
+						[ 3
+							[ 0.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+			[
+				[ leveltype 24 ]
+				[ 1/6
+					[ 3700.0 1 1
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[
+					[ leveltype 2 ]
+					[ 1/24
+						[ 3700.0 1 0
+							[ slots
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+					[ 1/24
+						[ 3775.0 1 1
+							[ slots
+								[ 1 ordinario ]
+								[ 2
+									[ 0.0 0.0 0.0 ]
+									[ 500.0 25.4 0.0 ]
+									[ 500.0 4.17306 0.0 ]
+								]
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+				]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 27.7 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 3775.0 1 1
+					[ slots
+						[ 3
+							[ 0.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+			[
+				[ leveltype 24 ]
+				[ 1/6
+					[ 3775.0 1 1
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[
+					[ leveltype 2 ]
+					[ 1/24
+						[ 3775.0 1 1
+							[ slots
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+					[ 1/24
+						[ 3775.0 1 0
+							[ slots
+								[ 1 ordinario ]
+								[ 2
+									[ 0.0 0.0 0.0 ]
+									[ 500.0 25.4 0.0 ]
+									[ 500.0 4.17306 0.0 ]
+								]
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+						[ 3825.0 1 1
+							[ slots
+								[ 1 ordinario ]
+								[ 2
+									[ 0.0 0.0 0.0 ]
+									[ 500.0 25.4 0.0 ]
+									[ 500.0 20.865301 0.0 ]
+								]
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+				]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 36.04 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 3825.0 1 1
+					[ slots
+						[ 1 ordinario ]
+						[ 2
+							[ 0.0 0.0 0.0 ]
+							[ 500.0 25.4 0.0 ]
+							[ 500.0 20.865301 0.0 ]
+						]
+						[ 3
+							[ 0.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+			[
+				[ leveltype 8 ]
+				[ 3/16
+					[ 3825.0 1 0
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ 1/16
+					[ 3900.0 1 1
+						[ slots
+							[ 1 ordinario ]
+							[ 2
+								[ 0.0 0.0 0.0 ]
+								[ 500.0 25.4 0.0 ]
+								[ 500.0 4.17306 0.0 ]
+							]
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 25.39 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 3900.0 1 0
+					[ slots
+						[ 3
+							[ 0.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 35.85 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ -1/8 0 ]
+				[ 1/8
+					[ 6850.0 31 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 0.690906 -34.54531 0.0 ]
+							[ 1.0 -100.0 0.0 ]
+						]
+						[ slots
+							[ 1 ordinario ]
+							[ 2
+								[ 0.0 22.577778 0.0 ]
+								[ 500.0 11.288889 0.0 ]
+							]
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 6850.0 31 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 0.690906 -34.54531 0.0 ]
+							[ 1.0 -100.0 0.0 ]
+						]
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 282 ]
+				[ tupletinfo 2/3 1/16 1 2 ]
+				[ 1/24
+					[ 6850.0 31 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 0.690906 -34.54531 0.0 ]
+							[ 1.0 -100.0 0.0 ]
+						]
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ 1/6
+					[ 6750.0 11 0
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ 1/24
+					[ 6575.0 16 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 100.0 0.0 ]
+						]
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 45.63 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 24 ]
+				[ 1/6
+					[ 6575.0 16 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 100.0 0.0 ]
+						]
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ 1/12
+					[ 7050.0 17 1
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[
+					[ leveltype 2 ]
+					[ 1/16
+						[ 7050.0 17 0
+							[ slots
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+					[ -1/16 0 ]
+				]
+				[ 1/8
+					[ 7350.0 14 1
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 7350.0 14 1
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 35.62 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 7350.0 14 0
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -3/16 0 ]
+				[ 1/16
+					[ 4150.0 118 1
+						[ slots
+							[ 1 flutter-tongue.tongue-R ]
+							[ 2
+								[ 0.0 107.244444 0.0 ]
+								[ 500.0 14.111111 0.0 ]
+								[ 500.0 0.0 0.0 ]
+							]
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 41.77 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 4150.0 118 1
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 3/16
+					[ 4150.0 118 0
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ -1/16 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 31.75 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ -1/2 0 ]
+			[
+				[ leveltype 8 ]
+				[ -3/16 0 ]
+				[ 1/16
+					[ 4950.0 1 1
+						[ slots
+							[ 1 ordinario ]
+							[ 3
+								[ 0.0 -5.777778 0.0 ]
+								[ 500.0 -7.555556 0.0 ]
+								[ 500.0 -10.222222 0.0 ]
+								[ 500.0 -13.777778 0.0 ]
+								[ 500.0 -15.555556 0.0 ]
+								[ 500.0 -18.222222 0.0 ]
+								[ 500.0 -20.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 32.47 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 4950.0 1 1
+					[ slots
+						[ 3
+							[ 0.0 -5.777778 0.0 ]
+							[ 500.0 -7.555556 0.0 ]
+							[ 500.0 -10.222222 0.0 ]
+							[ 500.0 -13.777778 0.0 ]
+							[ 500.0 -15.555556 0.0 ]
+							[ 500.0 -18.222222 0.0 ]
+							[ 500.0 -20.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[ ]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 4950.0 1 1
+						[ slots
+							[ 3
+								[ 0.0 -5.777778 0.0 ]
+								[ 500.0 -7.555556 0.0 ]
+								[ 500.0 -10.222222 0.0 ]
+								[ 500.0 -13.777778 0.0 ]
+								[ 500.0 -15.555556 0.0 ]
+								[ 500.0 -18.222222 0.0 ]
+								[ 500.0 -20.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 24 ]
+				[ 1/6
+					[ 4950.0 1 0
+						[ slots
+							[ 3
+								[ 0.0 -5.777778 0.0 ]
+								[ 500.0 -7.555556 0.0 ]
+								[ 500.0 -10.222222 0.0 ]
+								[ 500.0 -13.777778 0.0 ]
+								[ 500.0 -15.555556 0.0 ]
+								[ 500.0 -18.222222 0.0 ]
+								[ 500.0 -20.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ -1/12 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+		0 ]
+	0 ]
+	[
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 49.9 ]
+				]
+			]
+			[ -3/4 0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[ ]
+			]
+			[ -3/4 0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 41.22 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 7800.0 1 1
+					[ breakpoints
+						[ 0.0 0.0 0.0 ]
+						[ 0.488542 0.0 0.0 ]
+						[ 0.817565 525.0 0.0 ]
+						[ 1.0 475.0 0.0 ]
+					]
+					[ slots
+						[ 1 "col legno tratto" ]
+						[ 2
+							[ 0.0 1.411111 0.0 ]
+							[ 500.0 28.222222 0.0 ]
+							[ 500.0 79.022222 0.0 ]
+							[ 500.0 104.422222 0.0 ]
+							[ 500.0 45.155556 0.0 ]
+							[ 500.0 22.577778 0.0 ]
+							[ 500.0 5.644444 0.0 ]
+							[ 500.0 0.0 0.0 ]
+						]
+						[ 3
+							[ 0.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 45.08 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 24 ]
+				[ 1/6
+					[ 7800.0 1 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 0.488542 0.0 0.0 ]
+							[ 0.817565 525.0 0.0 ]
+							[ 1.0 475.0 0.0 ]
+						]
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ -1/12 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 5950.0 63 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 -25.0 0.0 ]
+						]
+						[ slots
+							[ 1 pizz ]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 6975.0 71 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 -25.0 0.0 ]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 45.19 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 7675.0 86 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 -25.0 0.0 ]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 6275.0 82 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 -25.0 0.0 ]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 25.5 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/8
+					[ 5450.0 61 0 0 ]
+				0 ]
+				[ 1/8
+					[ 4975.0 81 0 0 ]
+				0 ]
+			]
+			[ 1/2
+				[ 7100.0 1 0
+					[ breakpoints
+						[ 0.0 0.0 0.0 ]
+						[ 1.0 50.0 0.0 ]
+					]
+					[ slots
+						[ 1 "sul ponticello" ]
+						[ 2
+							[ 0.0 0.0 0.0 ]
+							[ 500.0 16.933333 0.0 ]
+							[ 500.0 39.511111 0.0 ]
+						]
+					]
+				0 ]
+				[ 7375.0 1 0
+					[ breakpoints
+						[ 0.0 0.0 0.0 ]
+						[ 1.0 50.0 0.0 ]
+					]
+					[ slots
+						[ 2
+							[ 0.0 0.0 0.0 ]
+							[ 500.0 16.933333 0.0 ]
+							[ 500.0 39.511111 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 54.17 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 7200.0 37 1
+					[ slots
+						[ 1 "tremolo.sul ponticello" ]
+						[ 2
+							[ 0.0 36.688889 0.0 ]
+							[ 500.0 14.111111 0.0 ]
+							[ 500.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+				[ 7575.0 37 1
+					[ slots
+						[ 2
+							[ 0.0 36.688889 0.0 ]
+							[ 500.0 14.111111 0.0 ]
+							[ 500.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 22.16 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 282 ]
+				[ tupletinfo 2/3 1/16 1 2 ]
+				[
+					[ leveltype 2 ]
+					[ 1/24
+						[ 7200.0 37 0 0 ]
+						[ 7575.0 37 0 0 ]
+					0 ]
+					[ -1/24 0 ]
+					[ 1/24
+						[ 5475.0 63 1
+							[ slots
+								[ 1 pizz ]
+							]
+						0 ]
+					0 ]
+				]
+				[ 1/12
+					[ 5475.0 63 0 0 ]
+				0 ]
+				[ 1/24
+					[ 6075.0 57 1 0 ]
+				0 ]
+			]
+			[
+				[ leveltype 24 ]
+				[
+					[ leveltype 2 ]
+					[ 1/12
+						[ 6075.0 57 0 0 ]
+					0 ]
+					[ 1/12
+						[ 6400.0 72 0 0 ]
+					0 ]
+				]
+				[ -1/12 0 ]
+			]
+			[
+				[ leveltype 282 ]
+				[ tupletinfo 2/3 1/16 1 2 ]
+				[ 1/12
+					[ 6150.0 75 1 0 ]
+				0 ]
+				[ 1/24
+					[ 6150.0 75 0 0 ]
+					[ 6500.0 85 1 0 ]
+				0 ]
+				[
+					[ leveltype 2 ]
+					[ 1/24
+						[ 6500.0 85 1 0 ]
+					0 ]
+					[ 1/24
+						[ 6500.0 85 0 0 ]
+						[ 7200.0 105 1 0 ]
+					0 ]
+					[ 1/24
+						[ 7200.0 105 0 0 ]
+					0 ]
+				]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 22.52 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 24 ]
+				[ -1/12 0 ]
+				[ 1/6
+					[ 6550.0 90 1
+						[ slots
+							[ 1 "col legno tratto" ]
+							[ 2
+								[ 0.0 90.311111 0.0 ]
+								[ 500.0 47.977778 0.0 ]
+								[ 500.0 16.933333 0.0 ]
+								[ 500.0 0.829819 0.0 ]
+							]
+							[ 23 diamond ]
+						]
+					0 ]
+					[ 7250.0 90 1
+						[ slots
+							[ 2
+								[ 0.0 47.977778 0.0 ]
+								[ 500.0 8.098414 0.0 ]
+							]
+							[ 3
+								[ 0.0 0.0 0.0 ]
+								[ 500.0 -5.777778 0.0 ]
+							]
+							[ 23 diamond ]
+						]
+					0 ]
+				0 ]
+			]
+			[ 1/2
+				[ 6550.0 90 0
+					[ slots
+						[ 23 diamond ]
+					]
+				0 ]
+				[ 7250.0 90 0
+					[ slots
+						[ 3
+							[ 0.0 0.0 0.0 ]
+							[ 500.0 -5.777778 0.0 ]
+						]
+						[ 23 diamond ]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 22.92 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 7750.0 1 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 50.0 0.0 ]
+						]
+						[ slots
+							[ 1 harmonic.artificial.fourth ]
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+					[ 8450.0 1 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 50.0 0.0 ]
+						]
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 282 ]
+				[ tupletinfo 2/3 1/16 1 2 ]
+				[
+					[ leveltype 2 ]
+					[ 1/24
+						[ 7750.0 1 0
+							[ breakpoints
+								[ 0.0 0.0 0.0 ]
+								[ 1.0 50.0 0.0 ]
+							]
+							[ slots
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+						[ 8450.0 1 0
+							[ breakpoints
+								[ 0.0 0.0 0.0 ]
+								[ 1.0 50.0 0.0 ]
+							]
+							[ slots
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+					[ 1/24
+						[ 8150.0 127 0
+							[ slots
+								[ 1 pressured ]
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+						[ 8850.0 127 0 0 ]
+					0 ]
+					[ 1/24
+						[ 8125.0 127 0
+							[ slots
+								[ 1 "sul ponticello" ]
+								[ 2
+									[ 0.0 127.0 0.0 ]
+									[ 500.0 26.05873 0.0 ]
+								]
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+						[ 8825.0 127 0
+							[ slots
+								[ 2
+									[ 0.0 127.0 0.0 ]
+									[ 500.0 25.970891 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+				]
+				[ -1/24 0 ]
+				[ 1/12
+					[ 8125.0 2 1
+						[ slots
+							[ 1 "sul tasto" ]
+							[ 2
+								[ 0.0 5.644444 0.0 ]
+								[ 500.0 39.511111 0.0 ]
+								[ 500.0 95.955556 0.0 ]
+							]
+						]
+					0 ]
+					[ 8825.0 2 1
+						[ slots
+							[ 2
+								[ 0.0 5.644444 0.0 ]
+								[ 500.0 39.511111 0.0 ]
+								[ 500.0 95.955556 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 8125.0 2 0 0 ]
+					[ 8825.0 2 0 0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 58.29 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 8050.0 127 1
+					[ slots
+						[ 1 "tremolo.sul ponticello" ]
+						[ 2
+							[ 0.0 127.0 0.0 ]
+							[ 411.479447 50.8 0.0 ]
+							[ 500.0 22.577778 0.0 ]
+							[ 500.0 14.111111 0.0 ]
+							[ 500.0 11.288889 0.0 ]
+							[ 500.0 11.167532 0.0 ]
+						]
+						[ 3
+							[ 0.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+				[ 8750.0 127 1
+					[ slots
+						[ 2
+							[ 0.0 127.0 0.0 ]
+							[ 411.479447 50.8 0.0 ]
+							[ 500.0 22.577778 0.0 ]
+							[ 500.0 14.111111 0.0 ]
+							[ 500.0 11.288889 0.0 ]
+							[ 500.0 11.167532 0.0 ]
+						]
+						[ 3
+							[ 0.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 60.64 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 8050.0 127 1
+					[ slots
+						[ 3
+							[ 0.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+				[ 8750.0 127 1
+					[ slots
+						[ 3
+							[ 0.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+			[
+				[ leveltype 8 ]
+				[ 3/16
+					[ 8050.0 127 0
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+					[ 8750.0 127 0
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ -1/16 0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 37.29 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/8
+					[ 6275.0 68 0
+						[ slots
+							[ 1 "tremolo.sul ponticello" ]
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+					[ 7075.0 68 0 0 ]
+				0 ]
+				[ 1/8
+					[ 6875.0 74 1 0 ]
+					[ 7650.0 81 1 0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/32
+					[ 6875.0 74 0 0 ]
+					[ 7650.0 81 0 0 ]
+				0 ]
+				[ 3/32
+					[ 6275.0 25 0 0 ]
+					[ 7075.0 25 0 0 ]
+				0 ]
+				[ -1/32 0 ]
+				[ 3/32
+					[ 6875.0 23 0 0 ]
+					[ 7650.0 30 0 0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -1/32 0 ]
+				[
+					[ leveltype 2 ]
+					[ 1/8
+						[ 6275.0 3 0 0 ]
+						[ 7075.0 3 0 0 ]
+					0 ]
+					[
+						[ leveltype 2 ]
+						[ 1/16
+							[ 6875.0 1 1 0 ]
+							[ 7650.0 1 1 0 ]
+						0 ]
+						[ 1/32
+							[ 4800.0 35 1
+								[ slots
+									[ 1 "sul tasto" ]
+								]
+							0 ]
+							[ 5575.0 35 1 0 ]
+							[ 6875.0 1 0 0 ]
+							[ 7650.0 1 0 0 ]
+						0 ]
+					]
+				]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 65.48 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/8
+					[ 4800.0 35 0
+						[ slots
+							[ 1 "sul tasto" ]
+						]
+					0 ]
+					[ 5575.0 35 0 0 ]
+				0 ]
+				[ 1/8
+					[ 5175.0 33 0 0 ]
+					[ 6300.0 33 0 0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[
+					[ leveltype 18 ]
+					[ -1/24 0 ]
+					[ 1/12
+						[ 4800.0 35 1 0 ]
+						[ 5575.0 35 1 0 ]
+					0 ]
+				]
+				[ 1/8
+					[ 4800.0 35 0 0 ]
+					[ 5575.0 35 0 0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 3/16
+					[ 5175.0 33 0 0 ]
+					[ 6300.0 33 0 0 ]
+				0 ]
+				[ 1/16
+					[ 4800.0 4 1 0 ]
+					[ 5575.0 4 1 0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 67.78 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 4800.0 4 0 0 ]
+					[ 5575.0 4 0 0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 5175.0 4 1 0 ]
+					[ 6300.0 4 1 0 ]
+				0 ]
+			]
+			[
+				[ leveltype 24 ]
+				[ 1/6
+					[ 5175.0 4 0 0 ]
+					[ 6300.0 4 0 0 ]
+				0 ]
+				[ 1/12
+					[ 4800.0 22 1
+						[ slots
+							[ 1 "col legno tratto" ]
+						]
+					0 ]
+					[ 5575.0 22 1 0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 54.74 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 4800.0 22 1 0 ]
+					[ 5575.0 22 1 0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[
+					[ leveltype 2 ]
+					[ 1/16
+						[ 4800.0 22 1 0 ]
+						[ 5575.0 22 1 0 ]
+					0 ]
+					[ 1/16
+						[ 4800.0 22 0
+							[ slots
+								[ 1 "col legno tratto" ]
+							]
+						0 ]
+						[ 5175.0 27 1 0 ]
+						[ 5575.0 22 0 0 ]
+						[ 6300.0 2 1
+							[ slots
+								[ 3
+									[ 0.0 0.0 0.0 ]
+									[ 500.0 -2.222222 0.0 ]
+									[ 500.0 -4.888889 0.0 ]
+									[ 500.0 -12.0 0.0 ]
+									[ 500.0 -20.0 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+				]
+				[ 1/8
+					[ 5175.0 27 1 0 ]
+					[ 6300.0 2 1
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+								[ 500.0 -2.222222 0.0 ]
+								[ 500.0 -4.888889 0.0 ]
+								[ 500.0 -12.0 0.0 ]
+								[ 500.0 -20.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 5175.0 27 1 0 ]
+					[ 6300.0 2 1
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+								[ 500.0 -2.222222 0.0 ]
+								[ 500.0 -4.888889 0.0 ]
+								[ 500.0 -12.0 0.0 ]
+								[ 500.0 -20.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 49.53 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 5175.0 27 0 0 ]
+					[ 6300.0 2 0
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+								[ 500.0 -2.222222 0.0 ]
+								[ 500.0 -4.888889 0.0 ]
+								[ 500.0 -12.0 0.0 ]
+								[ 500.0 -20.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[ -1/2 0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 37.2 ]
+				]
+			]
+			[ -3/4 0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 33.22 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+			[ 1/2
+				[ 6000.0 1 1
+					[ slots
+						[ 1 "sul tasto" ]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 42.58 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 2 ]
+				[ 3/8
+					[ 6000.0 1 0 0 ]
+				0 ]
+				[ -1/8 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 33.17 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+			[ 1/2
+				[ 6900.0 1 1
+					[ slots
+						[ 1 "sul tasto" ]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 30.28 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 6900.0 1 0 0 ]
+			0 ]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 38.35 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ -1/2 0 ]
+			[
+				[ leveltype 8 ]
+				[ -3/16 0 ]
+				[ 1/16
+					[ 5750.0 66 1
+						[ slots
+							[ 1 pizz ]
+							[ 3
+								[ 3.397812 5.777778 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 32.34 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[
+					[ leveltype 2 ]
+					[ 1/32
+						[ 5750.0 66 0
+							[ slots
+								[ 3
+									[ 3.397812 5.777778 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+					[ 1/16
+						[ 6650.0 42 0 0 ]
+					0 ]
+					[ 1/16
+						[ 7225.0 53 0 0 ]
+					0 ]
+					[ 1/16
+						[ 8050.0 49 0 0 ]
+					0 ]
+				]
+				[ -1/32 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/16
+					[ 8050.0 28 0 0 ]
+				0 ]
+				[ 3/32
+					[ 7225.0 50 0 0 ]
+				0 ]
+				[ 3/32
+					[ 6650.0 87 0 0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 3/16
+					[ 5750.0 105 0
+						[ slots
+							[ 2
+								[ 24.714085 14.111111 0.0 ]
+								[ 500.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ -1/16 0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 18.52 ]
+				]
+			]
+			[ -3/4 0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 25.14 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 4850.0 1 1
+					[ slots
+						[ 1 "sul tasto" ]
+						[ 2
+							[ 0.0 0.0 0.0 ]
+							[ 500.0 25.4 0.0 ]
+							[ 500.0 0.0 0.0 ]
+						]
+						[ 3
+							[ 0.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+			[
+				[ leveltype 24 ]
+				[ 1/6
+					[ 4850.0 1 1
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[
+					[ leveltype 2 ]
+					[ 1/24
+						[ 4850.0 1 0
+							[ slots
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+					[ 1/24
+						[ 4925.0 1 1
+							[ slots
+								[ 1 "sul tasto" ]
+								[ 2
+									[ 0.0 0.0 0.0 ]
+									[ 500.0 25.4 0.0 ]
+									[ 500.0 4.17306 0.0 ]
+								]
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+				]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 27.7 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 4925.0 1 1
+					[ slots
+						[ 3
+							[ 0.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+			[
+				[ leveltype 24 ]
+				[ 1/6
+					[ 4925.0 1 1
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[
+					[ leveltype 2 ]
+					[ 1/24
+						[ 4925.0 1 0
+							[ slots
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+					[ 1/24
+						[ 5200.0 1 1
+							[ slots
+								[ 1 "sul tasto" ]
+								[ 2
+									[ 0.0 0.0 0.0 ]
+									[ 500.0 25.4 0.0 ]
+									[ 500.0 20.865301 0.0 ]
+								]
+								[ 3
+									[ 0.0 0.0 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+				]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 36.04 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 5200.0 1 1
+					[ slots
+						[ 3
+							[ 0.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+			[
+				[ leveltype 8 ]
+				[ 3/16
+					[ 5200.0 1 1
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ 1/16
+					[ 5200.0 1 0
+						[ slots
+							[ 1 "sul tasto" ]
+							[ 2
+								[ 0.0 0.0 0.0 ]
+								[ 500.0 25.4 0.0 ]
+								[ 500.0 20.865301 0.0 ]
+							]
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+					[ 5500.0 1 1
+						[ slots
+							[ 1 "sul tasto" ]
+							[ 2
+								[ 0.0 0.0 0.0 ]
+								[ 500.0 25.4 0.0 ]
+								[ 500.0 4.17306 0.0 ]
+							]
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 25.39 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 1/2
+				[ 5500.0 1 1
+					[ slots
+						[ 1 "sul tasto" ]
+						[ 2
+							[ 0.0 0.0 0.0 ]
+							[ 500.0 25.4 0.0 ]
+							[ 500.0 4.17306 0.0 ]
+						]
+						[ 3
+							[ 0.0 0.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+			[
+				[ leveltype 8 ]
+				[ 3/16
+					[ 5500.0 1 0
+						[ slots
+							[ 3
+								[ 0.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ -1/16 0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 35.85 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ -1/8 0 ]
+				[ 1/8
+					[ 5475.0 16 1
+						[ slots
+							[ 1 pizz ]
+							[ 3
+								[ 3.397812 5.777778 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[
+					[ leveltype 2 ]
+					[
+						[ leveltype 2 ]
+						[ 1/32
+							[ 5475.0 16 0
+								[ slots
+									[ 3
+										[ 3.397812 5.777778 0.0 ]
+									]
+								]
+							0 ]
+						0 ]
+						[ -1/32 0 ]
+					]
+					[ 1/8
+						[ 6075.0 16 0
+							[ slots
+								[ 3
+									[ 3.397812 5.777778 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+				]
+				[ -1/16 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/8
+					[ 5075.0 33 1
+						[ slots
+							[ 3
+								[ 3.397812 5.777778 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[
+					[ leveltype 2 ]
+					[
+						[ leveltype 2 ]
+						[ 1/32
+							[ 5075.0 33 0
+								[ slots
+									[ 3
+										[ 3.397812 5.777778 0.0 ]
+									]
+								]
+							0 ]
+						0 ]
+						[ -1/32 0 ]
+					]
+					[ 1/16
+						[ 6200.0 33 1
+							[ slots
+								[ 3
+									[ 3.397812 5.777778 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+				]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 45.63 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[
+					[ leveltype 2 ]
+					[ 1/16
+						[ 6200.0 33 0
+							[ slots
+								[ 3
+									[ 3.397812 5.777778 0.0 ]
+								]
+							]
+						0 ]
+					0 ]
+					[ -1/32 0 ]
+				]
+				[ 1/8
+					[ 5600.0 33 0
+						[ slots
+							[ 3
+								[ 3.397812 5.777778 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ 1/32
+					[ 6100.0 33 1
+						[ slots
+							[ 3
+								[ 3.397812 5.777778 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/8
+					[ 6100.0 33 0
+						[ slots
+							[ 3
+								[ 3.397812 5.777778 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ 1/8
+					[ 6950.0 25 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 25.0 0.0 ]
+						]
+						[ slots
+							[ 1 "tremolo.sul ponticello" ]
+							[ 2
+								[ 0.0 53.622222 0.0 ]
+								[ 500.0 16.933333 0.0 ]
+								[ 500.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+					[ 7550.0 25 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 25.0 0.0 ]
+						]
+						[ slots
+							[ 2
+								[ 0.0 53.622222 0.0 ]
+								[ 500.0 16.933333 0.0 ]
+								[ 500.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 6950.0 25 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 25.0 0.0 ]
+						]
+					0 ]
+					[ 7550.0 25 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 25.0 0.0 ]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 35.62 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 6950.0 25 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 25.0 0.0 ]
+						]
+					0 ]
+					[ 7550.0 25 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 25.0 0.0 ]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -3/16 0 ]
+				[ 1/16
+					[ 6575.0 110 1
+						[ slots
+							[ 1 "tremolo.sul ponticello" ]
+							[ 2
+								[ 0.0 107.244444 0.0 ]
+								[ 500.0 14.111111 0.0 ]
+								[ 500.0 0.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 41.77 ]
+				]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 2 ]
+				[ 3/8
+					[ 6575.0 110 0 0 ]
+				0 ]
+				[ -1/8 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 31.75 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ -1/2 0 ]
+			[
+				[ leveltype 8 ]
+				[ -3/16 0 ]
+				[ 1/16
+					[ 5800.0 1 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 25.0 0.0 ]
+						]
+						[ slots
+							[ 1 "con sordino" ]
+							[ 3
+								[ 0.0 -5.777778 0.0 ]
+								[ 500.0 -7.555556 0.0 ]
+								[ 500.0 -10.222222 0.0 ]
+								[ 500.0 -13.777778 0.0 ]
+								[ 500.0 -15.555556 0.0 ]
+								[ 500.0 -18.222222 0.0 ]
+								[ 500.0 -20.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[
+					[ 1/4 32.47 ]
+				]
+			]
+			[ leveltype 1 ]
+			[ 3/4
+				[ 5800.0 1 1
+					[ breakpoints
+						[ 0.0 0.0 0.0 ]
+						[ 1.0 25.0 0.0 ]
+					]
+					[ slots
+						[ 3
+							[ 0.0 -5.777778 0.0 ]
+							[ 500.0 -7.555556 0.0 ]
+							[ 500.0 -10.222222 0.0 ]
+							[ 500.0 -13.777778 0.0 ]
+							[ 500.0 -15.555556 0.0 ]
+							[ 500.0 -18.222222 0.0 ]
+							[ 500.0 -20.0 0.0 ]
+						]
+					]
+				0 ]
+			0 ]
+		0 ]
+		[
+			[
+				[ 3 4 ]
+				[ ]
+			]
+			[ leveltype 1 ]
+			[
+				[ leveltype 8 ]
+				[ 1/4
+					[ 5800.0 1 1
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 25.0 0.0 ]
+						]
+						[ slots
+							[ 3
+								[ 0.0 -5.777778 0.0 ]
+								[ 500.0 -7.555556 0.0 ]
+								[ 500.0 -10.222222 0.0 ]
+								[ 500.0 -13.777778 0.0 ]
+								[ 500.0 -15.555556 0.0 ]
+								[ 500.0 -18.222222 0.0 ]
+								[ 500.0 -20.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+			]
+			[
+				[ leveltype 24 ]
+				[ 1/6
+					[ 5800.0 1 0
+						[ breakpoints
+							[ 0.0 0.0 0.0 ]
+							[ 1.0 25.0 0.0 ]
+						]
+						[ slots
+							[ 3
+								[ 0.0 -5.777778 0.0 ]
+								[ 500.0 -7.555556 0.0 ]
+								[ 500.0 -10.222222 0.0 ]
+								[ 500.0 -13.777778 0.0 ]
+								[ 500.0 -15.555556 0.0 ]
+								[ 500.0 -18.222222 0.0 ]
+								[ 500.0 -20.0 0.0 ]
+							]
+						]
+					0 ]
+				0 ]
+				[ -1/12 0 ]
+			]
+			[
+				[ leveltype 8 ]
+				[ -1/4 0 ]
+			]
+		0 ]
+	0 ]

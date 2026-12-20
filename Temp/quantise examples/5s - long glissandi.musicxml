@@ -1,0 +1,3875 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 3.0 Partwise//EN"
+"http://www.musicxml.org/dtds/partwise.dtd" >
+<score-partwise version="3.0">
+	<identification>
+		<encoding>
+			<software>bach for Max v0.8.9.1 beta</software>
+			<encoding-date>2026-11-14</encoding-date>
+		</encoding>
+	</identification>
+	<defaults>
+		<word-font font-family="Times New Roman" font-size="11" />
+	</defaults>
+	<part-list>
+		<score-part id="P1">
+			<part-name>sample1</part-name>
+			<score-instrument id="P1-I1">
+				<instrument-name>Grand Piano</instrument-name>
+			</score-instrument>
+		</score-part>
+		<score-part id="P2">
+			<part-name>sample2</part-name>
+			<score-instrument id="P2-I2">
+				<instrument-name>Grand Piano</instrument-name>
+			</score-instrument>
+		</score-part>
+		<score-part id="P3">
+			<part-name>synth1a</part-name>
+			<score-instrument id="P3-I3">
+				<instrument-name>Grand Piano</instrument-name>
+			</score-instrument>
+		</score-part>
+		<score-part id="P4">
+			<part-name>synth1b</part-name>
+			<score-instrument id="P4-I4">
+				<instrument-name>Grand Piano</instrument-name>
+			</score-instrument>
+		</score-part>
+		<score-part id="P5">
+			<part-name>iac1</part-name>
+			<score-instrument id="P5-I5">
+				<instrument-name>Grand Piano</instrument-name>
+			</score-instrument>
+		</score-part>
+		<score-part id="P6">
+			<part-name>iac2</part-name>
+			<score-instrument id="P6-I6">
+				<instrument-name>Grand Piano</instrument-name>
+			</score-instrument>
+		</score-part>
+		<score-part id="P7">
+			<part-name>sample3</part-name>
+			<score-instrument id="P7-I7">
+				<instrument-name>Grand Piano</instrument-name>
+			</score-instrument>
+		</score-part>
+		<score-part id="P8">
+			<part-name>iac3</part-name>
+			<score-instrument id="P8-I8">
+				<instrument-name>Grand Piano</instrument-name>
+			</score-instrument>
+		</score-part>
+		<score-part id="P9">
+			<part-name>iac4</part-name>
+			<score-instrument id="P9-I9">
+				<instrument-name>Grand Piano</instrument-name>
+			</score-instrument>
+		</score-part>
+		<score-part id="P10">
+			<part-name>synth2</part-name>
+			<score-instrument id="P10-I10">
+				<instrument-name>Grand Piano</instrument-name>
+			</score-instrument>
+		</score-part>
+		<score-part id="P11">
+			<part-name>synth3</part-name>
+			<score-instrument id="P11-I11">
+				<instrument-name>Grand Piano</instrument-name>
+			</score-instrument>
+		</score-part>
+		<score-part id="P12">
+			<part-name>L1a</part-name>
+			<score-instrument id="P12-I12">
+				<instrument-name>Grand Piano</instrument-name>
+			</score-instrument>
+		</score-part>
+		<score-part id="P13">
+			<part-name>L1b</part-name>
+			<score-instrument id="P13-I13">
+				<instrument-name>Grand Piano</instrument-name>
+			</score-instrument>
+		</score-part>
+		<score-part id="P14">
+			<part-name>Custom1a</part-name>
+			<score-instrument id="P14-I14">
+				<instrument-name>Grand Piano</instrument-name>
+			</score-instrument>
+		</score-part>
+		<score-part id="P15">
+			<part-name>L2a</part-name>
+			<score-instrument id="P15-I15">
+				<instrument-name>Grand Piano</instrument-name>
+			</score-instrument>
+		</score-part>
+	</part-list>
+	<part id="P1">
+		<measure number="1">
+			<attributes>
+				<divisions>24</divisions>
+				<key>
+					<fifths>0</fifths>
+					<mode>major</mode>
+				</key>
+				<time>
+					<beats>3</beats>
+					<beat-type>8</beat-type>
+				</time>
+				<clef number="1">
+					<sign>G</sign>
+					<line>2</line>
+				</clef>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>38.420000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="57.630000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>36</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="2">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>12</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<rest />
+				<duration>18</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<dot />
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<pitch>
+					<step>D</step>
+					<alter>0</alter>
+					<octave>5</octave>
+				</pitch>
+				<duration>6</duration>
+				<tie type="start" />
+				<voice>1</voice>
+				<type>16th</type>
+				<notations>
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="3">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>40.690000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="61.035000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>D</step>
+					<alter>0</alter>
+					<octave>5</octave>
+				</pitch>
+				<duration>12</duration>
+				<tie type="stop" />
+				<voice>1</voice>
+				<type>eighth</type>
+				<beam number="1">begin</beam>
+				<notations>
+					<tied type="stop" />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<rest />
+				<duration>18</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<dot />
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<pitch>
+					<step>E</step>
+					<alter>0</alter>
+					<octave>5</octave>
+				</pitch>
+				<duration>6</duration>
+				<tie type="start" />
+				<voice>1</voice>
+				<type>16th</type>
+				<beam number="1">end</beam>
+				<beam number="2">backward hook</beam>
+				<notations>
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="4">
+			<attributes>
+				<divisions>24</divisions>
+				<time>
+					<beats>2</beats>
+					<beat-type>8</beat-type>
+				</time>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>97.440000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="48.720000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>E</step>
+					<alter>0</alter>
+					<octave>5</octave>
+				</pitch>
+				<duration>24</duration>
+				<tie type="stop" />
+				<tie type="start" />
+				<voice>1</voice>
+				<type>quarter</type>
+				<notations>
+					<tied type="stop" />
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="5">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>104.710000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="52.355000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>E</step>
+					<alter>0</alter>
+					<octave>5</octave>
+				</pitch>
+				<duration>24</duration>
+				<tie type="stop" />
+				<tie type="start" />
+				<voice>1</voice>
+				<type>quarter</type>
+				<notations>
+					<tied type="stop" />
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="6">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>92.300000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="46.150000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>E</step>
+					<alter>0</alter>
+					<octave>5</octave>
+				</pitch>
+				<duration>9</duration>
+				<tie type="stop" />
+				<voice>1</voice>
+				<type>16th</type>
+				<dot />
+				<notations>
+					<tied type="stop" />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<rest />
+				<duration>3</duration>
+				<voice>1</voice>
+				<type>32nd</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<rest />
+				<duration>12</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="7">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<barline>
+				<bar-style>light-heavy</bar-style>
+			</barline>
+		</measure>
+	</part>
+	<part id="P2">
+		<measure number="1">
+			<attributes>
+				<divisions>24</divisions>
+				<key>
+					<fifths>0</fifths>
+					<mode>major</mode>
+				</key>
+				<time>
+					<beats>3</beats>
+					<beat-type>8</beat-type>
+				</time>
+				<clef number="1">
+					<sign>G</sign>
+					<line>2</line>
+				</clef>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>38.420000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="57.630000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>36</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="2">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>36</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="3">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>40.690000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="61.035000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>6</duration>
+				<voice>1</voice>
+				<type>16th</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<pitch>
+					<step>D</step>
+					<alter>0</alter>
+					<octave>5</octave>
+				</pitch>
+				<duration>6</duration>
+				<tie type="start" />
+				<voice>1</voice>
+				<type>16th</type>
+				<notations>
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<pitch>
+					<step>D</step>
+					<alter>0</alter>
+					<octave>5</octave>
+				</pitch>
+				<duration>24</duration>
+				<tie type="stop" />
+				<tie type="start" />
+				<voice>1</voice>
+				<type>quarter</type>
+				<notations>
+					<tied type="stop" />
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="4">
+			<attributes>
+				<divisions>24</divisions>
+				<time>
+					<beats>2</beats>
+					<beat-type>8</beat-type>
+				</time>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>97.440000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="48.720000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>D</step>
+					<alter>0</alter>
+					<octave>5</octave>
+				</pitch>
+				<duration>24</duration>
+				<tie type="stop" />
+				<tie type="start" />
+				<voice>1</voice>
+				<type>quarter</type>
+				<notations>
+					<tied type="stop" />
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="5">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>104.710000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="52.355000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>D</step>
+					<alter>0</alter>
+					<octave>5</octave>
+				</pitch>
+				<duration>24</duration>
+				<tie type="stop" />
+				<voice>1</voice>
+				<type>quarter</type>
+				<notations>
+					<tied type="stop" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="6">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>92.300000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="46.150000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="7">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<barline>
+				<bar-style>light-heavy</bar-style>
+			</barline>
+		</measure>
+	</part>
+	<part id="P3">
+		<measure number="1">
+			<attributes>
+				<divisions>24</divisions>
+				<key>
+					<fifths>0</fifths>
+					<mode>major</mode>
+				</key>
+				<time>
+					<beats>3</beats>
+					<beat-type>8</beat-type>
+				</time>
+				<clef number="1">
+					<sign>G</sign>
+					<line>2</line>
+				</clef>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>38.420000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="57.630000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>36</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="2">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>12</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<pitch>
+					<step>B</step>
+					<alter>-1</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>24</duration>
+				<tie type="start" />
+				<voice>1</voice>
+				<type>quarter</type>
+				<accidental>flat</accidental>
+				<notations>
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="3">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>40.690000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="61.035000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>B</step>
+					<alter>-1</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>18</duration>
+				<tie type="stop" />
+				<voice>1</voice>
+				<type>eighth</type>
+				<dot />
+				<beam number="1">begin</beam>
+				<notations>
+					<tied type="stop" />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<rest />
+				<duration>12</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<pitch>
+					<step>E</step>
+					<alter>-1</alter>
+					<octave>5</octave>
+				</pitch>
+				<duration>6</duration>
+				<tie type="start" />
+				<voice>1</voice>
+				<type>16th</type>
+				<accidental>flat</accidental>
+				<beam number="1">end</beam>
+				<beam number="2">backward hook</beam>
+				<notations>
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="4">
+			<attributes>
+				<divisions>24</divisions>
+				<time>
+					<beats>2</beats>
+					<beat-type>8</beat-type>
+				</time>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>97.440000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="48.720000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>E</step>
+					<alter>-1</alter>
+					<octave>5</octave>
+				</pitch>
+				<duration>18</duration>
+				<tie type="stop" />
+				<voice>1</voice>
+				<type>eighth</type>
+				<dot />
+				<notations>
+					<tied type="stop" />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<rest />
+				<duration>6</duration>
+				<voice>1</voice>
+				<type>16th</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="5">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>104.710000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="52.355000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="6">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>92.300000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="46.150000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="7">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<barline>
+				<bar-style>light-heavy</bar-style>
+			</barline>
+		</measure>
+	</part>
+	<part id="P4">
+		<measure number="1">
+			<attributes>
+				<divisions>24</divisions>
+				<key>
+					<fifths>0</fifths>
+					<mode>major</mode>
+				</key>
+				<time>
+					<beats>3</beats>
+					<beat-type>8</beat-type>
+				</time>
+				<clef number="1">
+					<sign>G</sign>
+					<line>2</line>
+				</clef>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>38.420000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="57.630000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>36</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="2">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>quarter</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<pitch>
+					<step>B</step>
+					<alter>-1</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>12</duration>
+				<tie type="start" />
+				<voice>1</voice>
+				<type>eighth</type>
+				<accidental>flat</accidental>
+				<notations>
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="3">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>40.690000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="61.035000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>B</step>
+					<alter>-1</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>12</duration>
+				<tie type="stop" />
+				<tie type="start" />
+				<voice>1</voice>
+				<type>eighth</type>
+				<beam number="1">begin</beam>
+				<notations>
+					<tied type="stop" />
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<pitch>
+					<step>B</step>
+					<alter>-1</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>18</duration>
+				<tie type="stop" />
+				<voice>1</voice>
+				<type>eighth</type>
+				<dot />
+				<beam number="1">end</beam>
+				<notations>
+					<tied type="stop" />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<rest />
+				<duration>6</duration>
+				<voice>1</voice>
+				<type>16th</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="4">
+			<attributes>
+				<divisions>24</divisions>
+				<time>
+					<beats>2</beats>
+					<beat-type>8</beat-type>
+				</time>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>97.440000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="48.720000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>4</duration>
+				<voice>1</voice>
+				<type>16th</type>
+				<time-modification>
+					<actual-notes>3</actual-notes>
+					<normal-notes>2</normal-notes>
+					<normal-type>16th</normal-type>
+				</time-modification>
+				<notations>
+					<tuplet type="start" number="1">
+						<tuplet-actual>
+							<tuplet-number>3</tuplet-number>
+							<tuplet-type>16th</tuplet-type>
+						</tuplet-actual>
+						<tuplet-normal>
+							<tuplet-number>2</tuplet-number>
+							<tuplet-type>16th</tuplet-type>
+						</tuplet-normal>
+					</tuplet>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<pitch>
+					<step>D</step>
+					<alter>0</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>8</duration>
+				<tie type="start" />
+				<voice>1</voice>
+				<type>eighth</type>
+				<time-modification>
+					<actual-notes>3</actual-notes>
+					<normal-notes>2</normal-notes>
+					<normal-type>16th</normal-type>
+				</time-modification>
+				<notations>
+					<tied type="start" />
+					<tuplet type="stop" number="1">
+						<tuplet-actual>
+							<tuplet-number>3</tuplet-number>
+							<tuplet-type>16th</tuplet-type>
+						</tuplet-actual>
+						<tuplet-normal>
+							<tuplet-number>2</tuplet-number>
+							<tuplet-type>16th</tuplet-type>
+						</tuplet-normal>
+					</tuplet>
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<pitch>
+					<step>D</step>
+					<alter>0</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>12</duration>
+				<tie type="stop" />
+				<voice>1</voice>
+				<type>eighth</type>
+				<notations>
+					<tied type="stop" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="5">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>104.710000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="52.355000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="6">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>92.300000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="46.150000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="7">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<barline>
+				<bar-style>light-heavy</bar-style>
+			</barline>
+		</measure>
+	</part>
+	<part id="P5">
+		<measure number="1">
+			<attributes>
+				<divisions>24</divisions>
+				<key>
+					<fifths>0</fifths>
+					<mode>major</mode>
+				</key>
+				<time>
+					<beats>3</beats>
+					<beat-type>8</beat-type>
+				</time>
+				<clef number="1">
+					<sign>G</sign>
+					<line>2</line>
+				</clef>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>38.420000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="57.630000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>36</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="2">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>18</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<dot />
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<direction placement="below">
+				<direction-type>
+					<dynamics>
+						<p />
+					</dynamics>
+				</direction-type>
+				<direction-type>
+					<wedge relative-x="10" type="crescendo" />
+				</direction-type>
+			</direction>
+			<note>
+				<pitch>
+					<step>G</step>
+					<alter>0</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>18</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<dot />
+				<notations>
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="3">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>40.690000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="61.035000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>8</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<time-modification>
+					<actual-notes>3</actual-notes>
+					<normal-notes>2</normal-notes>
+					<normal-type>eighth</normal-type>
+				</time-modification>
+				<notations>
+					<tuplet type="start" number="1">
+						<tuplet-actual>
+							<tuplet-number>3</tuplet-number>
+							<tuplet-type>eighth</tuplet-type>
+						</tuplet-actual>
+						<tuplet-normal>
+							<tuplet-number>2</tuplet-number>
+							<tuplet-type>eighth</tuplet-type>
+						</tuplet-normal>
+					</tuplet>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<pitch>
+					<step>D</step>
+					<alter>0</alter>
+					<octave>5</octave>
+				</pitch>
+				<duration>8</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<time-modification>
+					<actual-notes>3</actual-notes>
+					<normal-notes>2</normal-notes>
+					<normal-type>eighth</normal-type>
+				</time-modification>
+				<beam number="1">begin</beam>
+				<notations>
+					<articulations />
+				</notations>
+			</note>
+			<direction placement="below">
+				<direction-type>
+					<wedge relative-x="-10" type="stop" />
+				</direction-type>
+				<direction-type>
+					<dynamics>
+						<f />
+					</dynamics>
+				</direction-type>
+				<direction-type>
+					<wedge relative-x="10" type="diminuendo" />
+				</direction-type>
+			</direction>
+			<direction placement="below">
+				<direction-type>
+					<wedge relative-x="-10" type="stop" />
+				</direction-type>
+				<direction-type>
+					<dynamics>
+						<p />
+					</dynamics>
+				</direction-type>
+				<offset>41</offset>
+			</direction>
+			<note>
+				<pitch>
+					<step>F</step>
+					<alter>1</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>8</duration>
+				<tie type="start" />
+				<voice>1</voice>
+				<type>eighth</type>
+				<accidental>sharp</accidental>
+				<time-modification>
+					<actual-notes>3</actual-notes>
+					<normal-notes>2</normal-notes>
+					<normal-type>eighth</normal-type>
+				</time-modification>
+				<beam number="1">end</beam>
+				<notations>
+					<tied type="start" />
+					<tuplet type="stop" number="1">
+						<tuplet-actual>
+							<tuplet-number>3</tuplet-number>
+							<tuplet-type>eighth</tuplet-type>
+						</tuplet-actual>
+						<tuplet-normal>
+							<tuplet-number>2</tuplet-number>
+							<tuplet-type>eighth</tuplet-type>
+						</tuplet-normal>
+					</tuplet>
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<pitch>
+					<step>F</step>
+					<alter>1</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>12</duration>
+				<tie type="stop" />
+				<tie type="start" />
+				<voice>1</voice>
+				<type>eighth</type>
+				<notations>
+					<tied type="stop" />
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="4">
+			<attributes>
+				<divisions>24</divisions>
+				<time>
+					<beats>2</beats>
+					<beat-type>8</beat-type>
+				</time>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>97.440000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="48.720000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>F</step>
+					<alter>1</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>12</duration>
+				<tie type="stop" />
+				<tie type="start" />
+				<voice>1</voice>
+				<type>eighth</type>
+				<notations>
+					<tied type="stop" />
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<pitch>
+					<step>F</step>
+					<alter>1</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>9</duration>
+				<tie type="stop" />
+				<voice>1</voice>
+				<type>16th</type>
+				<dot />
+				<notations>
+					<tied type="stop" />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<rest />
+				<duration>3</duration>
+				<voice>1</voice>
+				<type>32nd</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="5">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>104.710000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="52.355000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="6">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>92.300000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="46.150000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="7">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<barline>
+				<bar-style>light-heavy</bar-style>
+			</barline>
+		</measure>
+	</part>
+	<part id="P6">
+		<measure number="1">
+			<attributes>
+				<divisions>24</divisions>
+				<key>
+					<fifths>0</fifths>
+					<mode>major</mode>
+				</key>
+				<time>
+					<beats>3</beats>
+					<beat-type>8</beat-type>
+				</time>
+				<clef number="1">
+					<sign>G</sign>
+					<line>2</line>
+				</clef>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>38.420000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="57.630000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>36</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="2">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>18</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<dot />
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<direction placement="below">
+				<direction-type>
+					<dynamics>
+						<p />
+					</dynamics>
+				</direction-type>
+				<direction-type>
+					<wedge relative-x="10" type="crescendo" />
+				</direction-type>
+			</direction>
+			<direction placement="below">
+				<direction-type>
+					<wedge relative-x="-10" type="stop" />
+				</direction-type>
+				<direction-type>
+					<dynamics>
+						<mf />
+					</dynamics>
+				</direction-type>
+				<direction-type>
+					<wedge relative-x="10" type="diminuendo" />
+				</direction-type>
+				<offset>9</offset>
+			</direction>
+			<direction placement="below">
+				<direction-type>
+					<wedge relative-x="-10" type="stop" />
+				</direction-type>
+				<direction-type>
+					<dynamics>
+						<p />
+					</dynamics>
+				</direction-type>
+				<offset>18</offset>
+			</direction>
+			<note>
+				<pitch>
+					<step>F</step>
+					<alter>0</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>18</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<dot />
+				<notations>
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="3">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>40.690000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="61.035000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>quarter</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<pitch>
+					<step>C</step>
+					<alter>1</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>12</duration>
+				<tie type="start" />
+				<voice>1</voice>
+				<type>eighth</type>
+				<accidental>sharp</accidental>
+				<notations>
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="4">
+			<attributes>
+				<divisions>24</divisions>
+				<time>
+					<beats>2</beats>
+					<beat-type>8</beat-type>
+				</time>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>97.440000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="48.720000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>C</step>
+					<alter>1</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>24</duration>
+				<tie type="stop" />
+				<tie type="start" />
+				<voice>1</voice>
+				<type>quarter</type>
+				<notations>
+					<tied type="stop" />
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="5">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>104.710000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="52.355000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>C</step>
+					<alter>1</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>24</duration>
+				<tie type="stop" />
+				<tie type="start" />
+				<voice>1</voice>
+				<type>quarter</type>
+				<notations>
+					<tied type="stop" />
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="6">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>92.300000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="46.150000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>C</step>
+					<alter>1</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>12</duration>
+				<tie type="stop" />
+				<voice>1</voice>
+				<type>eighth</type>
+				<notations>
+					<tied type="stop" />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<rest />
+				<duration>12</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="7">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<barline>
+				<bar-style>light-heavy</bar-style>
+			</barline>
+		</measure>
+	</part>
+	<part id="P7">
+		<measure number="1">
+			<attributes>
+				<divisions>24</divisions>
+				<key>
+					<fifths>0</fifths>
+					<mode>major</mode>
+				</key>
+				<time>
+					<beats>3</beats>
+					<beat-type>8</beat-type>
+				</time>
+				<clef number="1">
+					<sign>G</sign>
+					<line>2</line>
+				</clef>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>38.420000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="57.630000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>36</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="2">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>36</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="3">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>40.690000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="61.035000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>12</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<pitch>
+					<step>B</step>
+					<alter>0</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>24</duration>
+				<tie type="start" />
+				<voice>1</voice>
+				<type>quarter</type>
+				<notations>
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="4">
+			<attributes>
+				<divisions>24</divisions>
+				<time>
+					<beats>2</beats>
+					<beat-type>8</beat-type>
+				</time>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>97.440000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="48.720000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>B</step>
+					<alter>0</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>24</duration>
+				<tie type="stop" />
+				<tie type="start" />
+				<voice>1</voice>
+				<type>quarter</type>
+				<notations>
+					<tied type="stop" />
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="5">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>104.710000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="52.355000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>B</step>
+					<alter>0</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>16</duration>
+				<tie type="stop" />
+				<voice>1</voice>
+				<type>quarter</type>
+				<time-modification>
+					<actual-notes>3</actual-notes>
+					<normal-notes>2</normal-notes>
+					<normal-type>eighth</normal-type>
+				</time-modification>
+				<notations>
+					<tied type="stop" />
+					<tuplet type="start" number="1">
+						<tuplet-actual>
+							<tuplet-number>3</tuplet-number>
+							<tuplet-type>eighth</tuplet-type>
+						</tuplet-actual>
+						<tuplet-normal>
+							<tuplet-number>2</tuplet-number>
+							<tuplet-type>eighth</tuplet-type>
+						</tuplet-normal>
+					</tuplet>
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<rest />
+				<duration>8</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<time-modification>
+					<actual-notes>3</actual-notes>
+					<normal-notes>2</normal-notes>
+					<normal-type>eighth</normal-type>
+				</time-modification>
+				<notations>
+					<tuplet type="stop" number="1">
+						<tuplet-actual>
+							<tuplet-number>3</tuplet-number>
+							<tuplet-type>eighth</tuplet-type>
+						</tuplet-actual>
+						<tuplet-normal>
+							<tuplet-number>2</tuplet-number>
+							<tuplet-type>eighth</tuplet-type>
+						</tuplet-normal>
+					</tuplet>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="6">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>92.300000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="46.150000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="7">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<barline>
+				<bar-style>light-heavy</bar-style>
+			</barline>
+		</measure>
+	</part>
+	<part id="P8">
+		<measure number="1">
+			<attributes>
+				<divisions>24</divisions>
+				<key>
+					<fifths>0</fifths>
+					<mode>major</mode>
+				</key>
+				<time>
+					<beats>3</beats>
+					<beat-type>8</beat-type>
+				</time>
+				<clef number="1">
+					<sign>G</sign>
+					<line>2</line>
+				</clef>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>38.420000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="57.630000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>36</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="2">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>36</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="3">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>40.690000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="61.035000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>36</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="4">
+			<attributes>
+				<divisions>24</divisions>
+				<time>
+					<beats>2</beats>
+					<beat-type>8</beat-type>
+				</time>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>97.440000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="48.720000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>B</step>
+					<alter>0</alter>
+					<octave>5</octave>
+				</pitch>
+				<duration>24</duration>
+				<tie type="start" />
+				<voice>1</voice>
+				<type>quarter</type>
+				<notations>
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="5">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>104.710000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="52.355000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>B</step>
+					<alter>0</alter>
+					<octave>5</octave>
+				</pitch>
+				<duration>24</duration>
+				<tie type="stop" />
+				<tie type="start" />
+				<voice>1</voice>
+				<type>quarter</type>
+				<notations>
+					<tied type="stop" />
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="6">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>92.300000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="46.150000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>B</step>
+					<alter>0</alter>
+					<octave>5</octave>
+				</pitch>
+				<duration>24</duration>
+				<tie type="stop" />
+				<voice>1</voice>
+				<type>quarter</type>
+				<notations>
+					<tied type="stop" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="7">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<barline>
+				<bar-style>light-heavy</bar-style>
+			</barline>
+		</measure>
+	</part>
+	<part id="P9">
+		<measure number="1">
+			<attributes>
+				<divisions>24</divisions>
+				<key>
+					<fifths>0</fifths>
+					<mode>major</mode>
+				</key>
+				<time>
+					<beats>3</beats>
+					<beat-type>8</beat-type>
+				</time>
+				<clef>
+					<sign>F</sign>
+					<line>4</line>
+				</clef>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>38.420000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="57.630000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>36</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="2">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>36</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="3">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>40.690000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="61.035000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>quarter</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<pitch>
+					<step>B</step>
+					<alter>-1</alter>
+					<octave>2</octave>
+				</pitch>
+				<duration>12</duration>
+				<tie type="start" />
+				<voice>1</voice>
+				<type>eighth</type>
+				<accidental>flat</accidental>
+				<notations>
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="4">
+			<attributes>
+				<divisions>24</divisions>
+				<time>
+					<beats>2</beats>
+					<beat-type>8</beat-type>
+				</time>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>97.440000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="48.720000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>B</step>
+					<alter>-1</alter>
+					<octave>2</octave>
+				</pitch>
+				<duration>24</duration>
+				<tie type="stop" />
+				<tie type="start" />
+				<voice>1</voice>
+				<type>quarter</type>
+				<notations>
+					<tied type="stop" />
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="5">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>104.710000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="52.355000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>B</step>
+					<alter>-1</alter>
+					<octave>2</octave>
+				</pitch>
+				<duration>24</duration>
+				<tie type="stop" />
+				<tie type="start" />
+				<voice>1</voice>
+				<type>quarter</type>
+				<notations>
+					<tied type="stop" />
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="6">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>92.300000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="46.150000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>B</step>
+					<alter>-1</alter>
+					<octave>2</octave>
+				</pitch>
+				<duration>12</duration>
+				<tie type="stop" />
+				<voice>1</voice>
+				<type>eighth</type>
+				<notations>
+					<tied type="stop" />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<rest />
+				<duration>12</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="7">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<barline>
+				<bar-style>light-heavy</bar-style>
+			</barline>
+		</measure>
+	</part>
+	<part id="P10">
+		<measure number="1">
+			<attributes>
+				<divisions>24</divisions>
+				<key>
+					<fifths>0</fifths>
+					<mode>major</mode>
+				</key>
+				<time>
+					<beats>3</beats>
+					<beat-type>8</beat-type>
+				</time>
+				<clef>
+					<sign>F</sign>
+					<line>4</line>
+				</clef>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>38.420000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="57.630000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>36</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="2">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<pitch>
+					<step>B</step>
+					<alter>-1</alter>
+					<octave>3</octave>
+				</pitch>
+				<duration>36</duration>
+				<tie type="start" />
+				<voice>1</voice>
+				<type>quarter</type>
+				<dot />
+				<accidental>flat</accidental>
+				<notations>
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="3">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>40.690000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="61.035000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>B</step>
+					<alter>-1</alter>
+					<octave>3</octave>
+				</pitch>
+				<duration>36</duration>
+				<tie type="stop" />
+				<tie type="start" />
+				<voice>1</voice>
+				<type>quarter</type>
+				<dot />
+				<notations>
+					<tied type="stop" />
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="4">
+			<attributes>
+				<divisions>24</divisions>
+				<time>
+					<beats>2</beats>
+					<beat-type>8</beat-type>
+				</time>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>97.440000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="48.720000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>B</step>
+					<alter>-1</alter>
+					<octave>3</octave>
+				</pitch>
+				<duration>12</duration>
+				<tie type="stop" />
+				<voice>1</voice>
+				<type>eighth</type>
+				<notations>
+					<tied type="stop" />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<rest />
+				<duration>4</duration>
+				<voice>1</voice>
+				<type>16th</type>
+				<time-modification>
+					<actual-notes>3</actual-notes>
+					<normal-notes>2</normal-notes>
+					<normal-type>16th</normal-type>
+				</time-modification>
+				<notations>
+					<tuplet type="start" number="1">
+						<tuplet-actual>
+							<tuplet-number>3</tuplet-number>
+							<tuplet-type>16th</tuplet-type>
+						</tuplet-actual>
+						<tuplet-normal>
+							<tuplet-number>2</tuplet-number>
+							<tuplet-type>16th</tuplet-type>
+						</tuplet-normal>
+					</tuplet>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<pitch>
+					<step>C</step>
+					<alter>0</alter>
+					<octave>3</octave>
+				</pitch>
+				<duration>8</duration>
+				<tie type="start" />
+				<voice>1</voice>
+				<type>eighth</type>
+				<time-modification>
+					<actual-notes>3</actual-notes>
+					<normal-notes>2</normal-notes>
+					<normal-type>16th</normal-type>
+				</time-modification>
+				<notations>
+					<tied type="start" />
+					<tuplet type="stop" number="1">
+						<tuplet-actual>
+							<tuplet-number>3</tuplet-number>
+							<tuplet-type>16th</tuplet-type>
+						</tuplet-actual>
+						<tuplet-normal>
+							<tuplet-number>2</tuplet-number>
+							<tuplet-type>16th</tuplet-type>
+						</tuplet-normal>
+					</tuplet>
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="5">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>104.710000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="52.355000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>C</step>
+					<alter>0</alter>
+					<octave>3</octave>
+				</pitch>
+				<duration>24</duration>
+				<tie type="stop" />
+				<tie type="start" />
+				<voice>1</voice>
+				<type>quarter</type>
+				<notations>
+					<tied type="stop" />
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="6">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>92.300000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="46.150000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>C</step>
+					<alter>0</alter>
+					<octave>3</octave>
+				</pitch>
+				<duration>24</duration>
+				<tie type="stop" />
+				<voice>1</voice>
+				<type>quarter</type>
+				<notations>
+					<tied type="stop" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="7">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<barline>
+				<bar-style>light-heavy</bar-style>
+			</barline>
+		</measure>
+	</part>
+	<part id="P11">
+		<measure number="1">
+			<attributes>
+				<divisions>24</divisions>
+				<key>
+					<fifths>0</fifths>
+					<mode>major</mode>
+				</key>
+				<time>
+					<beats>3</beats>
+					<beat-type>8</beat-type>
+				</time>
+				<clef number="1">
+					<sign>G</sign>
+					<line>2</line>
+				</clef>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>38.420000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="57.630000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>36</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="2">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>36</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="3">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>40.690000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="61.035000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>F</step>
+					<alter>0</alter>
+					<octave>5</octave>
+				</pitch>
+				<duration>36</duration>
+				<tie type="start" />
+				<voice>1</voice>
+				<type>quarter</type>
+				<dot />
+				<notations>
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="4">
+			<attributes>
+				<divisions>24</divisions>
+				<time>
+					<beats>2</beats>
+					<beat-type>8</beat-type>
+				</time>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>97.440000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="48.720000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>F</step>
+					<alter>0</alter>
+					<octave>5</octave>
+				</pitch>
+				<duration>24</duration>
+				<tie type="stop" />
+				<voice>1</voice>
+				<type>quarter</type>
+				<notations>
+					<tied type="stop" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="5">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>104.710000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="52.355000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="6">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>92.300000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="46.150000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="7">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<barline>
+				<bar-style>light-heavy</bar-style>
+			</barline>
+		</measure>
+	</part>
+	<part id="P12">
+		<measure number="1">
+			<attributes>
+				<divisions>24</divisions>
+				<key>
+					<fifths>0</fifths>
+					<mode>major</mode>
+				</key>
+				<time>
+					<beats>3</beats>
+					<beat-type>8</beat-type>
+				</time>
+				<clef number="1">
+					<sign>G</sign>
+					<line>2</line>
+				</clef>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>38.420000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="57.630000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>36</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="2">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>12</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<rest />
+				<duration>18</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<dot />
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<pitch>
+					<step>C</step>
+					<alter>0</alter>
+					<octave>5</octave>
+				</pitch>
+				<duration>6</duration>
+				<voice>1</voice>
+				<type>16th</type>
+				<notations>
+					<articulations>
+						<staccato />
+					</articulations>
+					<ornaments />
+				</notations>
+			</note>
+		</measure>
+		<measure number="3">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>40.690000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="61.035000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>quarter</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<pitch>
+					<step>A</step>
+					<alter>-1</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>12</duration>
+				<tie type="start" />
+				<voice>1</voice>
+				<type>eighth</type>
+				<accidental>flat</accidental>
+				<notations>
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="4">
+			<attributes>
+				<divisions>24</divisions>
+				<time>
+					<beats>2</beats>
+					<beat-type>8</beat-type>
+				</time>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>97.440000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="48.720000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>A</step>
+					<alter>-1</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>6</duration>
+				<tie type="stop" />
+				<voice>1</voice>
+				<type>16th</type>
+				<notations>
+					<tied type="stop" />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<rest />
+				<duration>6</duration>
+				<voice>1</voice>
+				<type>16th</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<rest />
+				<duration>12</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="5">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>104.710000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="52.355000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="6">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>92.300000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="46.150000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="7">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<barline>
+				<bar-style>light-heavy</bar-style>
+			</barline>
+		</measure>
+	</part>
+	<part id="P13">
+		<measure number="1">
+			<attributes>
+				<divisions>24</divisions>
+				<key>
+					<fifths>0</fifths>
+					<mode>major</mode>
+				</key>
+				<time>
+					<beats>3</beats>
+					<beat-type>8</beat-type>
+				</time>
+				<clef number="1">
+					<sign>G</sign>
+					<line>2</line>
+				</clef>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>38.420000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="57.630000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>36</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="2">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<pitch>
+					<step>B</step>
+					<alter>0</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>12</duration>
+				<tie type="start" />
+				<voice>1</voice>
+				<type>eighth</type>
+				<beam number="1">begin</beam>
+				<notations>
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<pitch>
+					<step>B</step>
+					<alter>0</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>18</duration>
+				<tie type="stop" />
+				<voice>1</voice>
+				<type>eighth</type>
+				<dot />
+				<beam number="1">end</beam>
+				<notations>
+					<tied type="stop" />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<rest />
+				<duration>6</duration>
+				<voice>1</voice>
+				<type>16th</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="3">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>40.690000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="61.035000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>E</step>
+					<alter>0</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>18</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<dot />
+				<notations>
+					<articulations>
+						<accent />
+					</articulations>
+					<ornaments />
+				</notations>
+			</note>
+			<note>
+				<rest />
+				<duration>18</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<dot />
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="4">
+			<attributes>
+				<divisions>24</divisions>
+				<time>
+					<beats>2</beats>
+					<beat-type>8</beat-type>
+				</time>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>97.440000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="48.720000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="5">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>104.710000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="52.355000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="6">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>92.300000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="46.150000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="7">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<barline>
+				<bar-style>light-heavy</bar-style>
+			</barline>
+		</measure>
+	</part>
+	<part id="P14">
+		<measure number="1">
+			<attributes>
+				<divisions>24</divisions>
+				<key>
+					<fifths>0</fifths>
+					<mode>major</mode>
+				</key>
+				<time>
+					<beats>3</beats>
+					<beat-type>8</beat-type>
+				</time>
+				<clef number="1">
+					<sign>G</sign>
+					<line>2</line>
+				</clef>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>38.420000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="57.630000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>36</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="2">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>12</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<pitch>
+					<step>G</step>
+					<alter>0</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>24</duration>
+				<tie type="start" />
+				<voice>1</voice>
+				<type>quarter</type>
+				<notations>
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="3">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>40.690000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="61.035000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>G</step>
+					<alter>0</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>18</duration>
+				<tie type="stop" />
+				<voice>1</voice>
+				<type>eighth</type>
+				<dot />
+				<notations>
+					<tied type="stop" />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<rest />
+				<duration>18</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<dot />
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="4">
+			<attributes>
+				<divisions>24</divisions>
+				<time>
+					<beats>2</beats>
+					<beat-type>8</beat-type>
+				</time>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>97.440000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="48.720000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="5">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>104.710000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="52.355000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="6">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>92.300000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="46.150000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="7">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<barline>
+				<bar-style>light-heavy</bar-style>
+			</barline>
+		</measure>
+	</part>
+	<part id="P15">
+		<measure number="1">
+			<attributes>
+				<divisions>24</divisions>
+				<key>
+					<fifths>0</fifths>
+					<mode>major</mode>
+				</key>
+				<time>
+					<beats>3</beats>
+					<beat-type>8</beat-type>
+				</time>
+				<clef number="1">
+					<sign>G</sign>
+					<line>2</line>
+				</clef>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>38.420000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="57.630000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>36</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="2">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<pitch>
+					<step>B</step>
+					<alter>-1</alter>
+					<octave>4</octave>
+				</pitch>
+				<duration>36</duration>
+				<voice>1</voice>
+				<type>quarter</type>
+				<dot />
+				<accidental>flat</accidental>
+				<notations>
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="3">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>quarter</beat-unit>
+						<beat-unit-dot />
+						<per-minute>40.690000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="61.035000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>12</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<rest />
+				<duration>18</duration>
+				<voice>1</voice>
+				<type>eighth</type>
+				<dot />
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<pitch>
+					<step>F</step>
+					<alter>1</alter>
+					<octave>5</octave>
+				</pitch>
+				<duration>6</duration>
+				<tie type="start" />
+				<voice>1</voice>
+				<type>16th</type>
+				<accidental>sharp</accidental>
+				<notations>
+					<tied type="start" />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="4">
+			<attributes>
+				<divisions>24</divisions>
+				<time>
+					<beats>2</beats>
+					<beat-type>8</beat-type>
+				</time>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>97.440000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="48.720000" />
+			</direction>
+			<note>
+				<pitch>
+					<step>F</step>
+					<alter>1</alter>
+					<octave>5</octave>
+				</pitch>
+				<duration>18</duration>
+				<tie type="stop" />
+				<voice>1</voice>
+				<type>eighth</type>
+				<dot />
+				<notations>
+					<tied type="stop" />
+					<articulations />
+				</notations>
+			</note>
+			<note>
+				<rest />
+				<duration>6</duration>
+				<voice>1</voice>
+				<type>16th</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="5">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>104.710000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="52.355000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="6">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<direction>
+				<direction-type>
+					<metronome>
+						<beat-unit>eighth</beat-unit>
+						<per-minute>92.300000</per-minute>
+					</metronome>
+				</direction-type>
+				<offset sound="yes">0</offset>
+				<sound tempo="46.150000" />
+			</direction>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+		</measure>
+		<measure number="7">
+			<attributes>
+				<divisions>24</divisions>
+			</attributes>
+			<note>
+				<rest />
+				<duration>24</duration>
+				<voice>1</voice>
+				<type>whole</type>
+				<notations>
+					<ornaments />
+					<technical />
+					<articulations />
+				</notations>
+			</note>
+			<barline>
+				<bar-style>light-heavy</bar-style>
+			</barline>
+		</measure>
+	</part>
+</score-partwise>
