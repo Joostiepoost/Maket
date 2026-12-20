@@ -111,8 +111,9 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 10d, 10e | The bach shelf and the closing test of step 10, in one stage by Joost's word of 18 Dec. A shelf (the JSON file a `bach.shelf` in Max writes) is imported, each roll on it a note snippet; ticked note snippets are written as a shelf. From his test of 10c: a SPEAR analysis can be spread over 1 to 16 voices by register, and File > Open of an analysis asks how its partials become notes | tested by Joost on 20 Dec |
 | 10 | Interchange: MIDI files (10a), OpenMusic instances (10b), SPEAR (10c), the bach shelf (10d), the closing test (10e) | closed on 20 Dec with the test of 10d and 10e |
 | 11a | Step 11, quantize and musical time. 11a: the bars made comfortable. The roll draws the bars its markers give (bar lines, time signatures, divisions): a line and a number for each, the metre where it changes, the beats, and the tempo of each bar worked out from its length. The selected markers are copied, cut and pasted; "Add Bar Line"; all markers, or those of one role, selected in one step; a bar's tempo typed. With it, from the test of 10d: a tick for each roll of a shelf in the import window | tested by Joost on 20 Dec |
-| 11a.1 | bach.score items turned into rolls (brought forward by Joost on 20 Dec, before the quantizer). A bach.score, as a text file or as an item of a bach shelf, comes in as a roll through Open, Import and "Update from file": every chord at the time bach gives it when it plays the score (tempi, tempi that move, tuplets), tied notes as one note, grace chords before their beat, the measures and tempi kept as bar markers that the roll draws | built on 20 Dec, to be tested by Joost |
-| 11 | Quantize, musical time and MusicXML export, in six stages (11a to 11f): the bars, the quantizer, the engraved preview, quantizing inside a snippet and re-barring, MusicXML export, the closing test (bach.score items turned into rolls came first, as 11a.1) | under way |
+| 11a.1 | bach.score items turned into rolls (brought forward by Joost on 20 Dec, before the quantizer). A bach.score, as a text file or as an item of a bach shelf, comes in as a roll through Open, Import and "Update from file": every chord at the time bach gives it when it plays the score (tempi, tempi that move, tuplets), tied notes as one note, grace chords before their beat, the measures and tempi kept as bar markers that the roll draws | tested by Joost on 20 Dec |
+| 11b | The quantizer, first part. Edition > Quantize (⇧⌘U) fits the notes of a roll into the bars its markers draw, by the method of bach.quantize: each beat a box, one smallest unit for each box from a list (plain or "dynamic"), a greedy or an exhaustive search, a tempo for each bar. The result is a new snippet with the notes on the grid, or a bach.score file. Laid beside bach's own scores of Joost's examples | built on 20 Dec, to be tested by Joost |
+| 11 | Quantize, musical time and MusicXML export, in six stages (11a to 11f): the bars, the quantizer, the engraved preview, MusicXML export and import with the engraved preview, quantizing inside a snippet and re-barring, the closing test (bach.score items turned into rolls came first, as 11a.1) | under way |
 | 12 | BPF snippets: curve editor, curves on the surface, baking into slots | |
 | 13 | Build surface, second part: containers and nesting, stretch, window, warp, transposition, voice map; a proportional ruler beside the time ruler, as in Projet | |
 | 14 | Render and freeze | |
@@ -3483,6 +3484,72 @@ Two things in these files are worth knowing, and are no fault of the conversion:
 The file `voorzin_score_v1a_roll.txt` has 232 notes where the converted score has 246; as its name is the one the Python script gives its output, the difference is taken to be that script's (Joost: "it still had a lot of bugs"). The Python script was not used as a model: the rules come from bach's code.
 
 Not tried here: a comparison against a roll that `bach.score2roll` itself made in Max of one of these scores (row 4 above). The times are worked out by bach's rules as read from its code; the pairs above confirm the plain tempi and the tuplets, but for the tempi that move (voorzin) and for grace chords there is no roll of bach's own here to lay beside.
+
+
+### After the test of 11a.1 (20 Dec)
+
+All 729 checks passed on Joost's Mac and every row and call of the checklist is OK. He added one wish (row 56): **MusicXML files exported from MuseScore and Dorico come in as roll snippets**, as a bach.score does. By his choice it is built in the same stage as the MusicXML export.
+
+
+## Using stage 11b: the quantizer, first part
+
+**Edition > Quantize…** (⇧⌘U) fits the notes of the roll in front into the bars its markers draw. The roll itself stays as it is: the result is a new snippet, or a bach.score file.
+
+It needs bars: a marker with the role "time signature" where the music begins and a "bar line" marker at every bar (stage 11a). Without them it says so.
+
+### The window
+
+- **Smallest units.** Parts of a whole note, typed as in bach: `1/16 1/12` allows sixteenths and triplet eighths. In each beat every note begins and ends on a multiple of ONE of these units: units are not mixed inside a beat (bach's "forbid"), so triplets and sixteenths do not make 15-tuplets. What tuplets can arise is decided here: `1/12` and `1/24` give triplets, `1/20` quintuplets, `1/28` septuplets; a list without them gives none.
+- **`dynamic`** makes the list depend on how much happens in a beat, as bach's default does: `dynamic [ 1/16 1/12 ] 10 [ 1/16 1/24 ] 15 [ 1/32 1/24 ]` takes the first list in beats with fewer than 10 events for each whole note, the second below 15, the third for everything denser. This is what stands in the field at the start. Round brackets read too.
+- **Search.** *Greedy* (bach's default): the unit that suits the first note of the beat best. *Exhaustive*: every unit is tried and the one on which the lengths differ least from the played ones is kept.
+- **Result.** *A new snippet* named "… (quantized)" beside the one in front: the same notes on the grid, with their velocities, slots and breakpoints, and the bars as markers. Or *a bach.score file*, which a bach.score in Max opens with `read`.
+
+The field, the search and the result are remembered until Maket quits. Sets of settings saved under a name come in 11c.
+
+### What it does, by bach's own rules
+
+- **Each beat of a bar is a box**: a quarter in 3/4, a dotted quarter in 6/8, 3+2 in 5/8, or the bar's own "measure division" markers. Time inside a box is spread evenly, so the tempo follows the bar lines.
+- **The tempo of each bar** is what makes its metre fill its time, rounded to two decimals, and written in the score where it changes.
+- **Bars before the first marker.** When the first bar marker stands further in than a fifth of a beat, whole bars are laid before it until the start of the roll is covered, so the first measure may begin before 0 (in example 1: 2532 ms). bach does the same. The line of facts says by how much.
+- **Near the edge of a beat**: a note that begins or ends closer to the edge than a fifth of the smallest unit is laid on the edge (bach's "box edge threshold", 20 %). A note played a hair before the bar line begins the next bar.
+- **A note over several beats** is cut at the beats and tied.
+- **A note that gets no length** on the grid (two notes for one line) is kept as a grace note before the next one, and counted. A rest or the tied end of a note that gets no length simply goes.
+- **Every voice** of the roll is fitted by itself into the same bars.
+
+After the command the line under the roll says what was done: how many beginnings were moved, by how much on average and at most (with the bar of the largest move), which units were used in how many beats, and how many notes became grace notes.
+
+### Limits, known (stage 11c)
+
+- Voices are not kept in step with each other ("preserve synchronicities"), and chords whose notes end at slightly different times are cut at each ending.
+- The choices for small notes (delete, merge, grace notes, their thresholds), "try to avoid grace notes", the priority of the search and mixing units inside a beat are not there yet: this stage does what bach does with Joost's defaults as far as the plain cases go.
+- Several measures between two bar lines, tempo from tempo markers or from divisions, and a tempo that compensates drift at each division are not there: one measure between two bar lines, one tempo for each bar.
+- Slots whose points are placed in milliseconds are copied as they are; they are not stretched to the new length of a note.
+
+
+## Testing stage 11b
+
+1. `git pull`, then `./build.sh tests`. Expected last line: **All 738 checks passed.** Push `Measurements/report.md`. Section 57 is new; its last row lays your five examples beside bach's own scores.
+2. `./build.sh`. Import `1r - strong pulse (accelerando).txt` from `Temp/quantise examples` into a project and open it. Edition > Quantize, leave everything, press Quantize. A snippet "… (quantized)" appears; the line under it tells what moved.
+3. Import `1s - strong pulse (accelerando).txt` (bach's score of the same roll) beside it. The two should look the same, note for note, but one: with *Greedy* one note of measure 9 stands a hair earlier than bach's (on a triplet line where bach has a sixteenth line); with *Exhaustive* all twenty stand as in bach's.
+4. Quantize again with the result "A bach.score file", open that file in a bach.score in Max: it should show the same music as bach.quantize's own result.
+5. Type other units (`1/8`, `1/16 1/20`, `dynamic [ 1/8 1/12 ] 10 [ 1/32 1/24 ]`) and see the grid change. Type nonsense: it is refused with a reason.
+6. The same with `2r - irregular rhythms.txt` beside `2s`.
+
+Tried here: all 738 checks with both compilers, without warnings; the memory checker; the window opened on a virtual screen over example 1 (the click through to a new snippet in a project was not tried on the screen: the same steps are in the checks).
+
+### Beside bach's own scores
+
+How many of the note beginnings of bach's score stand in the same measure at the same place in Maket's, with bach's own smallest units:
+
+| Example | Greedy | Exhaustive |
+|---|---|---|
+| 1, strong pulse (accelerando) | 19 of 20 | 20 of 20 |
+| 2, irregular rhythms | 18 of 35 | 21 of 35 |
+| 3, chords | 6 of 7 | 6 of 7 |
+| 4, independent voices | 80 of 177 | 70 of 177 |
+| 5, long glissandi | 18 of 18 | 18 of 18 |
+
+Examples 1 and 5 come out as bach's. Example 2 does not yet, and here is what is known: nearly every note that differs stands one line of the grid earlier in bach's score than in Maket's, also where the played note lies nearer to the later line. With the roll and the bars as they are in the file, no setting of the search explains that; it looks as if the score was made from a roll whose notes stood a little earlier (some 50 to 100 ms) against the bars, or with settings I do not have. **The settings file that went with the examples did not arrive** (it lay in `Temp/from Joost`, which git leaves out). With the settings of each example the comparison can be made exactly; examples 3 and 4 also wait for stage 11c (chords, voices, small notes).
 
 
 ## The repository

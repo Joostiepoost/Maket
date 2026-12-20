@@ -607,6 +607,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     c.add (cmdExportOpenMusic);         // stage 10b
     c.add (cmdExportSpear);             // stage 10c
     c.add (cmdExportShelf);             // stage 10d
+    c.add (cmdQuantize);                // stage 11b
     for (int i = 0; i < (int) maket::edition::commands().size(); ++i)
         c.add (cmdEdition + i);
 }
@@ -880,6 +881,11 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case cmdExportSpear:
             info.setInfo (juce::String::fromUTF8 ("Export as SPEAR Partials\xe2\x80\xa6"), "Write the roll in front as a text of partials SPEAR opens: a partial for each note", "File", 0);
             addKey (info, "file.exportSpear");
+            info.setActive (rollInFront);
+            return;
+        case cmdQuantize:
+            info.setInfo (juce::String::fromUTF8 ("Quantize\xe2\x80\xa6"), "Fit the notes of the roll in front into the bars its markers draw; the result is a new snippet or a bach.score file", "Edition", 0);
+            addKey (info, "edition.quantize");
             info.setActive (rollInFront);
             return;
         case cmdExportShelf:
@@ -1271,6 +1277,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdExportMidi:         edition->exportMidi();          return true;
             case cmdExportOpenMusic:    edition->exportOpenMusic();     return true;
             case cmdExportSpear:        edition->exportSpear();         return true;
+            case cmdQuantize:           edition->quantize();            return true;
             case cmdSelectAll:          edition->selectAll();           return true;
             // Stage 4d.1.
             case cmdCut:                edition->copySelection (true);  commandManager.commandStatusChanged(); return true;
@@ -1486,6 +1493,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addCommandItem (&commandManager, cmdEditionAgain);
         m.addCommandItem (&commandManager, cmdEditionAgainNewSeed);
         m.addCommandItem (&commandManager, cmdScriptWindow);       // stage 9f.1
+        m.addCommandItem (&commandManager, cmdQuantize);           // stage 11b
         juce::String group;
         const auto& commands = maket::edition::commands();
         const bool rollThere = editor() != nullptr && editor()->hasRoll() && tabBar.getCurrent() == Tabs::library;

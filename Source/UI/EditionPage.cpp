@@ -10,6 +10,8 @@
 #include "Keys.h"
 #include "Theme.h"
 #include "../Formats/BachRoll.h"
+#include "../Formats/LlllText.h"
+#include "../Model/Quantize.h"
 #include "../Notation/Spelling.h"
 
 namespace
@@ -4819,4 +4821,98 @@ void EditionPage::refreshInspector()
 
     inspector->showFields (this, kind, name, std::move (fields), note);
     inspector->onKey = [this] (const juce::KeyPress& key) { return inspectorKey (key); };
+}
+
+// --- Stage 11b: the quantizer, first part ---------------------------------------------------
+
+namespace
+{
+    struct QuantizeChoices { juce::String units; int algorithm = 0; int result = 0; };
+    QuantizeChoices& lastQuantize()
+    {
+        static QuantizeChoices choices { maket::quantize::Settings().unitsText(), 0, 0 };
+        return choices;
+    }
+}
+
+void EditionPage::quantize()
+{
+    if (! view.hasRoll()) return;
+    namespace q = maket::quantize;
+    const auto layout = maket::bars::layout (*document);
+    if (layout.isEmpty())
+    {
+        setNotice ("The roll has no bars yet, so there is nothing to fit the notes into. Draw the bars first: a marker with the role \"time signature\" where the music begins, "
+                   "and a \"bar line\" marker at every bar (the paper's menu: Add Bar Line).", true);
+        return;
+    }
+    const bool inProject = makeSnippetOf != nullptr;
+    auto* w = new juce::AlertWindow ("Quantize",
+                                     "The notes are fitted into the bars the markers draw (" + juce::String ((int) layout.bars.size()) + " bars), as bach.quantize does it: each beat of a bar is cut in "
+                                     "equal parts of one smallest unit from the list, and every note begins and ends on such a part. The tempo of each bar follows from its length.\n\n"
+                                     "Smallest units: parts of a whole note, such as 1/16 1/12 (sixteenths or triplet eighths). With \"dynamic\" the list depends on how much happens in a beat: "
+                                     "dynamic [ 1/16 1/12 ] 10 [ 1/16 1/24 ] 15 [ 1/32 1/24 ] takes the first list below 10 events for each whole note, the second below 15, else the third.\n\n"
+                                     "This roll stays as it is.",
+                                     juce::MessageBoxIconType::NoIcon);
+    w->addTextEditor ("units", lastQuantize().units, "Smallest units");
+    w->addComboBox ("algorithm", { "Greedy: the unit that suits the first note of each beat (bach's own way at the start)", "Exhaustive: the unit that suits the whole beat best" }, "Search");
+    w->getComboBoxComponent ("algorithm")->setSelectedItemIndex (lastQuantize().algorithm, juce::dontSendNotification);
+    juce::StringArray results;
+    if (inProject) results.add ("A new snippet with the notes on the grid, beside this one");
+    results.add (juce::String::fromUTF8 ("A bach.score file\xe2\x80\xa6"));
+    w->addComboBox ("result", results, "Result");
+    w->getComboBoxComponent ("result")->setSelectedItemIndex (inProject ? juce::jlimit (0, 1, lastQuantize().result) : 0, juce::dontSendNotification);
+    w->addButton ("Quantize", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<juce::AlertWindow> window (w);
+    juce::Component::SafePointer<EditionPage> safe (this);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, window, inProject] (int answer)
+    {
+        if (answer != 1 || safe == nullptr || window == nullptr) return;
+        auto& page = *safe;
+        if (! page.view.hasRoll()) return;
+        q::Settings chosenSettings;
+        const auto typed = window->getTextEditorContents ("units");
+        if (const auto r = chosenSettings.setUnits (typed); r.failed()) { page.setNotice ("Not quantized. " + r.getErrorMessage(), true); return; }
+        chosenSettings.algorithm = window->getComboBoxComponent ("algorithm")->getSelectedItemIndex() == 1 ? q::Settings::Algorithm::exhaustive : q::Settings::Algorithm::greedy;
+        const int chosen = juce::jmax (0, window->getComboBoxComponent ("result")->getSelectedItemIndex());
+        const bool asSnippet = inProject && chosen == 0;
+        lastQuantize().units = chosenSettings.unitsText();
+        lastQuantize().algorithm = chosenSettings.algorithm == q::Settings::Algorithm::exhaustive ? 1 : 0;
+        if (inProject) lastQuantize().result = chosen;
+
+        auto result = std::make_shared<q::Result>();
+        if (const auto r = q::quantize (*page.document, chosenSettings, *result); r.failed()) { page.setNotice ("Not quantized. " + r.getErrorMessage(), true); return; }
+        const auto said = result->facts.remark();
+
+        if (asSnippet)
+        {
+            maket::Roll quantized;
+            juce::StringArray remarks;
+            if (const auto r = q::asRoll (*page.document, *result, quantized, remarks); r.failed()) { page.setNotice ("Not quantized. " + r.getErrorMessage(), true); return; }
+            const auto trouble = page.makeSnippetOf (quantized, page.title + " (quantized)", said + " This is the new snippet, with the notes on the grid; \"" + page.title + "\" is as it was.");
+            if (trouble.isNotEmpty()) page.setNotice (trouble, true);
+            else                      page.setNotice (said + " The result is in a new snippet; this one is as it was.");
+            return;
+        }
+
+        const auto scoreList = std::make_shared<maket::Llll> (q::asScore (*page.document, *result));
+        const auto folder = page.current.existsAsFile() ? page.current.getParentDirectory() : page.settings.getFolder ("importsFolder");
+        const auto stem = page.current.existsAsFile() ? page.current.getFileNameWithoutExtension() : juce::File::createLegalFileName (page.title);
+        page.exportChooser = std::make_unique<juce::FileChooser> ("Write the quantized music as a bach.score text file", folder.getChildFile (stem + " (score).txt"), "*.txt");
+        page.exportChooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                                         [safe, scoreList, said] (const juce::FileChooser& fc)
+                                         {
+                                             auto file = fc.getResult();
+                                             if (file == juce::File() || safe == nullptr) return;
+                                             if (file.getFileExtension().isEmpty()) file = file.withFileExtension ("txt");
+                                             if (! file.replaceWithText (maket::writeLlllText (*scoreList), false, false, "\n"))
+                                             {
+                                                 safe->setNotice ("Not written: " + file.getFullPathName() + " could not be written.", true);
+                                                 return;
+                                             }
+                                             safe->setNotice (said + " Written as a bach.score to " + file.getFileName() + " in " + file.getParentDirectory().getFileName()
+                                                              + ": a bach.score in Max opens it with its read message.");
+                                         });
+    }), true);
 }
