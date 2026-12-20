@@ -57,6 +57,8 @@ struct ImportPlan
     // Stage 11a (Joost's call 88 of step 10): the rolls of a shelf that are not ticked in the import window, each as
     // `shelfKey` names it. Counts for one import only: it is not kept with the choices made last nor in a preset.
     juce::StringArray leftOut;
+    /** Stands for the empty name in a project file that is repaired while it is read (see `Project::open`). */
+    static constexpr const char* unnamedVoiceKey = "(voice without a name)";
     static juce::String shelfKey (const juce::File& shelf, const juce::String& item)   { return shelf.getFullPathName() + "\n" + item; }
 
     bool changesNothing() const;        // Maket's guess, the roll's own table: what an import was before this stage

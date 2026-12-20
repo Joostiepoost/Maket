@@ -146,17 +146,29 @@ namespace
         }
     }
 
+    // What is chosen for single voices, by their names. Written as a list of pairs, not as an object with the names
+    // as its keys: a voice may have no name, and a JSON object with an empty key cannot be read back (found on
+    // Joost's Mac on 20 Dec 2026: a project whose import choices named a voice without a name did not open again).
     juce::var mapVar (const std::map<juce::String, juce::String>& map)
     {
-        auto* object = new juce::DynamicObject();
-        for (const auto& [key, value] : map) object->setProperty (key, value);
-        return juce::var (object);
+        juce::Array<juce::var> pairs;
+        for (const auto& [key, value] : map) pairs.add (juce::Array<juce::var> { key, value });
+        return juce::var (pairs);
     }
 
     void readMap (const juce::var& kept, std::map<juce::String, juce::String>& map)
     {
+        if (const auto* pairs = kept.getArray())
+        {
+            for (const auto& pair : *pairs)
+                if (const auto* both = pair.getArray(); both != nullptr && both->size() == 2)
+                    map[(*both)[0].toString()] = (*both)[1].toString();
+            return;
+        }
+        // As written until stage 11a: an object, the names as keys (`unnamedVoiceKey` stands in a repaired file for the empty one).
         if (const auto* object = kept.getDynamicObject())
-            for (const auto& property : object->getProperties()) map[property.name.toString()] = property.value.toString();
+            for (const auto& property : object->getProperties())
+                map[property.name.toString() == ImportPlan::unnamedVoiceKey ? juce::String() : property.name.toString()] = property.value.toString();
     }
 }
 

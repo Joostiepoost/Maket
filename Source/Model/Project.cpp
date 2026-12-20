@@ -14,8 +14,30 @@ namespace
 {
     bool writeJson (const juce::File& file, const juce::var& root)
     {
+        // What cannot be read back is never written over a file that can (after the fault of 20 Dec 2026, where an
+        // empty key made project.json unreadable).
+        const auto text = juce::JSON::toString (root) + "\n";
+        juce::var back;
+        if (juce::JSON::parse (text, back).failed()) return false;
         return file.getParentDirectory().createDirectory().wasOk()
-               && file.replaceWithText (juce::JSON::toString (root) + "\n", false, false, "\n");
+               && file.replaceWithText (text, false, false, "\n");
+    }
+
+    /** Reads the text of a project.json. A file that an earlier Maket wrote with an empty key (a voice without a
+        name in the import choices) is read with that key given a name; `repaired` then says so. */
+    juce::Result parseProjectText (const juce::String& text, juce::var& parsed, bool* repaired = nullptr)
+    {
+        if (repaired != nullptr) *repaired = false;
+        if (text.trim().isEmpty()) return juce::Result::fail ("the file is empty");
+        const auto first = juce::JSON::parse (text, parsed);
+        if (first.wasOk()) return first;
+        const auto mended = text.replace ("\"\":", "\"" + juce::String (transfer::ImportPlan::unnamedVoiceKey) + "\":");
+        if (mended != text && juce::JSON::parse (mended, parsed).wasOk())
+        {
+            if (repaired != nullptr) *repaired = true;
+            return juce::Result::ok();
+        }
+        return first;
     }
 
     juce::String cleanName (juce::String name)
@@ -29,7 +51,8 @@ bool Project::isProject (const juce::File& f)
 {
     const auto file = f.getChildFile ("project.json");
     if (! file.existsAsFile()) return false;
-    const auto parsed = juce::JSON::parse (file.loadFileAsString());
+    juce::var parsed;
+    if (parseProjectText (file.loadFileAsString(), parsed).failed()) return false;
     auto* object = parsed.getDynamicObject();
     return object != nullptr && object->hasProperty ("maket-project");
 }
@@ -56,7 +79,10 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
 {
     const auto file = f.getChildFile ("project.json");
     if (! file.existsAsFile()) return juce::Result::fail ("This folder holds no Maket project (no project.json): " + f.getFullPathName());
-    const auto parsed = juce::JSON::parse (file.loadFileAsString());
+    juce::var parsed;
+    bool repaired = false;
+    if (const auto read = parseProjectText (file.loadFileAsString(), parsed, &repaired); read.failed())
+        return juce::Result::fail ("project.json cannot be read: " + read.getErrorMessage().trim() + ". Nothing in the folder was changed.");
     auto* object = parsed.getDynamicObject();
     if (object == nullptr || ! object->hasProperty ("maket-project")) return juce::Result::fail ("project.json is not a Maket project file.");
 
@@ -183,9 +209,13 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
             remarks.add ("A snippet that was not in the project's list was put back at the end: " + found.getFileName());
         }
 
+    bool repairedInfos = false;
     for (const auto& id : ids)
     {
-        const auto parsedInfo = juce::JSON::parse (result.infoFile (id).loadFileAsString());
+        juce::var parsedInfo;
+        bool infoRepaired = false;
+        parseProjectText (result.infoFile (id).loadFileAsString(), parsedInfo, &infoRepaired);       // (what cannot be read is told below)
+        repairedInfos = repairedInfos || infoRepaired;
         auto* info = parsedInfo.getDynamicObject();
         if (info == nullptr || ! info->hasProperty ("maket-snippet"))
         {
@@ -249,6 +279,19 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
             if (one.level > noLevel + 1.0 || result.usesOf (one.name, one.engine) == 0) result.markByHand (one.name, one.engine);
     }
     if (! hasVoices || ! hasInstruments || ! hasByHand) result.writeProjectFile();     // the lists just made are kept (should this fail, they are made again next time)
+    if (repaired || repairedInfos)
+    {
+        // The fault of 20 Dec 2026: the import choices named a voice without a name, and the file could not be read
+        // back. It is read with that entry mended and written anew, so that it opens as any project from now on.
+        if (repaired)
+        {
+            file.copyFileTo (f.getChildFile ("project before repair.json"));
+            result.writeProjectFile();
+        }
+        for (const auto& s : result.snippets) result.writeInfo (s);
+        remarks.add ("This project was written by an earlier Maket in a way that could not be read back (a voice without a name in the import choices). "
+                     "It is repaired; nothing of its snippets was lost.");
+    }
     return juce::Result::ok();
 }
 

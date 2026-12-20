@@ -110,7 +110,7 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 10b, 10c | OpenMusic instances and SPEAR analyses, built together by Joost's word of 18 Dec. An instance (`.omi`) with a chord-seq or a multi-seq is imported as a snippet, and a roll is written as one; OpenMusic's scale (`:approx`) is kept. A SPEAR analysis (text or SDIF) is imported as notes in one of three ways (a note for each partial, partials cut where their pitch moves on, a chord every so many ms), and a roll is written as partials. With it: channel 10 is a channel like any other in the MIDI export | tested by Joost on 18 Dec |
 | 10d, 10e | The bach shelf and the closing test of step 10, in one stage by Joost's word of 18 Dec. A shelf (the JSON file a `bach.shelf` in Max writes) is imported, each roll on it a note snippet; ticked note snippets are written as a shelf. From his test of 10c: a SPEAR analysis can be spread over 1 to 16 voices by register, and File > Open of an analysis asks how its partials become notes | tested by Joost on 20 Dec |
 | 10 | Interchange: MIDI files (10a), OpenMusic instances (10b), SPEAR (10c), the bach shelf (10d), the closing test (10e) | closed on 20 Dec with the test of 10d and 10e |
-| 11a | Step 11, quantize and musical time. 11a: the bars made comfortable. The roll draws the bars its markers give (bar lines, time signatures, divisions): a line and a number for each, the metre where it changes, the beats, and the tempo of each bar worked out from its length. The selected markers are copied, cut and pasted; "Add Bar Line"; all markers, or those of one role, selected in one step; a bar's tempo typed. With it, from the test of 10d: a tick for each roll of a shelf in the import window | built 20 Dec |
+| 11a | Step 11, quantize and musical time. 11a: the bars made comfortable. The roll draws the bars its markers give (bar lines, time signatures, divisions): a line and a number for each, the metre where it changes, the beats, and the tempo of each bar worked out from its length. The selected markers are copied, cut and pasted; "Add Bar Line"; all markers, or those of one role, selected in one step; a bar's tempo typed. With it, from the test of 10d: a tick for each roll of a shelf in the import window | tested by Joost on 20 Dec |
 | 11 | Quantize, musical time and MusicXML export, in six stages (11a to 11f): the bars, the quantizer, the engraved preview, quantizing inside a snippet and re-barring, MusicXML export, bach.score items turned into rolls with the closing test | under way |
 | 12 | BPF snippets: curve editor, curves on the surface, baking into slots | |
 | 13 | Build surface, second part: containers and nesting, stretch, window, warp, transposition, voice map; a proportional ruler beside the time ruler, as in Projet | |
@@ -3393,6 +3393,22 @@ From Joost's test of 10d. When a bach shelf is among the files of an import, the
 Tried here on a virtual screen with Doodsbed: the strip with numbers, metre and tempi, the dashed first bar, a marker's menu, a bar line copied and pasted under the mouse (the bars renumber and the tempi of the two halves show), the inspector with "Tempo of its bar", the paper's menu with "Add Bar Line", the three switches in View settings. Not tried here: the keys with ⌘ on a Mac, the look of the small tempo note on a Retina screen, and the import window with a shelf (no shelf of Joost's is on the cloud machine; the model under the ticks is checked in section 54).
 
 Known and left for later: markers are selected by click and ⇧-click, not by a rectangle, and several selected markers cannot be dragged together (copy and paste does that work for now). The bar numbers count the bars laid before the first marker too, as the measures of the score will be numbered. Nothing is quantized yet: that is stage 11b, which needs Joost's bach.quantize settings first.
+
+
+### After the test of 11a (20 Dec): a project that did not open again
+
+All 718 checks passed on Joost's Mac and every row of the checklist is OK. His words on the calls: a metre such as 5/8 or 7/8 without division markers counts 3+2 and 3+4 in the quantizer too; no rectangle for markers; bach.score items come first, before the quantizer.
+
+He found a fault that is older than 11a: a new project, closed after a few imports, was greyed in the list of projects and refused with "project.json is not a Maket project file". The cause found here: in the import window an engine (or a name of the orchestra) chosen for **a voice that has no name**. The choices for single voices were written with the voices' names as the keys of a JSON object, and an object with an empty key cannot be read back; they are kept with the project ("the choices made last") and with each snippet, so both files became unreadable. Corrected the same day:
+
+- The choices for single voices are written as a list of pairs. Older projects are read as before.
+- **A project that was written in the unreadable way opens again**: it is read with that entry mended and written anew, and the bar under the library says once that it was repaired. The file as it was is kept beside it as `project before repair.json`. Snippet files with the same fault are mended with it; no snippet is lost.
+- Nothing that cannot be read back is written over a project file any more: the text is read back before the file is replaced.
+- A project.json that cannot be read says why ("project.json cannot be read: …" with the place in the file), in place of "is not a Maket project file".
+
+One row in section 54 of the report makes such a project, breaks it the old way and opens it again: 719 checks. Should a project still refuse to open after this, the sentence in the bar names the reason; the `project.json` itself, put in `Temp` (not in `Temp/from Joost`, which git leaves out), shows the rest.
+
+A build from nothing, when wanted: `rm -rf build build-tests`, then `./build.sh`. It was not needed for this fault, and the update of macOS had no part in it.
 
 
 ## The repository

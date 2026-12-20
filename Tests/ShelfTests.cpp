@@ -221,6 +221,55 @@ void testShelf (const juce::File& work, const juce::File& temp)
                   "and a shelf without any roll, are refused with a sentence");
     }
 
+    // --- The fault of 20 Dec 2026: a voice without a name in the import choices ---
+    {
+        const auto folder = work.getChildFile ("Unnamed voice project");
+        folder.deleteRecursively();
+        maket::Project project;
+        juce::StringArray ids, remarks;
+        maket::transfer::ImportPlan choices;
+        choices.voiceEngines[juce::String()] = "synth";         // the engine chosen for a voice that has no name
+        choices.voiceEngines["viola"] = "synth";
+        const bool made = maket::Project::create (folder, 48000.0, 442.0, project).wasOk() && project.importShelf (shelfFile, ids, remarks, &choices).wasOk()
+                          && project.keepImportPlan (choices).wasOk();
+        maket::Project again;
+        juce::StringArray openRemarks;
+        const bool opens = made && maket::Project::isProject (folder) && maket::Project::open (folder, again, openRemarks).wasOk()
+                           && (int) again.getSnippets().size() == ids.size() && again.getLastImportPlan().voiceEngines.count (juce::String()) == 1
+                           && again.getLastImportPlan().voiceEngines.at ("viola") == "synth" && ! openRemarks.joinIntoString (" ").contains ("repaired");
+
+        // The same project as Maket wrote it until then: the names as keys, the empty one among them.
+        const auto projectFile = folder.getChildFile ("project.json");
+        const auto good = projectFile.loadFileAsString();
+        const auto oldWay = juce::String ("\"engines\": \"guess\",\n    \"voiceNames\": {\"\": \"flute\", \"viola\": \"alto\"},");
+        const auto broken = good.replace ("\"engines\": \"guess\",", oldWay);
+        const auto infoFile = folder.getChildFile ("Snippets").getChildFile (ids.isEmpty() ? juce::String ("none") : ids[0] + ".json");
+        const auto goodInfo = infoFile.loadFileAsString();
+        const auto brokenInfo = goodInfo.replace ("\"engines\": \"guess\",", oldWay);
+        juce::var none;
+        const bool wasBroken = opens && broken != good && brokenInfo != goodInfo && juce::JSON::parse (broken, none).failed() && juce::JSON::parse (brokenInfo, none).failed()
+                               && projectFile.replaceWithText (broken, false, false, "\n") && infoFile.replaceWithText (brokenInfo, false, false, "\n");
+        maket::Project mended;
+        juce::StringArray mendedRemarks;
+        const bool repaired = wasBroken && maket::Project::isProject (folder) && maket::Project::open (folder, mended, mendedRemarks).wasOk()
+                              && (int) mended.getSnippets().size() == ids.size() && mendedRemarks.joinIntoString (" ").contains ("It is repaired")
+                              && mended.getLastImportPlan().voiceEngines.count (juce::String()) == 1 && mended.getLastImportPlan().voiceNames.count (juce::String()) == 1
+                              && mended.getLastImportPlan().voiceNames.at ("viola") == "alto"
+                              && folder.getChildFile ("project before repair.json").loadFileAsString().trim() == broken.trim()
+                              && juce::JSON::parse (projectFile.loadFileAsString(), none).wasOk() && juce::JSON::parse (infoFile.loadFileAsString(), none).wasOk();
+        maket::Project third;
+        juce::StringArray thirdRemarks;
+        const bool stays = repaired && maket::Project::open (folder, third, thirdRemarks).wasOk() && ! thirdRemarks.joinIntoString (" ").contains ("repaired");
+        // A file that is no JSON at all is refused with the reason, and left as it is.
+        const bool refusedWell = stays && projectFile.replaceWithText ("{ \"maket-project\": 1, \"voices\": [ }", false, false, "\n")
+                                 && ! maket::Project::isProject (folder) && maket::Project::open (folder, third, thirdRemarks).getErrorMessage().contains ("project.json cannot be read:");
+        checkRow (opens && repaired && stays && refusedWell,
+                  "The fault Joost found on 20 Dec 2026: an engine chosen in the import window for a voice without a name. Such a project is written so that it opens again "
+                  "(the choices for single voices as a list of pairs). A project the earlier Maket wrote with the empty name as a key, and a snippet's file with the same, "
+                  "are read with that entry mended, written anew, and open without a remark from then on; the unreadable file is kept as `project before repair.json`. "
+                  "A project.json that cannot be read at all is refused with the reason and left untouched");
+    }
+
     // --- In a project ---
     {
         const auto folder = work.getChildFile ("Shelf project");
