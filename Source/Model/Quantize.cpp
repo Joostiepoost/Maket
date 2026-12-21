@@ -1030,6 +1030,7 @@ juce::Result quantize (const Roll& roll, const Settings& settings, Result& resul
                 place = place + box.width;
                 if (box.endMs - box.startMs > 1.0e-6 && box.width.num > 0) own.push_back (box);
             }
+            for (const auto& box : own) { measure.boxes.push_back (box.width); measure.boxMs.push_back (box.startMs); }
 
             const auto consider = [&] (double value, const Rational& at, double atMs, bool compensate)
             {

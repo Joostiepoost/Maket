@@ -320,7 +320,7 @@ juce::String plainName (const juce::String& name)
 
 void testMaterial (const juce::File& temp)
 {
-    line ("## 59. Test material");
+    line ("## 60. Test material");
     line();
     line ("The files Joost puts in the repository's `Temp` folder are what the coming steps are tested on. "
           "This section lists what the program finds there; nothing is read yet. A missing file is not a "
@@ -482,6 +482,7 @@ int main (int argc, char** argv)
     std::cout << "A bach.score into a roll..." << std::endl; testScores (work, sourceDir.getChildFile ("Temp"));
     std::cout << "The quantizer..." << std::endl;        testQuantize (work, sourceDir.getChildFile ("Temp"));
     std::cout << "The quantizer, second part..." << std::endl;   testQuantizeSecond (work, sourceDir.getChildFile ("Temp"));
+    std::cout << "MusicXML..." << std::endl;             testMusicXml (work, sourceDir.getChildFile ("Temp"));
     std::cout << "Test material..." << std::endl;        testMaterial (sourceDir.getChildFile ("Temp"));
 
     work.deleteRecursively();

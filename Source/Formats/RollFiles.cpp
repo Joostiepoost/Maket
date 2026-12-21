@@ -12,17 +12,19 @@ RollFileKind kindOfRollFile (const juce::File& file)
     if (midifile::looksLikeMidiFile (file)) return RollFileKind::midiFile;
     if (openmusic::looksLikeInstance (file)) return RollFileKind::openMusic;
     if (spear::looksLikeAnalysis (file)) return RollFileKind::spear;
+    if (musicxml::looksLikeMusicXml (file)) return RollFileKind::musicXml;
     return RollFileKind::bachText;
 }
 
 juce::String inWords (RollFileKind kind)
 {
-    return kind == RollFileKind::midiFile ? "a MIDI file" : kind == RollFileKind::openMusic ? "an OpenMusic instance" : kind == RollFileKind::spear ? "a SPEAR analysis" : "a bach.roll text";
+    return kind == RollFileKind::midiFile ? "a MIDI file" : kind == RollFileKind::openMusic ? "an OpenMusic instance" : kind == RollFileKind::spear ? "a SPEAR analysis"
+         : kind == RollFileKind::musicXml ? "a MusicXML file" : "a bach.roll text";
 }
 
 juce::String rollFilePattern()
 {
-    return "*.txt;*.llll;" + midifile::pattern() + ";" + openmusic::pattern() + ";" + spear::pattern();
+    return "*.txt;*.llll;" + midifile::pattern() + ";" + openmusic::pattern() + ";" + spear::pattern() + ";" + musicxml::pattern();
 }
 
 RollFileOptions rollFileOptionsOf (const transfer::ImportPlan* plan, const slots::Plan* table, double standardPitch)
@@ -31,6 +33,7 @@ RollFileOptions rollFileOptionsOf (const transfer::ImportPlan* plan, const slots
     options.midi = midifile::optionsOf (plan, table);
     options.openMusic.table = table;
     options.spear.table = table;
+    options.musicXml.table = table;
     if (standardPitch > 0.0) options.spear.standardPitch = standardPitch;
     if (plan != nullptr)
     {
@@ -52,6 +55,7 @@ juce::Result readRollFile (const juce::File& file, Roll& roll, juce::StringArray
         case RollFileKind::midiFile:    return midifile::readFile (file, roll, remarks, options.midi);
         case RollFileKind::openMusic:   return openmusic::readFile (file, roll, remarks, options.openMusic);
         case RollFileKind::spear:       return spear::readFile (file, roll, remarks, options.spear);
+        case RollFileKind::musicXml:    return musicxml::readFile (file, roll, remarks, options.musicXml);
         case RollFileKind::bachText:    break;
     }
     return readBachRollFile (file, roll, remarks);
@@ -64,6 +68,7 @@ juce::Result readRollFile (const juce::File& file, Roll& roll, juce::StringArray
     options.midi = forMidi;
     options.openMusic.table = forMidi.table;
     options.spear.table = forMidi.table;
+    options.musicXml.table = forMidi.table;
     return readRollFile (file, roll, remarks, options);
 }
 

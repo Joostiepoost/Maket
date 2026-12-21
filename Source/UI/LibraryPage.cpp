@@ -356,7 +356,7 @@ public:
         g.setFont (Theme::font (13.5f));
         g.drawFittedText (owner.project.isOpen()
                               ? juce::String ("Click a snippet in the library to open it; several can be open at once, each in a tab. "
-                                              "Import brings bach.roll and bach.score text files, bach shelves, MIDI files, OpenMusic instances, SPEAR analyses, sound files and soundfonts (.sf2) into the project; the files themselves are not touched.")
+                                              "Import brings bach.roll and bach.score text files, bach shelves, MIDI files, OpenMusic instances, SPEAR analyses, MusicXML files, sound files and soundfonts (.sf2) into the project; the files themselves are not touched.")
                               : juce::String ("A project is a folder that holds a library of snippets. Make a new one, open one, "
                                               "or open a single bach.roll text file for a look outside any project."),
                           column.removeFromTop (44), juce::Justification::topLeft, 3);
@@ -687,7 +687,7 @@ void LibraryPage::refreshMiniature (const juce::String& id)
 void LibraryPage::chooseRollsToImport()
 {
     if (! project.isOpen()) { setNotice ("Open or make a project first: a library belongs to a project.", true); return; }
-    chooser = std::make_unique<juce::FileChooser> ("Import bach.roll and bach.score text files, bach shelves, MIDI files, OpenMusic instances, SPEAR analyses, sound files and soundfonts (.sf2) into the project", settings.getFolder ("importsFolder"),
+    chooser = std::make_unique<juce::FileChooser> ("Import bach.roll and bach.score text files, bach shelves, MIDI files, OpenMusic instances, SPEAR analyses, MusicXML files, sound files and soundfonts (.sf2) into the project", settings.getFolder ("importsFolder"),
                                                    maket::rollFilePattern() + ";" + maket::shelf::pattern() + ";*.sf2;" + maket::soundFilePattern());
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectMultipleItems,
                           [this] (const juce::FileChooser& fc) { importFiles (fc.getResults()); });
@@ -1058,7 +1058,7 @@ void LibraryPage::openSnippet (const juce::String& id)
 
 void LibraryPage::chooseRoll()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Open a bach.roll or bach.score text file, a MIDI file, an OpenMusic instance or a SPEAR analysis", settings.getFolder ("importsFolder"),
+    chooser = std::make_unique<juce::FileChooser> ("Open a bach.roll or bach.score text file, a MIDI file, an OpenMusic instance, a SPEAR analysis or a MusicXML file", settings.getFolder ("importsFolder"),
                                                    maket::rollFilePattern() + ";" + maket::shelf::pattern());     // (a bach shelf goes into the open project's library)
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [this] (const juce::FileChooser& fc)

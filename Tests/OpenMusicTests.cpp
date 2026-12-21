@@ -343,7 +343,7 @@ void testOpenMusic (const juce::File& work, const juce::File& temp)
         file.copyFileTo (noEnding);
         checkRow (wrote && om::looksLikeInstance (file) && om::looksLikeInstance (noEnding) && ! om::looksLikeInstance (bachText) && om::pattern() == "*.omi"
                   && maket::kindOfRollFile (file) == maket::RollFileKind::openMusic && maket::kindOfRollFile (bachText) == maket::RollFileKind::bachText
-                  && maket::rollFilePattern() == "*.txt;*.llll;*.mid;*.midi;*.smf;*.omi;*.sdif",
+                  && maket::rollFilePattern() == "*.txt;*.llll;*.mid;*.midi;*.smf;*.omi;*.sdif;*.musicxml;*.mxl;*.xml",
                   "An instance is known by its ending `.omi` or, without one, by what it says; a bach.roll text is not taken for one. The file windows offer: " + maket::rollFilePattern());
         Roll viaDoor;
         juce::StringArray remarks;

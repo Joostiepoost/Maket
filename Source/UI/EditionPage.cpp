@@ -235,6 +235,10 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
 
     // Stage 9a: the Edition panel.
     addChildComponent (editionPanel);
+    addChildComponent (preview);                // stage 11d
+    preview.onClose = [this] { showPreview (false); };
+    preview.onHeightWanted = [this] (int height) { previewHeight = height; resized(); };
+    previewLater.fire = [this] { refreshPreview(); };
     editionPanel.setVisible (maket::edition::memory().panelShown);
     editionPanel.onApply = [this] { runEdition (editionPanel.chosenCommand()); if (view.isShowing()) view.grabKeyboardFocus(); };
     editionPanel.onApplyNewSeed = [this] { runEditionNewSeed (editionPanel.chosenCommand()); if (view.isShowing()) view.grabKeyboardFocus(); };
@@ -344,7 +348,7 @@ void EditionPage::keysChanged()
 void EditionPage::chooseFile()
 {
     const auto start = current.existsAsFile() ? current.getParentDirectory() : settings.getFolder ("importsFolder");
-    chooser = std::make_unique<juce::FileChooser> ("Open a bach.roll or bach.score text file, a MIDI file, an OpenMusic instance or a SPEAR analysis", start, maket::rollFilePattern());
+    chooser = std::make_unique<juce::FileChooser> ("Open a bach.roll or bach.score text file, a MIDI file, an OpenMusic instance, a SPEAR analysis or a MusicXML file", start, maket::rollFilePattern());
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [this] (const juce::FileChooser& fc)
                           {
@@ -401,6 +405,7 @@ void EditionPage::take (const maket::Roll& roll)
     detail = facts (roll);
     stopTimer();
     keepLater.stopTimer();          // what waited to be kept belonged to the roll that goes
+    if (preview.isVisible()) previewLater.startTimer (200);     // stage 11d: the preview shows the roll that comes
     // Stage 4e.1: every voice names its engine from here on (the kept one, or Maket's guess of this moment), so
     // that it no longer changes by itself when notes are written.
     auto named = roll;
@@ -1839,6 +1844,11 @@ void EditionPage::resized()
     barArea = area.removeFromTop (barHeight);
     if (editionPanel.isVisible())       // stage 9a: beside the roll, at its right
         editionPanel.setBounds (area.removeFromRight (juce::jmin ((int) EditionPanel::width, area.getWidth() / 2)));
+    if (preview.isVisible())            // stage 11d: under the roll
+    {
+        const int most = juce::jmax (80, area.getHeight() - 140);
+        preview.setBounds (area.removeFromBottom (juce::jlimit (80, most, previewHeight)));
+    }
     view.setBounds (area);
 
     auto bar = barArea.withHeight (rowHeight).reduced (10, 7);
@@ -1979,6 +1989,7 @@ void EditionPage::changed()
     transportBehind = true;                 // heard from the next play on
     unkept = true;
     keepLater.startTimer (400);             // kept a moment later, so that a run of changes is written once
+    if (preview.isVisible()) previewLater.startTimer (500);     // stage 11d: the engraved preview follows
     if (transport.isPlaying()) setNotice ("The change is heard from the next play.");
     repaint (barArea);
     selectionChanged();
@@ -4879,13 +4890,17 @@ void EditionPage::quantize()
     w->addTextEditor ("units", lastQuantize().settings.unitsText(), "Smallest units");
     w->addComboBox ("algorithm", quantizeSearches, "Search");
     w->getComboBoxComponent ("algorithm")->setSelectedItemIndex ((int) lastQuantize().settings.algorithm, juce::dontSendNotification);
+    // The results, by their kind: 0 a snippet (in a project only), 1 a bach.score, 2 MusicXML, 3 MusicXML with the names of slot 1.
     juce::StringArray results;
     if (inProject) results.add ("A new snippet with the notes on the grid, beside this one");
     results.add (juce::String::fromUTF8 ("A bach.score file\xe2\x80\xa6"));
+    results.add (juce::String::fromUTF8 ("A MusicXML file, for MuseScore, Dorico or Sibelius\xe2\x80\xa6"));
+    results.add (juce::String::fromUTF8 ("A MusicXML file, with the names of slot 1 as text over the staff\xe2\x80\xa6"));
     w->addComboBox ("result", results, "Result");
-    w->getComboBoxComponent ("result")->setSelectedItemIndex (inProject ? juce::jlimit (0, 1, lastQuantize().result) : 0, juce::dontSendNotification);
+    w->getComboBoxComponent ("result")->setSelectedItemIndex (juce::jlimit (0, results.size() - 1, lastQuantize().result - (inProject ? 0 : 1)), juce::dontSendNotification);
     w->addTextEditor ("name", {}, "Name of a set, to keep or to remove");
     w->addButton ("Quantize", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Preview", 5, juce::KeyPress ('p', juce::ModifierKeys::commandModifier, 0));      // stage 11d
     w->addButton (juce::String::fromUTF8 ("All settings\xe2\x80\xa6"), 2, juce::KeyPress ('a', juce::ModifierKeys::commandModifier, 0));
     w->addButton ("Keep set", 3);
     w->addButton ("Remove set", 4);
@@ -4920,12 +4935,19 @@ void EditionPage::quantize()
         const auto typed = window->getTextEditorContents ("units");
         if (const auto r = chosenSettings.setUnits (typed); r.failed()) { page.setNotice ("Not quantized. " + r.getErrorMessage(), true); return; }
         chosenSettings.algorithm = (q::Settings::Algorithm) juce::jlimit (0, 2, window->getComboBoxComponent ("algorithm")->getSelectedItemIndex());
-        const int chosen = juce::jmax (0, window->getComboBoxComponent ("result")->getSelectedItemIndex());
-        const bool asSnippet = inProject && chosen == 0;
+        const int chosen = juce::jmax (0, window->getComboBoxComponent ("result")->getSelectedItemIndex()) + (inProject ? 0 : 1);
+        const bool asSnippet = chosen == 0;
         lastQuantize().settings = chosenSettings;
         lastQuantize().set = setName;
-        if (inProject) lastQuantize().result = chosen;
+        lastQuantize().result = chosen;
         if (answer == 2) { page.quantizeSettings(); return; }
+        if (answer == 5)
+        {
+            // Stage 11d: the strip under the roll shows what these settings give; nothing is made or written.
+            page.showPreview (true);
+            page.setNotice (juce::String::fromUTF8 ("The engraved preview under the roll shows what these settings give. It follows the roll while you change it; Quantize (\xe2\x8c\xa5\xe2\x8c\x98U) opens this window again."));
+            return;
+        }
         if (answer == 3 || answer == 4)
         {
             auto name = window->getTextEditorContents ("name").trim();
@@ -4977,9 +4999,37 @@ void EditionPage::quantize()
             return;
         }
 
-        const auto scoreList = std::make_shared<maket::Llll> (q::asScore (*page.document, *result));
         const auto folder = page.current.existsAsFile() ? page.current.getParentDirectory() : page.settings.getFolder ("importsFolder");
         const auto stem = page.current.existsAsFile() ? page.current.getFileNameWithoutExtension() : juce::File::createLegalFileName (page.title);
+        if (page.preview.isVisible()) page.refreshPreview();    // (the settings may have changed)
+
+        if (chosen >= 2)
+        {
+            // Stage 11d: as MusicXML.
+            maket::musicxml::WriteOptions options;
+            options.title = page.title;
+            options.toneDivision = page.view.toneDivision();
+            options.technique = chosen == 3;
+            const auto written = std::make_shared<maket::musicxml::Written>();
+            const auto text = std::make_shared<juce::String> (maket::musicxml::write (*page.document, *result, options, written.get()));
+            page.exportChooser = std::make_unique<juce::FileChooser> ("Write the quantized music as a MusicXML file", folder.getChildFile (stem + ".musicxml"), "*.musicxml");
+            page.exportChooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                                             [safe, text, written, said] (const juce::FileChooser& fc)
+                                             {
+                                                 auto file = fc.getResult();
+                                                 if (file == juce::File() || safe == nullptr) return;
+                                                 if (file.getFileExtension().isEmpty()) file = file.withFileExtension ("musicxml");
+                                                 if (! file.replaceWithText (*text, false, false, "\n"))
+                                                 {
+                                                     safe->setNotice ("Not written: " + file.getFullPathName() + " could not be written.", true);
+                                                     return;
+                                                 }
+                                                 safe->setNotice (said + " Written to " + file.getFileName() + " in " + file.getParentDirectory().getFileName() + " as " + written->summary());
+                                             });
+            return;
+        }
+
+        const auto scoreList = std::make_shared<maket::Llll> (q::asScore (*page.document, *result));
         page.exportChooser = std::make_unique<juce::FileChooser> ("Write the quantized music as a bach.score text file", folder.getChildFile (stem + " (score).txt"), "*.txt");
         page.exportChooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
                                          [safe, scoreList, said] (const juce::FileChooser& fc)
@@ -5078,4 +5128,27 @@ void EditionPage::quantizeSettings()
         // Back to the first window, whatever was pressed.
         juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->quantize(); });
     }), true);
+}
+
+// --- Stage 11d: the engraved preview ------------------------------------------------------------
+
+void EditionPage::showPreview (bool shown)
+{
+    if (shown == preview.isVisible()) { if (shown) refreshPreview(); return; }
+    preview.setVisible (shown);
+    previewLater.stopTimer();
+    resized();
+    if (shown) refreshPreview();
+}
+
+void EditionPage::refreshPreview()
+{
+    if (! preview.isVisible()) return;
+    if (! view.hasRoll()) { preview.showNothing ("Engraved preview: there is no roll in front."); return; }
+    if (maket::bars::layout (*document).isEmpty())
+    {
+        preview.showNothing ("No engraved preview yet: the roll has no bars. Draw them first, with a time signature marker where the music begins and a bar line marker at every bar.");
+        return;
+    }
+    preview.show (*document, lastQuantize().settings);
 }

@@ -31,6 +31,7 @@
 #include "../Model/MarkerEdit.h"
 #include "SlotWindow.h"
 #include "EditionPanel.h"
+#include "EngravedPreview.h"
 #include "../Model/Script.h"
 #include "../Model/Edition.h"
 #include "ChordField.h"
@@ -134,6 +135,10 @@ public:
     void exportSpear();         // stage 10c: the roll in front as SPEAR partials (text), a partial for each note
     void quantize();            // stage 11b: the notes fitted into the bars; a new snippet or a bach.score file
     void quantizeSettings();    // stage 11c: all of bach.quantize's settings, and sets of them under a name
+    /** Stage 11d: the engraved preview of the quantized roll, in a strip under the roll: shown or hidden. */
+    void showPreview (bool shown);
+    bool previewShown() const   { return preview.isVisible(); }
+    const EngravedPreview& getPreview() const   { return preview; }
     /** Stage 4e.8: the ranges the curves of an exported roll were written in last time (a project keeps them). */
     std::function<maket::transfer::ExportPlan()> projectExportPlan;
     std::function<void (const maket::transfer::ExportPlan&)> keepExportPlan;
@@ -423,6 +428,11 @@ private:
         void timerCallback() override   { stopTimer(); if (fire) fire(); }
     };
     Later keepLater;
+    // Stage 11d: the engraved preview under the roll. It is drawn anew a moment after a change.
+    EngravedPreview preview;
+    int previewHeight = EngravedPreview::standardHeight;
+    Later previewLater;
+    void refreshPreview();
     // Stage 9f.1: a script runs on a thread of its own, so that Stop can be pressed; what it returned is given to the
     // roll when it has ended, if the roll is still the one it was started on.
     struct ScriptJob;

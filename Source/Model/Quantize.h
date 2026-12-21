@@ -192,6 +192,8 @@ struct Measure
     bars::Figure figure;                    // the note value the tempo is counted in
     double tempo = 60.0;                    // of the whole bar, rounded
     std::vector<TempoMark> tempi;           // what the score writes in this measure (empty: the tempo goes on)
+    std::vector<Rational> boxes;            // stage 11d: the beats it was cut in, in order (what each stands for) ...
+    std::vector<double> boxMs;              // ... and where each begins in the roll
     double startMs = 0.0, endMs = 0.0;      // in the roll
     std::vector<Piece> pieces;
 };

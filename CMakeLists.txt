@@ -18,7 +18,7 @@ endif()
 
 # The build stage this source stands at; shown at the right of the tab row,
 # so that it is clear which build is being tested.
-set(MAKET_BUILD_STAGE "11c")
+set(MAKET_BUILD_STAGE "11d")
 
 # --- JUCE --------------------------------------------------------------------
 # By default JUCE is downloaded automatically (first build takes a few minutes).
@@ -36,6 +36,63 @@ else()
         GIT_SHALLOW    TRUE)
     FetchContent_MakeAvailable(JUCE)
 endif()
+
+# --- Verovio (stage 11d) -----------------------------------------------------
+# The engraving library that draws the preview of a quantized roll (LGPL 3,
+# github.com/rism-digital/verovio). Like JUCE it is downloaded at the first
+# build (about 50 MB) and built once, which takes a few minutes. Set
+# MAKET_VEROVIO_PATH to use a local copy of version 6.4.1 instead.
+# Only its sources are used, in a library of Maket's own with what Maket
+# needs of it: MusicXML in, SVG out. Its other readers (Humdrum, Plaine and
+# Easie, ABC ...) are left out. It needs C++20; Maket's own code stays C++17.
+set(MAKET_VEROVIO_PATH "" CACHE PATH "Optional path to a local Verovio checkout (version-6.4.1)")
+
+if(MAKET_VEROVIO_PATH)
+    set(MAKET_VEROVIO_DIR "${MAKET_VEROVIO_PATH}")
+else()
+    include(FetchContent)
+    # (SOURCE_SUBDIR names a folder without a build file, so that only the download is done)
+    FetchContent_Declare(verovio
+        GIT_REPOSITORY https://github.com/rism-digital/verovio.git
+        GIT_TAG        version-6.4.1
+        GIT_SHALLOW    TRUE
+        SOURCE_SUBDIR  include/vrv)
+    FetchContent_MakeAvailable(verovio)
+    set(MAKET_VEROVIO_DIR "${verovio_SOURCE_DIR}")
+endif()
+
+file(GLOB MAKET_VEROVIO_SOURCES
+    "${MAKET_VEROVIO_DIR}/src/*.cpp"
+    "${MAKET_VEROVIO_DIR}/src/midi/*.cpp"
+    "${MAKET_VEROVIO_DIR}/src/crc/*.cpp"
+    "${MAKET_VEROVIO_DIR}/libmei/dist/*.cpp"
+    "${MAKET_VEROVIO_DIR}/libmei/addons/*.cpp")
+list(APPEND MAKET_VEROVIO_SOURCES
+    "${MAKET_VEROVIO_DIR}/src/json/jsonxx.cc"
+    "${MAKET_VEROVIO_DIR}/src/pugi/pugixml.cpp")
+if(NOT EXISTS "${MAKET_VEROVIO_DIR}/src/toolkit.cpp")
+    message(FATAL_ERROR "Verovio's sources were not found in ${MAKET_VEROVIO_DIR}")
+endif()
+
+add_library(MaketEngraver STATIC ${MAKET_VEROVIO_SOURCES} Source/Engraving/Engraver.cpp)
+target_include_directories(MaketEngraver SYSTEM PRIVATE
+    "${MAKET_VEROVIO_DIR}/include"
+    "${MAKET_VEROVIO_DIR}/include/crc"
+    "${MAKET_VEROVIO_DIR}/include/hum"
+    "${MAKET_VEROVIO_DIR}/include/json"
+    "${MAKET_VEROVIO_DIR}/include/midi"
+    "${MAKET_VEROVIO_DIR}/include/pugi"
+    "${MAKET_VEROVIO_DIR}/include/tuning-library"
+    "${MAKET_VEROVIO_DIR}/include/vrv"
+    "${MAKET_VEROVIO_DIR}/include/zip"
+    "${MAKET_VEROVIO_DIR}/libmei/dist"
+    "${MAKET_VEROVIO_DIR}/libmei/addons")
+target_compile_definitions(MaketEngraver PRIVATE
+    NO_HUMDRUM_SUPPORT NO_PAE_SUPPORT NO_ABC_SUPPORT NO_GABC_SUPPORT NO_DARMS_SUPPORT NO_MXL_SUPPORT NO_RUNTIME
+    RESOURCE_DIR="${MAKET_VEROVIO_DIR}/data")
+set_target_properties(MaketEngraver PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON POSITION_INDEPENDENT_CODE ON)
+# Somebody else's code: built without warnings (Maket's own file in this library keeps the compiler's usual ones).
+set_source_files_properties(${MAKET_VEROVIO_SOURCES} PROPERTIES COMPILE_OPTIONS "-w")
 
 # --- Sources without interface code --------------------------------------------
 # Model, file formats, engines and notation. They are listed apart because the
@@ -76,6 +133,8 @@ set(MAKET_CORE_SOURCES
     Source/Formats/BachRoll.cpp
     Source/Formats/BachScore.cpp
     Source/Formats/BachShelf.cpp
+    Source/Formats/MusicXml.cpp
+    Source/Engraving/EngravedText.cpp
     Source/Formats/MidiFile.cpp
     Source/Formats/OpenMusic.cpp
     Source/Formats/RollFiles.cpp
@@ -102,11 +161,14 @@ set(MAKET_CORE_SOURCES
     Source/Notation/Spelling.cpp
     Source/Notation/Staves.cpp)
 
+# MAKET_VEROVIO_DATA: where Verovio's music fonts stand in its source. The app carries its own copy (below); this
+# is where it looks when that copy is not there, and where the test program reads them.
 set(MAKET_DEFINITIONS
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     MAKET_VERSION="${PROJECT_VERSION}"
-    MAKET_BUILD_STAGE="${MAKET_BUILD_STAGE}")
+    MAKET_BUILD_STAGE="${MAKET_BUILD_STAGE}"
+    MAKET_VEROVIO_DATA="${MAKET_VEROVIO_DIR}/data")
 
 
 # --- The app -----------------------------------------------------------------
@@ -146,6 +208,7 @@ target_sources(Maket PRIVATE
     Source/UI/MusicFont.cpp
     Source/UI/RollView.cpp
     Source/UI/EditionPage.cpp
+    Source/UI/EngravedPreview.cpp
     Source/UI/LibraryPage.cpp
     Source/UI/SoundPage.cpp
     Source/UI/SurfacePage.cpp
@@ -188,6 +251,7 @@ juce_add_binary_data(MaketData SOURCES Resources/Fonts/Bravura.otf)
 target_link_libraries(Maket
     PRIVATE
         MaketData
+        MaketEngraver
         juce::juce_audio_devices
         juce::juce_audio_formats
         juce::juce_audio_processors
@@ -197,6 +261,16 @@ target_link_libraries(Maket
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
+
+# Verovio's music fonts go with the app: in a Mac's app bundle under Resources, elsewhere beside the program.
+if(APPLE)
+    set(MAKET_ENGRAVER_DATA "$<TARGET_BUNDLE_CONTENT_DIR:Maket>/Resources/verovio")
+else()
+    set(MAKET_ENGRAVER_DATA "$<TARGET_FILE_DIR:Maket>/verovio")
+endif()
+add_custom_command(TARGET Maket POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${MAKET_VEROVIO_DIR}/data" "${MAKET_ENGRAVER_DATA}"
+    COMMENT "Copying Verovio's music fonts into the app")
 
 # TinySoundFont (ThirdParty/TinySoundFont, MIT licence) is somebody else's code: built without Maket's warnings.
 set_source_files_properties(Source/Engine/TinySoundFont.cpp PROPERTIES COMPILE_OPTIONS "-w")
@@ -210,12 +284,13 @@ option(MAKET_BUILD_TESTS "Build the MaketTests console program" OFF)
 if(MAKET_BUILD_TESTS)
     juce_add_console_app(MaketTests PRODUCT_NAME "MaketTests")
     juce_generate_juce_header(MaketTests)
-    target_sources(MaketTests PRIVATE Tests/MaketTests.cpp Tests/BachTests.cpp Tests/BachWriteTests.cpp Tests/OscTests.cpp Tests/TimingTests.cpp Tests/MappingTests.cpp Tests/StudyTests.cpp Tests/NotationTests.cpp Tests/PlayingTests.cpp Tests/SynthTests.cpp Tests/SpeedTests.cpp Tests/StateTests.cpp Tests/ProjectTests.cpp Tests/SoundTests.cpp Tests/SurfaceTests.cpp Tests/EditTests.cpp Tests/MouseEditTests.cpp Tests/KeyEditTests.cpp Tests/LinearEditTests.cpp Tests/ClipTests.cpp Tests/SlotTests.cpp Tests/GlideTests.cpp Tests/SlotEditTests.cpp Tests/CurveTests.cpp Tests/SlotClipTests.cpp Tests/DynamicsTests.cpp Tests/DynamicsApplyTests.cpp Tests/RollExportTests.cpp Tests/RollImportTests.cpp Tests/VoiceEditTests.cpp Tests/MarkerEditTests.cpp Tests/SoundfontTests.cpp Tests/ClosingTests.cpp Tests/InstrumentTests.cpp Tests/ClosingStep7Tests.cpp Tests/MidiTests.cpp Tests/PluginTests.cpp Tests/PitchTests.cpp Tests/ClosingStep8Tests.cpp Tests/EditionTests.cpp Tests/ScriptTests.cpp Tests/MidiFileTests.cpp Tests/OpenMusicTests.cpp Tests/SpearTests.cpp Tests/ShelfTests.cpp Tests/BarTests.cpp Tests/ScoreTests.cpp Tests/QuantizeTests.cpp ${MAKET_CORE_SOURCES})
+    target_sources(MaketTests PRIVATE Tests/MaketTests.cpp Tests/BachTests.cpp Tests/BachWriteTests.cpp Tests/OscTests.cpp Tests/TimingTests.cpp Tests/MappingTests.cpp Tests/StudyTests.cpp Tests/NotationTests.cpp Tests/PlayingTests.cpp Tests/SynthTests.cpp Tests/SpeedTests.cpp Tests/StateTests.cpp Tests/ProjectTests.cpp Tests/SoundTests.cpp Tests/SurfaceTests.cpp Tests/EditTests.cpp Tests/MouseEditTests.cpp Tests/KeyEditTests.cpp Tests/LinearEditTests.cpp Tests/ClipTests.cpp Tests/SlotTests.cpp Tests/GlideTests.cpp Tests/SlotEditTests.cpp Tests/CurveTests.cpp Tests/SlotClipTests.cpp Tests/DynamicsTests.cpp Tests/DynamicsApplyTests.cpp Tests/RollExportTests.cpp Tests/RollImportTests.cpp Tests/VoiceEditTests.cpp Tests/MarkerEditTests.cpp Tests/SoundfontTests.cpp Tests/ClosingTests.cpp Tests/InstrumentTests.cpp Tests/ClosingStep7Tests.cpp Tests/MidiTests.cpp Tests/PluginTests.cpp Tests/PitchTests.cpp Tests/ClosingStep8Tests.cpp Tests/EditionTests.cpp Tests/ScriptTests.cpp Tests/MidiFileTests.cpp Tests/OpenMusicTests.cpp Tests/SpearTests.cpp Tests/ShelfTests.cpp Tests/BarTests.cpp Tests/ScoreTests.cpp Tests/QuantizeTests.cpp Tests/MusicXmlTests.cpp ${MAKET_CORE_SOURCES})
     target_compile_definitions(MaketTests PRIVATE
         ${MAKET_DEFINITIONS} JUCE_STANDALONE_APPLICATION=1
         MAKET_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(MaketTests
         PRIVATE
+            MaketEngraver
             juce::juce_core
             juce::juce_audio_formats
             juce::juce_javascript

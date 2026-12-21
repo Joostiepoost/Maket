@@ -162,9 +162,13 @@ namespace
                 if (const auto r = readContent (item[i], true, cursor, events, voiceNumber, measureNumber); r.failed()) return r;
             return juce::Result::ok();
         }
+        // bach itself writes a level of grace chords as [ [ leveltype 32 ] g [ 1/8 ... ] ]: the g after the level's type.
+        bool graceHere = grace;
+        for (const auto& inner : item.items)
+            if (! inner.isList() && inner.isSymbol() && inner.text == "g") graceHere = true;
         for (const auto& inner : item.items)
             if (inner.isList())
-                if (const auto r = readContent (inner, grace, cursor, events, voiceNumber, measureNumber); r.failed()) return r;
+                if (const auto r = readContent (inner, graceHere, cursor, events, voiceNumber, measureNumber); r.failed()) return r;
         return juce::Result::ok();
     }
 

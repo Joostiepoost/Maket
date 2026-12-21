@@ -24,6 +24,13 @@ if [ "$1" = "tests" ]; then
         JUCE_PATH="$(sed -n 's/^MAKET_JUCE_PATH:[A-Z]*=//p' build/CMakeCache.txt)"
         if [ -n "$JUCE_PATH" ]; then JUCE_ARG=("-DMAKET_JUCE_PATH=$JUCE_PATH"); fi
     fi
+    # The same for Verovio (stage 11d).
+    if [ -d build/_deps/verovio-src ]; then
+        JUCE_ARG+=("-DMAKET_VEROVIO_PATH=$(pwd)/build/_deps/verovio-src")
+    elif [ -f build/CMakeCache.txt ]; then
+        VEROVIO_PATH="$(sed -n 's/^MAKET_VEROVIO_PATH:[A-Z]*=//p' build/CMakeCache.txt)"
+        if [ -n "$VEROVIO_PATH" ]; then JUCE_ARG+=("-DMAKET_VEROVIO_PATH=$VEROVIO_PATH"); fi
+    fi
     cmake -B build-tests -DCMAKE_BUILD_TYPE=Release -DMAKET_BUILD_TESTS=ON "${JUCE_ARG[@]}"
     cmake --build build-tests --config Release --target MaketTests -j "$JOBS"
     STATUS=0

@@ -20,6 +20,8 @@ In Terminal, from this folder:
 
 The first build downloads JUCE and takes a few minutes; later builds are much faster. The app opens when the build finishes, and lives at `build/Maket_artefacts/Release/Maket.app`.
 
+Since stage 11d the build also downloads Verovio 6.4.1 (the engraving library that draws the engraved preview, about 50 MB) and builds it into Maket. That happens once, at the first build after the pull, and takes some minutes more (about 300 source files); `./build.sh tests` then uses the same copy. To use a copy of Verovio that is already on the Mac: `cmake -B build -DMAKET_VEROVIO_PATH=/path/to/verovio` (the tag `version-6.4.1`), once.
+
 If Terminal answers `permission denied`, run `chmod +x build.sh` once and try again.
 
 To skip the JUCE download, point the build at the copy Projet (or Trajet) already downloaded:
@@ -113,7 +115,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 11a | Step 11, quantize and musical time. 11a: the bars made comfortable. The roll draws the bars its markers give (bar lines, time signatures, divisions): a line and a number for each, the metre where it changes, the beats, and the tempo of each bar worked out from its length. The selected markers are copied, cut and pasted; "Add Bar Line"; all markers, or those of one role, selected in one step; a bar's tempo typed. With it, from the test of 10d: a tick for each roll of a shelf in the import window | tested by Joost on 20 Dec |
 | 11a.1 | bach.score items turned into rolls (brought forward by Joost on 20 Dec, before the quantizer). A bach.score, as a text file or as an item of a bach shelf, comes in as a roll through Open, Import and "Update from file": every chord at the time bach gives it when it plays the score (tempi, tempi that move, tuplets), tied notes as one note, grace chords before their beat, the measures and tempi kept as bar markers that the roll draws | tested by Joost on 20 Dec |
 | 11b | The quantizer, first part. Edition > Quantize (⇧⌘U) fits the notes of a roll into the bars its markers draw, by the method of bach.quantize: each beat a box, one smallest unit for each box from a list (plain or "dynamic"), a greedy or an exhaustive search, a tempo for each bar. The result is a new snippet with the notes on the grid, or a bach.score file. Laid beside bach's own scores of Joost's examples | tested by Joost on 20 Dec |
-| 11c | The quantizer, second part: the rest of bach.quantize's settings. The search is bach's own (greedy, exhaustive, exhaustive greedy first; the order of the search; its width), small notes (delete, merge, grace notes; the merging policy; the thresholds), grace notes (try to avoid them; when they are dropped), voices kept together, tempi (none, from tempo markers, for each bar, for each beat; compensation; decimals). All of it in a second window of Edition > Quantize (now ⌥⌘U), and sets of settings kept under a name | built on 21 Dec, to be tested by Joost |
+| 11c | The quantizer, second part: the rest of bach.quantize's settings. The search is bach's own (greedy, exhaustive, exhaustive greedy first; the order of the search; its width), small notes (delete, merge, grace notes; the merging policy; the thresholds), grace notes (try to avoid them; when they are dropped), voices kept together, tempi (none, from tempo markers, for each bar, for each beat; compensation; decimals). All of it in a second window of Edition > Quantize (now ⌥⌘U), and sets of settings kept under a name | tested by Joost on 21 Dec |
+| 11d | MusicXML out and in, and the engraved preview. A quantized roll is written as MusicXML for MuseScore, Dorico and Sibelius (two more results of Edition > Quantize): note values, dots, ties, tuplets and beams worked out per beat, the accidentals by eighths of a tone with the alteration as a real number, tempi, dynamics and hairpins, lyrics, the annotation, the names of slot 1 if wanted, glides as glissando lines. A MusicXML file (`.musicxml`, `.mxl`, `.xml`) from MuseScore, Dorico or bach comes in as a roll, as a bach.score does. Edition > Engraved Preview (⌥⌘P) shows the quantized roll as engraved music in a strip under the roll, drawn by Verovio 6.4.1, which is now built into Maket | built on 21 Dec, to be tested by Joost |
 | 11 | Quantize, musical time and MusicXML export, in six stages (11a to 11f): the bars, the quantizer, the engraved preview, MusicXML export and import with the engraved preview, quantizing inside a snippet and re-barring, the closing test (bach.score items turned into rolls came first, as 11a.1) | under way |
 | 12 | BPF snippets: curve editor, curves on the surface, baking into slots | dropped on 21 Dec by Joost's word; after step 11 comes step 13 |
 | 13 | Build surface, second part: containers and nesting, stretch, window, warp, transposition, voice map; a proportional ruler beside the time ruler, as in Projet | |
@@ -3660,6 +3663,89 @@ The first push of 11c did not build on the Mac: one line in the order of the sea
 Tried here: all checks with both compilers without warnings, every source compiled with libc++ as well (since 21 Dec), the memory checker, both windows on a virtual screen.
 
 
+## Using stage 11d: MusicXML out and in, and the engraved preview
+
+### A quantized roll as MusicXML
+
+**Edition > Quantize…** (⌥⌘U) has two more results in its list:
+
+- **A MusicXML file, for MuseScore, Dorico or Sibelius…**
+- **A MusicXML file, with the names of slot 1 as text over the staff…** The same, with the name in slot 1 written over the staff wherever it changes.
+
+Quantize asks where to write the file (`.musicxml`) and the line under the roll says what was written: parts, measures, notes and note heads, ties, tuplets, tempi.
+
+The quantizer gives lengths; a notation program wants note values. They are worked out when the file is written, beat by beat (the beats are those of the quantizer, 5/8 as 3+2):
+
+- A note that lasts one beat or several whole beats that make one value is one note (a half note over two quarter beats, a dotted half over both beats of 6/8).
+- Inside a beat: plain values where the beat is cut in two, four, eight (a dotted beat in three, six); else a tuplet, 3 in the time of 2, 5, 6 or 7 in the time of 4, 9 in the time of 8.
+- A length that is no single value (five sixteenths) is cut at the strongest place and tied. A value has one dot at most.
+- Notes shorter than a quarter are beamed within their beat.
+
+What is written with the notes:
+
+| In the roll | In the file |
+|---|---|
+| Pitch | The step and accidental the roll draws, with MusicXML's names by eighths of a tone (`natural-up`, `quarter-sharp`, `sharp-down` …) and the alteration as a real number (0.25, 0.5 …), so that a program that plays the file has the exact pitch. An accidental holds for its measure |
+| Voices | One part for each voice, with its name. A clef of several staves (FG, FFGG) is one part with those staves, every note on the staff it lies on, also inside a chord |
+| Tempi of the quantizer | Metronome marks, with the tempo a program plays |
+| Dynamics slot | Marks (`p`, `mf`, a `n` for nothing) and hairpins, at their places along the note |
+| Lyrics, annotation | Syllables under the notes (a hyphen joins them), text over the staff |
+| Articulations, note heads | Written when the roll has such slots |
+| A glide | Glissando lines: every tied piece of the gliding note stands at the pitch the glide has reached there, with a line to the next in place of the tie, and a small note without a stem shows where the glide ends |
+| Grace notes of the quantizer | Small eighths with a stroke |
+
+### A MusicXML file into a roll
+
+A MusicXML file comes in wherever a bach.roll or a bach.score does: **File > Open**, the library's **Import**, **Update from file**. Plain files (`.musicxml`), compressed ones (`.mxl`) and files with the ending `.xml` that hold a score are taken. The line under the roll says what came in and what was left behind.
+
+- Every part is a voice with the part's name. A part on several staves (a piano) is one voice with a clef of several staves; several voices within a part go into the one voice of the roll.
+- Every note gets the time its measure, its place and the tempi give it. An upbeat measure is as long as what stands in it. A file without a tempo comes in at a quarter = 120, as notation programs play it.
+- Tied notes become one note, also through a grace note. A grace note takes its time before the note it leads to, by bach's rule (as a bach.score does).
+- A note keeps the letter the file wrote it with (D flat stays D flat), and microtones come in by their alteration.
+- A part that sounds another pitch than it is written (a clarinet in B flat) is brought to the pitch that sounds.
+- The bars and tempi become markers, so that the roll draws them and a later quantize finds them.
+- Dynamics go to the dynamics slot and set the velocities; hairpins begin at the note under which they begin. Lyrics go to the lyrics slot, words over the staff to the annotation. A glissando becomes a glide to the pitch of the note it leads to.
+- Left behind, and named in the line: slurs, articulations, ornaments, fermatas, chord symbols, pedal marks. Repeats are not played out: every measure comes once.
+
+### The engraved preview
+
+**Edition > Engraved Preview** (⌥⌘P) shows a strip under the roll with the roll as engraved music: what the quantizer makes of it with the settings as they stand, written as MusicXML and drawn from that very text by Verovio. The **Preview** button of the Quantize window (⌘P there) shows the strip with the settings of the window, without writing anything.
+
+- The strip is read only. It follows the roll half a second after every change, and the settings each time Quantize or Preview is pressed.
+- Its head says how many measures are drawn and with which smallest units, or why there is no picture (a roll without bars, for one).
+- Drag its upper edge to make it higher; the cross at the right closes it, as does ⌥⌘P.
+- The music is one long system; the strip scrolls sideways and down.
+
+### Limits, known (stage 11d)
+
+- Verovio joins tied notes by the key they would have on a piano. Where two notes of a chord lie less than a semitone apart and both are tied, it can draw a tie to the wrong one of the two or leave one out (example 3 has three such places). The file itself has every tie on the right note, and MuseScore and Dorico read it so.
+- The preview draws the whole roll. A very long roll takes a few seconds; the window stays free meanwhile.
+- A glide with points between its ends is written by the pitch it has where each tied piece begins; a bend inside one piece is not in the file.
+- On import, a single short word under the staff is taken for a dynamics word (cresc., dolce); other words go to the annotation.
+- bach's own MusicXML writes no tempo when a score has none of its own, pitches to the semitone in Joost's examples, and no glides. Such a file comes in as it is.
+
+### Repaired on the way
+
+bach writes a level of grace chords as `[ [ leveltype 32 ] g [ 1/8 … ] ]`, the `g` after the level's type. Stage 11a.1 looked for the `g` first, so such a grace chord came in as a chord with a length of its own. bach's own MusicXML of example 3 showed it: the two files disagreed on that chord. It is a grace chord now, also in `voorzin_score_v1a.txt`.
+
+### Beside bach's files
+
+`Temp/quantise examples` has bach's own MusicXML beside each of bach's scores. Read by Maket, the two agree: the same voices, the same notes, every note at the time and with the length the score gives it (examples 1, 3, 4 and 5; the file of example 2 has no tempo). Section 59 of the report has the numbers.
+
+
+## Testing stage 11d
+
+1. `git pull`, then `./build.sh tests`. This first build downloads and builds Verovio, so it takes some minutes longer than usual. Expected last line: **All 777 checks passed.** Push `Measurements/report.md`. Section 59 is new.
+2. The tests leave the MusicXML of your five examples in `Temp/written by Maket/MusicXML of 11d by Maket`. Open them in Dorico and in MuseScore: note values, tuplets, microtonal accidentals, tempi; in example 5 the dynamics and the glissando lines; in example 3 the chords on four staves.
+3. `./build.sh`. Open `5r - long glissandi.txt` and press ⌥⌘P: the strip appears under the roll with the music engraved. Drag its upper edge up. Move a note in the roll: the strip follows.
+4. ⌥⌘U, change the smallest units, press **Preview**: the strip shows the result of those settings. Compare it with the same file in the notation program.
+5. ⌥⌘U, Result **A MusicXML file, for MuseScore, Dorico or Sibelius…**, Quantize, and open the file you wrote in Dorico or MuseScore. Once more with the names of slot 1.
+6. Import: export a score of your own from MuseScore and one from Dorico as MusicXML (also once compressed, `.mxl`) and open them with File > Open, or Import in a project. Look at the bars, the tempi, tied notes, grace notes, dynamics, and play it.
+7. Open one of bach's own files, `4s - independent voices.musicxml`, beside `4s - independent voices.txt`.
+
+Tried here: all checks with both compilers without warnings, every source compiled with libc++ as well, the memory checker, the strip, the Preview button, the result list and the opening of a MusicXML file on a virtual screen. Not tried here: the build of Verovio on a Mac, and the files in Dorico, MuseScore and Sibelius.
+
+
 ## The repository
 
 ```
@@ -3671,7 +3757,8 @@ Source/             the application
   UI/                 interface code: tab row (with the Audio switch), panel buttons and edges, pages, the library with its tabs and start panel, preferences, inspector, colours, the roll view, the music font, the keys page
   Platform/           what differs per operating system (on macOS: telling the system that Maket is busy)
   Model/              no interface code: the settings; what the window remembers; the project on disk and its library; the name, version and build stage; bach's list type; the roll; the keys and mouse table (`Bindings`); selecting, changing and undoing in a roll (`RollEdit`); the Edition commands and their presets (`Edition`); scripts on the selected notes (`Script`)
-  Formats/            no interface code: reading and writing files (bach's text, bach.roll, bach.score into a roll, the bach shelf, MIDI files, OpenMusic instances, SPEAR analyses)
+  Formats/            no interface code: reading and writing files (bach's text, bach.roll, bach.score into a roll, the bach shelf, MIDI files, OpenMusic instances, SPEAR analyses, MusicXML out and in)
+  Engraving/          the way to Verovio, the engraving library (`Engraver`, built with Verovio's sources into a library of its own), and the texts of its picture (`EngravedText`)
   Engine/             no interface code: OSC messages, the sender and its thread, the ePlayer's commands, the timing test; what of a roll plays from where to where and on which engine (`Playing`), the transport (`Transport`), the synth (`Synth`) and the clock of the audio stream (`StreamClock`)
   Sound/              no interface code: a sound in memory, importing a sound file as a lossless copy, the change of sample rate, the player of one sound
   Audio/              the audio output: the device, and the call in which the synth fills each block
@@ -3694,6 +3781,8 @@ Maket is published under the GNU Affero General Public License, version 3 (see `
 The music signs are drawn with the Bravura font by Steinberg, which is built into the app under the SIL Open Font License (`Resources/Fonts/Bravura OFL.txt`). How notes are spelled, staves laid out, heads and accidentals placed and glides drawn follows the source of bach (GPL, version 3), read as a reference.
 
 `Temp/Soundfont 4g2/GeneralUser-GS.sf2` is GeneralUser GS by S. Christian Collins, a soundfont for the tests, under its own licence (the text is beside it). It is not built into the app.
+
+The engraved preview is drawn by Verovio 6.4.1 (RISM Digital Center, GNU Lesser General Public License, version 3). Its source is not in this repository: the build downloads it from github.com/rism-digital/verovio and builds it into the app, and its music fonts (Bravura and Leipzig among them, under the SIL Open Font License) are copied into the app.
 
 `ThirdParty/TinySoundFont/tsf.h` is TinySoundFont by Bernhard Schelling, based on SFZero by Steve Folta, under the MIT licence (the text is beside it). It is built into the app and plays the soundfonts.
 

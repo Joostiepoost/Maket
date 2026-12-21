@@ -90,7 +90,7 @@ void testEditing (const juce::File& work, const juce::File& temp)
             ok = ok && ids.insert (b.id).second                                             // no name twice
                     && chord.toText() == juce::String (b.defaultValue)                      // the text of a default reads back as itself
                     && Bindings::usable (b, chord).wasOk()                                  // every default is a chord that may be used
-                    && juce::String (b.label).isNotEmpty() && juce::String (b.help).isNotEmpty();
+                    && juce::String (b.label).isNotEmpty() && juce::String::fromUTF8 (b.help).isNotEmpty();
         }
         Bindings fresh (work.getChildFile ("keys none.json"));
         ok = ok && fresh.load().wasOk() && fresh.allClashes().isEmpty() && fresh.numChanged() == 0;

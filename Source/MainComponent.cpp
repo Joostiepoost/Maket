@@ -608,6 +608,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     c.add (cmdExportSpear);             // stage 10c
     c.add (cmdExportShelf);             // stage 10d
     c.add (cmdQuantize);                // stage 11b
+    c.add (cmdEngravedPreview);         // stage 11d
     for (int i = 0; i < (int) maket::edition::commands().size(); ++i)
         c.add (cmdEdition + i);
 }
@@ -884,9 +885,15 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             info.setActive (rollInFront);
             return;
         case cmdQuantize:
-            info.setInfo (juce::String::fromUTF8 ("Quantize\xe2\x80\xa6"), "Fit the notes of the roll in front into the bars its markers draw; the result is a new snippet or a bach.score file", "Edition", 0);
+            info.setInfo (juce::String::fromUTF8 ("Quantize\xe2\x80\xa6"), "Fit the notes of the roll in front into the bars its markers draw; the result is a new snippet, a bach.score file or a MusicXML file", "Edition", 0);
             addKey (info, "edition.quantize");
             info.setActive (rollInFront);
+            return;
+        case cmdEngravedPreview:
+            info.setInfo ("Engraved Preview", "Show or hide the strip under the roll that draws the quantized roll as engraved music, with the quantize settings as they stand", "Edition", 0);
+            addKey (info, "edition.preview");
+            info.setActive (rollInFront);
+            info.setTicked (rollInFront && editor()->previewShown());
             return;
         case cmdExportShelf:
             info.setInfo (juce::String::fromUTF8 ("Export the Library as a bach Shelf\xe2\x80\xa6"), "Write note snippets of the library as a shelf that a bach.shelf in Max reads", "File", 0);
@@ -1278,6 +1285,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdExportOpenMusic:    edition->exportOpenMusic();     return true;
             case cmdExportSpear:        edition->exportSpear();         return true;
             case cmdQuantize:           edition->quantize();            return true;
+            case cmdEngravedPreview:    edition->showPreview (! edition->previewShown()); commandManager.commandStatusChanged(); return true;
             case cmdSelectAll:          edition->selectAll();           return true;
             // Stage 4d.1.
             case cmdCut:                edition->copySelection (true);  commandManager.commandStatusChanged(); return true;
@@ -1494,6 +1502,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addCommandItem (&commandManager, cmdEditionAgainNewSeed);
         m.addCommandItem (&commandManager, cmdScriptWindow);       // stage 9f.1
         m.addCommandItem (&commandManager, cmdQuantize);           // stage 11b
+        m.addCommandItem (&commandManager, cmdEngravedPreview);    // stage 11d
         juce::String group;
         const auto& commands = maket::edition::commands();
         const bool rollThere = editor() != nullptr && editor()->hasRoll() && tabBar.getCurrent() == Tabs::library;

@@ -159,3 +159,6 @@ void testBars (const juce::File& workFolder, const juce::File& tempFolder);     
 void testScores (const juce::File& workFolder, const juce::File& tempFolder);               // stage 11a.1
 void testQuantize (const juce::File& workFolder, const juce::File& tempFolder);             // stage 11b
 void testQuantizeSecond (const juce::File& workFolder, const juce::File& tempFolder);       // stage 11c
+
+/** Stage 11d: a quantized roll as MusicXML, and a MusicXML file as a roll (Tests/MusicXmlTests.cpp). */
+void testMusicXml (const juce::File& workFolder, const juce::File& tempFolder);
