@@ -2319,6 +2319,8 @@ All four rows OK; counting a first roll's conTimbre voices from 1 is right for t
 
 On 21 Dec 2026, while stage 11d was being built, Joost dropped step 12, the BPF snippets: "I don't need the BPF-snippets, since we already have a 'curve B over the notes' command. Whatever work I need to do solely with curves, I can do in Trajet, which was build specifically for that." After step 11 the build goes on with step 13, the second part of the build surface. The steps keep their numbers. What waited for those snippets falls away with them: dynamics baked into a BPF snippet, and a curve editor that uses the curve generators of step 9 again.
 
+The same day, at his request, step 13 was laid out in the proposal doc (section 17, after step 11): eight stages, 13a to 13h (the surface made comfortable, the proportion strip, the settings of a block of notes, warp, the voice map, containers, nesting and linking, the closing test), with points S1 to S12 for his word. Nothing of it is built before that.
+
 ## The order of the steps from 15 Dec
 
 On 15 Dec 2026, while testing stage 8e and starting a new piece in Maket, Joost changed the order once more: edition first, then interchange and sharing, then quantize; BPF snippets and the second part of the build surface follow. Nothing in the three steps that come first needs a step that now comes later. The custom engine, which shared a step with interchange and sharing, becomes a step of its own.
