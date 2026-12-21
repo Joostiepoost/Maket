@@ -2324,6 +2324,8 @@ On 21 Dec 2026, while stage 11d was being built, Joost dropped step 12, the BPF 
 
 The same day, at his request, step 13 was laid out in the proposal doc (section 17, after step 11): eight stages, 13a to 13h (the surface made comfortable, the proportion strip, the settings of a block of notes, warp, the voice map, containers, nesting and linking, the closing test), with points S1 to S12 for his word. Nothing of it is built before that.
 
+He answered the points that afternoon and confirmed the outcome in the evening. Step 13 now has six stages, 13a to 13f: the proportion strip (one layer), the surface made comfortable, stretch for a block of notes as in Projet, containers, nesting and linking, the closing test. Left out by his word: warp and transposition on the surface (for a block and for a container), the voice map (a snippet played by other instruments is a variation, and so a snippet in its own right), a track's gain for notes, looping of sound, folders of tracks and a second surface. A change to a block is heard at the next play, not while playing. Gain and fades are for sound only. The proposal doc has the stage table, his answers, and the first layout with his comments.
+
 ## The order of the steps from 15 Dec
 
 On 15 Dec 2026, while testing stage 8e and starting a new piece in Maket, Joost changed the order once more: edition first, then interchange and sharing, then quantize; BPF snippets and the second part of the build surface follow. Nothing in the three steps that come first needs a step that now comes later. The custom engine, which shared a step with interchange and sharing, becomes a step of its own.
