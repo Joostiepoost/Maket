@@ -115,7 +115,7 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 11b | The quantizer, first part. Edition > Quantize (⇧⌘U) fits the notes of a roll into the bars its markers draw, by the method of bach.quantize: each beat a box, one smallest unit for each box from a list (plain or "dynamic"), a greedy or an exhaustive search, a tempo for each bar. The result is a new snippet with the notes on the grid, or a bach.score file. Laid beside bach's own scores of Joost's examples | tested by Joost on 20 Dec |
 | 11c | The quantizer, second part: the rest of bach.quantize's settings. The search is bach's own (greedy, exhaustive, exhaustive greedy first; the order of the search; its width), small notes (delete, merge, grace notes; the merging policy; the thresholds), grace notes (try to avoid them; when they are dropped), voices kept together, tempi (none, from tempo markers, for each bar, for each beat; compensation; decimals). All of it in a second window of Edition > Quantize (now ⌥⌘U), and sets of settings kept under a name | built on 21 Dec, to be tested by Joost |
 | 11 | Quantize, musical time and MusicXML export, in six stages (11a to 11f): the bars, the quantizer, the engraved preview, MusicXML export and import with the engraved preview, quantizing inside a snippet and re-barring, the closing test (bach.score items turned into rolls came first, as 11a.1) | under way |
-| 12 | BPF snippets: curve editor, curves on the surface, baking into slots | |
+| 12 | BPF snippets: curve editor, curves on the surface, baking into slots | dropped on 21 Dec by Joost's word; after step 11 comes step 13 |
 | 13 | Build surface, second part: containers and nesting, stretch, window, warp, transposition, voice map; a proportional ruler beside the time ruler, as in Projet | |
 | 14 | Render and freeze | |
 | 15 | Custom engine: playout over OSC | |
@@ -2314,6 +2314,10 @@ Tried here: the checks with both compilers, and the closing project of step 7 ma
 ### After the test of 7h (13 Dec)
 
 All four rows OK; counting a first roll's conTimbre voices from 1 is right for the pieces Joost starts now, and Maket is used for new projects only. With it the sign-off doc of steps 4 to 7 is complete.
+
+## Step 12 is dropped (21 Dec)
+
+On 21 Dec 2026, while stage 11d was being built, Joost dropped step 12, the BPF snippets: "I don't need the BPF-snippets, since we already have a 'curve B over the notes' command. Whatever work I need to do solely with curves, I can do in Trajet, which was build specifically for that." After step 11 the build goes on with step 13, the second part of the build surface. The steps keep their numbers. What waited for those snippets falls away with them: dynamics baked into a BPF snippet, and a curve editor that uses the curve generators of step 9 again.
 
 ## The order of the steps from 15 Dec
 
