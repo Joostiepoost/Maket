@@ -3622,7 +3622,18 @@ The trial that shows it is in the checks (section 57, the row of the examples): 
 
 With that slip Maket lands on bach's score for nearly all notes, in both examples. So the search is not what parts them. Example 4 is the same story (there from about measure 16 on bach's notes stand a sixteenth early).
 
-Where the slip comes from inside bach I cannot say for sure. Before the search, bach turns the lengths of the notes and of the beats into rough fractions and cuts the notes into beats with those (`markers_to_measureinfo_and_rat_durations` in bach's `quantize.c`); a loss of a few ms at each note there would give exactly this picture. The function that does the rounding is in a part of bach's source I do not have here. Examples 1, 3 and 5 are short or have few notes, so the slip stays under a grid line there.
+Examples 1, 3 and 5 show no slip.
+
+**With bach's own source (21 Dec, later).** Joost sent bach's source (the archive `bach-master`, version 0.8.3 by its package file). It is kept outside this repository and only read. What it shows:
+
+1. **The beats of a measure in turned order.** Where a measure has no division markers, bach.quantize lays its beats the other way round: `ts_to_beaming_boxes` gives 3/8 + 2/8 for a 5/8, and the loop in `markers_to_measureinfo_and_rat_durations` (`quantize.c`) walks that list from its end. So bach.quantize cuts a 5/8 as 2+3 and a 7/8 as 4+3. Maket cuts 3+2 and 3+4 (Joost's call in 11a). In 3/8, 4/8, 6/8 and n/4 it makes no difference.
+2. **How a slip can travel.** bach quantizes each beat by itself, strings the results of all beats together and cuts that string into measures again. A beat that comes out short pulls every later note earlier.
+3. **No loss in the code as it stands.** I followed every step with the roll of example 2: the hand-over from bach.roll (`roll_quantize`), the rough rounding to 4 ms that carries its error on to the next note (`ms_to_rat_durations`), the cutting into beats (`split_rhythm_to_boxes`), the stretching of each beat to its width, the small pieces, the tied pieces and the search. Each keeps the time whole to within 8 ms. A copy of those steps (written here in Python, not in the repository), fed with the roll file, gives 18 of 35: the score Maket makes with the beats turned, not bach's.
+4. **The slip measured.** The same copy gives bach's score note for note, 35 of 35, when the notes are made shorter: every note by 3.5 to 3.9 ms, or all notes earlier by 0.32 to 0.36 %. (5.5 to 6 ms for each beat, or 10 ms for each measure, fit as well; example 2 alone cannot tell these apart.) Maket's own quantizer with the beats turned and the notes 0.35 % earlier also gives 35 of 35.
+
+bach's rough unit is 4 ms. Example 1, with rests between its notes, shows no slip, and example 2 is legato throughout. That points at the joins of notes that touch: where the end of one note and the start of the next differ in their last digit, bach.roll hands over a piece of a billionth of a millisecond, and such a piece can become one rough unit. But the code I read gives the time of those pieces to a neighbour, so I cannot show the loss in it.
+
+So what parts the two scores lies in what enters bach's search, and this source, read with the numbers of the roll file, does not show it. Two things would settle it: what bach.quantize prints for example 2 with its `verbose` attribute at 1 (the lengths in every beat, "Rhythm in" and "Rhythm out"), and which version of bach is installed in Max.
 
 Maket does not copy the slip: it lays each note on the line nearest to where it was played (Joost measured 0 to 10 ms for most notes in his test of 11b). `2s … v1b.txt` and `2s … v1c.txt` in the repository are the same file byte for byte, so the score with the tempi from divisions is not there yet.
 
