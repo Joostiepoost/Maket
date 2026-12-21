@@ -116,13 +116,13 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 11a.1 | bach.score items turned into rolls (brought forward by Joost on 20 Dec, before the quantizer). A bach.score, as a text file or as an item of a bach shelf, comes in as a roll through Open, Import and "Update from file": every chord at the time bach gives it when it plays the score (tempi, tempi that move, tuplets), tied notes as one note, grace chords before their beat, the measures and tempi kept as bar markers that the roll draws | tested by Joost on 20 Dec |
 | 11b | The quantizer, first part. Edition > Quantize (⇧⌘U) fits the notes of a roll into the bars its markers draw, by the method of bach.quantize: each beat a box, one smallest unit for each box from a list (plain or "dynamic"), a greedy or an exhaustive search, a tempo for each bar. The result is a new snippet with the notes on the grid, or a bach.score file. Laid beside bach's own scores of Joost's examples | tested by Joost on 20 Dec |
 | 11c | The quantizer, second part: the rest of bach.quantize's settings. The search is bach's own (greedy, exhaustive, exhaustive greedy first; the order of the search; its width), small notes (delete, merge, grace notes; the merging policy; the thresholds), grace notes (try to avoid them; when they are dropped), voices kept together, tempi (none, from tempo markers, for each bar, for each beat; compensation; decimals). All of it in a second window of Edition > Quantize (now ⌥⌘U), and sets of settings kept under a name | tested by Joost on 21 Dec |
-| 11d | MusicXML out and in, and the engraved preview. A quantized roll is written as MusicXML for MuseScore, Dorico and Sibelius (two more results of Edition > Quantize): note values, dots, ties, tuplets and beams worked out per beat, the accidentals by eighths of a tone with the alteration as a real number, tempi, dynamics and hairpins, lyrics, the annotation, the names of slot 1 if wanted, glides as glissando lines. A MusicXML file (`.musicxml`, `.mxl`, `.xml`) from MuseScore, Dorico or bach comes in as a roll, as a bach.score does. Edition > Engraved Preview (⌥⌘P) shows the quantized roll as engraved music in a strip under the roll, drawn by Verovio 6.4.1, which is now built into Maket | built on 21 Dec, to be tested by Joost |
+| 11d | MusicXML out and in, and the engraved preview. A quantized roll is written as MusicXML for MuseScore, Dorico and Sibelius (two more results of Edition > Quantize): note values, dots, ties, tuplets and beams worked out per beat, the accidentals by eighths of a tone with the alteration as a real number, tempi, dynamics and hairpins, lyrics, the annotation, the names of slot 1 if wanted, glides as glissando lines. A MusicXML file (`.musicxml`, `.mxl`, `.xml`) from MuseScore, Dorico or bach comes in as a roll, as a bach.score does. Edition > Engraved Preview (⌥⌘P) shows the quantized roll as engraved music in a strip under the roll, drawn by Verovio 6.4.1, which is now built into Maket | tested by Joost on 21 Dec |
 | 11 | Quantize, musical time and MusicXML export, in six stages (11a to 11f): the bars, the quantizer, the engraved preview, MusicXML export and import with the engraved preview, quantizing inside a snippet and re-barring, the closing test (bach.score items turned into rolls came first, as 11a.1) | under way |
 | 12 | BPF snippets: curve editor, curves on the surface, baking into slots | dropped on 21 Dec by Joost's word; after step 11 comes step 13 |
-| 13 | Build surface, second part: containers and nesting, stretch, window, warp, transposition, voice map; a proportional ruler beside the time ruler, as in Projet | |
+| 13 | Build surface, second part, in six stages (13a to 13f): the proportion strip as in Projet, the surface made comfortable, stretch for a block of notes, containers, nesting and linking, the closing test. No warp, transposition or voice map, by Joost's word of 21 Dec | |
 | 14 | Render and freeze | |
-| 15 | Custom engine: playout over OSC | |
-| 16 | Orchestra generator for conTimbre | |
+| 15 | Custom engine: playout over OSC. No live input, by Joost's word of 22 Dec | |
+| 16 | Orchestra generator for conTimbre | set aside on 22 Dec by Joost's word |
 | 17 | Sharing: a build for colleagues, when the whole first version stands (Joost, 15 Dec) | |
 
 The plan's steps 5 and 6 (the slots) were built inside step 4 and closed with it. The steps from 9 on are in the order Joost set on 15 Dec 2026; their numbers are new (see "The order of the steps from 15 Dec" below).
@@ -2325,6 +2325,15 @@ On 21 Dec 2026, while stage 11d was being built, Joost dropped step 12, the BPF 
 The same day, at his request, step 13 was laid out in the proposal doc (section 17, after step 11): eight stages, 13a to 13h (the surface made comfortable, the proportion strip, the settings of a block of notes, warp, the voice map, containers, nesting and linking, the closing test), with points S1 to S12 for his word. Nothing of it is built before that.
 
 He answered the points that afternoon and confirmed the outcome in the evening. Step 13 now has six stages, 13a to 13f: the proportion strip (one layer), the surface made comfortable, stretch for a block of notes as in Projet, containers, nesting and linking, the closing test. Left out by his word: warp and transposition on the surface (for a block and for a container), the voice map (a snippet played by other instruments is a variation, and so a snippet in its own right), a track's gain for notes, looping of sound, folders of tracks and a second surface. A change to a block is heard at the next play, not while playing. Gain and fades are for sound only. The proposal doc has the stage table, his answers, and the first layout with his comments.
+
+## Live input and the orchestra generator leave the plan (22 Dec)
+
+On 22 Dec 2026, with his test of stage 11d, Joost took two more things out of the plan.
+
+- **Step 15, the custom engine, is built without live input.** Live input would have mixed the input pairs of an audio device (BlackHole or Loopback carrying Max's output) into Maket's output. It is not needed.
+- **Step 16, the conTimbre orchestra generator, is set aside for now.** "If I would need to build contimbre-orchestra's algorithmically, I'll build another app for that purpose with broader functionality." Until then he makes his orchestra files his own way, and Maket uses them as it does now.
+
+The steps keep their numbers. One thing follows from the first point: a capture to a sound file inside Maket (step 15, "if still wanted") would hold what sounds inside Maket, and not what the ePlayer plays.
 
 ## The order of the steps from 15 Dec
 
