@@ -4823,16 +4823,25 @@ void EditionPage::refreshInspector()
     inspector->onKey = [this] (const juce::KeyPress& key) { return inspectorKey (key); };
 }
 
-// --- Stage 11b: the quantizer, first part ---------------------------------------------------
+// --- Stages 11b and 11c: the quantizer ------------------------------------------------------
 
 namespace
 {
-    struct QuantizeChoices { juce::String units; int algorithm = 0; int result = 0; };
+    struct QuantizeChoices { maket::quantize::Settings settings; int result = 0; juce::String set; };
     QuantizeChoices& lastQuantize()
     {
-        static QuantizeChoices choices { maket::quantize::Settings().unitsText(), 0, 0 };
+        static QuantizeChoices choices;
         return choices;
     }
+
+    juce::File quantizeSetsFile()
+    {
+        return maket::edition::Memory::defaultFile().getSiblingFile ("quantize sets.json");
+    }
+
+    const juce::StringArray quantizeSearches { "Greedy: each piece as it suits best, the first way that fills the beat (bach's own at the start)",
+                                               "Exhaustive: all ways, the one that differs least",
+                                               "Exhaustive, greedy first: the same, tried in greedy's order" };
 }
 
 void EditionPage::quantize()
@@ -4847,39 +4856,111 @@ void EditionPage::quantize()
         return;
     }
     const bool inProject = makeSnippetOf != nullptr;
+    auto sets = std::make_shared<q::Sets>();
+    sets->load (quantizeSetsFile());
+    const auto others = [] (const q::Settings& given)
+    {
+        q::Settings plain = given;
+        plain.setUnits (q::Settings().unitsText());
+        plain.algorithm = q::Settings::Algorithm::greedy;
+        const auto text = plain.differencesText();
+        return text.isEmpty() ? juce::String ("The other settings are bach's own.") : "The other settings: " + text + ".";
+    };
     auto* w = new juce::AlertWindow ("Quantize",
                                      "The notes are fitted into the bars the markers draw (" + juce::String ((int) layout.bars.size()) + " bars), as bach.quantize does it: each beat of a bar is cut in "
-                                     "equal parts of one smallest unit from the list, and every note begins and ends on such a part. The tempo of each bar follows from its length.\n\n"
+                                     "equal parts of one smallest unit from the list, and every note begins and ends on such a part.\n\n"
                                      "Smallest units: parts of a whole note, such as 1/16 1/12 (sixteenths or triplet eighths). With \"dynamic\" the list depends on how much happens in a beat: "
                                      "dynamic [ 1/16 1/12 ] 10 [ 1/16 1/24 ] 15 [ 1/32 1/24 ] takes the first list below 10 events for each whole note, the second below 15, else the third.\n\n"
-                                     "This roll stays as it is.",
+                                     + others (lastQuantize().settings) + "\n\nThis roll stays as it is.",
                                      juce::MessageBoxIconType::NoIcon);
-    w->addTextEditor ("units", lastQuantize().units, "Smallest units");
-    w->addComboBox ("algorithm", { "Greedy: the unit that suits the first note of each beat (bach's own way at the start)", "Exhaustive: the unit that suits the whole beat best" }, "Search");
-    w->getComboBoxComponent ("algorithm")->setSelectedItemIndex (lastQuantize().algorithm, juce::dontSendNotification);
+    juce::StringArray setNames { "As they stand", "bach's own settings" };
+    setNames.addArray (sets->names());
+    w->addComboBox ("set", setNames, "Settings");
+    w->addTextEditor ("units", lastQuantize().settings.unitsText(), "Smallest units");
+    w->addComboBox ("algorithm", quantizeSearches, "Search");
+    w->getComboBoxComponent ("algorithm")->setSelectedItemIndex ((int) lastQuantize().settings.algorithm, juce::dontSendNotification);
     juce::StringArray results;
     if (inProject) results.add ("A new snippet with the notes on the grid, beside this one");
     results.add (juce::String::fromUTF8 ("A bach.score file\xe2\x80\xa6"));
     w->addComboBox ("result", results, "Result");
     w->getComboBoxComponent ("result")->setSelectedItemIndex (inProject ? juce::jlimit (0, 1, lastQuantize().result) : 0, juce::dontSendNotification);
+    w->addTextEditor ("name", {}, "Name of a set, to keep or to remove");
     w->addButton ("Quantize", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton (juce::String::fromUTF8 ("All settings\xe2\x80\xa6"), 2, juce::KeyPress ('a', juce::ModifierKeys::commandModifier, 0));
+    w->addButton ("Keep set", 3);
+    w->addButton ("Remove set", 4);
     w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
     juce::Component::SafePointer<juce::AlertWindow> window (w);
     juce::Component::SafePointer<EditionPage> safe (this);
-    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, window, inProject] (int answer)
+
+    // Taking a set fills the fields; what the fields do not show is taken when a button is pressed.
+    const int namedIndex = lastQuantize().set.isEmpty() ? -1 : sets->names().indexOf (lastQuantize().set, true);
+    w->getComboBoxComponent ("set")->setSelectedItemIndex (namedIndex >= 0 ? namedIndex + 2 : 0, juce::dontSendNotification);
+    w->getComboBoxComponent ("set")->onChange = [window, sets]
     {
-        if (answer != 1 || safe == nullptr || window == nullptr) return;
+        if (window == nullptr) return;
+        const int index = window->getComboBoxComponent ("set")->getSelectedItemIndex();
+        if (index < 1) return;
+        const q::Settings chosen = index == 1 ? q::Settings() : sets->sets[(size_t) juce::jlimit (0, (int) sets->sets.size() - 1, index - 2)].settings;
+        window->getTextEditor ("units")->setText (chosen.unitsText(), false);
+        window->getComboBoxComponent ("algorithm")->setSelectedItemIndex ((int) chosen.algorithm, juce::dontSendNotification);
+    };
+
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, window, inProject, sets] (int answer)
+    {
+        if (answer == 0 || safe == nullptr || window == nullptr) return;
         auto& page = *safe;
         if (! page.view.hasRoll()) return;
-        q::Settings chosenSettings;
+        // The settings: the set that was taken (or the ones that stood), with what the fields say.
+        const int setIndex = window->getComboBoxComponent ("set")->getSelectedItemIndex();
+        q::Settings chosenSettings = lastQuantize().settings;
+        juce::String setName = lastQuantize().set;
+        if (setIndex == 1) { chosenSettings = q::Settings(); setName.clear(); }
+        else if (setIndex >= 2 && setIndex - 2 < (int) sets->sets.size()) { chosenSettings = sets->sets[(size_t) setIndex - 2].settings; setName = sets->sets[(size_t) setIndex - 2].name; }
         const auto typed = window->getTextEditorContents ("units");
         if (const auto r = chosenSettings.setUnits (typed); r.failed()) { page.setNotice ("Not quantized. " + r.getErrorMessage(), true); return; }
-        chosenSettings.algorithm = window->getComboBoxComponent ("algorithm")->getSelectedItemIndex() == 1 ? q::Settings::Algorithm::exhaustive : q::Settings::Algorithm::greedy;
+        chosenSettings.algorithm = (q::Settings::Algorithm) juce::jlimit (0, 2, window->getComboBoxComponent ("algorithm")->getSelectedItemIndex());
         const int chosen = juce::jmax (0, window->getComboBoxComponent ("result")->getSelectedItemIndex());
         const bool asSnippet = inProject && chosen == 0;
-        lastQuantize().units = chosenSettings.unitsText();
-        lastQuantize().algorithm = chosenSettings.algorithm == q::Settings::Algorithm::exhaustive ? 1 : 0;
+        lastQuantize().settings = chosenSettings;
+        lastQuantize().set = setName;
         if (inProject) lastQuantize().result = chosen;
+        if (answer == 2) { page.quantizeSettings(); return; }
+        if (answer == 3 || answer == 4)
+        {
+            auto name = window->getTextEditorContents ("name").trim();
+            juce::String said;
+            bool changed = false;
+            if (answer == 3)
+            {
+                if (name.isEmpty()) name = setName;
+                if (name.isEmpty()) said = "No set is kept: type a name for it in the Quantize window first.";
+                else
+                {
+                    const bool was = sets->find (name) != nullptr;
+                    sets->put (name, chosenSettings);
+                    lastQuantize().set = name;
+                    said = "The settings are kept as \"" + name + "\"" + (was ? " (in the place of the set of that name)." : ".");
+                    changed = true;
+                }
+            }
+            else
+            {
+                if (name.isEmpty() && setIndex >= 2) name = setName;
+                if (name.isEmpty() || sets->find (name) == nullptr) said = name.isEmpty() ? juce::String ("No set is removed: take it in the list or type its name first.") : "There is no set \"" + name + "\".";
+                else
+                {
+                    sets->remove (name);
+                    if (lastQuantize().set.equalsIgnoreCase (name)) lastQuantize().set.clear();
+                    said = "The set \"" + name + "\" is removed. The settings stand as they were.";
+                    changed = true;
+                }
+            }
+            if (changed && ! sets->save (quantizeSetsFile())) said << " The file of the sets could not be written: " << quantizeSetsFile().getFullPathName();
+            page.setNotice (said, ! changed);
+            juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->quantize(); });
+            return;
+        }
 
         auto result = std::make_shared<q::Result>();
         if (const auto r = q::quantize (*page.document, chosenSettings, *result); r.failed()) { page.setNotice ("Not quantized. " + r.getErrorMessage(), true); return; }
@@ -4914,5 +4995,87 @@ void EditionPage::quantize()
                                              safe->setNotice (said + " Written as a bach.score to " + file.getFileName() + " in " + file.getParentDirectory().getFileName()
                                                               + ": a bach.score in Max opens it with its read message.");
                                          });
+    }), true);
+}
+
+void EditionPage::quantizeSettings()
+{
+    namespace q = maket::quantize;
+    using S = q::Settings;
+    const auto& now = lastQuantize().settings;
+    auto* w = new juce::AlertWindow ("Quantize: all settings",
+                                     {},
+                                     juce::MessageBoxIconType::NoIcon);
+    const auto combo = [w] (const char* name, const juce::StringArray& items, int index, const char* label)
+    {
+        w->addComboBox (name, items, label);
+        w->getComboBoxComponent (name)->setSelectedItemIndex (index, juce::dontSendNotification);
+    };
+    combo ("priority", { "Linear: from the first piece to the last", "Backwards", "Notes first, the longest first", "Notes first, the shortest first",
+                         "Rests first, the longest first", "Rests first, the shortest first" }, (int) now.priority, "Order of the search");
+    w->addTextEditor ("width", juce::String (now.approxWidth), "Width of the search");
+    combo ("small", { "Delete", "Merge into a neighbour", "Make grace notes" }, (int) now.smallNotes, "Small notes");
+    combo ("merging", { "To the next", "To the previous", "To the smallest neighbour", "To the biggest neighbour", "To both" }, (int) now.merging, "Merging");
+    w->addTextEditor ("thresholds", juce::String (now.smallPercent) + "  " + juce::String (now.edgePercent) + "  " + juce::String (now.gracePercent),
+                      "Thresholds: small notes, box edge, grace (%)");
+    combo ("avoid", { "No: a piece may get no length where that is nearest", "Yes: every piece gets a length where it can" }, now.avoidGrace ? 1 : 0, "Try to avoid grace notes");
+    combo ("discard", { "Never", "Tied to the next", "Tied to the previous", "Tied to the next and the previous", "Tied to the next or the previous", "Each note has a tie" },
+           (int) now.discardGrace, "Discard grace notes when");
+    combo ("sync", { "No: each voice by itself", "Yes: all voices are cut together" }, now.sync ? 1 : 0, "Preserve synchronicities");
+    combo ("tempi", { "None", "From tempo markers", "From bar lines: one for each bar", "From divisions: one for each beat" }, (int) now.tempi, "Tempi");
+    combo ("compensation", { "At tempo change", "At each measure", "At each division" }, (int) now.compensation, "Tempo compensation");
+    w->addTextEditor ("digits", juce::String (now.tempoDigits), "Decimals of the tempi");
+    w->addTextBlock (" ");      // (room above the buttons: with this many rows the window comes out a row short)
+    w->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("bach's own", 2);
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<juce::AlertWindow> window (w);
+    juce::Component::SafePointer<EditionPage> safe (this);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, window] (int answer)
+    {
+        if (safe == nullptr || window == nullptr) return;
+        if (answer == 1 || answer == 2)
+        {
+            auto& all = lastQuantize().settings;
+            const auto index = [&window] (const char* name) { return juce::jmax (0, window->getComboBoxComponent (name)->getSelectedItemIndex()); };
+            const auto typed = [&window] (const char* name, double least, double most, double otherwise)
+            {
+                const auto text = window->getTextEditorContents (name).trim().replaceCharacter (',', '.');
+                return text.containsOnly ("0123456789.") && text.isNotEmpty() ? juce::jlimit (least, most, text.getDoubleValue()) : otherwise;
+            };
+            if (answer == 2)
+            {
+                S fresh;
+                fresh.setUnits (all.unitsText());
+                fresh.algorithm = all.algorithm;
+                all = fresh;
+                lastQuantize().set.clear();
+            }
+            else
+            {
+                all.priority = (S::Priority) index ("priority");
+                all.approxWidth = juce::roundToInt (typed ("width", 0, 8, all.approxWidth));
+                all.smallNotes = (S::SmallNotes) index ("small");
+                all.merging = (S::Merging) index ("merging");
+                {
+                    // Three numbers; one that is missing or no number leaves its threshold as it was.
+                    juce::StringArray words;
+                    words.addTokens (window->getTextEditorContents ("thresholds").replaceCharacter (',', '.').replaceCharacter (';', ' '), " \t", "");
+                    words.removeEmptyStrings();
+                    double* into[] = { &all.smallPercent, &all.edgePercent, &all.gracePercent };
+                    for (int i = 0; i < 3 && i < words.size(); ++i)
+                        if (words[i].containsOnly ("0123456789.")) *into[i] = juce::jlimit (0.0, 100.0, words[i].getDoubleValue());
+                }
+                all.avoidGrace = index ("avoid") == 1;
+                all.discardGrace = (S::DiscardGrace) index ("discard");
+                all.sync = index ("sync") == 1;
+                all.tempi = (S::Tempi) index ("tempi");
+                all.compensation = (S::Compensation) index ("compensation");
+                all.tempoDigits = juce::roundToInt (typed ("digits", 0, 6, all.tempoDigits));
+                lastQuantize().set.clear();     // (no longer the set as it is kept, until it is kept again)
+            }
+        }
+        // Back to the first window, whatever was pressed.
+        juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->quantize(); });
     }), true);
 }

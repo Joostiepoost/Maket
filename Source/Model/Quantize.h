@@ -31,8 +31,28 @@
 // as a bach.score (which bach.score opens, and which Maket's own reader of
 // stage 11a.1 turns into a roll again, with the notes on the grid).
 //
-// Not yet here (stage 11c): several voices kept in step, small-note
-// policies and merging, grace-note choices, sets of settings under a name.
+// Stage 11c, the second part, follows bach's code more closely still:
+//
+//  - the search itself is bach's: every length gets a few candidates (the
+//    multiples of each unit around its own best one, "approximation width"),
+//    and the pieces are taken one after the other, each judged with the error
+//    the ones before left behind. "Greedy" keeps the first way that fills
+//    the box; "exhaustive" walks on and keeps the way whose lengths differ
+//    least. The order in which the pieces are taken is the "priority";
+//  - small pieces: below a part of the smallest unit ("small notes
+//    threshold") a piece is given up before the search, and so is the
+//    shortest piece when no way fills the box. What happens to it is the
+//    "small notes policy": deleted, merged into a neighbour, or kept as a
+//    grace note, with bach's choices for which grace notes are dropped;
+//  - "try to avoid grace notes": no piece may get no length in the search;
+//  - "preserve synchronicities": all voices are cut together, so what
+//    sounded together stays together;
+//  - tempi: none, from tempo markers, one for each bar, or one for each beat,
+//    rounded so that the rounding does not let the score drift
+//    ("compensation").
+//
+// Not here: mixing units inside a box, several measures between two bar
+// lines, "merge with repetitions" (a chord of Maket holds a note once).
 //
 // No interface code.
 
@@ -81,10 +101,36 @@ struct Settings
     struct Step { std::vector<Rational> units; double below = 0.0; };     // `below` 0: the last one, for everything denser
     std::vector<Step> steps { { { { 1, 16 }, { 1, 12 } }, 10.0 }, { { { 1, 16 }, { 1, 24 } }, 15.0 }, { { { 1, 32 }, { 1, 24 } }, 0.0 } };
 
-    enum class Algorithm { greedy, exhaustive };
+    // The search (bach: algorithm, quantizationpriority, approxwidth, maxiterations).
+    enum class Algorithm { greedy, exhaustive, exhaustiveGreedyFirst };
     Algorithm algorithm = Algorithm::greedy;
+    enum class Priority { linear, backwards, notesFirstDecreasing, notesFirstIncreasing, restsFirstDecreasing, restsFirstIncreasing };
+    Priority priority = Priority::linear;
+    int approxWidth = 2;            // so many multiples of a unit on each side of the nearest one are tried for a length
+    int maxIterations = 0;          // tries for one box; 0: bach's own bound of 1000
 
-    double edgePercent = 20.0;      // bach's "box edge tied notes threshold": per cent of the smallest unit
+    // Small pieces (bach: durthresh, boxedgetiedurthresh, smalleventshandling, mergingpolicy), in per cent of the
+    // smallest unit of the box.
+    double smallPercent = 5.0;      // a piece no longer than this is given up before the search
+    double edgePercent = 20.0;      // the same for a rest or a tied piece at the edge of a box
+    enum class SmallNotes { remove, merge, grace };
+    SmallNotes smallNotes = SmallNotes::grace;
+    enum class Merging { toNext, toPrevious, toSmallest, toBiggest, toBoth };
+    Merging merging = Merging::toSmallest;       // where the time of a piece that is given up goes (and its notes, with `merge`)
+
+    // Grace notes (bach: trytoavoidgrace, discardgrace, gracedeletethresh; grace rests are always dropped).
+    bool avoidGrace = false;        // no piece may get no length in the search
+    enum class DiscardGrace { never, tiedToNext, tiedToPrevious, tiedToBoth, tiedToEither, eachNoteTied };
+    DiscardGrace discardGrace = DiscardGrace::eachNoteTied;
+    double gracePercent = 2.5;      // a piece no longer than this never becomes a grace note
+
+    bool sync = false;              // all voices cut together (bach: sync)
+
+    // Tempi (bach: tempohandling, tempocompensation, tempodigits).
+    enum class Tempi { none, fromTempoMarkers, fromBarLines, fromDivisions };
+    Tempi tempi = Tempi::fromBarLines;
+    enum class Compensation { atTempoChange, eachMeasure, eachDivision };
+    Compensation compensation = Compensation::eachMeasure;
     int tempoDigits = 2;            // decimals of the tempi
 
     /** The units as bach writes them: "1/16 1/12", or "dynamic [ 1/16 1/12 ] 10 [ 1/16 1/24 ] 15 [ 1/32 1/24 ]". */
@@ -95,6 +141,31 @@ struct Settings
     const std::vector<Rational>& unitsFor (double density) const;
     /** The smallest unit of all. */
     Rational smallestUnit() const;
+
+    /** All of it as an object of names and values (for a set of settings kept under a name), and back: what an
+        object does not name stays as it is; a value that is none of the choices is passed over. */
+    juce::var toVar() const;
+    void fromVar (const juce::var&);
+    /** The settings that differ from bach's own at the start, in words; empty when none does. */
+    juce::String differencesText() const;
+};
+
+/** Settings kept under a name, in one file for all projects (beside the Edition memory). */
+struct Sets
+{
+    struct Set { juce::String name; Settings settings; };
+    std::vector<Set> sets;      // in the order of their names
+
+    const Set* find (const juce::String& name) const;
+    /** Keeps the settings under the name; the same name again (capitals aside) takes the place of the first. */
+    void put (const juce::String& name, const Settings&);
+    bool remove (const juce::String& name);
+    juce::StringArray names() const;
+
+    juce::String toText() const;
+    void fromText (const juce::String&);
+    void load (const juce::File&);
+    bool save (const juce::File&) const;
 };
 
 /** A rest or a chord of the measured voice. */
@@ -107,11 +178,20 @@ struct Piece
     bool isRest() const                     { return notes.empty(); }
 };
 
+/** A tempo written in a measure. */
+struct TempoMark
+{
+    Rational place;                         // from the start of the measure
+    bars::Figure figure;                    // the note value it is counted in
+    double value = 60.0;                    // rounded
+};
+
 struct Measure
 {
     bars::Metre metre;
     bars::Figure figure;                    // the note value the tempo is counted in
-    double tempo = 60.0;                    // rounded
+    double tempo = 60.0;                    // of the whole bar, rounded
+    std::vector<TempoMark> tempi;           // what the score writes in this measure (empty: the tempo goes on)
     double startMs = 0.0, endMs = 0.0;      // in the roll
     std::vector<Piece> pieces;
 };
@@ -120,7 +200,12 @@ struct Facts
 {
     int voices = 0, measures = 0, boxes = 0;
     int notes = 0;                  // of the roll
-    int graceNotes = 0;             // notes that got no length
+    int graceNotes = 0;             // notes that got no length and stand as grace notes
+    int deletedNotes = 0;           // notes that got no length and are gone
+    int mergedNotes = 0;            // notes that got no length and sound with a neighbour
+    int boxesGivenUp = 0;           // boxes where no way was found until pieces were given up
+    int tempi = 0;                  // tempi written
+    double driftMs = 0.0;           // the score ends so much later (+) or earlier than the bars, by the rounding of the tempi
     int moved = 0;                  // notes whose beginning was moved by more than 1 ms
     double meanShiftMs = 0.0, maxShiftMs = 0.0;     // of the beginnings of the notes
     int maxShiftBar = 0;

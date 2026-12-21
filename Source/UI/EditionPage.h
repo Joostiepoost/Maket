@@ -133,6 +133,7 @@ public:
     void exportOpenMusic();     // stage 10b: the roll in front as an OpenMusic instance (a chord-seq, or a multi-seq of its voices)
     void exportSpear();         // stage 10c: the roll in front as SPEAR partials (text), a partial for each note
     void quantize();            // stage 11b: the notes fitted into the bars; a new snippet or a bach.score file
+    void quantizeSettings();    // stage 11c: all of bach.quantize's settings, and sets of them under a name
     /** Stage 4e.8: the ranges the curves of an exported roll were written in last time (a project keeps them). */
     std::function<maket::transfer::ExportPlan()> projectExportPlan;
     std::function<void (const maket::transfer::ExportPlan&)> keepExportPlan;

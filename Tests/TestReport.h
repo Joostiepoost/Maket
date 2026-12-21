@@ -158,3 +158,4 @@ void testShelf (const juce::File& workFolder, const juce::File& tempFolder);    
 void testBars (const juce::File& workFolder, const juce::File& tempFolder);                 // stage 11a
 void testScores (const juce::File& workFolder, const juce::File& tempFolder);               // stage 11a.1
 void testQuantize (const juce::File& workFolder, const juce::File& tempFolder);             // stage 11b
+void testQuantizeSecond (const juce::File& workFolder, const juce::File& tempFolder);       // stage 11c

@@ -112,7 +112,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 10 | Interchange: MIDI files (10a), OpenMusic instances (10b), SPEAR (10c), the bach shelf (10d), the closing test (10e) | closed on 20 Dec with the test of 10d and 10e |
 | 11a | Step 11, quantize and musical time. 11a: the bars made comfortable. The roll draws the bars its markers give (bar lines, time signatures, divisions): a line and a number for each, the metre where it changes, the beats, and the tempo of each bar worked out from its length. The selected markers are copied, cut and pasted; "Add Bar Line"; all markers, or those of one role, selected in one step; a bar's tempo typed. With it, from the test of 10d: a tick for each roll of a shelf in the import window | tested by Joost on 20 Dec |
 | 11a.1 | bach.score items turned into rolls (brought forward by Joost on 20 Dec, before the quantizer). A bach.score, as a text file or as an item of a bach shelf, comes in as a roll through Open, Import and "Update from file": every chord at the time bach gives it when it plays the score (tempi, tempi that move, tuplets), tied notes as one note, grace chords before their beat, the measures and tempi kept as bar markers that the roll draws | tested by Joost on 20 Dec |
-| 11b | The quantizer, first part. Edition > Quantize (⇧⌘U) fits the notes of a roll into the bars its markers draw, by the method of bach.quantize: each beat a box, one smallest unit for each box from a list (plain or "dynamic"), a greedy or an exhaustive search, a tempo for each bar. The result is a new snippet with the notes on the grid, or a bach.score file. Laid beside bach's own scores of Joost's examples | built on 20 Dec, to be tested by Joost |
+| 11b | The quantizer, first part. Edition > Quantize (⇧⌘U) fits the notes of a roll into the bars its markers draw, by the method of bach.quantize: each beat a box, one smallest unit for each box from a list (plain or "dynamic"), a greedy or an exhaustive search, a tempo for each bar. The result is a new snippet with the notes on the grid, or a bach.score file. Laid beside bach's own scores of Joost's examples | tested by Joost on 20 Dec |
+| 11c | The quantizer, second part: the rest of bach.quantize's settings. The search is bach's own (greedy, exhaustive, exhaustive greedy first; the order of the search; its width), small notes (delete, merge, grace notes; the merging policy; the thresholds), grace notes (try to avoid them; when they are dropped), voices kept together, tempi (none, from tempo markers, for each bar, for each beat; compensation; decimals). All of it in a second window of Edition > Quantize (now ⌥⌘U), and sets of settings kept under a name | built on 21 Dec, to be tested by Joost |
 | 11 | Quantize, musical time and MusicXML export, in six stages (11a to 11f): the bars, the quantizer, the engraved preview, MusicXML export and import with the engraved preview, quantizing inside a snippet and re-barring, the closing test (bach.score items turned into rolls came first, as 11a.1) | under way |
 | 12 | BPF snippets: curve editor, curves on the surface, baking into slots | |
 | 13 | Build surface, second part: containers and nesting, stretch, window, warp, transposition, voice map; a proportional ruler beside the time ruler, as in Projet | |
@@ -3546,10 +3547,83 @@ How many of the note beginnings of bach's score stand in the same measure at the
 | 1, strong pulse (accelerando) | 19 of 20 | 20 of 20 |
 | 2, irregular rhythms | 18 of 35 | 21 of 35 |
 | 3, chords | 6 of 7 | 6 of 7 |
-| 4, independent voices | 80 of 177 | 70 of 177 |
+| 4, independent voices | 76 of 177 | 71 of 177 |
 | 5, long glissandi | 18 of 18 | 18 of 18 |
 
 Examples 1 and 5 come out as bach's. Example 2 does not yet, and here is what is known: nearly every note that differs stands one line of the grid earlier in bach's score than in Maket's, also where the played note lies nearer to the later line. With the roll and the bars as they are in the file, no setting of the search explains that; it looks as if the score was made from a roll whose notes stood a little earlier (some 50 to 100 ms) against the bars, or with settings I do not have. **The settings file that went with the examples did not arrive** (it lay in `Temp/from Joost`, which git leaves out). With the settings of each example the comparison can be made exactly; examples 3 and 4 also wait for stage 11c (chords, voices, small notes).
+
+
+### After the test of 11b (20 Dec)
+
+All rows OK. Joost's calls: the key becomes ⌥⌘U; the order of the settings for 11c as proposed; the line of facts under the roll is enough feedback for now. Example 2: bach's own score of it stands far from the roll as well (Joost quantized it again in bach: up to 300 ms beside, and another tempo policy alone moves notes that far), so it is taken as made with other settings and is no longer followed up.
+
+
+## Using stage 11c: the quantizer, second part
+
+**Edition > Quantize…** is now **⌥⌘U**. Its window has two more rows and three more buttons:
+
+- **Settings** (at the top). *As they stand* (what was used last, until Maket quits), *bach's own settings*, or a set kept under a name. Taking a set fills the units and the search; the other settings of the set are taken when a button is pressed.
+- **All settings…** (⌘A) opens the second window. OK there brings back the first one.
+- **Name of a set**, with **Keep set** and **Remove set**. Keep set keeps all settings as they stand now (the fields of this window and everything of the second) under the typed name; the same name again takes the place of the first. Without a typed name it keeps them under the name of the set that is taken. Remove set removes the set whose name is typed, or the one taken in the list. Both bring the window back.
+- The text of the window says which of the other settings differ from bach's own.
+
+The sets are in `~/Library/Application Support/Maket/quantize sets.json`, for all projects. After a change in the second window the list stands at *As they stand*: the kept set itself is not changed until it is kept again.
+
+### The second window
+
+| Setting | bach's name | What it does |
+|---|---|---|
+| Order of the search | quantizationpriority | The order in which the pieces of a beat get their length; each next piece is judged with the error the ones before left behind. Linear, backwards, notes first (longest or shortest first), rests first |
+| Width of the search | approxwidth | How many multiples of a unit are tried on each side of the nearest one for a piece. 2 at the start |
+| Small notes | smalleventshandling | What becomes of a piece that gets no room: deleted, merged into a neighbour, or a grace note |
+| Merging | mergingpolicy | Which neighbour gets the time of such a piece (and its notes, with "merge"): the next, the previous, the smallest, the biggest, both |
+| Thresholds (first number) | durthresh | Small notes: a piece no longer than this part of the smallest unit is given up before the search. 5 % |
+| Thresholds (second number) | boxedgetiedurthresh | Box edge: the same for a rest or a tied piece at the edge of a beat. 20 % |
+| Thresholds (third number) | gracedeletethresh | Grace notes: a piece no longer than this never becomes a grace note. 2.5 % |
+| Try to avoid grace notes | trytoavoidgrace | Off: a piece may get no length where that is the nearest. On: every piece gets a length where it can |
+| Discard grace notes when | discardgrace | Which pieces without length are dropped at once, by their ties. "Each note has a tie" at the start. A rest without length is always dropped (your table: always checked) |
+| Preserve synchronicities | sync | All voices are cut together and share the unit of each beat, so what sounded together stays together |
+| Tempi | tempohandling | None; from tempo markers; one for each bar; one for each beat (which follows "measure division" markers) |
+| Tempo compensation | tempocompensation | When a tempo is rounded against the drift the rounding before left behind: only where the tempo changes, at each measure, at each division |
+| Decimals of the tempi | tempodigits | 2 at the start |
+
+The three thresholds are one field with three numbers, in per cent of the smallest unit: `5  20  2.5`. bach's "maxiterations" has no field: the search stops at bach's own bound of 1000 tries for a beat.
+
+The button **bach's own** puts everything in this window back to bach's settings at the start.
+
+### What changed under the hood
+
+- The search is now bach's own, piece by piece with candidates, where 11b laid every cut on the nearest line. With the settings of 11b it gives the same result on your five examples but for a few notes of example 4.
+- The edge of a beat follows bach more closely: only a rest or a tied piece at the edge is laid on it (11b laid every moment near an edge on it), and the per cents count from the smallest unit of the beat's own list.
+- The tempi are rounded as bach rounds them, against the drift, so a tempo can differ by 0.01 from 11b's.
+- The line of facts also tells notes that are gone or merged, beats where pieces had to be given up, the number of tempi and what their rounding costs.
+
+### Not built, by choice
+
+- **Mixing units inside a beat** (bach's "allow" and "smart mix"): your table has "forbid" as the usual one.
+- **Several measures between two bar lines**: never used, by your table.
+- **Merge with repetitions**: a chord of Maket holds a note once, so it would equal "merge".
+- **Incoherent subdivisions**: belongs to how the bars are laid (11a), where such markers are dropped, bach's own default.
+
+Say if one of these is wanted after all.
+
+### Example 4
+
+In example 4 bach's own score stands farther from the played notes than Maket's does (half of bach's notes more than 120 ms beside the roll, in bars that last up to 8 s), from about measure 16 on mostly a sixteenth early. So Maket and bach cannot agree there, and the count (76 of 177) says little. In Maket the beginnings move by the amounts the line of facts gives.
+
+
+## Testing stage 11c
+
+1. `git pull`, then `./build.sh tests`. Expected last line: **All 751 checks passed.** Push `Measurements/report.md`. Section 58 is new.
+2. `./build.sh`. Open `1r - strong pulse (accelerando).txt` in a project. Press ⌥⌘U: the Quantize window. (⇧⌘U does nothing any more; if you had set a key of your own in Utilities > Keys, that one stays.)
+3. Quantize with everything as it stands: the same result as in 11b.
+4. ⌥⌘U, **All settings…**: set "Small notes" to Delete, "Try to avoid grace notes" to Yes, OK. The first window is back and its text names what differs from bach's own. Type a name under "Name of a set" and press **Keep set**: the window comes back with the set in the list at the top.
+5. Quit Maket, start it, ⌥⌘U: the set is still in the list. Take it, Quantize.
+6. Tempi: with "From divisions" and the result as a bach.score file, the score in Max should show a tempo at every beat where the beats are uneven; with "None" no tempo at all.
+7. A roll with two or more voices (`4r - independent voices.txt`): quantize once with "Preserve synchronicities" at No and once at Yes, and compare notes that sound together.
+8. Take the set in the list and press **Remove set**.
+
+Tried here: all checks with both compilers without warnings, the memory checker, both windows on a virtual screen.
 
 
 ## The repository

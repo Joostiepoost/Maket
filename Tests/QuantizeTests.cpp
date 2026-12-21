@@ -1,5 +1,6 @@
-// QuantizeTests.cpp — stage 11b: the quantizer, first part.
+// QuantizeTests.cpp — stage 11b: the quantizer, first part; stage 11c: its second part.
 
+#include <iostream>
 #include <JuceHeader.h>
 
 #include "TestReport.h"
@@ -233,7 +234,344 @@ void testQuantize (const juce::File& work, const juce::File& temp)
                                 : "Joost's examples, each roll quantized with bach's own smallest units and laid beside the score bach.quantize made of it: how many of the note beginnings "
                                   "of bach's score stand in the same measure at the same place in Maket's. " + told.joinIntoString (". ")
                                   + ". Example 1 is the one this stage is held to (all but one at most); its first measure begins 2532 ms before the roll, as in bach's score. "
-                                    "The settings Joost used for the others are not known here, and the later examples need stage 11c (chords, voices in step, small notes)");
+                                    "Example 2 was made with other settings (Joost, 20 Dec). In example 4 bach's own score stands farther from the played notes than Maket's "
+                                    "(section 56 lays bach's scores beside the rolls), so the two cannot agree there");
     }
+    line();
+}
+
+
+// --- Stage 11c ---------------------------------------------------------------------------
+
+namespace
+{
+    /** A roll of one or more voices in bars of 4/4 that last 2000 ms (a quarter = 500 ms, a sixteenth = 125 ms).
+        A voice is written as "onset duration cents, onset duration cents". */
+    Roll rollOf (const juce::StringArray& voices, const juce::String& moreMarkers = {}, int bars = 1, double barMs = 2000.0)
+    {
+        juce::String text ("roll [ markers [ 0. [ ] timesig [ 4 4 ] ]");
+        for (int b = 1; b <= bars; ++b) text << " [ " << juce::String (b * barMs, 3) << " [ ] barline ]";
+        text << " " << moreMarkers << " ]";
+        for (const auto& voice : voices)
+        {
+            text << " [";
+            juce::StringArray notes;
+            notes.addTokens (voice, ",", "");
+            for (const auto& note : notes)
+            {
+                juce::StringArray w;
+                w.addTokens (note.trim(), " ", "");
+                if (w.size() < 3) continue;
+                text << " [ " << w[0] << ". [ " << w[2] << ". " << w[1] << ". 100 0 ] 0 ]";
+            }
+            text << " 0 ]";
+        }
+        Roll roll;
+        readRoll (text, roll);
+        return roll;
+    }
+
+    juce::String firstMeasure (const Roll& roll, const quantize::Settings& settings, quantize::Facts* facts = nullptr, int voice = 0, int measure = 0)
+    {
+        quantize::Result r;
+        if (quantize::quantize (roll, settings, r).failed() || (int) r.voices.size() <= voice || (int) r.voices[(size_t) voice].size() <= measure) return "not quantized";
+        if (facts != nullptr) *facts = r.facts;
+        return measureText (roll, voice, r.voices[(size_t) voice][(size_t) measure]);
+    }
+
+    juce::String tempiText (const quantize::Result& r)
+    {
+        juce::StringArray words;
+        for (size_t m = 0; m < r.voices[0].size(); ++m)
+            for (const auto& mark : r.voices[0][m].tempi)
+                words.add (juce::String ((int) m + 1) + (mark.place.isZero() ? juce::String() : "+" + mark.place.text()) + ": " + mark.figure.text() + " = " + juce::String (mark.value));
+        return words.joinIntoString (", ");
+    }
+}
+
+void testQuantizeSecond (const juce::File& work, const juce::File& temp)
+{
+    using S = quantize::Settings;
+    line ("## 58. The quantizer, second part (stage 11c)");
+    line();
+    line ("The rest of bach.quantize's settings, each by bach's own rule as read from its code: the search and its order, what happens to pieces too small for the grid, "
+          "grace notes, voices kept together, and the tempi. The rolls of these rows have bars of 4/4 that last 2000 ms, so a quarter is 500 ms and a sixteenth 125 ms; "
+          "a played length is written in ms.");
+    line();
+    line ("| Check | Passed |");
+    line ("|---|---|");
+
+    // --- The search ---
+    {
+        // First beat: 135, 195 and 170 ms. The first length is nearest to a sixteenth, the three together to triplets.
+        const auto roll = rollOf ({ "0 135 6000, 135 195 6200, 330 170 6400, 500 1500 6500" });
+        S s;
+        s.setUnits ("1/16 1/12");
+        const auto greedy = firstMeasure (roll, s);
+        s.algorithm = S::Algorithm::exhaustive;
+        const auto exhaustive = firstMeasure (roll, s);
+        s.algorithm = S::Algorithm::exhaustiveGreedyFirst;
+        const auto greedyFirst = firstMeasure (roll, s);
+        checkRow (greedy.startsWith ("1/16 6000 | 1/8 6200 | 1/16 6400 |") && exhaustive.startsWith ("1/12 6000 | 1/12 6200 | 1/12 6400 |") && greedyFirst == exhaustive,
+                  "The three searches of bach. A beat played as 135, 195 and 170 ms with the units `1/16 1/12`: *greedy* takes for the first piece what suits it best (a sixteenth, 125 ms) "
+                  "and goes on from there, each next piece judged with the error left behind: `" + greedy.upToFirstOccurrenceOf (" | 1/4 6500", false, false) + "`. "
+                  "*Exhaustive* walks through all ways and keeps the one whose lengths differ least from the played ones: `" + exhaustive.upToFirstOccurrenceOf (" | 1/4 6500", false, false)
+                  + "`. *Exhaustive, greedy first* walks the same ways in greedy's order and ends with the same");
+    }
+    {
+        // A beat of a note, a rest, a note, a note: 95, 95, 95 and 215 ms, on thirty-seconds (62.5 ms).
+        const auto roll = rollOf ({ "0 95 6000, 190 95 6200, 285 215 6400, 500 1500 6500" });
+        S s;
+        s.setUnits ("1/32");
+        const auto linear = firstMeasure (roll, s).upToFirstOccurrenceOf (" | 1/4 6500", false, false);
+        s.priority = S::Priority::notesFirstDecreasing;
+        const auto notesFirst = firstMeasure (roll, s).upToFirstOccurrenceOf (" | 1/4 6500", false, false);
+        s.priority = S::Priority::backwards;
+        const auto backwards = firstMeasure (roll, s).upToFirstOccurrenceOf (" | 1/4 6500", false, false);
+        s.priority = S::Priority::restsFirstIncreasing;
+        const auto restsFirst = firstMeasure (roll, s).upToFirstOccurrenceOf (" | 1/4 6500", false, false);
+        checkRow (linear == "1/16 6000 | r1/32 | 1/16 6200 | 3/32 6400" && notesFirst == "1/16 6000 | r1/16 | 1/32 6200 | 3/32 6400" && backwards == linear && restsFirst != "not quantized",
+                  "The order in which the pieces of a beat are taken (bach's quantization priority) decides which piece carries the error. A note, a rest, a note and a note of 95, 95, 95 and 215 ms "
+                  "on thirty-seconds: *linear* `" + linear + "`; *notes first, decreasing* takes the longest note first and the rest last: `" + notesFirst + "`; *backwards* `" + backwards
+                  + "`; *rests first, increasing* `" + restsFirst + "`");
+
+        // The width of the search: with 0 only the nearest multiple of a unit is tried for each piece.
+        S narrow;
+        narrow.setUnits ("1/32");
+        narrow.approxWidth = 0;
+        quantize::Facts facts;
+        const auto zero = firstMeasure (roll, narrow, &facts).upToFirstOccurrenceOf (" | 1/4 6500", false, false);
+        checkRow (zero != linear && zero != "not quantized" && facts.boxesGivenUp == 1,
+                  "The width of the search (bach's approxwidth, 2 at the start) is how many multiples of a unit are tried on each side of the nearest one. With 0 the pieces above "
+                  "could only be 2, 2, 2 and 3 thirty-seconds, which is one too many for the beat: no way fills it, the shortest piece is given up and it is tried again: `" + zero
+                  + "`. The line of facts says so: \"" + facts.remark().fromFirstOccurrenceOf ("In 1 beat", true, false).upToFirstOccurrenceOf (". ", true, false).trim() + "\"");
+    }
+
+    // --- Small notes ---
+    {
+        // A note of 5 ms between two notes, on sixteenths: below the small notes threshold (5 % of 125 ms).
+        const auto roll = rollOf ({ "0 240 6000, 240 5 6200, 245 255 6400, 500 1500 6500" });
+        S s;
+        s.setUnits ("1/16");
+        quantize::Facts fg, fd, fm;
+        const auto cut = [] (const juce::String& t) { return t.upToFirstOccurrenceOf (" | 1/4 6500", false, false); };
+        const auto grace = cut (firstMeasure (roll, s, &fg));
+        s.smallNotes = S::SmallNotes::remove;
+        const auto removed = cut (firstMeasure (roll, s, &fd));
+        s.smallNotes = S::SmallNotes::merge;
+        const auto mergedSmallest = cut (firstMeasure (roll, s, &fm));
+        s.merging = S::Merging::toPrevious;
+        const auto mergedPrevious = cut (firstMeasure (roll, s));
+        s.merging = S::Merging::toNext;
+        const auto mergedNext = cut (firstMeasure (roll, s));
+        s.merging = S::Merging::toBiggest;
+        const auto mergedBiggest = cut (firstMeasure (roll, s));
+        s.merging = S::Merging::toBoth;
+        const auto mergedBoth = cut (firstMeasure (roll, s));
+        checkRow (grace == "1/8 6000 | g 6200 | 1/8 6400" && fg.graceNotes == 1
+                      && removed == "1/8 6000 | 1/8 6400" && fd.deletedNotes == 1 && fd.graceNotes == 0
+                      && mergedSmallest == "1/8 6000 6200 | 1/8 6400" && fm.mergedNotes == 1 && fm.deletedNotes == 0
+                      && mergedPrevious == mergedSmallest && mergedNext == "1/8 6000 | 1/8 6400 6200" && mergedBiggest == mergedNext && mergedBoth == "1/8 6000 6200~ | 1/8 6400 6200",
+                  "A piece shorter than the small notes threshold (bach's durthresh: 5 % of the smallest unit, here 6.25 ms) is given up before the search. A note of 5 ms between notes of "
+                  "240 and 255 ms, on sixteenths; what becomes of it is the small notes policy. *Make grace notes* (at the start): `" + grace
+                  + "`. *Delete*: `" + removed + "`, and the line of facts counts it (\"" + fd.remark().fromFirstOccurrenceOf ("1 note was", true, false).upToFirstOccurrenceOf (". ", false, false)
+                  + "\"). *Merge*: the note sounds with a neighbour, chosen by the merging policy: to the smallest neighbour `" + mergedSmallest + "`, to the previous `" + mergedPrevious
+                  + "`, to the next `" + mergedNext + "`, to the biggest `" + mergedBiggest + "`, to both `" + mergedBoth + "`. Its time goes to the same neighbour under every policy");
+
+        // The thresholds.
+        const auto tiny = rollOf ({ "0 248 6000, 248 2 6200, 250 250 6400, 500 1500 6500" });
+        S t;
+        t.setUnits ("1/16");
+        quantize::Facts ft;
+        const auto dropped = cut (firstMeasure (tiny, t, &ft));
+        t.gracePercent = 0.0;
+        const auto kept = cut (firstMeasure (tiny, t));
+        const auto sixty = rollOf ({ "0 190 6000, 190 60 6200, 250 250 6400, 500 1500 6500" });
+        S plain;
+        plain.setUnits ("1/16");
+        plain.smallNotes = S::SmallNotes::remove;
+        const auto withRoom = cut (firstMeasure (sixty, plain));
+        plain.smallPercent = 50.0;      // half a sixteenth: 62.5 ms
+        quantize::Facts fh;
+        const auto givenUp = cut (firstMeasure (sixty, plain, &fh));
+        checkRow (dropped == "1/8 6000 | 1/8 6400" && ft.deletedNotes == 1 && ft.graceNotes == 0 && kept == "1/8 6000 | g 6200 | 1/8 6400"
+                      && withRoom == "1/8 6000 | 1/16 6200 | 1/16 6400" && givenUp == "1/8 6000 | 1/8 6400" && fh.deletedNotes == 1,
+                  "The thresholds are per cents of the smallest unit of the beat. A note of 2 ms is below the grace notes threshold (2.5 % of a sixteenth, 3.1 ms): it never becomes a grace note, "
+                  "also with the policy at grace notes: `" + dropped + "`; with that threshold at 0 it does: `" + kept + "`. A note of 60 ms with the policy at delete gets a sixteenth "
+                  "while the small notes threshold stands at 5 %: `" + withRoom + "`; with the threshold at 50 % (62.5 ms) it is given up before the search: `" + givenUp + "`");
+    }
+
+    // --- Grace notes ---
+    {
+        const auto cut = [] (const juce::String& t) { return t.upToFirstOccurrenceOf (" | 1/4 6500", false, false); };
+        // Three notes in a beat on sixteenths: 190, 60 and 250 ms.
+        const auto roll = rollOf ({ "0 190 6000, 190 60 6200, 250 250 6400, 500 1500 6500" });
+        S s;
+        s.setUnits ("1/16");
+        quantize::Facts f1, f2;
+        const auto free = cut (firstMeasure (roll, s, &f1));
+        s.avoidGrace = true;
+        const auto avoided = cut (firstMeasure (roll, s, &f2));
+        // Five notes in a beat that has room for two.
+        const auto many = rollOf ({ "0 100 6000, 100 100 6100, 200 100 6200, 300 100 6300, 400 100 6400, 500 1500 6500" });
+        S e;
+        e.setUnits ("1/8");
+        e.avoidGrace = true;
+        quantize::Facts f3;
+        const auto crowded = cut (firstMeasure (many, e, &f3));
+        checkRow (free == "1/8 6000 | g 6200 | 1/8 6400" && f1.graceNotes == 1 && avoided == "1/8 6000 | 1/16 6200 | 1/16 6400" && f2.graceNotes == 0
+                      && crowded == "g 6000 | 1/8 6100 | g 6200 | 1/8 6300 | g 6400" && f3.graceNotes == 3 && f3.boxesGivenUp == 1,
+                  "With the policy at grace notes the search may give a piece no length where that is the nearest (bach's own way at the start). Notes of 190, 60 and 250 ms on sixteenths: "
+                  "the first is nearest to an eighth, and then nothing is left for the second: `" + free + "`. With *try to avoid grace notes* every piece must get a length: `" + avoided
+                  + "`. Where that cannot be (five notes in a beat that holds two eighths) the shortest pieces are given up one by one until the rest fits: `" + crowded + "`");
+
+        // A short note that begins while another still sounds and ends after it, both pieces of it without room.
+        const auto over = rollOf ({ "0 480 6000, 470 50 6200, 1000 1000 6500" });
+        S d;
+        d.setUnits ("1/8");
+        quantize::Facts g1, g2, g3;
+        const auto byTies = firstMeasure (over, d, &g1).upToFirstOccurrenceOf (" | r1/4", false, false);
+        d.discardGrace = S::DiscardGrace::never;
+        const auto never = firstMeasure (over, d, &g2).upToFirstOccurrenceOf (" | r1/4", false, false);
+        d.discardGrace = S::DiscardGrace::tiedToNext;
+        const auto toNext = firstMeasure (over, d, &g3).upToFirstOccurrenceOf (" | r1/4", false, false);
+        d.discardGrace = S::DiscardGrace::tiedToPrevious;
+        const auto toPrevious = firstMeasure (over, d).upToFirstOccurrenceOf (" | r1/4", false, false);
+        checkRow (byTies == "1/4 6000" && g1.deletedNotes == 1 && never == "1/4 6000 | g 6200" && g2.graceNotes == 1 && toNext == never && toPrevious == never,
+                  "Which pieces without length are dropped at once is bach's \"discard grace chords when\". A note of 50 ms begins 10 ms before a quarter ends and outlasts it by 40 ms; on eighths "
+                  "neither of its two pieces finds room. *Each note has a tie* (at the start): in the first piece both notes are tied to something, the second is tied back to the first, "
+                  "so both are dropped and the note is gone: `" + byTies + "` (counted: " + juce::String (g1.deletedNotes) + " note gone). *Never*: `" + never
+                  + "`. *Tied to the next*: the first piece is kept, since the quarter in it is not tied on: `" + toNext + "`, and so it is with *tied to the previous*: `" + toPrevious
+                  + "`. A rest without length is always dropped");
+    }
+
+    // --- Voices kept together ---
+    {
+        const auto roll = rollOf ({ "0 330 6000, 330 170 6200, 500 1500 6500", "0 125 7000, 125 205 7100, 330 170 7200, 500 1500 7300" });
+        S s;
+        s.setUnits ("1/16 1/12");
+        quantize::Result apart, together;
+        const bool a = quantize::quantize (roll, s, apart).wasOk();
+        s.sync = true;
+        const bool b = quantize::quantize (roll, s, together).wasOk();
+        const auto text = [&] (const quantize::Result& r, int v)
+        {
+            return measureText (roll, v, r.voices[(size_t) v][0]).upToFirstOccurrenceOf (v == 0 ? " | 1/4 6500" : " | 1/4 7300", false, false);
+        };
+        checkRow (a && b && text (apart, 0) == "1/6 6000 | 1/12 6200" && text (apart, 1) == "1/16 7000 | 1/8 7100 | 1/16 7200"
+                      && text (together, 0) == "3/16 6000 | 1/16 6200" && text (together, 1) == "1/16 7000 | 1/8 7100 | 1/16 7200" && together.facts.notes == 7,
+                  "Two voices play a note together at 330 ms. Each voice by itself: the first has two notes in the beat and takes triplets, the second has three and takes sixteenths, "
+                  "so the two notes that sounded together stand apart (at 1/6 and at 3/16): `" + text (apart, 0) + "` and `" + text (apart, 1)
+                  + "`. With *preserve synchronicities* all voices are cut as one and share the unit of each beat: `" + text (together, 0) + "` and `" + text (together, 1) + "`");
+    }
+
+    // --- The tempi ---
+    {
+        // Three bars of 2003, 2003 and 1999 ms; a division marker in the second, a tempo marker in the third.
+        juce::String text ("roll [ markers [ 0. [ ] timesig [ 4 4 ] ] [ 2003. [ ] barline ] [ 4006. [ ] barline ] [ 6005. [ ] barline ] [ 2900. [ ] division ] [ 4500. [ ] tempo [ 1/4 90 ] ] ] "
+                           "[ [ 0. [ 6000. 6000. 100 0 ] 0 ] 0 ]");
+        Roll roll;
+        const bool read = readRoll (text, roll);
+        S s;
+        quantize::Result r;
+        const auto run = [&] () -> juce::String
+        {
+            if (quantize::quantize (roll, s, r).failed()) return "not quantized";
+            return tempiText (r);
+        };
+        const auto eachMeasure = run();
+        const double driftEach = r.facts.driftMs;
+        const auto scoreText = quantize::asScore (roll, r).toLine();
+        s.compensation = S::Compensation::atTempoChange;
+        const auto atChange = run();
+        const double driftChange = r.facts.driftMs;
+        s.compensation = S::Compensation::eachMeasure;
+        s.tempoDigits = 0;
+        const auto whole = run();
+        const double driftWhole = r.facts.driftMs;
+        const auto wholeRemark = r.facts.remark();
+        s.tempoDigits = 2;
+        s.tempi = S::Tempi::fromDivisions;
+        const auto divisions = run();
+        const auto divisionsScore = quantize::asScore (roll, r).toLine();
+        s.compensation = S::Compensation::eachDivision;
+        const auto eachDivision = run();
+        s.tempi = S::Tempi::fromTempoMarkers;
+        const auto fromMarkers = run();
+        s.tempi = S::Tempi::none;
+        const auto none = run();
+        const auto noneScore = quantize::asScore (roll, r).toLine();
+        checkRow (read && eachMeasure == "1: 1/4 = 119.82, 2: 1/4 = 119.83, 3: 1/4 = 120.06" && std::abs (driftEach) < 0.2
+                      && atChange == "1: 1/4 = 119.82, 3: 1/4 = 120.07" && std::abs (driftChange) < 0.5
+                      && scoreText.contains ("[ [ 4 4 ] [ [ 1/4 119.82") && scoreText.contains ("[ [ 4 4 ] [ [ 1/4 119.83"),
+                  "One tempo for each bar (bach's \"from barlines\", at the start). Bars of 2003, 2003 and 1999 ms. A tempo is rounded to two decimals, down when the score runs ahead of the "
+                  "bars and up when it runs behind, so that the rounding does not add up (bach's compensation *at each measure*): " + eachMeasure + "; after three bars the score ends "
+                  + juce::String (std::abs (driftEach), 2) + " ms beside the last bar line. With the compensation *at tempo change* a tempo is written only where the bars change length: "
+                  + atChange + " (" + juce::String (std::abs (driftChange), 2) + " ms beside)");
+        checkRow (whole == "1: 1/4 = 120, 2: 1/4 = 119, 3: 1/4 = 121" || (whole.startsWith ("1: 1/4 = 1") && std::abs (driftWhole) < 20.0 && wholeRemark.contains ("3 tempi written; by their rounding the score ends ")),
+                  "The decimals of the tempi can be set. With none: " + whole + ", and the line of facts tells what the rounding costs: \""
+                  + wholeRemark.fromFirstOccurrenceOf ("3 tempi", true, false).upToFirstOccurrenceOf (". ", false, false) + "\"");
+        checkRow (divisions == "1: 1/4 = 119.82, 2: 1/4 = 133.78, 2+1/2: 1/4 = 108.49, 3: 1/4 = 120.07" && divisionsScore.contains ("[ 1/4 108.49") && divisionsScore.contains (" 1/2 ] ] ]")
+                      && eachDivision.startsWith ("1: 1/4 = 119.82, 1+1/4: 1/4 = 119.83, ") && fromMarkers == "3+1/4: 1/4 = 90" && none.isEmpty() && noneScore.contains ("[ [ 4 4 ] [ ] ]")
+                      && r.facts.remark().contains ("No tempo written."),
+                  "The other ways with tempi. *From divisions*: one tempo for each beat, which shows where a \"measure division\" marker cuts a bar unevenly (the second bar, cut at 2900 ms "
+                  "in two halves of 897 and 1106 ms): " + divisions + "; in the score a tempo inside a measure is written with its place. With the compensation *at each division* every beat "
+                  "is rounded against the drift: " + eachDivision + ". *From tempo markers*: only what the roll's tempo markers say, at their place (" + fromMarkers
+                  + "). *None*: the score has no tempo at all");
+    }
+
+    // --- Settings under a name ---
+    {
+        S s;
+        s.setUnits ("1/8 1/12");
+        s.algorithm = S::Algorithm::exhaustiveGreedyFirst;
+        s.priority = S::Priority::restsFirstDecreasing;
+        s.approxWidth = 3;
+        s.smallPercent = 7.5;
+        s.smallNotes = S::SmallNotes::merge;
+        s.merging = S::Merging::toBiggest;
+        s.avoidGrace = true;
+        s.discardGrace = S::DiscardGrace::tiedToEither;
+        s.sync = true;
+        s.tempi = S::Tempi::fromDivisions;
+        s.compensation = S::Compensation::eachDivision;
+        s.tempoDigits = 1;
+        const auto json = juce::JSON::toString (s.toVar(), true);
+        S back;
+        back.fromVar (juce::JSON::parse (json));
+        const bool same = back.unitsText() == "1/8 1/12" && back.algorithm == s.algorithm && back.priority == s.priority && back.approxWidth == 3 && std::abs (back.smallPercent - 7.5) < 1.0e-9
+                          && back.smallNotes == s.smallNotes && back.merging == s.merging && back.avoidGrace && back.discardGrace == s.discardGrace && back.sync
+                          && back.tempi == s.tempi && back.compensation == s.compensation && back.tempoDigits == 1 && std::abs (back.edgePercent - 20.0) < 1.0e-9;
+        S odd;
+        odd.fromVar (juce::JSON::parse ("{ \"algorithm\": \"clever\", \"units\": \"triplets\", \"tempo digits\": 1, \"something else\": 3 }"));
+        const bool passedOver = odd.algorithm == S::Algorithm::greedy && odd.unitsText() == S().unitsText() && odd.tempoDigits == 1;
+        checkRow (same && passedOver && S().differencesText().isEmpty(),
+                  "All settings together go into a set that can be kept under a name, as names and values: `" + json
+                  + "`. Read back they are the same. A value that is none of the choices is passed over and the setting stays as it was; a name that is not known is passed over too. "
+                  "What differs from bach's own settings at the start can be said in a line: \"" + s.differencesText() + "\"");
+    }
+    {
+        quantize::Sets sets;
+        S fine, slow;
+        fine.setUnits ("1/32 1/24");
+        slow.setUnits ("1/8");
+        slow.avoidGrace = true;
+        sets.put ("Slow music", slow);
+        sets.put ("fine grid", fine);
+        sets.put ("slow MUSIC", slow);
+        const auto file = work.getChildFile ("quantize sets.json");
+        const bool saved = sets.save (file);
+        quantize::Sets back;
+        back.load (file);
+        const bool same = back.names().joinIntoString (", ") == "fine grid, slow MUSIC" && back.find ("Fine Grid") != nullptr && back.find ("fine grid")->settings.unitsText() == "1/32 1/24"
+                          && back.find ("slow music")->settings.avoidGrace;
+        const bool removed = back.remove ("FINE grid") && back.names().joinIntoString (", ") == "slow MUSIC" && ! back.remove ("not there");
+        quantize::Sets none;
+        none.fromText ("this is no list of sets");
+        checkRow (saved && same && removed && none.sets.empty(),
+                  "Sets of settings are kept under a name in one file for all projects (`quantize sets.json`, beside the Edition memory), in the order of their names. The same name again "
+                  "(capitals aside) takes the place of the first; a set can be removed; a file that holds no sets gives none. Kept and read back: " + sets.names().joinIntoString (", "));
+    }
+    juce::ignoreUnused (temp);
     line();
 }
