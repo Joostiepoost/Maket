@@ -498,9 +498,10 @@ namespace
         if (priority == P::linear) return order;
         const bool notesFirst = priority == P::notesFirstDecreasing || priority == P::notesFirstIncreasing;
         const bool decreasing = priority == P::notesFirstDecreasing || priority == P::restsFirstDecreasing;
-        std::stable_sort (order.begin(), order.end(), [&] (size_t a, size_t b)
+        std::stable_sort (order.begin(), order.end(), [&] (size_t a, size_t b) -> bool
         {
-            if (rests[a] != rests[b]) return notesFirst ? rests[b] : rests[a];
+            // (the kind of the answer is named: on the Mac an entry of a list of yes and no is no plain yes or no)
+            if (rests[a] != rests[b]) return notesFirst ? (bool) rests[b] : (bool) rests[a];
             if (std::abs (lengths[a] - lengths[b]) < 1.0e-12) return false;
             return decreasing ? lengths[a] > lengths[b] : lengths[a] < lengths[b];
         });
