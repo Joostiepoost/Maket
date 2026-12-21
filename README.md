@@ -3555,7 +3555,7 @@ Examples 1 and 5 come out as bach's. Example 2 does not yet, and here is what is
 
 ### After the test of 11b (20 Dec)
 
-All rows OK. Joost's calls: the key becomes ⌥⌘U; the order of the settings for 11c as proposed; the line of facts under the roll is enough feedback for now. Example 2: bach's own score of it stands far from the roll as well (Joost quantized it again in bach: up to 300 ms beside, and another tempo policy alone moves notes that far), so it is taken as made with other settings and is no longer followed up.
+All rows OK. Joost's calls: the key becomes ⌥⌘U; the order of the settings for 11c as proposed; the line of facts under the roll is enough feedback for now. Example 2: bach's own score of it stands far from the roll as well (Joost quantized it again in bach with bach's own settings: the same score, up to 300 ms beside the roll). What that comes from is under "Examples 2 and 4" in stage 11c; the words "made with other settings" that stood here were a wrong reading of mine.
 
 
 ## Using stage 11c: the quantizer, second part
@@ -3607,9 +3607,28 @@ The button **bach's own** puts everything in this window back to bach's settings
 
 Say if one of these is wanted after all.
 
-### Example 4
+### Examples 2 and 4: why bach's score and Maket's differ (21 Dec)
 
-In example 4 bach's own score stands farther from the played notes than Maket's does (half of bach's notes more than 120 ms beside the roll, in bars that last up to 8 s), from about measure 16 on mostly a sixteenth early. So Maket and bach cannot agree there, and the count (76 of 177) says little. In Maket the beginnings move by the amounts the line of facts gives.
+Joost made the score of example 2 again in bach.quantize on 20 Dec, with bach's own settings (`2s - irregular rhythms v1b.txt`). It puts every note where the old score did; the old one only lacks the tempi. So the score was not made with other settings, as I had written: bach and Maket differ on this roll with the same settings.
+
+Laid beside the roll measure by measure, bach's score shows one thing throughout: its notes stand earlier and earlier against the bars as the piece goes on. In the fourth measure a note is some 30 ms early, in the thirteenth 100 to 200 ms. The last note is played on the bar line of measure 14 (0.8 ms after it) and bach writes it a triplet sixteenth before that bar line, 208 ms early. The bars themselves are right: the tempi bach writes give the bar lines of the roll within 1 ms. It is the notes that slip against them.
+
+The trial that shows it is in the checks (section 57, the row of the examples): the same roll with every note a little earlier, the bars left alone.
+
+| Example | As the roll is | Notes 0.2 % earlier | Notes 0.3 % earlier |
+|---|---|---|---|
+| 2, irregular rhythms | 18 of 35 | 29 of 35 | 31 of 35 |
+| 4, independent voices | 76 of 177 | 147 of 177 | 129 of 177 |
+
+With that slip Maket lands on bach's score for nearly all notes, in both examples. So the search is not what parts them. Example 4 is the same story (there from about measure 16 on bach's notes stand a sixteenth early).
+
+Where the slip comes from inside bach I cannot say for sure. Before the search, bach turns the lengths of the notes and of the beats into rough fractions and cuts the notes into beats with those (`markers_to_measureinfo_and_rat_durations` in bach's `quantize.c`); a loss of a few ms at each note there would give exactly this picture. The function that does the rounding is in a part of bach's source I do not have here. Examples 1, 3 and 5 are short or have few notes, so the slip stays under a grid line there.
+
+Maket does not copy the slip: it lays each note on the line nearest to where it was played (Joost measured 0 to 10 ms for most notes in his test of 11b). `2s … v1b.txt` and `2s … v1c.txt` in the repository are the same file byte for byte, so the score with the tempi from divisions is not there yet.
+
+### The build on the Mac (21 Dec)
+
+The first push of 11c did not build on the Mac: one line in the order of the search left the kind of its answer to the compiler, and Apple's standard library gives an entry of a list of yes and no another kind than a plain yes or no. GCC and Clang with the GNU library accept it, which is why it passed here. Repaired, and from now on every source is also compiled here with Clang and Apple's kind of library (libc++) before a push.
 
 
 ## Testing stage 11c
@@ -3623,7 +3642,7 @@ In example 4 bach's own score stands farther from the played notes than Maket's 
 7. A roll with two or more voices (`4r - independent voices.txt`): quantize once with "Preserve synchronicities" at No and once at Yes, and compare notes that sound together.
 8. Take the set in the list and press **Remove set**.
 
-Tried here: all checks with both compilers without warnings, the memory checker, both windows on a virtual screen.
+Tried here: all checks with both compilers without warnings, every source compiled with libc++ as well (since 21 Dec), the memory checker, both windows on a virtual screen.
 
 
 ## The repository

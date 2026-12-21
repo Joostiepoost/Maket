@@ -227,15 +227,49 @@ void testQuantize (const juce::File& work, const juce::File& temp)
                     firstBars = r.voices[0].size() >= 3 && std::abs (r.facts.leadMs - 2532.0) < 2.0;
                 }
             }
-            told.add ("`" + name.substring (0, 1) + "` (" + name.substring (5) + "): " + counts.joinIntoString (", "));
+            // Examples 2 and 4 (21 Dec): bach's score stands earlier and earlier against the bars. The trial that shows it:
+            // the same roll with every note a little earlier (all times of the notes shortened, the bars left alone).
+            juce::String earlier;
+            if (name.startsWith ("2r") || name.startsWith ("4r"))
+            {
+                juce::StringArray trials;
+                for (const double factor : { 0.998, 0.997 })
+                {
+                    Roll shifted = theirs;
+                    for (auto& voice : shifted.voices)
+                        for (auto& chord : voice.chords)
+                        {
+                            chord.onset *= factor;
+                            for (auto& note : chord.notes) note.duration *= factor;
+                        }
+                    quantize::Settings s;
+                    quantize::Result r;
+                    if (quantize::quantize (shifted, s, r).failed()) continue;
+                    int same = 0, all = 0;
+                    for (size_t v = 0; v < r.voices.size(); ++v)
+                    {
+                        const auto a = quantize::attacksOf (r.voices[v]);
+                        const auto b = quantize::attacksOfScore (scoreList, (int) v);
+                        all += (int) b.size();
+                        for (const auto& x : b)
+                            for (const auto& y : a)
+                                if (x.measure == y.measure && x.place == y.place) { ++same; break; }
+                    }
+                    trials.add (juce::String (same) + " of " + juce::String (all) + " with the notes " + juce::String ((1.0 - factor) * 100.0, 1) + " % earlier");
+                }
+                if (! trials.isEmpty()) earlier = "; greedy " + trials.joinIntoString (", ");
+            }
+            told.add ("`" + name.substring (0, 1) + "` (" + name.substring (5) + "): " + counts.joinIntoString (", ") + earlier);
         }
         checkRow (firstSame < 0 || (firstSame >= firstAll - 1 && firstBars),
                   firstSame < 0 ? juce::String ("Joost's examples are not in `Temp/quantise examples`; nothing was laid side by side")
                                 : "Joost's examples, each roll quantized with bach's own smallest units and laid beside the score bach.quantize made of it: how many of the note beginnings "
                                   "of bach's score stand in the same measure at the same place in Maket's. " + told.joinIntoString (". ")
                                   + ". Example 1 is the one this stage is held to (all but one at most); its first measure begins 2532 ms before the roll, as in bach's score. "
-                                    "Example 2 was made with other settings (Joost, 20 Dec). In example 4 bach's own score stands farther from the played notes than Maket's "
-                                    "(section 56 lays bach's scores beside the rolls), so the two cannot agree there");
+                                    "Examples 2 and 4: bach's score stands earlier and earlier against the bars as the piece goes on (in example 2 some 30 ms in its fourth measure, "
+                                    "100 to 200 ms in its thirteenth; Joost made the score again in bach on 20 Dec with bach's own settings and it came out the same). Maket lays each "
+                                    "note on the line nearest to where it was played, so the two cannot agree there; the trials with the notes of the roll a little earlier show that "
+                                    "this drift is what parts them");
     }
     line();
 }
