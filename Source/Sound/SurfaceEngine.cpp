@@ -59,8 +59,12 @@ std::shared_ptr<const Arrangement> buildArrangement (const Surface& surface, dou
             Clip c;
             c.sound = sound;
             c.start = std::round (p->start * perMs);
-            c.offset = juce::jlimit (0.0, (double) sound->numSamples(), std::round (p->offset * perMs));
-            c.length = juce::jlimit (0.0, (double) sound->numSamples() - c.offset, std::round (p->length * perMs));
+            // Stage 13b: the place in the sound is counted from where the sound's own beginning lies on the surface, and
+            // the length from where the block ends. So the two parts of a block cut in two meet on the same sample,
+            // in time and in the sound: a cut is not heard. (Before, each of the three was rounded by itself.)
+            const double origin = std::round ((p->start - p->offset) * perMs);
+            c.offset = juce::jlimit (0.0, (double) sound->numSamples(), c.start - origin);
+            c.length = juce::jlimit (0.0, (double) sound->numSamples() - c.offset, std::round ((p->start + p->length) * perMs) - c.start);
             if (c.length <= 0.0) continue;
             const double blockGain = gainFromDb (p->gainDb);
             c.gainLeft = (float) (blockGain * left);

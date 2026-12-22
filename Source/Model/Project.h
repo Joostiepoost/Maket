@@ -264,6 +264,10 @@ public:
     /** Reads the snippet's source file again and puts its notes, or its sound, in the snippet's place. */
     juce::Result updateFromFile (const juce::String& id, juce::StringArray& remarks);
     juce::Result rename (const juce::String& id, const juce::String& newName);
+    /** Stage 13b. A copy of the snippet as a snippet of its own, right after it in the library: its notes or its
+        sound, the engines and instruments of its voices, musical time, and its proportion strip with its marks. The
+        copy is called "<name> copy" (then "copy 2" ...) and has no file it could be updated from. */
+    juce::Result duplicate (const juce::String& id, juce::String& newId);
     /** Takes the snippet out of the library; its files go to the project's Trash folder. */
     juce::Result remove (const juce::String& id);
     /** Puts the snippet at another place in the library's order. */

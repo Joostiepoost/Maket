@@ -147,6 +147,7 @@ std::vector<double> ProportionStripView::allHolds (bool withFrame) const
 double ProportionStripView::caught (double ms, bool withFrame, bool withLines) const
 {
     const auto c = maket::catchTime (ms, allHolds (withFrame), withLines ? catchLines() : std::vector<double>(), reachMs());
+    caughtAt = c.at;
     return ms + c.shift;
 }
 
@@ -317,9 +318,12 @@ void ProportionStripView::showMenu()
 
     juce::PopupMenu frameMenu;
     const auto choices = frameChoices ? frameChoices() : std::vector<FrameChoice>();
-    for (size_t i = 0; i < choices.size(); ++i) frameMenu.addItem (100 + (int) i, choices[i].text, choices[i].enabled, choices[i].ticked);
+    for (size_t i = 0; i < choices.size(); ++i)
+        if (! choices[i].afterSpan) frameMenu.addItem (100 + (int) i, choices[i].text, choices[i].enabled, choices[i].ticked);
     frameMenu.addItem (11, strip.hasSpan() ? "The span (" + preciseTime (strip.spanStart) + dash + preciseTime (strip.spanEnd) + ")"
                                            : juce::String ("A span: drag on the strip"), strip.hasSpan(), f.key == "span");
+    for (size_t i = 0; i < choices.size(); ++i)
+        if (choices[i].afterSpan) frameMenu.addItem (100 + (int) i, choices[i].text, choices[i].enabled, choices[i].ticked);
 
     juce::PopupMenu divisions;
     for (int d = 2; d <= 20; ++d) divisions.addItem (200 + d, "1/" + juce::String (d), true, prop::indexOf (dens, (double) d) >= 0);
@@ -620,21 +624,24 @@ void ProportionStripView::paint (juce::Graphics& g)
     if (axis > 30)
     {
         const juce::Rectangle<int> label (0, 0, axis, bounds.getHeight());
-        const auto font = Theme::font (11.0f);
+        g.setColour (look.labelBack);
+        g.fillRect (label.withTrimmedBottom (look.labelUnderline ? 0 : 1));
+        const auto font = Theme::font (look.labelFont);
         g.setFont (font);
         auto text = "Proportion: " + nameOf (f) + (f.isValid() ? "  " + shortTime (f.length) : juce::String());
-        const int room = label.getWidth() - 24;
+        const int room = label.getWidth() - 2 * look.labelInset - 12;
         if (juce::GlyphArrangement::getStringWidthInt (font, text) > room) text = nameOf (f) + (f.isValid() ? "  " + shortTime (f.length) : juce::String());
         if (juce::GlyphArrangement::getStringWidthInt (font, text) > room) text = nameOf (f);
-        g.setColour (ink.withAlpha (0.85f));
-        g.drawText (text, label.reduced (6, 0).withTrimmedRight (12), juce::Justification::centredLeft, true);
+        g.setColour (look.labelText);
+        g.drawText (text, label.reduced (look.labelInset, 0).withTrimmedRight (12), juce::Justification::centredLeft, true);
         juce::Path arrow;
         const float ax = (float) label.getRight() - 14.0f, ay = (float) label.getCentreY() - 2.0f;
         arrow.addTriangle (ax, ay, ax + 8.0f, ay, ax + 4.0f, ay + 5.0f);
-        g.setColour (ink.withAlpha (0.5f));
+        g.setColour (look.labelArrow);
         g.fillPath (arrow);
-        g.setColour (ink.withAlpha (0.25f));
-        g.fillRect (axis - 1, 0, 1, bounds.getHeight() - 1);
+        g.setColour (look.labelLine);
+        g.fillRect (axis - 1, 0, 1, bounds.getHeight() - (look.labelUnderline ? 0 : 1));
+        if (look.labelUnderline) g.fillRect (0, bounds.getBottom() - 1, axis, 1);
     }
 
     juce::Graphics::ScopedSaveState state (g);
@@ -645,6 +652,7 @@ void ProportionStripView::paint (juce::Graphics& g)
         g.setColour (ink.withAlpha (0.55f));
         g.setFont (Theme::font (11.0f));
         g.drawText (words.nothingYet, strip.reduced (8, 0), juce::Justification::centredLeft, true);
+        if (paintOver) paintOver (g, strip);
         return;
     }
     const int x0 = x (f.start), x1 = x (f.end());
@@ -697,6 +705,8 @@ void ProportionStripView::paint (juce::Graphics& g)
         place (at + 7, m->name, markColour, true);
     }
     for (const auto& l : labels) place (l.x, l.text, l.colour, false);
+
+    if (paintOver) paintOver (g, strip);
 
     // Where what is being moved lies in the frame.
     if (readout.isNotEmpty())
@@ -787,6 +797,7 @@ void ProportionStripView::mouseDrag (const juce::MouseEvent& e)
         const double edge = drag == Drag::spanStart ? f.start : drag == Drag::span && ms < anchorMs ? f.start : f.end();
         setReadout ((f.key == "span" ? "the span: " + preciseTime (f.start) + dash + preciseTime (f.end()) + ", " : words.whole + ": ") + preciseTime (f.length) + " long", edge);
     }
+    if (onCaught) onCaught (catching ? caughtAt : -1.0);
     repaint();
 }
 
@@ -797,6 +808,7 @@ void ProportionStripView::mouseUp (const juce::MouseEvent&)
     const auto mark = dragMark;
     dragMark.clear();
     setReadout ({}, 0.0);
+    if (onCaught) onCaught (-1.0);
     if (was == Drag::none) return;
     if (! dragBegun)
     {

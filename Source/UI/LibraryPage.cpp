@@ -1450,6 +1450,7 @@ void LibraryPage::showMenuFor (const juce::String& id)
     juce::PopupMenu m;
     m.addItem (1, "Open");
     m.addItem (2, juce::String::fromUTF8 ("Rename\xe2\x80\xa6"));
+    m.addItem (7, "Duplicate");         // stage 13b
     m.addSeparator();
     m.addItem (3, "Update from its file", info->sourcePath.isNotEmpty());
     m.addItem (4, "Show its file in Finder", juce::File (info->sourcePath).existsAsFile());
@@ -1462,6 +1463,7 @@ void LibraryPage::showMenuFor (const juce::String& id)
         if (s == nullptr) return;
         if (chosen == 1) openSnippet (id);
         if (chosen == 2) renameSnippet (id);
+        if (chosen == 7) { duplicateSnippet (id); return; }
         if (chosen == 3)
         {
             // Stage 4a: notes changed in Maket would be lost under the file's.
@@ -1481,6 +1483,19 @@ void LibraryPage::showMenuFor (const juce::String& id)
         if (chosen == 5) (s->isAudio() ? project.soundFile (id) : project.rollFile (id)).revealToUser();
         if (chosen == 6) removeSnippet (id);
     });
+}
+
+void LibraryPage::duplicateSnippet (const juce::String& id)
+{
+    // Stage 13b. What is still being edited in an open tab is written to the snippet first: the copy is of the notes as they stand.
+    flushChanges();
+    juce::String copyId;
+    const auto made = project.duplicate (id, copyId);
+    const auto* copy = project.find (copyId);
+    if (made.failed() || copy == nullptr) { setNotice (made.failed() ? made.getErrorMessage() : juce::String ("The copy could not be made."), true); return; }
+    if (! copy->isAudio()) refreshMiniature (copyId);
+    changed();
+    setNotice ("\"" + copy->name + "\" made: a snippet of its own" + (copy->isAudio() ? juce::String (".") : juce::String (", with the proportion strip of the one it was copied from.")));
 }
 
 void LibraryPage::renameSnippet (const juce::String& id)

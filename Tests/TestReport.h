@@ -174,3 +174,7 @@ void testProportions (const juce::File& workFolder, const juce::File& tempFolder
     a step of the roll's undo and kept with the snippet; a project to try it on is written to
     `Temp/written by Maket` (Tests/RollStripTests.cpp). */
 void testRollStrip (const juce::File& workFolder, const juce::File& tempFolder);
+/** Stage 13b: several blocks duplicated and moved together, a block cut in two and how it sounds, two blocks swapped,
+    typed start, length, gain and fades, the new keys, and a snippet duplicated in the library with its proportion
+    strip; a project to try the stage on, written to `Temp/written by Maket` (Tests/ComfortTests.cpp). */
+void testComfort (const juce::File& workFolder, const juce::File& tempFolder);

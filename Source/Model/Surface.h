@@ -85,6 +85,33 @@ struct Surface
     Placement& addPlacement (const juce::String& snippetId, const juce::String& trackId, double start, double soundLength);
     void removePlacement (const juce::String& placementId);
 
+    // --- Stage 13b: several blocks at once, a cut, a swap, typed values ---
+    /** Copies of these blocks, as a group: each copy lies as far after its block as the group is long, so the
+        copies begin where the last of the blocks ends and keep the layout they had among each other. One block:
+        its copy right after it. Returns the copies' ids, in the order of `ids` (unknown ids are left out). */
+    juce::StringArray duplicateAfter (const juce::StringArray& ids);
+    /** Cuts a block in two at a time on the surface. The block ends there; a new block on the same track carries
+        on from there with the rest of the snippet. The outer fades stay at the outer ends and the cut has none,
+        so the sound runs on unbroken while both parts lie where they are. Returns the id of the second part;
+        empty when the time does not lie inside the block, at least `shortestBlock` from each end. */
+    juce::String cutAt (const juce::String& placementId, double atMs);
+    /** Two blocks change places, as in Projet: the later one goes to the start and the track of the earlier one,
+        and the earlier one to the track of the later one, ending where that one ended. Each keeps its length. */
+    bool swap (const juce::String& a, const juce::String& b);
+    /** How far a group can move as a whole: `byMs` and `byTracks` limited so that no block begins before 0 and
+        none leaves the tracks there are (`extraTracks` more may be counted below the last one). */
+    void limitMove (const juce::StringArray& ids, double& byMs, int& byTracks, int extraTracks = 0) const;
+    /** Typed values. Each gives back what is wrong with the value (and then nothing changes), or nothing.
+        `most`: how long the block may be from where it begins in its snippet (0: no limit known). */
+    /** A typed time for a block: "12'00", "1'05.455", "65.455". While the strip shows it can also be a proportion
+        of the strip's frame ("1/3", "golden", a mark's name), unless that frame is this very block: as a place that
+        point of the frame, as a length that part of the frame's length. Below 0: not understood. */
+    double typedTime (const juce::String& text, bool asLength, const juce::String& forPlacement) const;
+    juce::String setStart (const juce::String& placementId, double ms);
+    juce::String setLength (const juce::String& placementId, double ms, double most);
+    juce::String setGain (const juce::String& placementId, double dB);
+    juce::String setFades (const juce::String& placementId, double fadeInMs, double fadeOutMs);
+
     juce::String toJson() const;
     static juce::Result fromJson (const juce::String& text, Surface& result);
 

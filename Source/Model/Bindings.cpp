@@ -205,9 +205,12 @@ const std::vector<BindingInfo>& Bindings::all()
         { "inspector.field",    "Inspector (while it has the keys)", "Type in the next field",      K::key, P::inspector, "", "tab",    "",    "Opens the next value of the element for typing; Return takes the typed value over." },
 
         // --- The build surface ---
-        { "surface.duplicate",  "Build surface", "Duplicate the block",     K::key, P::surface, "", "cmd+D",        "", "Puts a copy of the selected block right after it." },
+        { "surface.duplicate",  "Build surface", "Duplicate the block",     K::key, P::surface, "", "cmd+D",        "", "Puts a copy of the selected block right after it. Of several selected blocks: copies as a group, right after the last of them." },
+        { "surface.cut",        "Build surface", "Cut at the playhead",     K::key, P::surface, "", "cmd+T",        "", "Cuts the selected blocks in two where the playhead stands; with no block selected, every block under the playhead. As in Projet." },
+        { "surface.swap",       "Build surface", "Swap the two blocks",     K::key, P::surface, "", "",             "", "The two selected blocks change places, each keeping its length. As in Projet." },
+        { "surface.selectAll",  "Build surface", "Select every block",      K::key, P::surface, "", "cmd+A",        "", "Selects all blocks of the build surface." },
         { "surface.addTrack",   "Build surface", "Add a track",             K::key, P::surface, "", "shift+cmd+T",  "", "Adds a track at the bottom." },
-        { "surface.remove",     "Build surface", "Remove the block",        K::key, P::surface, "", "backspace",    "", "Takes the selected block off the build surface; its snippet stays in the library. The other delete key does the same." },
+        { "surface.remove",     "Build surface", "Remove the block",        K::key, P::surface, "", "backspace",    "", "Takes the selected blocks off the build surface; their snippets stay in the library. The other delete key does the same." },
         { "surface.deselect",   "Build surface", "Select nothing",          K::key, P::surface, "", "escape",       "", "No block is selected any more." },
         { "surface.strip",      "Build surface", "Show or hide the proportion strip", K::key, P::surface, "", "",         "", "The strip under the time ruler that cuts a frame (the whole surface, a span, a block) into fractions." },
         { "surface.mark",       "Build surface", "New mark at the playhead",          K::key, P::surface, "", "",         "", "A named mark on the proportion strip, where the playhead stands." },
@@ -307,6 +310,7 @@ const std::vector<BindingInfo>& Bindings::all()
         // --- Mouse: the build surface ---
         { "mouse.surface.snap",     "Mouse: the build surface", "Snapping the other way round",     K::mouse, P::surfaceBlocks, "while dragging a block, an edge or the playhead", "cmd",   "", "With snapping on, the drag is free while the key is held; with snapping off, it snaps." },
         { "mouse.surface.fine",     "Mouse: the build surface", "Fine change of a block's level",   K::mouse, P::surfaceBlocks, "while dragging a block's level",                  "shift", "", "A tenth of the usual change per pixel." },
+        { "mouse.surface.add",      "Mouse: the build surface", "Add to the selection, or take out of it", K::mouse, P::surfaceClick, "click on a block, or drag a frame over the tracks", "shift", "", "A click adds that block to the selected ones or takes it out; a frame drawn over the tracks adds what it touches to them." },
     };
 
     // Step 9: the Edition panel, "again", and one key for every Edition command (none at first; set in the

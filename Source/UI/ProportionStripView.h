@@ -10,8 +10,8 @@
 // says where a time stands across it, and takes every change, so that the
 // page decides how a change is undone and kept.
 //
-// The build surface still draws its own strip as it did in 13a; it can move
-// onto this part in a later stage.
+// Since stage 13b the build surface uses this part too (in 13a it drew a strip
+// of its own): one place draws and handles the strip of both.
 
 #pragma once
 
@@ -57,6 +57,7 @@ public:
         juce::String text;
         bool enabled = true, ticked = false;
         std::function<void (maket::ProportionStrip&)> choose;
+        bool afterSpan = false;         // in the menu it stands under the span, not over it
     };
     std::function<std::vector<FrameChoice>()> frameChoices;
 
@@ -75,6 +76,23 @@ public:
         juce::String nothingYet = "Nothing to measure yet: add a note, or drag here for a span.";
     };
     Words words;
+
+    /** How its name at the left is drawn, where the page's own look differs (the build surface's column of
+        track headers). Left as it is: the strip's own paper. */
+    struct Look
+    {
+        juce::Colour labelBack { 0xfff4f2ec }, labelText { juce::Colour (0xff26262b).withAlpha (0.85f) },
+                     labelArrow { juce::Colour (0xff26262b).withAlpha (0.5f) }, labelLine { juce::Colour (0xff26262b).withAlpha (0.25f) };
+        float labelFont = 11.0f;
+        int labelInset = 6;
+        bool labelUnderline = false;    // a line under the name, as under a track header
+    };
+    Look look;
+    /** What of the page crosses the strip (the playhead, the loop, where a drag caught): drawn over the strip,
+        under the readout, in this part's own coordinates. */
+    std::function<void (juce::Graphics&, juce::Rectangle<int> strip)> paintOver;
+    /** Where a drag on the strip has caught (ms), so that the page can show it; -1: nowhere, or the drag is over. */
+    std::function<void (double ms)> onCaught;
 
     // --- What the page asks of it ---
 
@@ -133,6 +151,7 @@ private:
     const maket::ProportionMark* markAt (juce::Point<int>) const;
     std::vector<double> allHolds (bool withFrame) const;
     double caught (double ms, bool withFrame, bool withLines) const;
+    mutable double caughtAt = -1.0;         // where the last `caught` caught on; -1: nowhere
 
     /** One change that is done at once. */
     void edit (const juce::String& what, const std::function<void (maket::ProportionStrip&)>& change);

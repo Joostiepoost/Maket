@@ -15,6 +15,7 @@
 
 #include <JuceHeader.h>
 #include <functional>
+#include <optional>
 #include <vector>
 
 #include "Proportion.h"
@@ -79,6 +80,9 @@ struct ProportionStrip
     /** A new mark of that frame. An empty name gives the next free one ("m1", "m2" ...). Null when the name is not a
         mark's name or is taken. */
     ProportionMark* addMark (const juce::String& frameKey, const juce::String& markName, double position);
+    /** Stage 13b. A proportion as it is typed for a mark, worked out for the frame `key` without making a mark:
+        "1/3", "27.3%", "golden", or with marks of that frame, "a1 + 1/12". Nothing when it is not one. */
+    std::optional<double> proportionTyped (const juce::String& key, const juce::String& expression) const;
     /** A mark's proportion as typed ("3/11", "golden", "a1 + 1/12": other marks of its frame can be named). Fails
         with the reason, and then nothing changes. */
     juce::Result setMark (const juce::String& markId, const juce::String& expression);

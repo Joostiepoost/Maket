@@ -29,6 +29,8 @@
 #include "../Model/Surface.h"
 #include "../Model/Proportion.h"
 #include "../Sound/SurfaceEngine.h"
+#include "Inspector.h"
+#include "ProportionStripView.h"
 
 class SurfacePage : public juce::Component,
                     private juce::Timer,
@@ -74,9 +76,17 @@ public:
     bool canRedo() const                    { return ! redoStack.empty(); }
     void undo();
     void redo();
-    bool hasSelection() const               { return selected.isNotEmpty(); }
+    bool hasSelection() const               { return ! selection.isEmpty(); }
+    int selectedCount() const               { return selection.size(); }
     void deleteSelected();
     void duplicateSelected();
+    /** Stage 13b: every block selected; the selected blocks cut at the playhead (every block under it when none
+        is selected); the two selected blocks swapped. */
+    void selectAll();
+    bool canCutAtPlayhead() const;
+    void cutAtPlayhead();
+    bool canSwap() const                    { return selection.size() == 2; }
+    void swapSelected();
 
     /** Stage 13a: the proportion strip under the time ruler. */
     bool stripIsShown() const               { return surface.strip.shown; }
@@ -89,6 +99,8 @@ public:
     std::function<void()> onChanged;        // something the menus show has changed
     std::function<void (const juce::String& kind, const juce::String& name, const juce::StringPairArray& lines)> showDetail;
     std::function<void()> clearDetail;
+    /** Stage 13b: the selected block as fields, some of which can be typed in. */
+    std::function<void (const juce::String& kind, const juce::String& name, std::vector<Inspector::Field> fields, const juce::String& note)> showFields;
     /** A double click on a block: its snippet is to be opened in the library (stage 3f). */
     std::function<void (const juce::String& snippetId)> onOpenSnippet;
     /** A notes snippet's small picture (the library has them). */
@@ -121,7 +133,7 @@ private:
     friend class Header;
     friend class Shelf;
     enum class Drag { none, move, trimStart, trimEnd, fadeIn, fadeOut, gain, playhead, loop,
-                      mark, span, spanStart, spanEnd, wholeEnd };       // stage 13a: on the proportion strip
+                      frame };      // stage 13b: a selection frame drawn over the tracks
     /** What of a block lies under the mouse. */
     enum class Part { none, body, start, end, fadeIn, fadeOut, gain };
 
@@ -144,8 +156,16 @@ private:
     void edit (const std::function<void()>& change);
     void restore (const maket::Surface&);
     void syncHeaders();
-    void select (const juce::String& placementId);
+    void select (const juce::String& placementId);         // that block alone; empty: nothing
+    /** Stage 13b: several blocks can be selected. */
+    void setSelection (const juce::StringArray& placementIds);
+    bool isSelected (const juce::String& placementId) const    { return selection.contains (placementId); }
+    /** The selected block when exactly one is selected; otherwise null. */
+    const maket::Placement* onlySelected() const;
     void showSelection();
+    /** A typed time ("12'00", "65.455"), or a proportion of the strip's frame when the strip shows ("1/3", "golden",
+        a mark's name). `asLength`: a stretch of the frame, not a place in it. Below 0: not understood. */
+    double typedTime (const juce::String& text, bool asLength) const;
     void setNotice (const juce::String& text, bool isProblem = false);
     void updateBar();
 
@@ -171,31 +191,24 @@ private:
 
     // --- Snapping ---
     bool snapping (const juce::ModifierKeys& m) const;
-    std::vector<double> snapTargets (const juce::String& exceptPlacement, bool withPlayhead) const;
+    std::vector<double> snapTargets (const juce::StringArray& exceptPlacements, bool withPlayhead) const;
     /** Stage 13a. The lines of the proportion strip a drag catches on, after the targets above: its divisions and
         series. (Marks and the frame's ends are among the targets themselves: they hold more strongly.) */
     std::vector<double> stripLines() const;
     /** `ms` at the nearest target within reach; failing that at the nearest line of the strip, within a shorter reach. */
     double snapTo (double ms, const std::vector<double>& targets, const std::vector<double>& lines, double reach, double* caught = nullptr) const;
 
-    // --- Stage 13a: the proportion strip ---
-    juce::Rectangle<int> stripArea() const;         // under the time ruler; empty when the strip is hidden
-    juce::Rectangle<int> stripLabelArea() const;    // its name, left of it: a click opens its menu
-    const std::vector<maket::proportion::Tick>& stripTicks() const;
+    // --- The proportion strip (stage 13a; since 13b the part the edition view uses too draws and handles it) ---
+    void setUpStrip();
+    juce::Rectangle<int> stripBounds() const;       // under the time ruler, from the track headers on; empty when the strip is hidden
+    void placeStrip();
     juce::String frameName (const maket::ProportionFrame&) const;
-    juce::String readoutFor (const juce::String& edge, double ms) const;
-    void paintStrip (juce::Graphics&, juce::Rectangle<int> strip, juce::Rectangle<int> lanes, int tracksEnd) const;
-    const maket::ProportionMark* markAt (juce::Point<int>) const;
-    void showStripMenu();
-    void showMarkMenu (const juce::String& markId);
+    /** The strip was changed on the strip itself (a drag under way, or a change that is done). */
+    void stripChanged (const maket::ProportionStrip& next, bool finished, const juce::String& what);
     /** A change to the strip alone: kept and undone as any other, but nothing that sounds is built anew. */
     void stripEdit (const std::function<void()>& change);
     void stripTouched();
-    void newMarkAt (double position);
-    /** A small window with one or two fields. `take` gets what was typed and gives back what is wrong with it
-        (empty: nothing), which is then shown in the bar. */
-    void ask (const juce::String& title, const juce::String& message, const juce::StringPairArray& fields,
-              std::function<juce::String (const juce::StringArray& typed)> take);
+    void paintStripLines (juce::Graphics&, juce::Rectangle<int> lanes, int tracksEnd) const;
     double snapReach() const                                { return 8.0 / pixelsPerMs; }
     const maket::Bindings* bindings = nullptr;
 
@@ -237,17 +250,11 @@ private:
     maket::Surface beforeGesture;
     bool gestureOpen = false, gestureChanged = false;
 
-    juce::String selected, currentTrack, hovered;
+    juce::StringArray selection;            // the selected blocks (stage 13b: there can be several)
+    juce::String currentTrack, hovered;
     bool snapOn = true;
     double snapLine = -1.0;                 // where a drag has caught on (ms), shown as a line; -1: nowhere
-    // Stage 13a.
-    juce::String dragMark;                  // the mark that is being dragged
-    juce::String readout;                   // where the edge that is being moved lies in the frame; shown while it moves
-    double readoutMs = 0.0;
-    int stripVersion = 0;                   // goes up when the strip or its frame may have changed
-    mutable std::vector<maket::proportion::Tick> tickCache;
-    mutable int tickCacheVersion = -1;
-    mutable double tickCacheWidth = -1.0;
+    ProportionStripView stripView;          // the proportion strip, under the time ruler
     juce::String ghostSnippet;              // a sound being dragged from the list
     double ghostMs = 0.0;
     int ghostTrack = -1;                    // the track under it; one past the last: a new track; -1: not over the tracks
@@ -256,6 +263,10 @@ private:
     bool listVisible = true;
     Drag drag = Drag::none;
     maket::Placement grabbed;               // the block as it was when the drag began
+    // Stage 13b.
+    bool clickedInGroup = false;            // the press was on one of several selected blocks: a click without a drag selects it alone
+    juce::StringArray frameBase;            // what was selected when a selection frame began (kept when the add key is held)
+    juce::Rectangle<int> frameDrawn;        // the selection frame as it is drawn now; empty: none
     double grabMs = 0.0, dragAnchor = 0.0;
     // Stage 4a: an end of the loop, or the bar under it, caught in the ruler.
     int loopCaught = 0;             // a loophandles::Part

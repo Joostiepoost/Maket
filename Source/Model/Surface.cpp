@@ -87,6 +87,136 @@ void Surface::removePlacement (const juce::String& placementId)
     if (strip.frame == placementId) strip.frame = "surface";
 }
 
+// --- Stage 13b: several blocks at once, a cut, a swap, typed values ----------------------
+
+juce::StringArray Surface::duplicateAfter (const juce::StringArray& ids)
+{
+    std::vector<Placement> originals;
+    for (const auto& one : ids) if (const auto* p = find (one)) originals.push_back (*p);
+    juce::StringArray copies;
+    if (originals.empty()) return copies;
+    double first = originals.front().start, last = originals.front().end();
+    for (const auto& p : originals) { first = juce::jmin (first, p.start); last = juce::jmax (last, p.end()); }
+    for (const auto& original : originals)
+    {
+        auto copy = original;
+        copy.id = newId ("p");
+        copy.start = original.start + (last - first);
+        placements.push_back (copy);
+        copies.add (copy.id);
+    }
+    return copies;
+}
+
+juce::String Surface::cutAt (const juce::String& placementId, double atMs)
+{
+    const auto* found = find (placementId);
+    if (found == nullptr) return {};
+    if (atMs < found->start + shortestBlock || atMs > found->end() - shortestBlock) return {};
+    const auto whole = *found;
+    auto second = whole;
+    second.id = newId ("p");
+    second.start = atMs;
+    second.offset = whole.offset + (atMs - whole.start);
+    second.length = whole.end() - atMs;
+    second.fadeIn = 0.0;
+    second.fadeOut = juce::jmin (whole.fadeOut, second.length);
+    auto* first = find (placementId);
+    first->length = atMs - whole.start;
+    first->fadeIn = juce::jmin (whole.fadeIn, first->length);
+    first->fadeOut = 0.0;
+    placements.push_back (second);          // (after this `first` may point nowhere)
+    return second.id;
+}
+
+bool Surface::swap (const juce::String& a, const juce::String& b)
+{
+    auto* one = find (a);
+    auto* other = find (b);
+    if (one == nullptr || other == nullptr || one == other) return false;
+    const bool oneFirst = std::abs (one->start - other->start) < 1.0e-9 ? trackIndex (one->trackId) <= trackIndex (other->trackId) : one->start < other->start;
+    auto& early = oneFirst ? *one : *other;
+    auto& late = oneFirst ? *other : *one;
+    const auto earlyTrack = early.trackId, lateTrack = late.trackId;
+    const double earlyStart = early.start, lateEnd = late.end();
+    late.start = earlyStart;
+    late.trackId = earlyTrack;
+    early.start = juce::jmax (0.0, lateEnd - early.length);
+    early.trackId = lateTrack;
+    return true;
+}
+
+void Surface::limitMove (const juce::StringArray& ids, double& byMs, int& byTracks, int extraTracks) const
+{
+    double earliest = -1.0;
+    int highest = -1, lowest = -1;
+    for (const auto& one : ids)
+        if (const auto* p = find (one))
+        {
+            const int track = trackIndex (p->trackId);
+            earliest = earliest < 0.0 ? p->start : juce::jmin (earliest, p->start);
+            highest = highest < 0 ? track : juce::jmin (highest, track);
+            lowest = juce::jmax (lowest, track);
+        }
+    if (earliest < 0.0) { byMs = 0.0; byTracks = 0; return; }
+    byMs = juce::jmax (byMs, -earliest);
+    const int last = (int) tracks.size() - 1 + juce::jmax (0, extraTracks);
+    byTracks = juce::jlimit (-highest, juce::jmax (-highest, last - lowest), byTracks);
+}
+
+double Surface::typedTime (const juce::String& text, bool asLength, const juce::String& forPlacement) const
+{
+    const double ms = timeFromText (text);
+    if (ms >= 0.0) return ms;
+    const auto f = frame();
+    if (! strip.shown || ! f.isValid() || f.key == forPlacement) return -1.0;
+    const auto part = strip.proportionTyped (f.key, text);
+    if (! part.has_value() || *part < 0.0) return -1.0;
+    return asLength ? *part * f.length : f.at (*part);
+}
+
+juce::String Surface::setStart (const juce::String& placementId, double ms)
+{
+    auto* p = find (placementId);
+    if (p == nullptr) return "That block is no longer on the surface.";
+    if (ms < 0.0) return "A block begins at 0 or later.";
+    p->start = ms;
+    return {};
+}
+
+juce::String Surface::setLength (const juce::String& placementId, double ms, double most)
+{
+    auto* p = find (placementId);
+    if (p == nullptr) return "That block is no longer on the surface.";
+    if (ms < shortestBlock) return "A block is at least " + juce::String ((int) shortestBlock) + " ms long.";
+    if (most > 0.0 && ms > most + 0.0005) return "too long";
+    p->length = most > 0.0 ? juce::jmin (ms, most) : ms;
+    // A block made shorter keeps its fades within it.
+    p->fadeIn = juce::jmin (p->fadeIn, p->length);
+    p->fadeOut = juce::jmin (p->fadeOut, p->length - p->fadeIn);
+    return {};
+}
+
+juce::String Surface::setGain (const juce::String& placementId, double dB)
+{
+    auto* p = find (placementId);
+    if (p == nullptr) return "That block is no longer on the surface.";
+    if (dB < -60.0 || dB > 24.0) return "A block's gain lies between -60 and +24 dB.";
+    p->gainDb = std::round (dB * 10.0) / 10.0;
+    return {};
+}
+
+juce::String Surface::setFades (const juce::String& placementId, double fadeInMs, double fadeOutMs)
+{
+    auto* p = find (placementId);
+    if (p == nullptr) return "That block is no longer on the surface.";
+    if (fadeInMs < 0.0 || fadeOutMs < 0.0) return "A fade is 0 or longer.";
+    if (fadeInMs + fadeOutMs > p->length + 0.0005) return "The two fades together are longer than the block.";
+    p->fadeIn = fadeInMs;
+    p->fadeOut = juce::jmin (fadeOutMs, p->length - fadeInMs);
+    return {};
+}
+
 // --- Stage 13a: the proportion strip ----------------------------------------------------
 
 double Surface::wholeLength() const

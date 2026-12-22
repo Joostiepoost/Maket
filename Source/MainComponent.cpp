@@ -153,6 +153,7 @@ MainComponent::MainComponent()
                 lines.set ("Counts", info.place == maket::BindingPlace::everywhere ? "everywhere in the window"
                                      : info.place == maket::BindingPlace::roll || info.place == maket::BindingPlace::rollPaper ? "while a roll is in front"
                                      : info.place == maket::BindingPlace::surface || info.place == maket::BindingPlace::surfaceBlocks ? "on the build surface"
+                                     : info.place == maket::BindingPlace::surfaceClick ? "at a click on the build surface, and when a selection frame is begun there"
                                      : info.place == maket::BindingPlace::inspector ? "while the inspector has the keys"
                                      : info.place == maket::BindingPlace::rollNote ? "on a note of the roll in front"
                                      : info.place == maket::BindingPlace::rollEmpty ? "on empty paper of the roll in front"
@@ -235,6 +236,11 @@ MainComponent::MainComponent()
                 if (tabBar.getCurrent() == Tabs::buildSurface) inspector.showDetail (kind, name, lines);
             };
             surface->clearDetail = [this] { if (tabBar.getCurrent() == Tabs::buildSurface) inspector.clearDetail(); };
+            // Stage 13b: the selected block as fields; start, end and length can be typed, and gain and fades of a sound.
+            surface->showFields = [this, owner = surface] (const juce::String& kind, const juce::String& name, std::vector<Inspector::Field> fields, const juce::String& note)
+            {
+                if (tabBar.getCurrent() == Tabs::buildSurface) inspector.showFields (owner, kind, name, std::move (fields), note);
+            };
             pages[(size_t) i] = std::move (page);
         }
         else
@@ -616,6 +622,8 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     c.add (cmdProportionStrip);         // stage 13a
     c.add (cmdMarkAtPlayhead);
     c.add (cmdStripNotes);              // stage 13a.2
+    c.add (cmdCutAtPlayhead);           // stage 13b
+    c.add (cmdSwapBlocks);
     for (int i = 0; i < (int) maket::edition::commands().size(); ++i)
         c.add (cmdEdition + i);
 }
@@ -933,9 +941,10 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             info.setActive (library != nullptr && library->hasProject());
             return;
         case cmdSelectAll:
-            info.setInfo ("Select everything", "Select every note of the roll", "Edit", 0);
+            info.setInfo ("Select everything", "Select every note of the roll, or every block of the build surface", "Edit", 0);
             addKey (info, "roll.selectAll");
-            info.setActive (rollInFront);
+            addKey (info, "surface.selectAll");     // stage 13b
+            info.setActive (rollInFront || onSurface);
             return;
         case cmdSelectRight:
         case cmdSelectLeft:
@@ -1074,13 +1083,25 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             info.setActive (rollInFront);
             return;
         case cmdDeleteBlock:
-            info.setInfo ("Remove the block", "Take the selected block off the build surface; its sound stays in the library", "Edit", 0);
+            info.setInfo (onSurface && surface->selectedCount() > 1 ? "Remove the blocks" : "Remove the block",
+                          "Take the selected blocks off the build surface; their snippets stay in the library", "Edit", 0);
             info.setActive (onSurface && surface->hasSelection());
             return;
         case cmdDuplicateBlock:
-            info.setInfo ("Duplicate the block", "Put a copy of the selected block right after it", "Edit", 0);
+            info.setInfo (onSurface && surface->selectedCount() > 1 ? "Duplicate the blocks" : "Duplicate the block",
+                          "Put a copy of the selected block right after it; of several blocks, copies as a group right after the last of them", "Edit", 0);
             addKey (info, "surface.duplicate");
             info.setActive (onSurface && surface->hasSelection());
+            return;
+        case cmdCutAtPlayhead:          // stage 13b
+            info.setInfo ("Cut at the Playhead", "Cut the selected blocks of the build surface in two at the playhead; with no block selected, every block under it", "Edit", 0);
+            addKey (info, "surface.cut");
+            info.setActive (onSurface);         // (always there: with nothing under the playhead the bar says so, as in Projet)
+            return;
+        case cmdSwapBlocks:             // stage 13b
+            info.setInfo ("Swap the Two Blocks", "The two selected blocks of the build surface change places, each keeping its length", "Edit", 0);
+            addKey (info, "surface.swap");
+            info.setActive (onSurface && surface->canSwap());
             return;
         case cmdAddTrack:
             info.setInfo ("Add a track", "Add a track at the bottom of the build surface", "Edit", 0);
@@ -1296,6 +1317,9 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdRedo:           surface->redo();                return true;
             case cmdDeleteBlock:    surface->deleteSelected();      return true;
             case cmdDuplicateBlock: surface->duplicateSelected();   return true;
+            case cmdSelectAll:      surface->selectAll();           return true;
+            case cmdCutAtPlayhead:  surface->cutAtPlayhead();       commandManager.commandStatusChanged(); return true;
+            case cmdSwapBlocks:     surface->swapSelected();        return true;
             case cmdAddTrack:       surface->addTrack();            return true;
             case cmdProportionStrip: surface->toggleStrip();        commandManager.commandStatusChanged(); return true;
             case cmdMarkAtPlayhead: surface->markAtPlayhead();      return true;
@@ -1503,6 +1527,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addSeparator();
         // The build surface.
         m.addCommandItem (&commandManager, cmdDuplicateBlock);
+        m.addCommandItem (&commandManager, cmdCutAtPlayhead);
+        m.addCommandItem (&commandManager, cmdSwapBlocks);
         m.addCommandItem (&commandManager, cmdDeleteBlock);
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdAddTrack);

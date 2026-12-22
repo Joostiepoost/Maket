@@ -121,12 +121,13 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 11 | Quantize, musical time and MusicXML export, in five stages (11a to 11e, with 11a.1): the bars, bach.score items turned into rolls, the quantizer in two parts, MusicXML export and import with the engraved preview, musical time and re-barring. The closing test (11f) was left out by Joost's word of 22 Dec: quantizing and the exchange with Dorico and MuseScore are tested by long use in his composing | closed on 22 Dec with the test of 11e |
 | 12 | BPF snippets: curve editor, curves on the surface, baking into slots | dropped on 21 Dec by Joost's word; after step 11 comes step 13 |
 | 13a | Step 13, the build surface, second part. 13a: the proportion strip. A strip under the time ruler of the build surface cuts a frame into proportions: the whole surface (as far as its blocks reach, or a length you set), a span drawn on the strip, or a block. Its divisions follow the zoom (halves, thirds … twentieths, your own denominators), and series can be laid over them (golden section, Fibonacci, harmonic, primes, geometric, your own). Blocks, the playhead and marks catch on its lines, and while an edge moves a label says where it lies ("start 3/11 of the surface"). Named marks stand at a proportion of their frame, which can be typed, also by the names of other marks (`m1 + 1/8`, `golden of m2`), and a ratio (`3:5:8`) splits the frame into marks. One layer, by Joost's word | tested by Joost on 22 Dec: every row and call marked OK in the sign-off doc |
-| 13a.2 | The proportion strip in the edition view, put in at Joost's request of 22 Dec while he tested 13a. The same strip lies under the time ruler of a roll. Its frame is the whole snippet (as far as its notes reach, or a length set for the strip), the stretch of the notes that were selected when they were taken as the frame, or a span drawn on the strip. Notes that are dragged, the end of a note, markers, a new chord, the playhead and the marks catch on its lines, with the same label that says where an edge lies. Divisions, series, named marks with typed proportions and the ratio split are as on the build surface. Every change is a step of the roll's undo, and the strip is kept with the snippet in the project | built, to be tested by Joost |
+| 13a.2 | The proportion strip in the edition view, put in at Joost's request of 22 Dec while he tested 13a. The same strip lies under the time ruler of a roll. Its frame is the whole snippet (as far as its notes reach, or a length set for the strip), the stretch of the notes that were selected when they were taken as the frame, or a span drawn on the strip. Notes that are dragged, the end of a note, markers, a new chord, the playhead and the marks catch on its lines, with the same label that says where an edge lies. Divisions, series, named marks with typed proportions and the ratio split are as on the build surface. Every change is a step of the roll's undo, and the strip is kept with the snippet in the project | tested by Joost on 22 Dec |
+| 13b | The build surface made comfortable. Several blocks selected at once (⇧ click, a frame drawn over the tracks, ⌘A) and moved, duplicated and removed together; a block cut in two at the playhead (⌘T, as in Projet), a cut that is not heard in a block of sound; two blocks swapped; start, end and length typed in the inspector, as a time or as a proportion of the strip's frame, and for a block of sound its gain and fades as well. The surface's proportion strip now runs on the same code as the roll's (Joost's word on call 186). A snippet can be duplicated in the library, with its proportion strip (his word on call 183) | built, to be tested by Joost |
 | 13 | Build surface, second part, in six stages (13a to 13f, with 13a.2): the proportion strip as in Projet, the same strip in the edition view, the surface made comfortable, stretch for a block of notes, containers, nesting and linking, the closing test. No warp, transposition or voice map, by Joost's word of 21 Dec | under way |
 | 14 | Render and freeze | |
-| 15 | Custom engine: playout over OSC. No live input, by Joost's word of 22 Dec | |
+| 15 | The final step, for now: the custom engine (playout over OSC, no live input) and sharing (a build for colleagues, when the whole first version stands). Put together by Joost on 22 Dec from what was left of steps 15 and 17 | |
 | 16 | Orchestra generator for conTimbre | set aside on 22 Dec by Joost's word |
-| 17 | Sharing: a build for colleagues, when the whole first version stands (Joost, 15 Dec) | |
+| 17 | Sharing | now part of step 15, by Joost's word of 22 Dec |
 
 The plan's steps 5 and 6 (the slots) were built inside step 4 and closed with it. The steps from 9 on are in the order Joost set on 15 Dec 2026; their numbers are new (see "The order of the steps from 15 Dec" below).
 
@@ -3959,7 +3960,7 @@ Three commands, without a key until you give them one (Utilities > Keys and mous
 - Only what the mouse drags catches: the arrow keys, paste, typed values, glide points, the dilation rectangle, bach's trim and entry note by note do not.
 - The divisions and series are chosen per snippet; they are not shared between snippets or with the build surface.
 - Snippets of sound have no strip.
-- The build surface still draws its own strip with the code of 13a. Both use the same arithmetic and the same kept form; moving the surface onto the shared part is left for a quiet moment, so that nothing changes under your test of 13a.
+- (Until 13b the build surface drew its own strip with the code of 13a. Since 13b both run on the same code.)
 
 ## Testing stage 13a.2
 
@@ -3978,6 +3979,101 @@ Three commands, without a key until you give them one (Utilities > Keys and mous
 
 Tried here: all checks with both compilers without warnings, every source compiled with libc++ as well, the memory checker, and on a virtual screen the strip in "golden" with its marks and lines through the paper, its menu, two notes taken as the frame, notes dragged onto 1/4 with the label, the end of a note caught on "large", a new chord caught on "small", a marker dragged with its label, a span, a mark by a double click with a typed name, a mark at the playhead, a mark's menu and a typed proportion, a mark dragged onto 3/4, the ratio split, the frame's end dragged to 10", undo and redo of several of these, hiding and showing, View settings, and the strip kept over closing and opening the project. The build surface of the 13a trial project was opened as well, to see that its strip is as it was. Two things were found and repaired on the way: a dragged note end did not catch, and the inspector's one line was too long to read. Not tried here: the three menu items of the Edit menu by the mouse (the virtual screen has no menu bar; they were reached by keys given for the trial), musical time with the strip, a roll outside a project, and anything by ear.
 
+
+## Using stage 13b: the build surface made comfortable
+
+What step 3 left open on the build surface, handled as in Projet where Projet has it. Two things came along by your word on 13a.2: the surface's proportion strip runs on the same code as the roll's, and a snippet can be duplicated in the library.
+
+### Several blocks at once
+
+- **⇧ click** a block: it joins the selected ones, or leaves them. (⌘ was taken: it turns catching the other way round during a drag. The key can be changed under Utilities > Keys and mouse, *Mouse: the build surface*.)
+- **Drag over the tracks**, starting on an empty place: a frame is drawn, and every block it touches is selected. With ⇧ held the blocks that were selected stay selected.
+- **⌘A** (Edit > Select All) selects every block of the surface.
+- A plain click on a block selects it alone. A click on empty tracks selects nothing and puts the playhead there (it catches on block edges; not while the surface plays).
+
+The selected blocks have a blue outline. **Dragging one of them moves them all**, keeping their distances. The group stops at 0 and at the first and last track. It catches on the strip, on marks and on other blocks with the start or the end of the block you hold; the label on the strip speaks of that block. A click without a drag on one of several selected blocks selects that one alone.
+
+**Duplicate** (⌘D) puts the copies as a group right after the last of the selected blocks, and selects the copies, so that ⌘D again repeats the passage. **Remove** (⌫) takes them all off the surface. Both are one step of undo.
+
+While several blocks are selected the inspector says how many, on which tracks, where they begin and end together and how long that is, and, while the strip shows, where that lies in its frame. *Begin at* can be typed: the group moves as one.
+
+Of several selected blocks none shows its handles (trim, fades, gain): select one to work on it.
+
+### Cut at the playhead
+
+**⌘T**, **Edit > Cut at the Playhead**, or the block's right-click menu. The selected blocks under the playhead are cut in two there; with nothing selected, every block under it. The second parts are selected afterwards, as in Projet, and the bar says how many were cut. With nothing under the playhead it says so.
+
+- The two parts play what the block played. In a block of sound the cut is not heard: the parts meet on the same sample, and there is no fade at the cut. The fade at the block's beginning stays with the first part, the fade at its end with the second, and both keep the gain.
+- In a block of notes, a note that sounds across the cut ends there and is struck again in the second part for the rest of its length. That is how a block plays a part of its roll since step 3, and it is audible on an instrument with an attack. Cut between notes when that matters.
+- A cut closer than 10 ms to an end of the block is not made.
+- A block that is the frame of the proportion strip: the strip stays with the first part.
+
+### Swap two blocks
+
+Select exactly two blocks, then **Edit > Swap the Two Blocks** or the right-click menu. As in Projet: the later one goes to where the earlier began, the earlier one ends where the later ended, and each keeps its length. On two tracks they change tracks as well. Swapped once more they are back. The command has no key until you give it one (Utilities > Keys and mouse, under Build surface).
+
+### Typed values
+
+Select one block. In the inspector **Starts at**, **Ends at** and **Length** are fields: click, type, Return. For a block of sound **Gain**, **Fade in** and **Fade out** are fields too.
+
+- A time: `1'05.455"`, `1:05.455` or `65.455` (seconds).
+- While the proportion strip shows, start, end and length also take a **proportion of its frame**: `1/3`, `golden`, `1-1/phi`, the name of a mark, `turn + 1/8`. As a start or an end it is that point of the frame; as a length it is that part of the frame. This is how a block is put exactly on a line that is too fine to catch. The block that is itself the frame takes times only.
+- Gain: `-3.5`, `+2`, `0` (dB, from -60 to +24, kept to a tenth).
+- Fades take a time. Together they cannot be longer than the block.
+
+What cannot be taken is refused with a red line under the field, and nothing changes: a start before 0, a length under 10 ms, a block of sound longer than its sound has left from where the block begins in it, a gain out of range. A block made shorter keeps its fades within it. Every typed value is a step of undo.
+
+### The right-click menu of a block
+
+*Duplicate*, *Cut at the playhead*, *Swap the two blocks*, then the three of before for one block (*Use the whole snippet again*, *Gain back to 0 dB*, *Take its fades away*), the strip's frame, and *Remove*. A right click on one of several selected blocks keeps them selected and acts on all of them; a right click on another block selects that one.
+
+### The proportion strip, on the shared code
+
+The strip of the build surface is drawn and handled by the same code as the strip of a roll since this stage. It should look and behave as in 13a: the label at the left with its menu, divisions and series, marks, the span, the frame's end, the label that says where a dragged edge lies, the lines through the tracks.
+
+### Duplicating a snippet
+
+In the library, right click a snippet: **Duplicate**. The copy is a snippet of its own, right after the original, called "name copy" (then "name copy 2"). It has the same notes or the same sound in a file of its own, the engines and instruments of its voices, musical time and bars, and **the proportion strip of the original** with its marks, series and span. From then on the two are separate. The copy has no file to be updated from. A change that still waits in an open tab is written first, so the copy is of the notes as you see them.
+
+### Keys
+
+| Command | Key | Where to change it |
+|---|---|---|
+| Add a block to the selected ones, or take it out | ⇧ click, ⇧ with a frame | Mouse: the build surface |
+| Select every block | ⌘A | Build surface |
+| Cut at the playhead | ⌘T | Build surface |
+| Swap the two blocks | none | Build surface |
+| Duplicate, Remove | ⌘D, ⌫ (as before, now for several) | Build surface |
+
+### What changed from before
+
+- A drag on empty tracks used to move the playhead along; now it draws the selection frame, and a click there puts the playhead. The ruler and the strip move the playhead as before.
+- A block of sound is put on the sample grid by where it begins and where it ends (before: by where it begins and how long it is). A block can sound one sample longer or shorter than before; nothing else moves.
+
+### Limits, known (stage 13b)
+
+- A group moves only among the tracks there are; only a single block makes a new track when it is dragged below the last one.
+- Several blocks duplicate as a group after the last of them. Projet puts each copy after its own block; say so if you want that instead.
+- Trim, fades and gain by the mouse are for one block. Typed values are for one block too, except the beginning of a group.
+- No copy and paste of blocks, and no cut of a time range across all tracks: these were not in the plan.
+- Start, end and length of a block of notes are typed as times or proportions, not in bars and beats.
+- A cut does not look at the notes: it cuts where the playhead is.
+
+## Testing stage 13b
+
+1. `git pull`, then `./build.sh tests`. Expected last line: **All 828 checks passed.** Push `Measurements/report.md`. Section 63 is new (Test material is now section 64).
+2. `./build.sh`. The test of the plan is your running project: the handling you know from Projet. For a first look there is `Temp/written by Maket/Comfort of 13b by Maket`, which the tests wrote: seven blocks on three tracks, notes and sound.
+3. ⇧ click three blocks; drag one of them: all move. Draw a frame over the tracks. ⌘A. Click one of the selected blocks without dragging.
+4. ⌘D on a group, twice. ⌫. ⌘Z for each.
+5. Put the playhead inside a block of sound and press ⌘T. Play across the cut: nothing is heard of it. Cut a block of notes, once between two notes and once through a note.
+6. With nothing selected, put the playhead where two or three blocks lie under it and press ⌘T.
+7. Select two blocks and choose Edit > Swap the Two Blocks; again.
+8. Select one block of sound and type a start (`12.5`), a length, a gain (`-4`), a fade in (`0.5`). Type a length that is too long.
+9. With the strip showing, type `1/3` or `golden` as the start of a block; make a mark and type its name.
+10. Look over the strip as in 13a: its menu, a mark dragged, a span, a block as the frame, a block caught on a line with the label. It should be as you left it.
+11. In the library, duplicate a snippet that has a strip with marks; open the copy; change a mark in the copy and look at the original.
+
+Tried here: all checks with both compilers without warnings, every source compiled with libc++ as well, the memory checker, and on a virtual screen: three blocks selected with ⇧ and moved together, a block taken out of the selection, a click on one of several, the selection frame, ⌘A, a group duplicated and removed with undo, a group moved a track down, a cut of a selected block and a cut with nothing selected, the block menu, a swap on two tracks and its undo, typed start (`1/3`), gain, fade and a refused length, a typed beginning of a group (`1/2`), the strip's menu, a mark dragged with its label, a span, a mark at the playhead, a mark's menu, a block dragged with its label, playhead and loop across the strip, and a snippet duplicated in the library with its strip. Not tried here: how any of it sounds (the cut in sound is checked sample by sample in section 63), and your running project.
 
 ## The repository
 

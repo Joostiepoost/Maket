@@ -159,6 +159,7 @@ private:
     void refreshMiniature (const juce::String& id);
     void showMenuFor (const juce::String& id);
     void renameSnippet (const juce::String& id);
+    void duplicateSnippet (const juce::String& id);     // stage 13b
     void updateSnippet (const juce::String& id);
     void keepRoll (const juce::String& id, const maket::Roll&);
     void reallyCloseTab (int index);

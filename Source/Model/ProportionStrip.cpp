@@ -132,6 +132,17 @@ ProportionMark* ProportionStrip::addMark (const juce::String& frameKey, const ju
     return &marks.back();
 }
 
+std::optional<double> ProportionStrip::proportionTyped (const juce::String& key, const juce::String& expression) const
+{
+    const auto parsed = proportion::parse (expression, [&] (const juce::String& called) -> std::optional<double>
+    {
+        for (const auto& m : marks) if (m.frame == key && m.name == called) return m.position;
+        return std::nullopt;
+    });
+    if (! parsed.ok) return std::nullopt;
+    return parsed.value;
+}
+
 juce::Result ProportionStrip::setMark (const juce::String& markId, const juce::String& expression)
 {
     auto* mark = findMark (markId);

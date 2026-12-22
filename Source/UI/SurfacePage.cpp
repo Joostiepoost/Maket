@@ -356,6 +356,7 @@ SurfacePage::SurfacePage (maket::SurfaceEngine& e, const maket::Project& p, make
         bar->setAutoHide (false);
         addAndMakeVisible (*bar);
     }
+    setUpStrip();
     setWantsKeyboardFocus (true);
     updateBar();
 }
@@ -386,7 +387,7 @@ void SurfacePage::projectChanged()
         rolls.clear();
         undoStack.clear();
         redoStack.clear();
-        selected.clear();
+        selection.clear();
         currentTrack.clear();
         notice.clear();
         derive();
@@ -430,7 +431,7 @@ void SurfacePage::load()
     rolls.clear();
     undoStack.clear();
     redoStack.clear();
-    selected.clear();
+    selection.clear();
     notice.clear();
     noticeIsProblem = false;
     playhead = playedFrom = 0.0;
@@ -543,7 +544,6 @@ void SurfacePage::rebuild()
 
 void SurfacePage::derive()
 {
-    ++stripVersion;         // (stage 13a) the strip's frame may be a block that moved
     const int count = (int) surface.placements.size();
     drawn.order.resize ((size_t) count);
     for (int i = 0; i < count; ++i) drawn.order[(size_t) i] = i;
@@ -637,7 +637,7 @@ void SurfacePage::restore (const maket::Surface& s)
 {
     const bool stripWasShown = surface.strip.shown;
     surface = s;
-    if (surface.find (selected) == nullptr) selected.clear();
+    for (int i = selection.size(); --i >= 0;) if (surface.find (selection[i]) == nullptr) selection.remove (i);
     if (surface.trackIndex (currentTrack) < 0) currentTrack = surface.tracks.empty() ? juce::String() : surface.tracks.front().id;
     rebuild();
     save();
@@ -694,40 +694,201 @@ void SurfacePage::setNotice (const juce::String& text, bool isProblem)
 
 void SurfacePage::select (const juce::String& placementId)
 {
-    if (selected == placementId) return;
-    selected = placementId;
+    setSelection (placementId.isEmpty() ? juce::StringArray() : juce::StringArray (placementId));
+}
+
+void SurfacePage::setSelection (const juce::StringArray& placementIds)
+{
+    juce::StringArray next;
+    for (const auto& id : placementIds) if (surface.find (id) != nullptr) next.addIfNotAlreadyThere (id);
+    if (next == selection) return;
+    selection = next;
     showSelection();
     repaint();
     if (onChanged) onChanged();
 }
 
+const maket::Placement* SurfacePage::onlySelected() const
+{
+    return selection.size() == 1 ? surface.find (selection[0]) : nullptr;
+}
+
+void SurfacePage::selectAll()
+{
+    juce::StringArray all;
+    for (const auto& p : surface.placements) all.add (p.id);
+    setSelection (all);
+}
+
+double SurfacePage::typedTime (const juce::String& text, bool asLength) const
+{
+    const auto* p = onlySelected();
+    return surface.typedTime (text, asLength, p != nullptr ? p->id : juce::String());
+}
+
 void SurfacePage::showSelection()
 {
-    const auto* p = surface.find (selected);
+    if (selection.isEmpty()) { if (clearDetail) clearDetail(); return; }
+    if (! showFields) return;
+    using Field = Inspector::Field;
+    std::vector<Field> fields;
+    juce::Component::SafePointer<SurfacePage> safe (this);
+    const auto f = surface.frame();
+    const bool stripMeasures = surface.strip.shown && f.isValid();
+    const auto& dens = surface.strip.denominators;
+    namespace pr = maket::proportion;
+    const juce::String notATime = stripMeasures ? "Type a time (1'05.455\", 65.455), or a proportion of " + frameName (f) + " (1/3, golden, a mark's name)."
+                                                : juce::String ("Type a time: 1'05.455\", 1:05.455 or 65.455 (seconds).");
+
+    // --- Several blocks: where they lie together; their beginning can be typed, and they move as one. ---
+    if (selection.size() > 1)
+    {
+        double first = 0.0, last = 0.0;
+        juce::StringArray onTracks;
+        bool any = false;
+        for (const auto& id : selection)
+            if (const auto* p = surface.find (id))
+            {
+                first = any ? juce::jmin (first, p->start) : p->start;
+                last = any ? juce::jmax (last, p->end()) : p->end();
+                any = true;
+                const int track = surface.trackIndex (p->trackId);
+                if (track >= 0) onTracks.addIfNotAlreadyThere (surface.tracks[(size_t) track].name);
+            }
+        fields.push_back ({ "Begin at", preciseTime (first), [safe, notATime] (const juce::String& typed) -> juce::String
+        {
+            if (safe == nullptr) return {};
+            const double ms = safe->surface.typedTime (typed, false, {});
+            if (ms < 0.0) return notATime;
+            double start = 0.0;
+            bool found = false;
+            for (const auto& id : safe->selection)
+                if (const auto* p = safe->surface.find (id)) { start = found ? juce::jmin (start, p->start) : p->start; found = true; }
+            if (! found) return {};
+            const auto ids = safe->selection;
+            safe->edit ([&] { for (const auto& id : ids) if (auto* p = safe->surface.find (id)) p->start = juce::jmax (0.0, p->start + (ms - start)); });
+            return {};
+        } });
+        fields.push_back ({ "End at", preciseTime (last), nullptr });
+        fields.push_back ({ "Together", preciseTime (last - first), nullptr });
+        if (stripMeasures)
+        {
+            // (three short lines, as for one block: a field shows one line)
+            const auto in = frameName (f);
+            if (last <= f.start + 1.0e-6 || first >= f.end() - 1.0e-6) fields.push_back ({ "In " + in, first < f.start ? "before it" : "after it", nullptr });
+            else
+            {
+                fields.push_back ({ "Begin in " + in + " at", pr::describe (f.proportionOf (first), dens), nullptr });
+                fields.push_back ({ "End in " + in + " at", pr::describe (f.proportionOf (last), dens), nullptr });
+                fields.push_back ({ "Their part of " + in, pr::describe ((last - first) / f.length, dens), nullptr });
+            }
+        }
+        showFields (juce::String (selection.size()) + " blocks", onTracks.size() == 1 ? "on " + onTracks[0] : "on " + juce::String (onTracks.size()) + " tracks", std::move (fields),
+                    "They move, are duplicated and are removed together. Typing where they begin moves them as one.\n\n"
+                    "A click on one of them selects it alone; " + keys::mouseSigns (bindings, "mouse.surface.add") + "-click takes one out or adds one.");
+        return;
+    }
+
+    // --- One block. ---
+    const auto* p = surface.find (selection[0]);
     if (p == nullptr) { if (clearDetail) clearDetail(); return; }
-    if (! showDetail) return;
+    const auto id = p->id;
     const auto* info = project.find (p->snippetId);
     const int track = surface.trackIndex (p->trackId);
     const double whole = soundLength (p->snippetId);
-    juce::StringPairArray lines;
-    lines.set ("Starts at", preciseTime (p->start));
-    lines.set ("Ends at", preciseTime (p->end()));
-    lines.set ("Length", preciseTime (p->length));
-    // Stage 13a: where it lies in the frame the proportion strip measures (not when it is that frame itself).
-    if (const auto f = surface.frame(); surface.strip.shown && f.isValid() && f.key != p->id)
-    {
-        namespace pr = maket::proportion;
-        const auto& dens = surface.strip.denominators;
-        const bool outside = p->end() <= f.start + 1.0e-6 || p->start >= f.end() - 1.0e-6;
-        lines.set ("In " + frameName (f), outside ? juce::String (p->start < f.start ? "before it" : "after it")
-                                                  : "from " + pr::describe (f.proportionOf (p->start), dens) + " to " + pr::describe (f.proportionOf (p->end()), dens)
-                                                    + ", " + pr::describe (p->length / f.length, dens) + " long");
-    }
     const bool notes = isNotes (p->snippetId);
-    lines.set (notes ? "Part of its roll" : "Part of its sound",
-               whole <= 0.0 ? juce::String ("its snippet is not in the library: the block is silent")
-               : p->offset < 0.5 && p->length > whole - 0.5 ? juce::String (notes ? "the whole roll (" : "the whole sound (") + preciseTime (whole) + ")"
-                                                           : "from " + preciseTime (p->offset) + " to " + preciseTime (p->offset + p->length) + " of " + preciseTime (whole));
+    const double most = whole > 0.0 ? whole - p->offset : 0.0;       // how long the block can be from where it begins in its snippet
+    const juce::String tooLong = "The " + juce::String (notes ? "roll" : "sound") + " has only " + preciseTime (most) + " from where this block begins in it.";
+
+    fields.push_back ({ "Starts at", preciseTime (p->start), [safe, id, notATime] (const juce::String& typed) -> juce::String
+    {
+        if (safe == nullptr) return {};
+        const double ms = safe->typedTime (typed, false);
+        if (ms < 0.0) return notATime;
+        juce::String wrong;
+        safe->edit ([&] { wrong = safe->surface.setStart (id, ms); });
+        return wrong;
+    } });
+    fields.push_back ({ "Ends at", preciseTime (p->end()), [safe, id, notATime, most, tooLong] (const juce::String& typed) -> juce::String
+    {
+        if (safe == nullptr) return {};
+        const auto* block = safe->surface.find (id);
+        const double ms = safe->typedTime (typed, false);
+        if (ms < 0.0 || block == nullptr) return notATime;
+        if (ms < block->start + maket::Surface::shortestBlock) return "A block ends after it starts.";
+        if (most > 0.0 && ms - block->start > most + 0.0005) return tooLong;
+        const double length = ms - block->start;
+        juce::String wrong;
+        safe->edit ([&] { wrong = safe->surface.setLength (id, length, most); });
+        return wrong;
+    } });
+    fields.push_back ({ "Length", preciseTime (p->length), [safe, id, notATime, most, tooLong] (const juce::String& typed) -> juce::String
+    {
+        if (safe == nullptr) return {};
+        const double ms = safe->typedTime (typed, true);
+        if (ms < 0.0) return notATime;
+        if (most > 0.0 && ms > most + 0.0005) return tooLong;
+        juce::String wrong;
+        safe->edit ([&] { wrong = safe->surface.setLength (id, ms, most); });
+        return wrong;
+    } });
+    if (! notes)
+    {
+        const auto dB = [] (double v) { return (v > 0.0 ? "+" : "") + juce::String (v, 1) + " dB"; };
+        const auto plainTime = [] (const juce::String& typed) { return maket::timeFromText (typed); };
+        fields.push_back ({ "Gain", dB (p->gainDb), [safe, id] (const juce::String& typed) -> juce::String
+        {
+            if (safe == nullptr) return {};
+            auto text = typed.trim().replaceCharacter (',', '.').upToFirstOccurrenceOf ("d", false, true).trim();
+            if (text.startsWith ("+")) text = text.substring (1).trim();
+            if (text.isEmpty() || ! text.containsOnly ("-0123456789.") || text.lastIndexOfChar ('-') > 0 || text.retainCharacters (".").length() > 1)
+                return juce::String ("Type a number of dB: -3.5, +2 or 0.");
+            juce::String wrong;
+            const double value = text.getDoubleValue();
+            safe->edit ([&] { wrong = safe->surface.setGain (id, value); });
+            return wrong;
+        } });
+        fields.push_back ({ "Fade in", preciseTime (p->fadeIn), [safe, id, plainTime] (const juce::String& typed) -> juce::String
+        {
+            if (safe == nullptr) return {};
+            const auto* block = safe->surface.find (id);
+            const double ms = plainTime (typed);
+            if (ms < 0.0 || block == nullptr) return juce::String ("Type a time: 0.25 (seconds) or 0'00.250\".");
+            juce::String wrong;
+            const double out = block->fadeOut;
+            safe->edit ([&] { wrong = safe->surface.setFades (id, ms, out); });
+            return wrong;
+        } });
+        fields.push_back ({ "Fade out", preciseTime (p->fadeOut), [safe, id, plainTime] (const juce::String& typed) -> juce::String
+        {
+            if (safe == nullptr) return {};
+            const auto* block = safe->surface.find (id);
+            const double ms = plainTime (typed);
+            if (ms < 0.0 || block == nullptr) return juce::String ("Type a time: 0.25 (seconds) or 0'00.250\".");
+            juce::String wrong;
+            const double in = block->fadeIn;
+            safe->edit ([&] { wrong = safe->surface.setFades (id, in, ms); });
+            return wrong;
+        } });
+    }
+    // Stage 13a: where it lies in the frame the proportion strip measures (not when it is that frame itself).
+    if (stripMeasures && f.key != p->id)
+    {
+        const bool outside = p->end() <= f.start + 1.0e-6 || p->start >= f.end() - 1.0e-6;
+        const auto in = frameName (f);
+        if (outside) fields.push_back ({ "In " + in, p->start < f.start ? "before it" : "after it", nullptr });
+        else
+        {
+            fields.push_back ({ "Begins in " + in + " at", pr::describe (f.proportionOf (p->start), dens), nullptr });
+            fields.push_back ({ "Ends in " + in + " at", pr::describe (f.proportionOf (p->end()), dens), nullptr });
+            fields.push_back ({ "Its part of " + in, pr::describe (p->length / f.length, dens), nullptr });
+        }
+    }
+
+    juce::String note = juce::String (notes ? "Part of its roll: " : "Part of its sound: ")
+                      + (whole <= 0.0 ? juce::String ("its snippet is not in the library: the block is silent")
+                         : p->offset < 0.5 && p->length > whole - 0.5 ? juce::String (notes ? "the whole roll (" : "the whole sound (") + preciseTime (whole) + ")"
+                                                                     : "from " + preciseTime (p->offset) + " to " + preciseTime (p->offset + p->length) + " of " + preciseTime (whole));
     if (notes)
     {
         // Which voice plays where: the ePlayer voice of its name in the project's list, the synth, or nothing.
@@ -748,16 +909,13 @@ void SurfacePage::showSelection()
                               : engines[v] != maket::playing::VoiceEngine::conTimbre ? maket::slots::engineLabel (engines[v]) + " (silent for now: that engine comes later)"
                               : number > 0 ? "the ePlayer's voice" + juce::String (number) : juce::String ("not in the project's list of voices: silent")));
             }
-            lines.set ("Its voices play on", plays.joinIntoString ("\n"));
+            note += "\n\nIts voices play on:\n" + plays.joinIntoString ("\n");
         }
     }
-    else
-    {
-        lines.set ("Gain", (p->gainDb > 0.0 ? "+" : "") + juce::String (p->gainDb, 1) + " dB");
-        lines.set ("Fades", p->fadeIn > 0.0 || p->fadeOut > 0.0 ? "in " + preciseTime (p->fadeIn) + ", out " + preciseTime (p->fadeOut) : juce::String ("none of its own"));
-    }
-    showDetail (juce::String::fromUTF8 ("Block  \xc2\xb7  ") + (track >= 0 ? surface.tracks[(size_t) track].name : juce::String ("no track")),
-                info != nullptr ? info->name : juce::String ("a snippet that is not in the library"), lines);
+    note += "\n\nStart, end and length can be typed" + juce::String (notes ? "" : ", and the gain and the fades") + ": a time as 1'05.455\" or 65.455"
+          + (stripMeasures && f.key != p->id ? ", or a proportion of " + frameName (f) + " as 1/3, golden or a mark's name." : juce::String ("."));
+    showFields (juce::String::fromUTF8 ("Block  \xc2\xb7  ") + (track >= 0 ? surface.tracks[(size_t) track].name : juce::String ("no track")),
+                info != nullptr ? info->name : juce::String ("a snippet that is not in the library"), std::move (fields), note);
 }
 
 //==============================================================================
@@ -818,7 +976,7 @@ void SurfacePage::showTrackMenu (const juce::String& trackId)
         else if (picked == 4) page.edit ([&page, trackId]
         {
             page.surface.removeTrack (trackId);
-            if (page.surface.find (page.selected) == nullptr) page.selected.clear();
+            for (int i = page.selection.size(); --i >= 0;) if (page.surface.find (page.selection[i]) == nullptr) page.selection.remove (i);
             if (page.currentTrack == trackId) page.currentTrack = page.surface.tracks.empty() ? juce::String() : page.surface.tracks.front().id;
         });
     });
@@ -854,7 +1012,7 @@ void SurfacePage::addBlock (const juce::String& snippetId, const juce::String& t
         auto track = trackId;
         if (surface.trackIndex (track) < 0) track = surface.addTrack().id;
         currentTrack = track;
-        selected = surface.addPlacement (snippetId, track, atMs, length).id;
+        selection = juce::StringArray (surface.addPlacement (snippetId, track, atMs, length).id);
     });
 }
 
@@ -891,24 +1049,32 @@ void SurfacePage::showBlockMenu (const juce::String& placementId)
     const auto* p = surface.find (placementId);
     if (p == nullptr) return;
     const double whole = soundLength (p->snippetId);
+    const bool several = selection.size() > 1;
+    const auto key = [this] (const char* id) { const auto signs = keys::signs (bindings, id); return signs.isEmpty() ? juce::String() : "     " + signs; };
     juce::PopupMenu m;
-    m.addItem (1, "Duplicate, right after it     " + keys::signs (bindings, "surface.duplicate"));
-    m.addItem (2, "Use the whole snippet again", whole > 0.0 && (p->offset > 0.5 || p->length < whole - 0.5));
-    m.addItem (4, "Gain back to 0 dB", std::abs (p->gainDb) > 0.049);
-    m.addItem (5, "Take its fades away", p->fadeIn > 0.0 || p->fadeOut > 0.0);
+    if (several) m.addSectionHeader (juce::String (selection.size()) + " blocks");
+    m.addItem (1, (several ? "Duplicate them, right after the last" : "Duplicate, right after it") + key ("surface.duplicate"));
+    m.addItem (8, (several ? "Cut them at the playhead" : "Cut at the playhead") + key ("surface.cut"), canCutAtPlayhead());
+    m.addItem (9, "Swap the two blocks" + key ("surface.swap"), canSwap());
+    m.addSeparator();
+    m.addItem (2, "Use the whole snippet again", ! several && whole > 0.0 && (p->offset > 0.5 || p->length < whole - 0.5));
+    m.addItem (4, "Gain back to 0 dB", ! several && std::abs (p->gainDb) > 0.049);
+    m.addItem (5, "Take its fades away", ! several && (p->fadeIn > 0.0 || p->fadeOut > 0.0));
     m.addSeparator();
     // Stage 13a.
     if (surface.frame().key == p->id) m.addItem (7, "The proportion strip measures the whole surface again");
-    else                              m.addItem (6, "Use as the frame of the proportion strip");
+    else                              m.addItem (6, "Use as the frame of the proportion strip", ! several);
     m.addSeparator();
-    m.addItem (3, "Remove the block     " + keys::signs (bindings, "surface.remove"));
+    m.addItem (3, (several ? "Remove the blocks" : "Remove the block") + key ("surface.remove"));
     m.showMenuAsync (juce::PopupMenu::Options(), [safe = juce::Component::SafePointer<SurfacePage> (this), placementId, whole] (int picked)
     {
         if (safe == nullptr || picked == 0) return;
         auto& page = *safe;
-        page.selected = placementId;
+        if (! page.isSelected (placementId)) page.select (placementId);
         if (picked == 1) page.duplicateSelected();
         else if (picked == 3) page.deleteSelected();
+        else if (picked == 8) page.cutAtPlayhead();
+        else if (picked == 9) page.swapSelected();
         else if (picked == 6) page.stripEdit ([&page, placementId] { page.surface.strip.shown = true; page.surface.frameBlock (placementId); });
         else if (picked == 7) page.stripEdit ([&page] { page.surface.frameSurface(); });
         else if (picked == 4 || picked == 5) page.edit ([&page, placementId, picked]
@@ -980,31 +1146,62 @@ void SurfacePage::shelfPicked (const juce::String& snippetId)
 
 void SurfacePage::deleteSelected()
 {
-    if (surface.find (selected) == nullptr) return;
-    edit ([this] { surface.removePlacement (selected); selected.clear(); });
+    if (selection.isEmpty()) return;
+    const auto ids = selection;
+    edit ([&] { for (const auto& id : ids) surface.removePlacement (id); selection.clear(); });
 }
 
 void SurfacePage::duplicateSelected()
 {
-    const auto* p = surface.find (selected);
-    if (p == nullptr) return;
-    const auto original = *p;
+    // The copies as a group, right after the last end of the blocks; one block: its copy right after it.
+    if (selection.isEmpty()) return;
+    const auto ids = selection;
+    edit ([&] { selection = surface.duplicateAfter (ids); });
+}
+
+bool SurfacePage::canCutAtPlayhead() const
+{
+    // The selected blocks the playhead lies in; with nothing selected, every block it lies in (as in Projet).
+    for (const auto& p : surface.placements)
+        if ((selection.isEmpty() || isSelected (p.id)) && playhead >= p.start + maket::Surface::shortestBlock && playhead <= p.end() - maket::Surface::shortestBlock)
+            return true;
+    return false;
+}
+
+void SurfacePage::cutAtPlayhead()
+{
+    if (! project.isOpen()) return;
+    if (! canCutAtPlayhead())
+    {
+        setNotice (selection.isEmpty() ? "Nothing to cut: the playhead lies in no block." : "Nothing to cut: the playhead does not lie in a selected block.", true);
+        return;
+    }
+    juce::StringArray ids;
+    for (const auto& p : surface.placements) if (selection.isEmpty() || isSelected (p.id)) ids.add (p.id);
+    const double at = playhead;
     edit ([&]
     {
-        auto& copy = surface.addPlacement (original.snippetId, original.trackId, original.end(), original.length);
-        const auto id = copy.id;
-        copy = original;
-        copy.id = id;
-        copy.start = original.end();
-        selected = id;
+        // The second parts are selected afterwards, as in Projet.
+        juce::StringArray seconds;
+        for (const auto& id : ids)
+            if (const auto second = surface.cutAt (id, at); second.isNotEmpty()) seconds.add (second);
+        selection = seconds;
     });
+    setNotice (selection.size() == 1 ? "1 block cut at " + preciseTime (at) : juce::String (selection.size()) + " blocks cut at " + preciseTime (at));
+}
+
+void SurfacePage::swapSelected()
+{
+    if (! canSwap()) { setNotice ("Select two blocks to swap them.", true); return; }
+    const auto a = selection[0], b = selection[1];
+    edit ([&] { surface.swap (a, b); });
 }
 
 juce::Rectangle<int> SurfacePage::blockBounds (const maket::Placement& p) const
 {
     int index = surface.trackIndex (p.trackId);
     if (index < 0) return {};
-    if (newTrackBelow && drag == Drag::move && p.id == selected) index = (int) surface.tracks.size();      // shown on the track it is about to make
+    if (newTrackBelow && drag == Drag::move && isSelected (p.id)) index = (int) surface.tracks.size();    // shown on the track it is about to make
     const int x0 = xOf (p.start), x1 = xOf (p.end());
     return { x0, trackTop (index) + 5, juce::jmax (3, x1 - x0), trackHeight - 11 };
 }
@@ -1013,10 +1210,10 @@ const maket::Placement* SurfacePage::blockAt (juce::Point<int> at) const
 {
     if (! lanesArea().contains (at)) return nullptr;
     // The edges and handles of the selected block can always be taken, also where another block lies over them.
-    if (const auto* s = surface.find (selected))
+    if (const auto* one = onlySelected())
     {
-        const auto part = partAt (*s, at);
-        if (part != Part::none && part != Part::body) return s;
+        const auto part = partAt (*one, at);
+        if (part != Part::none && part != Part::body) return one;
     }
     // Otherwise: a block that begins later lies over one that begins earlier.
     const maket::Placement* found = nullptr;
@@ -1056,40 +1253,21 @@ void SurfacePage::setHovered (const juce::String& placementId)
     hovered = placementId;
 }
 
-std::vector<double> SurfacePage::snapTargets (const juce::String& exceptPlacement, bool withPlayhead) const
+std::vector<double> SurfacePage::snapTargets (const juce::StringArray& exceptPlacements, bool withPlayhead) const
 {
     std::vector<double> targets { 0.0 };
     if (withPlayhead) targets.push_back (playhead);
     if (loopEnd > loopStart) { targets.push_back (loopStart); targets.push_back (loopEnd); }
     for (const auto& p : surface.placements)
-        if (p.id != exceptPlacement) { targets.push_back (p.start); targets.push_back (p.end()); }
-    // Stage 13a: the ends of the strip's frame and its marks hold as strongly as the blocks do.
-    if (surface.strip.shown && surface.strip.snap)
-    {
-        const auto f = surface.frame();
-        if (f.isValid())
-        {
-            // (not those of a frame that is the block being moved: they move with it)
-            if (f.key != exceptPlacement || exceptPlacement.isEmpty())
-            {
-                targets.push_back (f.start);
-                targets.push_back (f.end());
-                for (const auto* m : surface.marksShown()) if (m->id != dragMark) targets.push_back (f.at (m->position));
-            }
-        }
-    }
+        if (! exceptPlacements.contains (p.id)) { targets.push_back (p.start); targets.push_back (p.end()); }
+    // Stage 13a: the ends of the strip's frame and its marks hold as strongly as the blocks do
+    // (not those of a frame that is the block being moved: they move with it).
+    if (! exceptPlacements.contains (surface.strip.frame))
+        for (double t : stripView.catchHolds()) targets.push_back (t);
     return targets;
 }
 
-std::vector<double> SurfacePage::stripLines() const
-{
-    std::vector<double> lines;
-    if (! (surface.strip.shown && surface.strip.snap)) return lines;
-    const auto f = surface.frame();
-    if (! f.isValid()) return lines;
-    for (const auto& k : stripTicks()) lines.push_back (f.at (k.position));
-    return lines;
-}
+std::vector<double> SurfacePage::stripLines() const       { return stripView.catchLines(); }
 
 double SurfacePage::snapTo (double ms, const std::vector<double>& targets, const std::vector<double>& lines, double reach, double* caught) const
 {
@@ -1268,6 +1446,7 @@ void SurfacePage::updateBar()
     snapButton.setToggleState (snapOn, juce::dontSendNotification);
     stripButton.setEnabled (open);
     stripButton.setToggleState (open && surface.strip.shown, juce::dontSendNotification);
+    placeStrip();
     for (auto* b : { &zoomOutButton, &zoomInButton, &fitButton }) b->setEnabled (open);
     repaint();
     if (playing != wasPlaying)
@@ -1291,16 +1470,11 @@ juce::Rectangle<int> SurfacePage::lanesArea() const
     return workArea().withTrimmedTop (2 * rowHeight + rulerHeight + strip).withTrimmedBottom (barThickness).withTrimmedLeft (headerWidth).withTrimmedRight (barThickness);
 }
 
-juce::Rectangle<int> SurfacePage::stripArea() const
+juce::Rectangle<int> SurfacePage::stripBounds() const
 {
+    // Under the time ruler, over the track headers and the tracks; empty when the strip is hidden.
     if (! (project.isOpen() && surface.strip.shown)) return {};
-    return workArea().withTrimmedTop (2 * rowHeight + rulerHeight).removeFromTop (stripHeight).withTrimmedLeft (headerWidth).withTrimmedRight (barThickness);
-}
-
-juce::Rectangle<int> SurfacePage::stripLabelArea() const
-{
-    if (! (project.isOpen() && surface.strip.shown)) return {};
-    return workArea().withTrimmedTop (2 * rowHeight + rulerHeight).removeFromTop (stripHeight).removeFromLeft (headerWidth - 1);
+    return workArea().withTrimmedTop (2 * rowHeight + rulerHeight).removeFromTop (stripHeight).withTrimmedRight (barThickness);
 }
 
 double SurfacePage::msAt (int x) const        { return scrollMs + (x - lanesArea().getX()) / pixelsPerMs; }
@@ -1389,39 +1563,109 @@ void SurfacePage::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWh
 void SurfacePage::mouseMagnify (const juce::MouseEvent& e, float scale)     { zoomAround (scale, msAt (e.x)); }
 
 //==============================================================================
-// Stage 13a: the proportion strip
+// The proportion strip (stage 13a). Since stage 13b it is drawn and handled by ProportionStripView, the part
+// the edition view uses too: this page gives it the surface's strip and frame, says where a time stands, and
+// takes every change into its own undo.
 
-namespace
+void SurfacePage::setUpStrip()
 {
-    const juce::Colour seriesColour (0xff14806f), markColour (0xffb4501f);
-
-    // The geometric series the strip's menu offers (as Projet's).
-    struct GeometricPreset { const char* factor; const char* until; const char* label; };
-    const GeometricPreset geometricPresets[] = {
-        { "2", "16", "\xc3\x97 2, up to 16 (1, 2, 4, 8 of 16)" },
-        { "2", "32", "\xc3\x97 2, up to 32" },
-        { "2", "64", "\xc3\x97 2, up to 64" },
-        { "2", "128", "\xc3\x97 2, up to 128" },
-        { "3", "81", "\xc3\x97 3, up to 81 (1, 3, 9, 27 of 81)" },
-        { "1.5", "16", "\xc3\x97 1.5, up to 16" },
-        { "phi", "phi^5", "\xc3\x97 \xcf\x86, up to \xcf\x86\xe2\x81\xb5" },
-        { "phi", "phi^8", "\xc3\x97 \xcf\x86, up to \xcf\x86\xe2\x81\xb8" },
+    auto& part = stripView;
+    // (Exact, not rounded: the part works out its own scale from these.)
+    part.xOf = [this] (double ms)   { return (double) (lanesArea().getX() - stripView.getX()) + (ms - scrollMs) * pixelsPerMs; };
+    part.msAt = [this] (double x)   { return scrollMs + (x + stripView.getX() - lanesArea().getX()) / pixelsPerMs; };
+    part.axisLeft = [] { return headerWidth; };
+    part.stripNow = [this]() -> const maket::ProportionStrip* { return project.isOpen() ? &surface.strip : nullptr; };
+    part.frame = [this] { return surface.frame(); };
+    part.frameName = [this] (const maket::ProportionFrame& f) { return frameName (f); };
+    part.onChange = [this] (const maket::ProportionStrip& next, bool finished, const juce::String& what) { stripChanged (next, finished, what); };
+    part.playhead = [this] { return playhead; };
+    part.onPlayheadSet = [this] (double ms) { if (! isPlaying()) { playhead = ms; repaint(); } };
+    // What holds a mark or an end of the span beside the strip's own: the playhead, the loop and the blocks.
+    part.holds = [this]
+    {
+        std::vector<double> times { playhead };
+        if (loopEnd > loopStart) { times.push_back (loopStart); times.push_back (loopEnd); }
+        for (const auto& p : surface.placements) { times.push_back (p.start); times.push_back (p.end()); }
+        return times;
     };
-    constexpr int numGeometricPresets = (int) (sizeof (geometricPresets) / sizeof (geometricPresets[0]));
+    part.catches = [this] (const juce::ModifierKeys& m) { return snapping (m); };
+    part.onNotice = [this] (const juce::String& text, bool isProblem) { setNotice (text, isProblem); };
+    part.onCaught = [this] (double ms)
+    {
+        if (std::abs (ms - snapLine) < 1.0e-9) return;
+        snapLine = ms;
+        repaint();
+    };
+    part.frameChoices = [this]
+    {
+        using Choice = ProportionStripView::FrameChoice;
+        std::vector<Choice> choices;
+        const auto f = surface.frame();
+        Choice whole;
+        whole.text = "The whole surface (" + preciseTime (surface.wholeLength()) + (surface.strip.surfaceLength > 0.0 ? ", set" : ", as far as the blocks reach") + ")";
+        whole.ticked = f.key == "surface";
+        whole.choose = [] (maket::ProportionStrip& s) { s.frame = "surface"; };
+        choices.push_back (whole);
+        Choice block;
+        block.afterSpan = true;
+        if (const auto* one = onlySelected())
+        {
+            const auto* info = project.find (one->snippetId);
+            block.text = "The selected block" + (info != nullptr ? ": " + info->name : juce::String());
+            block.ticked = f.key == one->id;
+            block.choose = [id = one->id] (maket::ProportionStrip& s) { s.frame = id; };
+        }
+        else if (f.key != "surface" && f.key != "span") { block.text = "The block " + frameName (f); block.ticked = true; }
+        else { block.text = selection.size() > 1 ? "A block (select one alone first)" : "A block (select one first)"; block.enabled = false; }
+        choices.push_back (block);
+        return choices;
+    };
+    part.words.whole = "the surface";
+    part.words.wholeKey = "surface";
+    part.words.setLength = "Set the length of the surface...";
+    part.words.reachLength = "The surface as long as its blocks reach";
+    part.words.lengthTitle = "The length of the surface";
+    part.words.lengthText = "As minutes and seconds (12'00\", 12:00, 1'05.455\") or as seconds (65.455). Left empty, the surface is as long as its blocks reach. "
+                            "The proportion strip measures this length when its frame is the whole surface.";
+    part.words.catchItem = "Blocks, marks and the playhead catch on the strip";
+    part.words.nothingYet = "Nothing to measure yet: put a block on the surface, or drag here for a span.";
+    // Its name stands in the column of the track headers, and looks like them.
+    part.look.labelBack = Theme::panel;
+    part.look.labelText = Theme::text;
+    part.look.labelArrow = Theme::textMuted;
+    part.look.labelLine = Theme::line;
+    part.look.labelFont = 11.5f;
+    part.look.labelInset = 12;
+    part.look.labelUnderline = true;
+    // What crosses the strip on this page: the loop, where a drag caught, and the playhead.
+    part.paintOver = [this] (juce::Graphics& g, juce::Rectangle<int> strip)
+    {
+        const int dx = stripView.getX();
+        if (loopEnd > loopStart)
+        {
+            const int a = xOf (loopStart) - dx, b = xOf (loopEnd) - dx;
+            g.setColour (loopColour.withAlpha (loopOn ? 0.22f : 0.10f));
+            g.fillRect (a, strip.getY(), b - a, strip.getHeight());
+            g.setColour (loopColour.withAlpha (loopOn ? 0.9f : 0.45f));
+            g.fillRect (a, strip.getY(), 1, strip.getHeight());
+            g.fillRect (b, strip.getY(), 1, strip.getHeight());
+        }
+        if (snapLine >= 0.0)
+        {
+            g.setColour (chosen);
+            g.fillRect (xOf (snapLine) - dx, strip.getY(), 1, strip.getHeight());
+        }
+        g.setColour (playColour);
+        g.fillRect (xOf (playhead) - dx, strip.getY(), 2, strip.getHeight());
+    };
+    addChildComponent (stripView);
 }
 
-const std::vector<maket::proportion::Tick>& SurfacePage::stripTicks() const
+void SurfacePage::placeStrip()
 {
-    const auto f = surface.frame();
-    const double width = f.length * pixelsPerMs;
-    if (tickCacheVersion != stripVersion || std::abs (tickCacheWidth - width) > 1.0e-9)
-    {
-        tickCache = f.isValid() ? maket::proportion::ticks (surface.strip.denominators, surface.strip.series, width, surface.strip.finer)
-                                : std::vector<maket::proportion::Tick>();
-        tickCacheVersion = stripVersion;
-        tickCacheWidth = width;
-    }
-    return tickCache;
+    const auto bounds = stripBounds();
+    stripView.setVisible (! bounds.isEmpty());
+    if (! bounds.isEmpty()) stripView.setBounds (bounds);
 }
 
 juce::String SurfacePage::frameName (const maket::ProportionFrame& f) const
@@ -1433,33 +1677,9 @@ juce::String SurfacePage::frameName (const maket::ProportionFrame& f) const
     return "the block";
 }
 
-juce::String SurfacePage::readoutFor (const juce::String& edge, double ms) const
-{
-    const auto f = surface.frame();
-    if (! f.isValid()) return edge + "  " + preciseTime (ms);
-    return maket::proportion::readout (edge, f.proportionOf (ms), frameName (f), preciseTime (ms), surface.strip.denominators);
-}
-
-const maket::ProportionMark* SurfacePage::markAt (juce::Point<int> at) const
-{
-    const auto strip = stripArea();
-    if (! strip.contains (at)) return nullptr;
-    const auto f = surface.frame();
-    if (! f.isValid()) return nullptr;
-    const maket::ProportionMark* best = nullptr;
-    int nearest = 6;
-    for (const auto* m : surface.marksShown())
-    {
-        const int distance = std::abs (at.x - xOf (f.at (m->position)));
-        if (distance < nearest) { nearest = distance; best = m; }
-    }
-    return best;
-}
-
 void SurfacePage::stripTouched()
 {
     gestureChanged = true;
-    ++stripVersion;
     repaint();
 }
 
@@ -1471,6 +1691,19 @@ void SurfacePage::stripEdit (const std::function<void()>& change)
     change();
     stripTouched();
     if (wasShown != surface.strip.shown) resized();
+    endGesture();
+}
+
+void SurfacePage::stripChanged (const maket::ProportionStrip& next, bool finished, const juce::String& what)
+{
+    // A drag on the strip is one gesture, kept and undone as one; a choice in its menu is done at once.
+    if (! gestureOpen) { endGesture(); beginGesture(); }
+    const bool wasShown = surface.strip.shown;
+    surface.strip = next;
+    stripTouched();
+    if (wasShown != surface.strip.shown) resized();
+    if (! finished) return;
+    if (what.isEmpty()) gestureChanged = false;         // the drag came to nothing: the strip is as it was, and there is nothing to undo
     endGesture();
 }
 
@@ -1491,494 +1724,30 @@ void SurfacePage::markAtPlayhead()
         return;
     }
     if (! surface.strip.shown) stripEdit ([this] { surface.strip.shown = true; });
-    newMarkAt (at);
+    stripView.newMarkAtPlayhead();
 }
 
-void SurfacePage::ask (const juce::String& title, const juce::String& message, const juce::StringPairArray& fields,
-                       std::function<juce::String (const juce::StringArray& typed)> take)
+void SurfacePage::paintStripLines (juce::Graphics& g, juce::Rectangle<int> lanes, int tracksEnd) const
 {
-    auto* w = new juce::AlertWindow (title, message, juce::MessageBoxIconType::NoIcon);
-    const auto labels = fields.getAllKeys();
-    for (int i = 0; i < labels.size(); ++i) w->addTextEditor ("f" + juce::String (i), fields[labels[i]], labels[i]);
-    w->addButton ("Take over", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    juce::Component::SafePointer<SurfacePage> safe (this);
-    juce::Component::SafePointer<juce::AlertWindow> window (w);
-    const int count = labels.size();
-    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, window, count, take] (int result)
-    {
-        if (result != 1 || safe == nullptr || window == nullptr) return;
-        juce::StringArray typed;
-        for (int i = 0; i < count; ++i) typed.add (window->getTextEditorContents ("f" + juce::String (i)));
-        const auto problem = take (typed);
-        if (problem.isNotEmpty()) safe->setNotice (problem, true);
-    }), true);
-    if (auto* field = w->getTextEditor ("f0")) { field->grabKeyboardFocus(); field->selectAll(); }      // ready to type over
-}
-
-void SurfacePage::newMarkAt (double position)
-{
-    const auto f = surface.frame();
-    juce::StringPairArray fields;
-    fields.set ("Name", surface.freeMarkName ("m"));
-    ask ("New mark", "At " + maket::proportion::describe (position, surface.strip.denominators) + " of " + frameName (f)
-                     + " (" + preciseTime (f.at (position)) + "). It follows its frame.",
-         fields, [this, position] (const juce::StringArray& typed) -> juce::String
-    {
-        juce::String problem;
-        stripEdit ([&]
-        {
-            if (surface.addMark (typed[0], position) == nullptr)
-                problem = "No mark was made: a mark's name begins with a letter, has letters, digits and _ only, and is not yet a mark of this frame "
-                          "(phi, golden, pi, sqrt and of are taken).";
-        });
-        if (problem.isEmpty()) setNotice ("mark " + (typed[0].trim().isEmpty() ? juce::String ("made") : typed[0].trim()) + " at "
-                                          + maket::proportion::describe (position, surface.strip.denominators) + " of " + frameName (surface.frame()));
-        return problem;
-    });
-}
-
-void SurfacePage::showMarkMenu (const juce::String& markId)
-{
-    const auto* mark = surface.findMark (markId);
-    if (mark == nullptr) return;
-    const auto f = surface.frame();
-    const auto name = mark->name, expression = mark->expression;
-    juce::PopupMenu m;
-    m.addSectionHeader (name + " = " + maket::proportion::describe (mark->position, surface.strip.denominators) + " of " + frameName (f)
-                        + "   " + preciseTime (f.at (mark->position)));
-    m.addItem (1, "Rename...");
-    m.addItem (2, "Type its proportion...");
-    m.addItem (3, "Move it to the playhead", f.isValid() && f.proportionOf (playhead) >= 0.0 && f.proportionOf (playhead) <= 1.0);
-    m.addItem (4, "Put the playhead on it", ! isPlaying());
-    m.addSeparator();
-    m.addItem (5, "Remove the mark");
-    m.showMenuAsync (juce::PopupMenu::Options(), [safe = juce::Component::SafePointer<SurfacePage> (this), markId, name, expression] (int picked)
-    {
-        if (safe == nullptr || picked == 0) return;
-        auto& page = *safe;
-        if (picked == 1)
-        {
-            juce::StringPairArray fields;
-            fields.set ("Name", name);
-            page.ask ("Rename the mark " + name, "Marks that name it in their proportion follow the new name.", fields,
-                      [safe, markId] (const juce::StringArray& typed) -> juce::String
-            {
-                if (safe == nullptr) return {};
-                juce::String problem;
-                safe->stripEdit ([&] { const auto r = safe->surface.renameMark (markId, typed[0]); if (r.failed()) problem = r.getErrorMessage(); });
-                return problem;
-            });
-        }
-        else if (picked == 2)
-        {
-            juce::StringPairArray fields;
-            fields.set ("Proportion", expression);
-            page.ask ("The proportion of " + name,
-                      juce::String::fromUTF8 ("Of its frame, from 0 to 1: 3/11, 0.2727, 27.3%, 3:8, golden, 1/phi, 2/3 of 3/4, or with another mark of this frame: a1 + 1/12."),
-                      fields, [safe, markId] (const juce::StringArray& typed) -> juce::String
-            {
-                if (safe == nullptr) return {};
-                juce::String problem;
-                safe->stripEdit ([&] { const auto r = safe->surface.setMark (markId, typed[0]); if (r.failed()) problem = r.getErrorMessage(); });
-                return problem;
-            });
-        }
-        else if (picked == 3) page.stripEdit ([&page, markId] { page.surface.moveMark (markId, page.surface.frame().proportionOf (page.playhead)); });
-        else if (picked == 4)
-        {
-            if (const auto* k = page.surface.findMark (markId)) { page.playhead = page.surface.frame().at (k->position); page.repaint(); }
-        }
-        else if (picked == 5) page.stripEdit ([&page, markId] { page.surface.removeMark (markId); });
-    });
-}
-
-void SurfacePage::showStripMenu()
-{
-    if (! project.isOpen()) return;
-    namespace prop = maket::proportion;
-    const auto& strip = surface.strip;
-    const auto f = surface.frame();
-    const auto series = strip.series;
-    const auto& dens = strip.denominators;
-
-    juce::PopupMenu frame;
-    frame.addItem (10, "The whole surface (" + preciseTime (surface.wholeLength()) + (strip.surfaceLength > 0.0 ? ", set" : ", as far as the blocks reach") + ")", true, f.key == "surface");
-    const bool spanThere = strip.spanEnd - strip.spanStart >= maket::Surface::shortestBlock;
-    frame.addItem (11, spanThere ? "The span (" + preciseTime (strip.spanStart) + juce::String::fromUTF8 (" \xe2\x80\x93 ") + preciseTime (strip.spanEnd) + ")"
-                                 : juce::String ("A span: drag on the strip"), spanThere, f.key == "span");
-    if (const auto* block = surface.find (selected))
-    {
-        const auto* info = project.find (block->snippetId);
-        frame.addItem (12, "The selected block" + (info != nullptr ? ": " + info->name : juce::String()), true, f.key == block->id);
-    }
-    else if (f.key != "surface" && f.key != "span") frame.addItem (12, "The block " + frameName (f), true, true);
-    else frame.addItem (12, "A block (select one first)", false);
-
-    juce::PopupMenu divisions;
-    for (int d = 2; d <= 20; ++d) divisions.addItem (200 + d, "1/" + juce::String (d), true, prop::indexOf (dens, (double) d) >= 0);
-    divisions.addSeparator();
-    bool anyOwn = false;
-    for (auto d : dens)
-        if (std::abs (d - std::round (d)) > 1.0e-9 || d > 20.0)
-        {
-            if (! anyOwn) divisions.addSectionHeader ("Your own (click to remove)");
-            anyOwn = true;
-            divisions.addItem (400 + prop::indexOf (dens, d), "1/" + prop::formatNumber (d), true, true);
-        }
-    divisions.addItem (20, "Add your own denominator (for example 7.5)...");
-    divisions.addSeparator();
-    divisions.addItem (21, "Halves to sixths, and eighths");
-    divisions.addItem (22, "Up to twelfths");
-    divisions.addItem (23, "Every denominator up to 20");
-    divisions.addItem (24, "Prime denominators up to 19");
-    divisions.addItem (25, "None");
-
-    const int golden = prop::seriesPart (series, "golden").getIntValue();
-    const int fib = prop::seriesPart (series, "fibonacci").getIntValue();
-    const int harmonic = prop::seriesPart (series, "harmonic").getIntValue();
-    const int primes = prop::seriesPart (series, "primes").getIntValue();
-    const auto geometric = prop::seriesPart (series, "geometric");
-    const auto geometricTo = prop::seriesPart (series, "geometric.to");
-    const auto geometricFrom = prop::seriesPart (series, "geometric.from");
-    const auto ownSeries = prop::seriesPart (series, "custom");
-    juce::PopupMenu seriesMenu;
-    auto direction = [&] (juce::PopupMenu& into, const juce::String& key, int base, bool on)
-    {
-        const auto dir = prop::seriesPart (series, key + ".dir");
-        juce::PopupMenu d;
-        d.addItem (base, "From the start", true, dir != "reversed" && dir != "both");
-        d.addItem (base + 1, "From the end (reversed)", true, dir == "reversed");
-        d.addItem (base + 2, "Both", true, dir == "both");
-        into.addSeparator();
-        into.addSubMenu ("Direction", d, on);
-    };
-    auto title = [] (const juce::String& name, const juce::String& chosenPart) { return chosenPart.isEmpty() ? name : name + ": " + chosenPart; };
-
-    juce::PopupMenu goldenMenu;
-    goldenMenu.addItem (500, "Off", true, golden == 0);
-    for (int level = 1; level <= 3; ++level)
-        goldenMenu.addItem (500 + level, juce::String (level) + (level == 1 ? " level (0.382, 0.618)" : " levels"), true, golden == level);
-    seriesMenu.addSubMenu (title ("Golden section", golden > 0 ? juce::String (golden) + (golden == 1 ? " level" : " levels") : juce::String()), goldenMenu, true, juce::Image(), golden > 0);
-
-    juce::PopupMenu fibMenu;
-    fibMenu.addItem (510, "Off", true, fib == 0);
-    for (int n : { 5, 8, 13, 21, 34, 55 }) fibMenu.addItem (510 + n, "Parts of " + juce::String (n), true, fib == n);
-    direction (fibMenu, "fibonacci", 700, fib > 0);
-    seriesMenu.addSubMenu (title ("Fibonacci", fib > 0 ? "parts of " + juce::String (fib) : juce::String()), fibMenu, true, juce::Image(), fib > 0);
-
-    juce::PopupMenu harmonicMenu;
-    harmonicMenu.addItem (600, "Off", true, harmonic == 0);
-    for (int n : { 4, 6, 8, 12, 16, 24, 32, 64 }) harmonicMenu.addItem (600 + n, "Up to 1/" + juce::String (n), true, harmonic == n);
-    direction (harmonicMenu, "harmonic", 710, harmonic > 0);
-    seriesMenu.addSubMenu (title ("Harmonic (1/2, 1/3 ...)", harmonic > 0 ? "up to 1/" + juce::String (harmonic) : juce::String()), harmonicMenu, true, juce::Image(), harmonic > 0);
-
-    juce::PopupMenu primesMenu;
-    primesMenu.addItem (1100, "Off", true, primes == 0);
-    bool listed = primes == 0;
-    for (int n : { 7, 11, 13, 17, 19, 23, 29, 31, 37, 43, 53 })
-    {
-        primesMenu.addItem (1100 + n, "Up to " + juce::String (n) + " (in " + juce::String (n) + " parts)", true, primes == n);
-        listed = listed || primes == n;
-    }
-    if (! listed) primesMenu.addItem (1100 + juce::jlimit (0, 199, primes), "Up to " + juce::String (primes) + " (in " + juce::String (primes) + " parts)", true, true);
-    primesMenu.addItem (30, "Another value...");
-    direction (primesMenu, "primes", 720, primes > 0);
-    seriesMenu.addSubMenu (title ("Primes (2, 3, 5, 7 ...)", primes > 0 ? "up to " + juce::String (primes) : juce::String()), primesMenu, true, juce::Image(), primes > 0);
-
-    juce::PopupMenu geometricMenu;
-    geometricMenu.addItem (1300, "Off", true, geometric.isEmpty());
-    listed = geometric.isEmpty();
-    for (int i = 0; i < numGeometricPresets; ++i)
-    {
-        const auto& g = geometricPresets[i];
-        const bool on = geometric == g.factor && geometricTo == g.until && (geometricFrom.isEmpty() || geometricFrom == "1");
-        geometricMenu.addItem (1301 + i, juce::String::fromUTF8 (g.label), true, on);
-        listed = listed || on;
-    }
-    const auto own = juce::String::fromUTF8 ("\xc3\x97 ") + geometric + ", up to " + (geometricTo.isEmpty() ? juce::String ("64") : geometricTo)
-                     + (geometricFrom.isEmpty() ? juce::String() : ", from " + geometricFrom);
-    if (! listed) geometricMenu.addItem (31, "Yours: " + own, true, true);
-    geometricMenu.addItem (31, "Your own start, factor and end...");
-    direction (geometricMenu, "geometric", 730, geometric.isNotEmpty());
-    seriesMenu.addSubMenu (title ("Geometric (1, then times a factor)", geometric.isNotEmpty() ? own : juce::String()), geometricMenu, true, juce::Image(), geometric.isNotEmpty());
-
-    juce::PopupMenu ownMenu;
-    ownMenu.addItem (32, ownSeries.isNotEmpty() ? "Change it (" + ownSeries + ")..." : juce::String ("Type it..."));
-    ownMenu.addItem (33, "Off", ownSeries.isNotEmpty());
-    direction (ownMenu, "custom", 740, ownSeries.isNotEmpty());
-    seriesMenu.addSubMenu (title ("Your own", ownSeries), ownMenu, true, juce::Image(), ownSeries.isNotEmpty());
-    seriesMenu.addSeparator();
-    seriesMenu.addItem (34, "All series off", series.isNotEmpty());
-
-    juce::PopupMenu m;
-    m.addSectionHeader ("Proportion strip");
-    m.addSubMenu ("Frame: " + frameName (f), frame);
-    m.addItem (13, "Set the length of the surface...");
-    m.addItem (14, "The surface as long as its blocks reach", strip.surfaceLength > 0.0);
-    m.addItem (15, "Remove the span", spanThere);
-    m.addSeparator();
-    m.addSubMenu ("Divisions", divisions);
-    m.addItem (16, "Finer divisions appear as you zoom in", true, strip.finer);
-    m.addSubMenu ("Series", seriesMenu);
-    m.addItem (17, "Blocks, marks and the playhead catch on the strip", true, strip.snap);
-    m.addSeparator();
-    m.addItem (18, "New mark at the playhead");
-    m.addItem (19, "Split the frame by a ratio into marks...", f.isValid());
-    m.addItem (26, "Remove the marks of this frame", ! surface.marksShown().empty());
-    m.addSeparator();
-    m.addItem (27, "Hide the strip");
-
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (stripLabelArea())),
-                     [safe = juce::Component::SafePointer<SurfacePage> (this)] (int r)
-    {
-        if (safe == nullptr || r == 0) return;
-        auto& page = *safe;
-        auto& s = page.surface;
-        namespace pr = maket::proportion;
-        const auto setSeries = [&page] (const juce::String& key, const juce::String& value)
-        {
-            page.stripEdit ([&] { page.surface.strip.series = pr::withSeriesPart (page.surface.strip.series, key, value); });
-        };
-        const auto number = [] (int v) { return v > 0 ? juce::String (v) : juce::String(); };
-
-        if (r == 10) page.stripEdit ([&] { s.frameSurface(); });
-        else if (r == 11) page.stripEdit ([&] { s.strip.frame = "span"; });
-        else if (r == 12) { if (s.find (page.selected) != nullptr) page.stripEdit ([&] { s.frameBlock (page.selected); }); }
-        else if (r == 13)
-        {
-            juce::StringPairArray fields;
-            fields.set ("Length", s.strip.surfaceLength > 0.0 ? preciseTime (s.strip.surfaceLength) : juce::String());
-            page.ask ("The length of the surface", "As minutes and seconds (12'00\", 12:00, 1'05.455\") or as seconds (65.455). "
-                      "Left empty, the surface is as long as its blocks reach. The proportion strip measures this length when its frame is the whole surface.",
-                      fields, [safe] (const juce::StringArray& typed) -> juce::String
-            {
-                if (safe == nullptr) return {};
-                const auto text = typed[0].trim();
-                const double ms = text.isEmpty() ? 0.0 : maket::timeFromText (text);
-                if (ms < 0.0 || (text.isNotEmpty() && ms < maket::Surface::shortestBlock)) return "That is not a length: type 12'00\", 12:00 or a number of seconds.";
-                safe->stripEdit ([&] { safe->surface.strip.surfaceLength = ms; });
-                return {};
-            });
-        }
-        else if (r == 14) page.stripEdit ([&] { s.strip.surfaceLength = 0.0; });
-        else if (r == 15) page.stripEdit ([&] { s.strip.spanStart = s.strip.spanEnd = 0.0; if (s.strip.frame == "span") s.frameSurface(); });
-        else if (r == 16) page.stripEdit ([&] { s.strip.finer = ! s.strip.finer; });
-        else if (r == 17) page.stripEdit ([&] { s.strip.snap = ! s.strip.snap; });
-        else if (r == 18) page.markAtPlayhead();
-        else if (r == 19)
-        {
-            juce::StringPairArray fields;
-            fields.set ("Ratio", "2:3:5:8");
-            fields.set ("Names begin with", "r");
-            page.ask ("Split the frame by a ratio into marks", "The parts, with colons between them: 2:3:5:8 gives marks at 1/9, 5/18 and 5/9; 1:1:1 at 1/3 and 2/3.",
-                      fields, [safe] (const juce::StringArray& typed) -> juce::String
-            {
-                if (safe == nullptr) return {};
-                int made = 0;
-                safe->stripEdit ([&] { made = safe->surface.splitIntoMarks (typed[0], typed[1]); });
-                if (made == 0) return "That is not a ratio: type parts with colons between them, as 2:3:5:8.";
-                safe->setNotice (juce::String (made) + (made == 1 ? " mark made" : " marks made") + " in " + safe->frameName (safe->surface.frame()));
-                return {};
-            });
-        }
-        else if (r == 20)
-        {
-            juce::StringPairArray fields;
-            fields.set ("Denominator", "7.5");
-            page.ask ("Your own denominator", "A number above 1, also with decimals: 7.5 gives seven whole parts and a half part at the end.",
-                      fields, [safe] (const juce::StringArray& typed) -> juce::String
-            {
-                if (safe == nullptr) return {};
-                const auto value = pr::parse (typed[0]);
-                if (! value.ok) return value.error;
-                if (value.value <= 1.0 || value.value > 1000.0) return "A denominator lies above 1, and at most at 1000.";
-                safe->stripEdit ([&]
-                {
-                    auto& list = safe->surface.strip.denominators;
-                    if (pr::indexOf (list, value.value) < 0) list.add (value.value);
-                    std::sort (list.begin(), list.end());
-                });
-                return {};
-            });
-        }
-        else if (r >= 21 && r <= 25) page.stripEdit ([&]
-        {
-            auto& list = s.strip.denominators;
-            list.clear();
-            if (r == 21) for (double d : { 2.0, 3.0, 4.0, 5.0, 6.0, 8.0 }) list.add (d);
-            if (r == 22) list = pr::denominatorsUpTo (12);
-            if (r == 23) list = pr::denominatorsUpTo (20);
-            if (r == 24) for (double d : { 2.0, 3.0, 5.0, 7.0, 11.0, 13.0, 17.0, 19.0 }) list.add (d);
-        });
-        else if (r == 26) page.stripEdit ([&]
-        {
-            const auto key = s.frame().key;
-            auto& marks = s.strip.marks;
-            marks.erase (std::remove_if (marks.begin(), marks.end(), [&] (const maket::ProportionMark& k) { return k.frame == key; }), marks.end());
-        });
-        else if (r == 27) page.toggleStrip();
-        else if (r == 30)
-        {
-            juce::StringPairArray fields;
-            fields.set ("In how many parts", number (pr::seriesPart (s.strip.series, "primes").getIntValue()));
-            page.ask ("Primes", "The frame in N parts, with a point at each prime below N. N from 3 to 1000.", fields, [safe] (const juce::StringArray& typed) -> juce::String
-            {
-                if (safe == nullptr) return {};
-                const int n = typed[0].trim().getIntValue();
-                if (n < 3 || n > 1000) return "Type a whole number from 3 to 1000.";
-                safe->stripEdit ([&] { safe->surface.strip.series = pr::withSeriesPart (safe->surface.strip.series, "primes", juce::String (n)); });
-                return {};
-            });
-        }
-        else if (r == 31)
-        {
-            juce::StringPairArray fields;
-            fields.set ("Start", pr::seriesPart (s.strip.series, "geometric.from").isEmpty() ? juce::String ("1") : pr::seriesPart (s.strip.series, "geometric.from"));
-            fields.set ("Factor", pr::seriesPart (s.strip.series, "geometric").isEmpty() ? juce::String ("2") : pr::seriesPart (s.strip.series, "geometric"));
-            fields.set ("Up to (the frame's end)", pr::seriesPart (s.strip.series, "geometric.to").isEmpty() ? juce::String ("64") : pr::seriesPart (s.strip.series, "geometric.to"));
-            page.ask ("A geometric series", "From the start, each term the one before times the factor, up to the end value, which is the frame's end. "
-                      "Numbers or expressions: 1.5, phi, sqrt(2), phi^5.", fields, [safe] (const juce::StringArray& typed) -> juce::String
-            {
-                if (safe == nullptr) return {};
-                auto spec = safe->surface.strip.series;
-                spec = pr::withSeriesPart (spec, "geometric", typed[1]);
-                spec = pr::withSeriesPart (spec, "geometric.to", typed[2]);
-                spec = pr::withSeriesPart (spec, "geometric.from", typed[0].trim() == "1" ? juce::String() : typed[0]);
-                const auto worked = pr::geometricSeries (spec);
-                if (! worked.ok) return worked.problem.isEmpty() ? juce::String ("Type a factor above 1.") : worked.problem;
-                safe->stripEdit ([&] { safe->surface.strip.series = spec; });
-                return {};
-            });
-        }
-        else if (r == 32)
-        {
-            juce::StringPairArray fields;
-            fields.set ("Proportions", pr::seriesPart (s.strip.series, "custom"));
-            page.ask ("Your own series", "Proportions of the frame with commas between them: 1/7, 3/7, golden of 1/2.", fields, [safe] (const juce::StringArray& typed) -> juce::String
-            {
-                if (safe == nullptr) return {};
-                for (const auto& part : juce::StringArray::fromTokens (typed[0], ",", ""))
-                    if (part.trim().isNotEmpty())
-                        if (const auto value = pr::parse (part); ! value.ok) return "\"" + part.trim() + "\": " + value.error;
-                safe->stripEdit ([&] { safe->surface.strip.series = pr::withSeriesPart (safe->surface.strip.series, "custom", typed[0]); });
-                return {};
-            });
-        }
-        else if (r == 33) setSeries ("custom", {});
-        else if (r == 34) page.stripEdit ([&] { s.strip.series.clear(); });
-        else if (r >= 200 && r <= 220) page.stripEdit ([&]
-        {
-            auto& list = s.strip.denominators;
-            const int at = pr::indexOf (list, (double) (r - 200));
-            if (at >= 0) list.remove (at); else list.add ((double) (r - 200));
-            std::sort (list.begin(), list.end());
-        });
-        else if (r >= 400 && r < 500) page.stripEdit ([&] { if (r - 400 < s.strip.denominators.size()) s.strip.denominators.remove (r - 400); });
-        else if (r >= 500 && r <= 503) setSeries ("golden", number (r - 500));
-        else if (r >= 510 && r <= 565) setSeries ("fibonacci", number (r - 510));
-        else if (r >= 600 && r <= 664) setSeries ("harmonic", number (r - 600));
-        else if (r >= 700 && r <= 742)
-        {
-            const char* keys[] = { "fibonacci", "harmonic", "primes", "geometric", "custom" };
-            const int which = (r - 700) / 10, dir = (r - 700) % 10;
-            if (which >= 0 && which < 5 && dir <= 2)
-                setSeries (juce::String (keys[which]) + ".dir", dir == 1 ? "reversed" : dir == 2 ? "both" : "");
-        }
-        else if (r >= 1100 && r < 1300) setSeries ("primes", number (r - 1100));
-        else if (r >= 1300 && r <= 1300 + numGeometricPresets) page.stripEdit ([&]
-        {
-            auto spec = s.strip.series;
-            const bool off = r == 1300;
-            spec = pr::withSeriesPart (spec, "geometric", off ? juce::String() : juce::String (geometricPresets[r - 1301].factor));
-            spec = pr::withSeriesPart (spec, "geometric.to", off ? juce::String() : juce::String (geometricPresets[r - 1301].until));
-            spec = pr::withSeriesPart (spec, "geometric.from", {});
-            if (off) spec = pr::withSeriesPart (spec, "geometric.dir", {});
-            s.strip.series = spec;
-        });
-    });
-}
-
-void SurfacePage::paintStrip (juce::Graphics& g, juce::Rectangle<int> strip, juce::Rectangle<int> lanes, int tracksEnd) const
-{
-    const auto f = surface.frame();
-    g.setColour (paperAlt);
-    g.fillRect (strip);
-    g.setColour (ink.withAlpha (0.35f));
-    g.fillRect (strip.getX(), strip.getBottom() - 1, strip.getWidth(), 1);
-    if (! f.isValid())
-    {
-        g.setColour (ink.withAlpha (0.55f));
-        g.setFont (Theme::font (11.0f));
-        g.drawText ("Nothing to measure yet: put a block on the surface, or drag here for a span.", strip.reduced (8, 0), juce::Justification::centredLeft, true);
-        return;
-    }
-    const int x0 = xOf (f.start), x1 = xOf (f.end());
-    // What lies outside the frame is a shade darker.
-    g.setColour (ink.withAlpha (0.07f));
-    if (x0 > strip.getX()) g.fillRect (strip.getX(), strip.getY(), x0 - strip.getX(), strip.getHeight() - 1);
-    if (x1 < strip.getRight()) g.fillRect (x1, strip.getY(), strip.getRight() - x1, strip.getHeight() - 1);
-
+    if (! stripView.isVisible() || tracksEnd <= lanes.getY()) return;
+    using Kind = ProportionStripView::Through::Kind;
     const auto clip = g.getClipBounds();
-    const int through = tracksEnd - strip.getBottom();
-    struct Label { int x; juce::String text; double key; juce::Colour colour; };
-    std::vector<Label> labels;
-    for (const auto& k : stripTicks())
+    const int top = lanes.getY(), height = tracksEnd - top;
+    for (const auto& line : stripView.throughLines())
     {
-        const int x = xOf (f.at (k.position));
+        const int x = xOf (line.ms);
         if (x < clip.getX() - 2 || x > clip.getRight() + 2) continue;
-        const int height = juce::roundToInt ((float) (strip.getHeight() - 13) * k.height);
-        g.setColour (k.series ? seriesColour : ink.withAlpha (k.rank <= 3.0 ? 0.9f : 0.5f));
-        g.fillRect (x, strip.getBottom() - 1 - height, k.series ? 2 : 1, height);
-        // The lines that carry a label go on through the tracks, faintly.
-        if (k.labelled && through > 0)
+        if (line.kind == Kind::mark)
         {
-            g.setColour (k.series ? seriesColour.withAlpha (0.35f) : ink.withAlpha (k.rank <= 3.0 ? 0.16f : 0.08f));
-            g.fillRect (x, strip.getBottom(), 1, through);
+            g.setColour (ProportionStripView::markColour);
+            for (int y = top; y < tracksEnd; y += 7) g.fillRect (x, y, 1, 4);
+            continue;
         }
-        if (k.labelled) labels.push_back ({ x, k.label, k.series ? 3.5 : k.rank, k.series ? seriesColour : ink.withAlpha (k.rank <= 3.0 ? 0.95f : 0.7f) });
+        g.setColour (line.kind == Kind::series ? ProportionStripView::seriesColour.withAlpha (0.35f)
+                     : line.kind == Kind::frameEnd ? ink.withAlpha (0.3f)
+                     : ink.withAlpha (line.kind == Kind::plain ? 0.16f : 0.08f));
+        g.fillRect (x, top, 1, height);
     }
-    // The frame's two ends.
-    g.setColour (ink);
-    g.fillRect (x0, strip.getY() + 2, 2, strip.getHeight() - 3);
-    g.fillRect (x1 - 1, strip.getY() + 2, 2, strip.getHeight() - 3);
-    if (f.key != "surface")
-    {
-        g.setColour (ink.withAlpha (0.3f));
-        if (through > 0) { g.fillRect (x0, strip.getBottom(), 1, through); g.fillRect (x1, strip.getBottom(), 1, through); }
-    }
-
-    // Labels: the simplest fractions first, each only where there is room for it.
-    std::stable_sort (labels.begin(), labels.end(), [] (const Label& a, const Label& b) { return a.key < b.key; });
-    std::vector<juce::Range<int>> taken;
-    const auto font = Theme::font (10.0f);
-    g.setFont (font);
-    const auto place = [&] (int x, const juce::String& text, juce::Colour colour, bool bold)
-    {
-        if (bold) g.setFont (Theme::font (10.5f, true)); else g.setFont (font);
-        const int width = juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), text) + 6;
-        const juce::Range<int> wanted (x + 2, x + 2 + width);
-        for (const auto& t : taken) if (t.intersects (wanted)) return;
-        taken.push_back (wanted.expanded (3));
-        g.setColour (colour);
-        g.drawText (text, wanted.getStart() + 1, strip.getY() + 1, width, 12, juce::Justification::centredLeft, false);
-    };
-    // The marks: a line with its name, and a dashed line through the tracks. Their names come before the fractions.
-    for (const auto* m : surface.marksShown())
-    {
-        const int x = xOf (f.at (m->position));
-        if (x < clip.getX() - 120 || x > clip.getRight() + 2) continue;
-        g.setColour (markColour);
-        g.fillRect (x, strip.getY() + 1, 2, strip.getHeight() - 2);
-        juce::Path flag;
-        flag.addTriangle ((float) x + 2.0f, (float) strip.getY() + 1.0f, (float) x + 8.0f, (float) strip.getY() + 4.5f, (float) x + 2.0f, (float) strip.getY() + 8.0f);
-        g.fillPath (flag);
-        if (through > 0)
-            for (int y = strip.getBottom(); y < tracksEnd; y += 7) g.fillRect (x, y, 1, 4);
-        place (x + 7, m->name, markColour, true);
-    }
-    for (const auto& l : labels) place (l.x, l.text, l.colour, false);
-    juce::ignoreUnused (lanes);
 }
 
 //==============================================================================
@@ -1986,18 +1755,6 @@ void SurfacePage::paintStrip (juce::Graphics& g, juce::Rectangle<int> strip, juc
 
 void SurfacePage::mouseMove (const juce::MouseEvent& e)
 {
-    // Stage 13a: on the proportion strip a mark, an end of the span and the end of the whole can be dragged.
-    if (stripLabelArea().contains (e.getPosition())) { setMouseCursor (juce::MouseCursor::PointingHandCursor); setHovered ({}); return; }
-    if (stripArea().contains (e.getPosition()))
-    {
-        const auto f = surface.frame();
-        const auto near = [&] (double ms) { return std::abs (e.x - xOf (ms)) <= 5; };
-        const bool handle = markAt (e.getPosition()) != nullptr || (f.key == "span" && (near (f.start) || near (f.end())))
-                            || (f.key == "surface" && f.isValid() && near (f.end()));
-        setMouseCursor (handle ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor);
-        setHovered ({});
-        return;
-    }
     // In the ruler the ends of the loop and the bar under it show that they can be dragged (stage 4a).
     if (keys::addedKeys (e.mods) == 0)
     {
@@ -2022,23 +1779,6 @@ void SurfacePage::mouseExit (const juce::MouseEvent&)       { setHovered ({}); }
 
 void SurfacePage::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    // Stage 13a: a double click on the proportion strip makes a mark there.
-    if (stripArea().contains (e.getPosition()))
-    {
-        if (const auto* mark = markAt (e.getPosition())) { showMarkMenu (mark->id); return; }
-        const auto f = surface.frame();
-        if (! f.isValid())
-        {
-            setNotice ("The strip has nothing to measure yet: put a block on the surface, or set the surface's length in the strip's menu.", true);
-            return;
-        }
-        double ms = msAt (e.x);
-        if (snapping (e.mods)) ms = snapTo (ms, snapTargets ({}, true), stripLines(), snapReach());
-        const double at = f.proportionOf (ms);
-        if (at < 0.0 || at > 1.0) { setNotice ("A mark lies inside the frame: between its two ends.", true); return; }
-        newMarkAt (at);
-        return;
-    }
     // A double click on a handle sets it back: the gain to 0 dB, a fade to nothing.
     const auto* p = blockAt (e.getPosition());
     if (p == nullptr) return;
@@ -2073,28 +1813,6 @@ void SurfacePage::mouseDown (const juce::MouseEvent& e)
     // The playhead and the loop's ends catch on the blocks' starts and ends.
     const double ms = snapping (e.mods) ? maket::snapTime (at, snapTargets ({}, false), snapReach()) : at;
 
-    // Stage 13a: the proportion strip, and its name left of it.
-    if (stripLabelArea().contains (e.getPosition())) { showStripMenu(); return; }
-    if (stripArea().contains (e.getPosition()))
-    {
-        dragMark.clear();
-        if (const auto* mark = markAt (e.getPosition()))
-        {
-            if (e.mods.isPopupMenu()) { showMarkMenu (mark->id); return; }
-            drag = Drag::mark;
-            dragMark = mark->id;
-            return;
-        }
-        if (e.mods.isPopupMenu()) { showStripMenu(); return; }
-        const auto f = surface.frame();
-        const auto near = [&] (double edge) { return std::abs (e.x - xOf (edge)) <= 5; };
-        if (f.key == "span" && near (f.start))                              drag = Drag::spanStart;
-        else if (f.key == "span" && near (f.end()))                         drag = Drag::spanEnd;
-        else if (f.key == "surface" && f.isValid() && near (f.end()))       drag = Drag::wholeEnd;
-        else                                                                drag = Drag::span;      // a drag makes a span; a click moves the playhead
-        dragAnchor = pressedMs = ms;
-        return;
-    }
     if (ruler.contains (e.getPosition()))
     {
         if (keys::mouseHolds (bindings, "mouse.ruler.loop", e.mods))
@@ -2125,22 +1843,41 @@ void SurfacePage::mouseDown (const juce::MouseEvent& e)
     const int track = trackIndexAt (e.y);
     if (track >= 0) setCurrentTrack (surface.tracks[(size_t) track].id);
 
+    // Stage 13b: with the add key a click adds a block to the selection or takes it out, and a frame adds to it.
+    const bool adding = keys::mouseIs (bindings, "mouse.surface.add", e.mods) && ! e.mods.isPopupMenu();
+    clickedInGroup = false;
+    frameDrawn = {};
     if (const auto* p = blockAt (e.getPosition()))
     {
         const auto part = partAt (*p, e.getPosition());
         grabbed = *p;
-        select (grabbed.id);
+        if (adding && part != Part::gain)       // (on the level tag the same key makes the drag fine)
+        {
+            auto next = selection;
+            if (next.contains (grabbed.id)) next.removeString (grabbed.id); else next.add (grabbed.id);
+            setSelection (next);
+            return;
+        }
+        // One of several selected blocks: they stay selected, so that a drag moves them all; a click without a
+        // drag selects this one alone (see mouseUp). The right button keeps them too: its menu is theirs.
+        if (isSelected (grabbed.id) && selection.size() > 1) clickedInGroup = ! e.mods.isPopupMenu();
+        else select (grabbed.id);
         if (e.mods.isPopupMenu()) { showBlockMenu (grabbed.id); return; }
-        drag = part == Part::start ? Drag::trimStart : part == Part::end ? Drag::trimEnd
+        const bool several = selection.size() > 1;
+        drag = several ? Drag::move         // several blocks only move together: edges, fades and level are one block's
+             : part == Part::start ? Drag::trimStart : part == Part::end ? Drag::trimEnd
              : part == Part::fadeIn ? Drag::fadeIn : part == Part::fadeOut ? Drag::fadeOut
              : part == Part::gain ? Drag::gain : Drag::move;
         grabMs = msAt (e.x);
         return;
     }
 
-    select ({});
-    if (e.mods.isPopupMenu()) { showLaneMenu (track, ms); return; }
-    if (! isPlaying()) { drag = Drag::playhead; playhead = ms; repaint(); }
+    if (e.mods.isPopupMenu()) { select ({}); showLaneMenu (track, ms); return; }
+    // Empty tracks: a drag draws a selection frame; a click without a drag puts the playhead there (see mouseUp).
+    frameBase = adding ? selection : juce::StringArray();
+    if (! adding) select ({});
+    drag = Drag::frame;
+    pressedMs = ms;
 }
 
 void SurfacePage::mouseDrag (const juce::MouseEvent& e)
@@ -2149,44 +1886,6 @@ void SurfacePage::mouseDrag (const juce::MouseEvent& e)
     const bool snap = snapping (e.mods);
     const double reach = snapReach();
     snapLine = -1.0;
-
-    // Stage 13a: a mark, the span or the end of the whole, on the proportion strip.
-    if (drag == Drag::mark || drag == Drag::span || drag == Drag::spanStart || drag == Drag::spanEnd || drag == Drag::wholeEnd)
-    {
-        if (! gestureOpen && e.getPosition().getDistanceFrom (downAt) < 3) return;
-        beginGesture();
-        const double at = juce::jmax (0.0, msAt (e.x));
-        if (drag == Drag::mark)
-        {
-            const auto f = surface.frame();
-            const double ms = snap ? snapTo (at, snapTargets ({}, true), stripLines(), reach, &snapLine) : at;
-            surface.moveMark (dragMark, f.proportionOf (ms));
-            if (const auto* mark = surface.findMark (dragMark))
-            {
-                readoutMs = f.at (mark->position);
-                readout = readoutFor (mark->name, readoutMs);
-            }
-        }
-        else
-        {
-            // The frame's own lines move with it: only the blocks, the playhead and the loop hold it.
-            std::vector<double> targets { 0.0, playhead };
-            if (loopEnd > loopStart) { targets.push_back (loopStart); targets.push_back (loopEnd); }
-            for (const auto& p : surface.placements) { targets.push_back (p.start); targets.push_back (p.end()); }
-            const double ms = snap ? maket::snapTime (at, targets, reach, &snapLine) : at;
-            auto& strip = surface.strip;
-            if (drag == Drag::span)             surface.frameSpan (dragAnchor, ms);
-            else if (drag == Drag::spanStart)   surface.frameSpan (juce::jmin (ms, strip.spanEnd - maket::Surface::shortestBlock), strip.spanEnd);
-            else if (drag == Drag::spanEnd)     surface.frameSpan (strip.spanStart, juce::jmax (ms, strip.spanStart + maket::Surface::shortestBlock));
-            else                                strip.surfaceLength = juce::jmax (maket::Surface::shortestBlock, ms);
-            const auto f = surface.frame();
-            readoutMs = drag == Drag::spanStart ? f.start : drag == Drag::span && ms < dragAnchor ? f.start : f.end();
-            readout = (f.key == "span" ? "the span: " + preciseTime (f.start) + juce::String::fromUTF8 (" \xe2\x80\x93 ") + preciseTime (f.end()) + ", "
-                                       : juce::String ("the surface: ")) + preciseTime (f.length) + " long";
-        }
-        stripTouched();
-        return;
-    }
 
     if (drag == Drag::loop || drag == Drag::playhead)
     {
@@ -2222,21 +1921,40 @@ void SurfacePage::mouseDrag (const juce::MouseEvent& e)
         return;
     }
 
+    // Stage 13b: a selection frame over the tracks. What it touches is selected, with what was selected before
+    // when the add key was held at the press.
+    if (drag == Drag::frame)
+    {
+        if (frameDrawn.isEmpty() && e.getPosition().getDistanceFrom (downAt) < 3) return;
+        const auto lanes = lanesArea();
+        frameDrawn = juce::Rectangle<int> (downAt, e.getPosition().withX (juce::jlimit (lanes.getX(), lanes.getRight(), e.x)).withY (juce::jlimit (lanes.getY(), lanes.getBottom(), e.y)));
+        if (frameDrawn.getWidth() < 1) frameDrawn.setWidth (1);
+        if (frameDrawn.getHeight() < 1) frameDrawn.setHeight (1);
+        auto ids = frameBase;
+        for (const auto& p : surface.placements)
+            if (blockBounds (p).intersects (frameDrawn)) ids.addIfNotAlreadyThere (p.id);
+        setSelection (ids);
+        repaint();
+        return;
+    }
+
     // A block: nothing moves until the mouse has gone a few pixels, so that a click is only a click.
     if (! gestureOpen && e.getPosition().getDistanceFrom (downAt) < 3) return;
-    auto* p = surface.find (selected);
+    auto* p = surface.find (grabbed.id);
     if (p == nullptr) return;
     beginGesture();
     double moved = msAt (e.x) - grabMs;
     const double whole = soundLength (grabbed.snippetId);
-    const auto targets = snap ? snapTargets (grabbed.id, true) : std::vector<double>();
-    // (Stage 13a) The strip's lines hold a block too, unless the strip measures this very block.
-    const auto lines = snap && surface.frame().key != grabbed.id ? stripLines() : std::vector<double>();
+    const bool several = selection.size() > 1;
+    const auto moving = drag == Drag::move ? selection : juce::StringArray (grabbed.id);
+    const auto targets = snap ? snapTargets (moving, true) : std::vector<double>();
+    // (Stage 13a) The strip's lines hold a block too, unless the strip measures a block that is being moved.
+    const auto lines = snap && ! moving.contains (surface.frame().key) ? stripLines() : std::vector<double>();
     juce::String edgeShown;                 // the edge the readout speaks of
 
     if (drag == Drag::move)
     {
-        // Its start or its end catches on what is near, whichever is nearer.
+        // Its start or its end catches on what is near, whichever is nearer. (Of several blocks: the one under the mouse.)
         double start = juce::jmax (0.0, grabbed.start + moved);
         if (snap)
         {
@@ -2246,16 +1964,38 @@ void SurfacePage::mouseDrag (const juce::MouseEvent& e)
             if (atStart >= 0.0 && (atEnd < 0.0 || std::abs (byStart) <= std::abs (byEnd))) { start += byStart; snapLine = atStart; }
             else if (atEnd >= 0.0 && start + byEnd >= 0.0)                                  { start += byEnd; snapLine = atEnd; edgeShown = "end"; }
         }
-        p->start = juce::jmax (0.0, start);
         if (edgeShown.isEmpty()) edgeShown = "start";
         // Near the bottom edge the tracks scroll up, so that the room under the last track can be reached.
         const auto lanes = lanesArea();
         if (e.y > lanes.getBottom() - 16) scrollY = juce::jmin (scrollY + 16, juce::jmax (0, rowsToShow() * trackHeight - lanes.getHeight()));
         else if (e.y < lanes.getY() + 16) scrollY = juce::jmax (0, scrollY - 16);
-        // Below the last track: the block goes to a new track, made when it is let go (as in Projet).
-        newTrackBelow = e.y >= trackTop ((int) surface.tracks.size());
         const int track = trackIndexAt (e.y);
-        if (track >= 0) p->trackId = surface.tracks[(size_t) track].id;
+        if (! several)
+        {
+            p->start = juce::jmax (0.0, start);
+            // Below the last track: the block goes to a new track, made when it is let go (as in Projet).
+            newTrackBelow = e.y >= trackTop ((int) surface.tracks.size());
+            if (track >= 0) p->trackId = surface.tracks[(size_t) track].id;
+        }
+        else
+        {
+            // All of them by the same stretch of time and the same number of tracks, as far as the first of them
+            // can go to the left and the outer ones up and down. They were where `beforeGesture` has them.
+            double byMs = juce::jmax (0.0, start) - grabbed.start;
+            int byTracks = track >= 0 ? track - beforeGesture.trackIndex (grabbed.trackId) : 0;
+            beforeGesture.limitMove (moving, byMs, byTracks);
+            if (std::abs ((grabbed.start + byMs) - start) > 1.0e-6) snapLine = -1.0;       // held back by the left end: it did not catch there
+            for (const auto& id : moving)
+            {
+                const auto* was = beforeGesture.find (id);
+                auto* now = surface.find (id);
+                if (was == nullptr || now == nullptr) continue;
+                now->start = juce::jmax (0.0, was->start + byMs);
+                const int to = beforeGesture.trackIndex (was->trackId) + byTracks;
+                if (to >= 0 && to < (int) surface.tracks.size()) now->trackId = surface.tracks[(size_t) to].id;
+            }
+            newTrackBelow = false;
+        }
         currentTrack = p->trackId;
     }
     else if (drag == Drag::trimStart)
@@ -2292,14 +2032,14 @@ void SurfacePage::mouseDrag (const juce::MouseEvent& e)
     // A block made shorter keeps its fades within it.
     p->fadeIn = juce::jmin (p->fadeIn, p->length);
     p->fadeOut = juce::jmin (p->fadeOut, p->length - p->fadeIn);
-    // Stage 13a: where the edge lies in the strip's frame, said while it moves.
-    readout.clear();
+    // Stage 13a: where the edge lies in the strip's frame, said on the strip while it moves.
     if (edgeShown.isNotEmpty() && surface.strip.shown)
     {
-        readoutMs = edgeShown == "end" ? p->end() : p->start;
+        const double edgeMs = edgeShown == "end" ? p->end() : p->start;
         // A block that is the frame itself has no place in it: only the time is said.
-        readout = surface.strip.frame == p->id ? edgeShown + "  " + preciseTime (readoutMs) : readoutFor (edgeShown, readoutMs);
+        stripView.setReadout (surface.strip.frame == p->id ? edgeShown + "  " + preciseTime (edgeMs) : stripView.readoutFor (edgeShown, edgeMs), edgeMs);
     }
+    else stripView.setReadout ({}, 0.0);
     touched();
     syncHeaders();
     showSelection();
@@ -2310,7 +2050,7 @@ void SurfacePage::mouseUp (const juce::MouseEvent&)
     if (drag == Drag::move && newTrackBelow && gestureOpen)
     {
         const auto id = surface.addTrack().id;
-        if (auto* p = surface.find (selected)) p->trackId = id;
+        if (auto* p = surface.find (grabbed.id)) p->trackId = id;
         currentTrack = id;
         touched();
     }
@@ -2321,14 +2061,20 @@ void SurfacePage::mouseUp (const juce::MouseEvent&)
         repaint();
     }
     loopCaught = 0;
-    // Stage 13a: a click on the strip that was no drag moves the playhead, as a click in the ruler.
-    if (drag == Drag::span && ! gestureOpen && ! isPlaying()) playhead = pressedMs;
-    if (drag == Drag::span && gestureOpen && surface.strip.spanEnd - surface.strip.spanStart < maket::Surface::shortestBlock)
-        surface.strip = beforeGesture.strip;        // too short to be a span: the strip is as it was
-    dragMark.clear();
-    if (readout.isNotEmpty() || drag == Drag::span) { readout.clear(); repaint(); }
+    // Stage 13b: a click on one of several selected blocks, without a drag, selects it alone.
+    if (clickedInGroup && ! gestureOpen && drag == Drag::move) select (grabbed.id);
+    clickedInGroup = false;
+    // Stage 13b: a click on empty tracks, without a frame, puts the playhead there; a frame is done.
+    if (drag == Drag::frame)
+    {
+        if (frameDrawn.isEmpty() && frameBase.isEmpty() && ! isPlaying()) playhead = pressedMs;
+        frameDrawn = {};
+        frameBase.clear();
+        repaint();
+    }
+    stripView.setReadout ({}, 0.0);
     if (snapLine >= 0.0) { snapLine = -1.0; repaint(); }
-    const bool wasBlock = drag != Drag::none && drag != Drag::playhead && drag != Drag::loop;
+    const bool wasBlock = drag != Drag::none && drag != Drag::playhead && drag != Drag::loop && drag != Drag::frame;
     drag = Drag::none;                  // (before the gesture ends: the view then no longer keeps room for one more track)
     if (wasBlock) endGesture();
 }
@@ -2404,6 +2150,7 @@ void SurfacePage::resized()
     headerHolder.setBounds (work.getX(), lanes.getY(), headerWidth, lanes.getHeight());
     scrollBar.setBounds (lanes.getX(), lanes.getBottom(), lanes.getWidth(), barThickness);
     downBar.setBounds (lanes.getRight(), lanes.getY(), barThickness, lanes.getHeight());
+    placeStrip();
     viewChanged();
 }
 
@@ -2412,7 +2159,7 @@ void SurfacePage::paintBlock (juce::Graphics& g, const maket::Placement& p, juce
     const auto b = blockBounds (p);
     const auto shown = b.getIntersection (lanes).getIntersection (g.getClipBounds());      // only the part that is to be drawn now
     if (shown.isEmpty()) return;
-    const bool isSelected = p.id == selected;
+    const bool picked = isSelected (p.id);
     const auto found = sounds.find (p.snippetId);
     const auto* sound = found != sounds.end() ? found->second.get() : nullptr;
     const auto* info = project.find (p.snippetId);
@@ -2424,7 +2171,7 @@ void SurfacePage::paintBlock (juce::Graphics& g, const maket::Placement& p, juce
     g.reduceClipRegion (shown);
     // Where it comes in over the end of the block before it, that block shows through.
     const int crossing = juce::jlimit (0, b.getWidth(), juce::roundToInt (crossingInMs * pixelsPerMs));
-    const auto colour = isSelected ? cardSelected : notes ? noteCard : card;
+    const auto colour = picked ? cardSelected : notes ? noteCard : card;
     g.setColour (colour.withAlpha (0.55f));
     g.fillRect (b.withWidth (crossing));
     g.setColour (colour);
@@ -2511,7 +2258,7 @@ void SurfacePage::paintHandles (juce::Graphics& g, const maket::Placement& p) co
 {
     const auto b = blockBounds (p);
     if (b.getWidth() < 44 || isNotes (p.snippetId)) return;
-    const bool active = p.id == selected || p.id == hovered;
+    const bool active = (selection.size() == 1 && isSelected (p.id)) || p.id == hovered;      // (of several selected blocks none shows its handles: they move as one)
     if (active)
     {
         // Fade handles: a small square at the top where each fade ends.
@@ -2585,22 +2332,6 @@ void SurfacePage::paint (juce::Graphics& g)
     g.setColour (Theme::line);
     g.fillRect (left + headerWidth - 1, ruler.getY(), 1, getHeight() - ruler.getY());
     g.fillRect (left, ruler.getBottom() - 1, headerWidth, 1);
-    // Stage 13a: the name of the proportion strip, left of it; a click opens its menu.
-    if (const auto label = stripLabelArea(); ! label.isEmpty())
-    {
-        const auto f = surface.frame();
-        g.setColour (Theme::line);
-        g.fillRect (label.getX(), label.getBottom() - 1, headerWidth, 1);
-        g.setColour (Theme::text);
-        g.setFont (Theme::font (11.5f));
-        g.drawText ("Proportion: " + frameName (f) + (f.isValid() ? "  " + timeText (f.length, true) : juce::String()),
-                    label.reduced (12, 0).withTrimmedRight (14), juce::Justification::centredLeft, true);
-        juce::Path arrow;
-        const float ax = (float) label.getRight() - 16.0f, ay = (float) label.getCentreY() - 2.0f;
-        arrow.addTriangle (ax, ay, ax + 8.0f, ay, ax + 4.0f, ay + 5.0f);
-        g.setColour (Theme::textMuted);
-        g.fillPath (arrow);
-    }
 
     const bool newTrackShows = (newTrackBelow && drag == Drag::move) || (ghostSnippet.isNotEmpty() && ghostTrack == (int) surface.tracks.size());
     if (newTrackShows)
@@ -2651,8 +2382,8 @@ void SurfacePage::paint (juce::Graphics& g)
     }
     g.setColour (ink.withAlpha (0.35f));
     g.fillRect (ruler.getX(), ruler.getBottom() - 1, ruler.getWidth(), 1);
-    // Stage 13a: the proportion strip, with its lines on through the tracks.
-    if (const auto strip = stripArea(); ! strip.isEmpty()) paintStrip (g, strip, lanes, tracksEnd);
+    // Stage 13a: the lines of the proportion strip, on through the tracks (the strip itself is a part of its own).
+    paintStripLines (g, lanes, tracksEnd);
     g.setColour (ink.withAlpha (0.14f));
     for (int i = 1; i <= (int) surface.tracks.size(); ++i)
     {
@@ -2741,7 +2472,7 @@ void SurfacePage::paint (juce::Graphics& g)
     }
     // The handles of the block under the mouse and of the selected one; a gain other than 0 dB always shows.
     for (const auto& p : surface.placements)
-        if ((p.id == selected || p.id == hovered || std::abs (p.gainDb) > 0.049) && blockBounds (p).intersects (clipNow)) paintHandles (g, p);
+        if (((selection.size() == 1 && isSelected (p.id)) || p.id == hovered || std::abs (p.gainDb) > 0.049) && blockBounds (p).intersects (clipNow)) paintHandles (g, p);
 
     // A track that does not sound now (muted, or others are on solo) lies under a veil.
     bool anySolo = false;
@@ -2755,11 +2486,10 @@ void SurfacePage::paint (juce::Graphics& g)
     }
 
     // The selected block's outline over everything, so that it shows also where another block lies over it.
-    if (const auto* s = surface.find (selected))
-    {
-        g.setColour (chosen);
-        g.drawRect (blockBounds (*s), 2);
-    }
+    g.setColour (chosen);
+    for (const auto& id : selection)
+        if (const auto* s = surface.find (id))
+            if (const auto b = blockBounds (*s); b.intersects (clipNow)) g.drawRect (b, 2);
 
     // Stage 13a: the block the proportion strip measures has a dashed outline.
     if (surface.strip.shown)
@@ -2790,6 +2520,14 @@ void SurfacePage::paint (juce::Graphics& g)
             g.drawText (info->name, ghost.reduced (6, 2), juce::Justification::topLeft, false);
         }
     }
+    // Stage 13b: the selection frame while it is drawn.
+    if (! frameDrawn.isEmpty())
+    {
+        g.setColour (chosen.withAlpha (0.12f));
+        g.fillRect (frameDrawn);
+        g.setColour (chosen.withAlpha (0.9f));
+        g.drawRect (frameDrawn, 1);
+    }
     g.restoreState();
 
     // Where a drag has caught on.
@@ -2797,21 +2535,6 @@ void SurfacePage::paint (juce::Graphics& g)
     {
         g.setColour (chosen);
         g.fillRect (xOf (snapLine), ruler.getY(), 1, lanes.getBottom() - ruler.getY());
-    }
-
-    // Stage 13a: where the edge that is being moved lies in the strip's frame.
-    if (readout.isNotEmpty())
-    {
-        g.setFont (Theme::font (11.5f, true));
-        const int width = juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), readout) + 16;
-        const auto area = ruler.getUnion (lanes);
-        const int at = xOf (readoutMs);
-        const int boxX = at + 10 + width <= area.getRight() ? at + 10 : juce::jmax (area.getX(), at - 10 - width);
-        const juce::Rectangle<int> box (boxX, ruler.getBottom() + 5, width, 20);
-        g.setColour (ink.withAlpha (0.92f));
-        g.fillRoundedRectangle (box.toFloat(), 4.0f);
-        g.setColour (paper);
-        g.drawText (readout, box, juce::Justification::centred, false);
     }
 
     // The playhead.

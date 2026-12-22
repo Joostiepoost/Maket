@@ -1569,6 +1569,45 @@ juce::Result Project::updateFromFile (const juce::String& id, juce::StringArray&
     return writeInfo (*s);
 }
 
+juce::Result Project::duplicate (const juce::String& id, juce::String& idOut)
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    const auto* original = find (id);
+    if (original == nullptr) return juce::Result::fail ("That snippet is not in the library.");
+
+    SnippetInfo s = *original;
+    s.id = newId();
+    // "name copy", then "name copy 2" and so on: a name no snippet has yet.
+    const auto base = original->name.trim() + " copy";
+    s.name = base;
+    for (int n = 2;; ++n)
+    {
+        bool taken = false;
+        for (const auto& other : snippets) taken = taken || other.name == s.name;
+        if (! taken) break;
+        s.name = base + " " + juce::String (n);
+    }
+    s.added = juce::Time::getCurrentTime().toISO8601 (true);
+    // A snippet of its own, made in Maket: it has no file to be updated from. Everything else it keeps.
+    s.sourcePath.clear();
+    s.sourceItem.clear();
+    s.sourceModified = 0;
+    s.importPlan = juce::var();
+    s.edited = false;
+    s.proportions = original->proportions.clone();      // (its own strip from here on, not one shared with the original)
+
+    const auto from = original->isAudio() ? soundFile (id) : rollFile (id);
+    const auto to = original->isAudio() ? soundFile (s.id) : rollFile (s.id);
+    if (! from.existsAsFile()) return juce::Result::fail ("The snippet's own file is not in the project's folder: " + from.getFileName());
+    if (! to.getParentDirectory().createDirectory().wasOk() || ! from.copyFileTo (to)) return juce::Result::fail ("The copy could not be written into the project's folder.");
+    if (const auto info = writeInfo (s); info.failed()) { to.deleteFile(); return info; }
+
+    idOut = s.id;
+    const auto at = std::find_if (snippets.begin(), snippets.end(), [&] (const SnippetInfo& other) { return other.id == id; });
+    snippets.insert (at == snippets.end() ? at : at + 1, std::move (s));
+    return writeProjectFile();
+}
+
 juce::Result Project::rename (const juce::String& id, const juce::String& newName)
 {
     auto* s = findMutable (id);
