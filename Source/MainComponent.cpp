@@ -613,6 +613,8 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     c.add (cmdRebar);
     c.add (cmdSnapToBeats);
     c.add (cmdLinearOriginal);
+    c.add (cmdProportionStrip);         // stage 13a
+    c.add (cmdMarkAtPlayhead);
     for (int i = 0; i < (int) maket::edition::commands().size(); ++i)
         c.add (cmdEdition + i);
 }
@@ -1084,6 +1086,17 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             addKey (info, "surface.addTrack");
             info.setActive (onSurface);
             return;
+        case cmdProportionStrip:        // stage 13a
+            info.setInfo ("Proportion Strip", "Show or hide the proportion strip under the build surface's time ruler", "Edit", 0);
+            addKey (info, "surface.strip");
+            info.setActive (onSurface);
+            info.setTicked (onSurface && surface->stripIsShown());
+            return;
+        case cmdMarkAtPlayhead:
+            info.setInfo ("New Mark at the Playhead", "A named mark on the proportion strip, where the playhead stands", "Edit", 0);
+            addKey (info, "surface.mark");
+            info.setActive (onSurface);
+            return;
         case cmdZoomAcrossIn:
             info.setInfo ("More time detail", "Zoom in along the time axis", "View", 0);
             addKey (info, "view.zoomIn");
@@ -1276,6 +1289,8 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdDeleteBlock:    surface->deleteSelected();      return true;
             case cmdDuplicateBlock: surface->duplicateSelected();   return true;
             case cmdAddTrack:       surface->addTrack();            return true;
+            case cmdProportionStrip: surface->toggleStrip();        commandManager.commandStatusChanged(); return true;
+            case cmdMarkAtPlayhead: surface->markAtPlayhead();      return true;
             default: break;
         }
     if (tabBar.getCurrent() != Tabs::library && info.commandID >= cmdOpen && info.commandID < cmdToggleAudio) return true;     // a roll's command, and no roll in front
@@ -1479,6 +1494,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addCommandItem (&commandManager, cmdDeleteBlock);
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdAddTrack);
+        m.addSeparator();
+        m.addCommandItem (&commandManager, cmdProportionStrip);     // stage 13a
+        m.addCommandItem (&commandManager, cmdMarkAtPlayhead);
     }
     else if (menuIndex == 2)
     {

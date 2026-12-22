@@ -205,6 +205,8 @@ const std::vector<BindingInfo>& Bindings::all()
         { "surface.addTrack",   "Build surface", "Add a track",             K::key, P::surface, "", "shift+cmd+T",  "", "Adds a track at the bottom." },
         { "surface.remove",     "Build surface", "Remove the block",        K::key, P::surface, "", "backspace",    "", "Takes the selected block off the build surface; its snippet stays in the library. The other delete key does the same." },
         { "surface.deselect",   "Build surface", "Select nothing",          K::key, P::surface, "", "escape",       "", "No block is selected any more." },
+        { "surface.strip",      "Build surface", "Show or hide the proportion strip", K::key, P::surface, "", "",         "", "The strip under the time ruler that cuts a frame (the whole surface, a span, a block) into fractions." },
+        { "surface.mark",       "Build surface", "New mark at the playhead",          K::key, P::surface, "", "",         "", "A named mark on the proportion strip, where the playhead stands." },
 
         // --- Slots (stage 4e.3): bach's slot windows. Every slot can have a key of its own (Joost, S1: "a freely chosen
         //     hotkey to a slot number"); the defaults are those agreed for the project's slot table on 3 Dec 2026. ---

@@ -166,3 +166,7 @@ void testMusicXml (const juce::File& workFolder, const juce::File& tempFolder);
 /** Stage 11e: the clock of the bars, the beat grid, places in bars, the tempo of a bar with its notes, re-barring,
     and the snippet's own "musical time" (Tests/MusicalTimeTests.cpp). */
 void testMusicalTime (const juce::File& workFolder, const juce::File& tempFolder);
+
+/** Stage 13a: typed proportions, the divisions, series, frame and marks of the proportion strip, and a project
+    with a form in proportions, written to `Temp/written by Maket` (Tests/ProportionTests.cpp). */
+void testProportions (const juce::File& workFolder, const juce::File& tempFolder);

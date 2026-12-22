@@ -63,7 +63,8 @@ public:
         cmdPlayPrescheduled, cmdPlayOn, cmdToggleLoop, cmdToStart,
         cmdToggleAudio = 0x3040,    // stage 3a
         cmdNewProject = 0x3050, cmdOpenProject, cmdCloseProject, cmdImportRolls, cmdProjectPitch, cmdCloseTab,    // stage 3b
-        cmdUndo = 0x3060, cmdRedo, cmdDeleteBlock, cmdDuplicateBlock, cmdAddTrack, cmdProjectVoices, cmdBackToSurface,                                // stage 3d
+        cmdUndo = 0x3060, cmdRedo, cmdDeleteBlock, cmdDuplicateBlock, cmdAddTrack, cmdProjectVoices, cmdBackToSurface,
+        cmdProportionStrip = 0x3068, cmdMarkAtPlayhead,                  // stage 13a                                // stage 3d
         cmdExportRoll = 0x3070, cmdSelectAll, cmdSelectRight, cmdSelectLeft, cmdSelectUp, cmdSelectDown,                                               // stage 4a
         cmdLock, cmdMute, cmdSolo, cmdSoundSelection, cmdPlaySelection, cmdInspect,
         cmdDeleteSelection = 0x3080, cmdSnapPitch,                                                                                                     // stage 4b

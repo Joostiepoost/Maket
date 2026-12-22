@@ -27,6 +27,7 @@
 #include "../Engine/SurfaceNotes.h"
 #include "../Notation/Miniature.h"
 #include "../Model/Surface.h"
+#include "../Model/Proportion.h"
 #include "../Sound/SurfaceEngine.h"
 
 class SurfacePage : public juce::Component,
@@ -77,6 +78,11 @@ public:
     void deleteSelected();
     void duplicateSelected();
 
+    /** Stage 13a: the proportion strip under the time ruler. */
+    bool stripIsShown() const               { return surface.strip.shown; }
+    void toggleStrip();
+    void markAtPlayhead();
+
     /** Set by the main window. */
     std::function<juce::String()> turnAudioOn;
     std::function<void()> onWillPlay;       // whatever else sounds is to stop
@@ -114,7 +120,8 @@ private:
     class Shelf;
     friend class Header;
     friend class Shelf;
-    enum class Drag { none, move, trimStart, trimEnd, fadeIn, fadeOut, gain, playhead, loop };
+    enum class Drag { none, move, trimStart, trimEnd, fadeIn, fadeOut, gain, playhead, loop,
+                      mark, span, spanStart, spanEnd, wholeEnd };       // stage 13a: on the proportion strip
     /** What of a block lies under the mouse. */
     enum class Part { none, body, start, end, fadeIn, fadeOut, gain };
 
@@ -165,6 +172,30 @@ private:
     // --- Snapping ---
     bool snapping (const juce::ModifierKeys& m) const;
     std::vector<double> snapTargets (const juce::String& exceptPlacement, bool withPlayhead) const;
+    /** Stage 13a. The lines of the proportion strip a drag catches on, after the targets above: its divisions and
+        series. (Marks and the frame's ends are among the targets themselves: they hold more strongly.) */
+    std::vector<double> stripLines() const;
+    /** `ms` at the nearest target within reach; failing that at the nearest line of the strip, within a shorter reach. */
+    double snapTo (double ms, const std::vector<double>& targets, const std::vector<double>& lines, double reach, double* caught = nullptr) const;
+
+    // --- Stage 13a: the proportion strip ---
+    juce::Rectangle<int> stripArea() const;         // under the time ruler; empty when the strip is hidden
+    juce::Rectangle<int> stripLabelArea() const;    // its name, left of it: a click opens its menu
+    const std::vector<maket::proportion::Tick>& stripTicks() const;
+    juce::String frameName (const maket::ProportionFrame&) const;
+    juce::String readoutFor (const juce::String& edge, double ms) const;
+    void paintStrip (juce::Graphics&, juce::Rectangle<int> strip, juce::Rectangle<int> lanes, int tracksEnd) const;
+    const maket::ProportionMark* markAt (juce::Point<int>) const;
+    void showStripMenu();
+    void showMarkMenu (const juce::String& markId);
+    /** A change to the strip alone: kept and undone as any other, but nothing that sounds is built anew. */
+    void stripEdit (const std::function<void()>& change);
+    void stripTouched();
+    void newMarkAt (double position);
+    /** A small window with one or two fields. `take` gets what was typed and gives back what is wrong with it
+        (empty: nothing), which is then shown in the bar. */
+    void ask (const juce::String& title, const juce::String& message, const juce::StringPairArray& fields,
+              std::function<juce::String (const juce::StringArray& typed)> take);
     double snapReach() const                                { return 8.0 / pixelsPerMs; }
     const maket::Bindings* bindings = nullptr;
 
@@ -209,6 +240,14 @@ private:
     juce::String selected, currentTrack, hovered;
     bool snapOn = true;
     double snapLine = -1.0;                 // where a drag has caught on (ms), shown as a line; -1: nowhere
+    // Stage 13a.
+    juce::String dragMark;                  // the mark that is being dragged
+    juce::String readout;                   // where the edge that is being moved lies in the frame; shown while it moves
+    double readoutMs = 0.0;
+    int stripVersion = 0;                   // goes up when the strip or its frame may have changed
+    mutable std::vector<maket::proportion::Tick> tickCache;
+    mutable int tickCacheVersion = -1;
+    mutable double tickCacheWidth = -1.0;
     juce::String ghostSnippet;              // a sound being dragged from the list
     double ghostMs = 0.0;
     int ghostTrack = -1;                    // the track under it; one past the last: a new track; -1: not over the tracks
@@ -237,11 +276,11 @@ private:
     juce::OwnedArray<Header> headers;
     juce::TextButton playButton { "Play" }, stillButton { "Play ps" }, stopButton { "Stop" }, loopButton { "Loop" };
     bool still = false;                     // this play goes without a moving playhead: nothing is drawn while it sounds
-    juce::TextButton addTrackButton { "+ Track" }, addSoundButton { "+ Snippet" }, snapButton { "Snap" };
+    juce::TextButton addTrackButton { "+ Track" }, addSoundButton { "+ Snippet" }, snapButton { "Snap" }, stripButton { "Proportions" };
     juce::TextButton zoomOutButton { juce::String::fromUTF8 ("\xe2\x88\x92") }, zoomInButton { "+" }, fitButton { "Fit" };
     juce::ScrollBar scrollBar { false }, downBar { true };
 
-    static constexpr int rowHeight = 40, rulerHeight = 28, barThickness = 12, undoMost = 200;
+    static constexpr int rowHeight = 40, rulerHeight = 28, stripHeight = 30, barThickness = 12, undoMost = 200;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SurfacePage)
 };

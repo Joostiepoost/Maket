@@ -117,10 +117,11 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 11b | The quantizer, first part. Edition > Quantize (⇧⌘U) fits the notes of a roll into the bars its markers draw, by the method of bach.quantize: each beat a box, one smallest unit for each box from a list (plain or "dynamic"), a greedy or an exhaustive search, a tempo for each bar. The result is a new snippet with the notes on the grid, or a bach.score file. Laid beside bach's own scores of Joost's examples | tested by Joost on 20 Dec |
 | 11c | The quantizer, second part: the rest of bach.quantize's settings. The search is bach's own (greedy, exhaustive, exhaustive greedy first; the order of the search; its width), small notes (delete, merge, grace notes; the merging policy; the thresholds), grace notes (try to avoid them; when they are dropped), voices kept together, tempi (none, from tempo markers, for each bar, for each beat; compensation; decimals). All of it in a second window of Edition > Quantize (now ⌥⌘U), and sets of settings kept under a name | tested by Joost on 21 Dec |
 | 11d | MusicXML out and in, and the engraved preview. A quantized roll is written as MusicXML for MuseScore, Dorico and Sibelius (two more results of Edition > Quantize): note values, dots, ties, tuplets and beams worked out per beat, the accidentals by eighths of a tone with the alteration as a real number, tempi, dynamics and hairpins, lyrics, the annotation, the names of slot 1 if wanted, glides as glissando lines. A MusicXML file (`.musicxml`, `.mxl`, `.xml`) from MuseScore, Dorico or bach comes in as a roll, as a bach.score does. Edition > Engraved Preview (⌥⌘P) shows the quantized roll as engraved music in a strip under the roll, drawn by Verovio 6.4.1, which is now built into Maket | tested by Joost on 21 Dec |
-| 11e | Musical time and re-barring. A roll can be put in musical time (Edition > Musical Time): its paper shows note values inside the beats of its bars, its notes begin and end on them, moves and the arrows go along the beats so that every note keeps its note value where the tempo differs, and a tempo typed for a bar takes its notes along. Quantize into a new snippet gives a snippet in musical time that remembers its linear original. Edition > Re-bar draws the bars anew under other time signatures: as it sounds, or under a new tempo with the notes moving or staying; it also lays the first bars over a roll that has none. Edition > Snap to the Beat Grid, and a chord's place in its bar in the inspector | built, to be tested by Joost |
-| 11 | Quantize, musical time and MusicXML export, in six stages (11a to 11f): the bars, the quantizer, the engraved preview, MusicXML export and import with the engraved preview, quantizing inside a snippet and re-barring, the closing test (bach.score items turned into rolls came first, as 11a.1) | under way |
+| 11e | Musical time and re-barring. A roll can be put in musical time (Edition > Musical Time): its paper shows note values inside the beats of its bars, its notes begin and end on them, moves and the arrows go along the beats so that every note keeps its note value where the tempo differs, and a tempo typed for a bar takes its notes along. Quantize into a new snippet gives a snippet in musical time that remembers its linear original. Edition > Re-bar draws the bars anew under other time signatures: as it sounds, or under a new tempo with the notes moving or staying; it also lays the first bars over a roll that has none. Edition > Snap to the Beat Grid, and a chord's place in its bar in the inspector | tested by Joost on 22 Dec, every row and call OK |
+| 11 | Quantize, musical time and MusicXML export, in five stages (11a to 11e, with 11a.1): the bars, bach.score items turned into rolls, the quantizer in two parts, MusicXML export and import with the engraved preview, musical time and re-barring. The closing test (11f) was left out by Joost's word of 22 Dec: quantizing and the exchange with Dorico and MuseScore are tested by long use in his composing | closed on 22 Dec with the test of 11e |
 | 12 | BPF snippets: curve editor, curves on the surface, baking into slots | dropped on 21 Dec by Joost's word; after step 11 comes step 13 |
-| 13 | Build surface, second part, in six stages (13a to 13f): the proportion strip as in Projet, the surface made comfortable, stretch for a block of notes, containers, nesting and linking, the closing test. No warp, transposition or voice map, by Joost's word of 21 Dec | |
+| 13a | Step 13, the build surface, second part. 13a: the proportion strip. A strip under the time ruler of the build surface cuts a frame into proportions: the whole surface (as far as its blocks reach, or a length you set), a span drawn on the strip, or a block. Its divisions follow the zoom (halves, thirds … twentieths, your own denominators), and series can be laid over them (golden section, Fibonacci, harmonic, primes, geometric, your own). Blocks, the playhead and marks catch on its lines, and while an edge moves a label says where it lies ("start 3/11 of the surface"). Named marks stand at a proportion of their frame, which can be typed, also by the names of other marks (`m1 + 1/8`, `golden of m2`), and a ratio (`3:5:8`) splits the frame into marks. One layer, by Joost's word | built, to be tested by Joost |
+| 13 | Build surface, second part, in six stages (13a to 13f): the proportion strip as in Projet, the surface made comfortable, stretch for a block of notes, containers, nesting and linking, the closing test. No warp, transposition or voice map, by Joost's word of 21 Dec | under way |
 | 14 | Render and freeze | |
 | 15 | Custom engine: playout over OSC. No live input, by Joost's word of 22 Dec | |
 | 16 | Orchestra generator for conTimbre | set aside on 22 Dec by Joost's word |
@@ -2336,6 +2337,10 @@ On 22 Dec 2026, with his test of stage 11d, Joost took two more things out of th
 
 The steps keep their numbers. One thing follows from the first point: a capture to a sound file inside Maket (step 15, "if still wanted") would hold what sounds inside Maket, and not what the ePlayer plays.
 
+## Step 11 is closed without a closing test (22 Dec)
+
+On 22 Dec 2026, with his test of stage 11e (every row and call OK), Joost proposed to leave out stage 11f, the closing test, and to close step 11 there: "everything regarding quantising and xml-exchange with Dorico & Musescore will take much more testing than one closing test can tell. I'll need to slowly integrate this new system in my composition workflow. So far it seems to work well, but only time and multiple different projects can tell that." That is how it stands. Step 11 is closed with five stages built and tested (11a, 11a.1, 11b, 11c, 11d, 11e), and the build goes on with step 13. What his use brings up later about the quantizer, musical time or MusicXML is taken up when it comes, as a repair or a small stage of its own.
+
 ## The order of the steps from 15 Dec
 
 On 15 Dec 2026, while testing stage 8e and starting a new piece in Maket, Joost changed the order once more: edition first, then interchange and sharing, then quantize; BPF snippets and the second part of the build surface follow. Nothing in the three steps that come first needs a step that now comes later. The custom engine, which shared a step with interchange and sharing, becomes a step of its own.
@@ -3829,6 +3834,77 @@ The four commands have no key until you give them one (Utilities > Keys and mous
 Tried here: all checks with both compilers without warnings, every source compiled with libc++ as well, the memory checker (it found one fault before the push, a bar read after its list of bars was gone, which is repaired), and on a virtual screen the beat grid, a drag, the arrows, Snap to the Beat Grid, a bar's tempo typed in the inspector, the Re-bar window, and Quantize into a snippet in musical time inside a project. Not tried here: the four menu items by the mouse (the virtual screen has no menu bar; they were reached by keys given for the trial), Open the Linear Original, and anything by ear.
 
 
+## Using stage 13a: the proportion strip
+
+Step 13 is the second part of the build surface. Its first stage brings the strip that Projet has under its time ruler: a way to lay out a form by proportions. There is one strip, in one layer.
+
+### The strip and its frame
+
+The strip lies under the time ruler of the build surface. It is shown in every project, old ones too, until you hide it: the **Proportions** button beside Snap, **Edit > Proportion Strip**, or *Hide the strip* in its menu. Its menu opens with a click on its label at the left ("Proportion: the surface 1'00.0"") or with a right click on the strip.
+
+The strip measures a **frame**, and everything on it is a proportion of that frame. There are three kinds (menu, *Frame*):
+
+- **The whole surface.** As far as the blocks reach, or a length you set: *Set the length of the surface…* takes 12'00", 12:00, 1'05.455" or a number of seconds. A set length is where the piece ends, so a form can be laid out before any block is there. The dark line at the end of the frame can be dragged, which sets the length too. *The surface as long as its blocks reach* takes the set length away.
+- **A span.** Drag on the strip: from where you press to where you let go. Its two ends can be dragged afterwards. *Remove the span* gives the whole surface back.
+- **A block.** Right click a block, *Use as the frame of the proportion strip* (or select it and choose it in the strip's *Frame* menu). The block gets a dashed outline, and the strip moves and changes length with it. When the block is removed, the strip measures the whole surface again.
+
+Outside the frame the strip is greyed.
+
+### Divisions and series
+
+The lines of the strip are fractions of the frame: halves, thirds, quarters and so on up to twentieths. How many are drawn follows the zoom: a finer denominator joins when its lines stand at least 7 pixels apart, and a line gets its fraction written when there is room. The longest lines are the simplest fractions. The labelled lines run on faintly through the tracks. *Divisions* in the menu chooses the denominators one by one, or by a set (halves to sixths and eighths; up to twelfths; every one up to 20; primes up to 19; none), and takes your own denominator, also with decimals (7.5 gives seven whole parts and a half one). *Finer divisions appear as you zoom in* can be switched off: then every denominator you chose is drawn at every zoom, however close its lines come.
+
+*Series* lays other points over them, in green: the golden section (one to three levels: 0.382 and 0.618, then the golden sections of those parts), Fibonacci (parts of 5, 8, 13, 21, 34, 55), harmonic (1/2, 1/3, 1/4 … up to a number), primes (the frame in N parts, a point at each prime below N), geometric (1, then times a factor, up to an end value: × 2, × 3, × 1.5, × φ, or your own start, factor and end), and a series you type (`1/7, 3/7, golden of 1/2`). Each can be measured from the start, from the end, or both.
+
+### Catching, and the readout
+
+With Snap on, and *Blocks, marks and the playhead catch on the strip* ticked in the menu, a block's start or end, a trimmed edge, a snippet dropped from the list, the playhead clicked on the strip and a dragged mark catch on the strip's lines. The order is: block edges, the playhead, the loop, the ends of the frame and the marks hold first (within 8 pixels); the strip's lines after them (within 6). Only lines that are drawn catch, so zooming in gives finer places. ⌘ held during a drag switches catching off, as before (*Snapping the other way round* in Keys and mouse).
+
+While an edge moves, a dark label under the time ruler says where it lies: `start 3/11 of the surface  0'16.364"`. It speaks of the edge that was caught. An exact fraction is written as one; between the lines it is a decimal with the nearest fraction (`0.4661 ≈ 7/15`). At the ends it says "at the start of" and "at the end of". For a selected block the inspector has a line *In the surface* (or the span, or the block): from where to where, and how long, as proportions.
+
+A block that is itself the frame is not caught by its own lines, and its label gives the time only.
+
+### Marks
+
+A **mark** is a named place on the strip, at a proportion of its frame. It belongs to that frame: a mark of the surface is shown when the frame is the surface, a mark of a block when that block is the frame, and it moves with it. Its line runs dashed through the tracks, and blocks and the playhead catch on it.
+
+- Make one with a double click on the strip (it asks for the name, and catches on a line), or with **Edit > New Mark at the Playhead** (named m1, m2 …).
+- Drag it. Right click it for *Rename…*, *Type its proportion…*, *Move it to the playhead*, *Put the playhead on it*, *Remove the mark*.
+- A typed proportion is kept as typed and can name other marks of the same frame: `3/11`, `golden`, `1-1/phi`, `2/3 of 3/4`, `m1 + 1/8`, `golden of m2`, `(m1 + m2) / 2`, `27.3%`, `3:8` (the first part of 3 + 8). A mark that names another follows it when that one moves. A circle of names, an unknown name and a place outside the frame are refused with a line in the bar. Renaming a mark renames it in the proportions that use it.
+- *Split the frame by a ratio into marks…*: `3:5:8` puts marks at 3/16 and 1/2, named with the letters you give (r1, r2 …).
+- *Remove the marks of this frame* takes them all away.
+
+A name begins with a letter and has letters, digits and `_`; phi, golden, pi, sqrt and of are words of the proportions and cannot be names.
+
+Every change to the strip can be undone, is saved with the surface (`Surfaces/main.json`, under `proportions`), and changes nothing of what sounds.
+
+### Keys
+
+The two commands have no key until you give them one (Utilities > Keys and mouse, under Build surface): *Show or hide the proportion strip* and *New mark at the playhead*.
+
+### Limits, known (stage 13a)
+
+- One strip in one layer, by your word: no second layer, no proportions that a block keeps when its frame changes, no pinning of a block to a mark. A block that was caught on a line stays at its time when the frame changes afterwards.
+- Marks are places only: they have no length and no colour of their own.
+- The golden section's own labels (0.382, 0.618) are hidden where a mark stands on them.
+- In a very short frame (a block of a few pixels) the labels crowd; zoom in.
+
+## Testing stage 13a
+
+1. `git pull`, then `./build.sh tests`. Expected last line: **All 805 checks passed.** Push `Measurements/report.md`. Section 61 is new (Test material is now section 62).
+2. `./build.sh`. Open the project `Temp/written by Maket/Proportions of 13a by Maket`, which the tests wrote, and go to the Build surface. It is a one-minute surface with three blocks; "middle" begins on the small golden section (0'22.918") and "ending" on the large one (0'37.082"), where the marks "small" and "large" stand.
+3. Zoom in and out: finer fractions join and leave. Open the strip's menu from its label and try *Divisions* and *Series*.
+4. Drag a block along a track: its edge catches on lines and marks, and the label says where. Trim an edge. Drop a snippet from the list. Once with ⌘ held.
+5. Double click the strip, name the mark, drag it, and give it a typed proportion (`small + 1/8`). Drag "small": the mark that names it follows. Rename "small".
+6. *Split the frame by a ratio into marks…* with `3:5:8`. Undo it.
+7. *Set the length of the surface…* to 1'30": the strip, its marks and the fit of the view follow. Drag the frame's end. Then *The surface as long as its blocks reach*.
+8. Drag on the strip to make a span, move its ends, remove it. Right click a block and make it the frame; move and trim the block; make a mark inside it; choose the whole surface again and come back to the block.
+9. Hide and show the strip. Close the project and open it again: the strip is as you left it.
+10. The test of the plan: lay out a small form by proportions, beside the same in Projet.
+
+Tried here: all checks with both compilers without warnings, every source compiled with libc++ as well, the memory checker, and on a virtual screen the strip with its fractions and marks, its menu, a block caught on 1/2 with the label, a new mark by a double click with a typed name, a mark's menu, a mark dragged, a span drawn, a block as the frame (moved, with a mark inside, and undo), a ratio split into marks, a typed surface length, hiding and showing, and the saved file. Five things were found and repaired on the way (the fit of the view ignored a set length; the typing field of the windows had no keyboard; the label of a block that is the frame; the bar's line of text under the new button; the wording at the frame's ends). Not tried here: the two menu items of the Edit menu by the mouse (the virtual screen has no menu bar; they were reached by keys given for the trial), zooming by the trackpad, and a real form beside Projet.
+
+
 ## The repository
 
 ```
@@ -3839,7 +3915,7 @@ Source/             the application
   MainComponent.*     everything inside the window
   UI/                 interface code: tab row (with the Audio switch), panel buttons and edges, pages, the library with its tabs and start panel, preferences, inspector, colours, the roll view, the music font, the keys page
   Platform/           what differs per operating system (on macOS: telling the system that Maket is busy)
-  Model/              no interface code: the settings; what the window remembers; the project on disk and its library; the name, version and build stage; bach's list type; the roll; the keys and mouse table (`Bindings`); selecting, changing and undoing in a roll (`RollEdit`); the Edition commands and their presets (`Edition`); scripts on the selected notes (`Script`)
+  Model/              no interface code: the settings; what the window remembers; the project on disk and its library; the name, version and build stage; bach's list type; the roll; the keys and mouse table (`Bindings`); selecting, changing and undoing in a roll (`RollEdit`); the Edition commands and their presets (`Edition`); scripts on the selected notes (`Script`); proportions of a frame, their typed form, divisions and series (`Proportion`, taken over from Projet)
   Formats/            no interface code: reading and writing files (bach's text, bach.roll, bach.score into a roll, the bach shelf, MIDI files, OpenMusic instances, SPEAR analyses, MusicXML out and in)
   Engraving/          the way to Verovio, the engraving library (`Engraver`, built with Verovio's sources into a library of its own), and the texts of its picture (`EngravedText`)
   Engine/             no interface code: OSC messages, the sender and its thread, the ePlayer's commands, the timing test; what of a roll plays from where to where and on which engine (`Playing`), the transport (`Transport`), the synth (`Synth`) and the clock of the audio stream (`StreamClock`)
