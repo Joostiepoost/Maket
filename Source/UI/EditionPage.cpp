@@ -77,16 +77,17 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
         const double duration = set >= 1.0 ? set : juce::jmax (1.0, std::round (view.visibleMs() / 20.0));
         const double grid = pitchGrid();
         // Stage 4c.2, as bach: onto the time grid where the snap switches say so.
-        const double timeStep = view.gridStepMs();
-        const double onset = settings.isOn ("snapOnsets") ? maket::edit::snapMs (ms, timeStep) : ms;
-        const bool tails = settings.isOn ("snapTails");
+        // Stage 11e: in musical time that grid is the beat grid of the bars.
+        const auto timeGrid = view.timeGrid();
+        const double onset = snapsOnsets() ? timeGrid.snap (ms) : ms;
+        const bool tails = snapsTails();
         change ("Add a chord", [=] (maket::Roll& roll, maket::RollSelection& chosen)
         {
             const auto made = maket::edit::insertChord (roll, voice, onset, maket::edit::snapCents (cents, grid), duration, 100);
             if (made.voice < 0) return false;
             chosen.clear();
             chosen.notes.insert (made);
-            if (tails) maket::edit::snapTails (roll, chosen, timeStep);
+            if (tails) maket::edit::snapTails (roll, chosen, timeGrid);
             return true;
         });
     };
@@ -401,6 +402,8 @@ namespace
 }
 void EditionPage::take (const maket::Roll& roll)
 {
+    musicalTime = false;            // stage 11e: the library says so again for a snippet that is in musical time
+    view.setBeatGrid (false, settings.get ("beatUnits"));
     problem.clear();
     detail = facts (roll);
     stopTimer();
@@ -2019,6 +2022,7 @@ void EditionPage::drag (const RollView::NoteDrag& how)
     auto chosen = dragSelection;
     const double grid = pitchGrid();
     bool any = false;
+    bool movedAlongBeats = false;       // stage 11e: the notes were moved in musical time, so they are on their lines already
 
     if (how.kind == Kind::marker)
     {
@@ -2055,11 +2059,23 @@ void EditionPage::drag (const RollView::NoteDrag& how)
             if (how.trim) any |= maket::edit::trimStart (next, chosen, how.ms);
             else
             {
+                // Stage 11e: in musical time the notes go along the beats. The first of them lands on the line
+                // nearest to where it is dragged, and the others keep their distance from it in the music, so that
+                // every note keeps its note value where the tempo differs. Control held: as in linear time.
+                const double first = maket::edit::firstOnset (next, chosen);
+                const bool alongBeats = onBeatGrid() && first >= 0.0 && ! juce::ModifierKeys::currentModifiers.isCtrlDown() && ! juce::exactlyEqual (how.ms, 0.0);
                 maket::edit::Move by;
-                by.ms = how.ms;
+                by.ms = alongBeats ? 0.0 : how.ms;
                 by.cents = how.cents;
                 by.pitchGrid = grid;
                 by.mayChangeVoice = how.mayChangeVoice;
+                if (alongBeats)
+                {
+                    const auto map = view.clock();
+                    const double wholes = map.wholesAt (view.timeGrid().snap (juce::jmax (0.0, first + how.ms))) - map.wholesAt (first);
+                    any |= maket::edit::retime (next, chosen, [&map, wholes] (double ms) { return map.msAt (map.wholesAt (ms) + wholes); });
+                    movedAlongBeats = true;
+                }
                 any |= maket::edit::move (next, chosen, by, &view.layout());
             }
             break;
@@ -2097,15 +2113,15 @@ void EditionPage::drag (const RollView::NoteDrag& how)
     // will lie. As in bach, the control key held leaves them between the lines (so a trim never snaps).
     if (any && ! juce::ModifierKeys::currentModifiers.isCtrlDown() && ! juce::exactlyEqual (how.ms, 0.0))
     {
-        const double step = view.gridStepMs();
+        const auto step = view.timeGrid();      // (stage 11e: the beat grid in musical time)
         if (how.kind == Kind::notes && ! how.trim)
         {
-            if (settings.isOn ("snapOnsets")) maket::edit::snapOnsets (next, chosen, step);
-            if (settings.isOn ("snapTails"))  maket::edit::snapTails (next, chosen, step);
+            if (! movedAlongBeats && snapsOnsets()) maket::edit::snapOnsets (next, chosen, step);
+            if (! movedAlongBeats && snapsTails())  maket::edit::snapTails (next, chosen, step);
         }
-        else if (how.kind == Kind::tail && ! how.trim && settings.isOn ("snapTails"))
+        else if (how.kind == Kind::tail && ! how.trim && snapsTails())
             maket::edit::snapTails (next, chosen, step);
-        else if (how.kind == Kind::points && ! how.trim && settings.isOn ("snapTails"))
+        else if (how.kind == Kind::points && ! how.trim && snapsTails())
             maket::edit::snapTails (next, maket::edit::notesOfTails (chosen), step);        // a selected tail, as the tail of a selected note
     }
 
@@ -2369,8 +2385,8 @@ void EditionPage::pasteAt (bool keepOnsets, double ms, int firstVoice, bool repl
 {
     const auto& clip = clipboard();
     const double grid = snapsPitch() ? pitchGrid() : 0.0;
-    const double timeStep = view.gridStepMs();
-    const bool onsets = settings.isOn ("snapOnsets"), tails = settings.isOn ("snapTails");
+    const auto timeStep = view.timeGrid();      // (stage 11e: the beat grid in musical time)
+    const bool onsets = snapsOnsets(), tails = snapsTails();
     const bool done = change (replacing ? "Paste in place of the selection" : "Paste", [=, &clip] (maket::Roll& roll, maket::RollSelection& chosen)
     {
         if (replacing) maket::edit::removeNotes (roll, chosen);
@@ -2511,8 +2527,32 @@ void EditionPage::noteKey (NoteKey key)
         const double step = view.gridStepMs();
         return fast ? juce::jmax (step, view.gridMainMs()) : step;
     };
-    const auto inTime = [this, gridStepFor] (double sign, bool fast)
+    // Stage 11e: in musical time an arrow goes from line to line of the beat grid (from beat to beat with the key that
+    // goes faster). The first selected note lands on the next line and the others keep their distance from it in the
+    // music, so that every note keeps its note value where the tempo differs. An end goes to its own next line.
+    const auto alongBeats = [this] (double sign, bool fast, bool ends, bool trim)
     {
+        const auto lines = fast ? view.beatsGrid() : view.timeGrid();
+        const int direction = sign > 0.0 ? 1 : -1;
+        if (ends)
+            return change (trim ? "Trim" : "Duration", [lines, direction, trim] (maket::Roll& roll, maket::RollSelection& chosen)
+            {
+                return edit::retimeEnds (roll, chosen, [&lines, direction] (double ms) { return lines.next (ms, direction); }, trim);
+            }, true);
+        const double first = edit::firstOnset (*document, selection);
+        if (first < 0.0) return false;
+        const double target = lines.next (first, direction);
+        if (std::abs (target - first) < 1.0e-9) return false;
+        const auto clock = view.clock();
+        const double wholes = clock.wholesAt (target) - clock.wholesAt (first);
+        return change ("Move in time", [clock, wholes] (maket::Roll& roll, maket::RollSelection& chosen)
+        {
+            return edit::retime (roll, chosen, [&clock, wholes] (double ms) { return clock.msAt (clock.wholesAt (ms) + wholes); });
+        }, true);
+    };
+    const auto inTime = [this, gridStepFor, alongBeats] (double sign, bool fast)
+    {
+        if (onBeatGrid()) return alongBeats (sign, fast, false, false);
         const double ms = sign * (settings.isOn ("snapOnsets") ? gridStepFor (fast) : edit::keyStepMs (view.horizontalZoom(), fast));
         return change ("Move in time", [ms] (maket::Roll& roll, maket::RollSelection& chosen)
         {
@@ -2521,8 +2561,9 @@ void EditionPage::noteKey (NoteKey key)
             return edit::move (roll, chosen, how);
         }, true);
     };
-    const auto inLength = [this, gridStepFor] (double sign, bool fast, bool trim)
+    const auto inLength = [this, gridStepFor, alongBeats] (double sign, bool fast, bool trim)
     {
+        if (onBeatGrid()) return alongBeats (sign, fast, true, trim);
         const double ms = sign * (settings.isOn ("snapTails") ? gridStepFor (fast) : edit::keyStepMs (view.horizontalZoom(), fast));
         return change (trim ? "Trim" : "Duration", [ms, trim] (maket::Roll& roll, maket::RollSelection& chosen)
         {
@@ -2644,6 +2685,154 @@ void EditionPage::noteKey (NoteKey key)
     if (done && showed && ! view.firstSelectedShows()) view.revealSelection();
 }
 
+// --- Stage 11e: musical time and re-barring ---------------------------------------------
+
+namespace
+{
+    /** How many chords do not begin on a line of that grid (within half a millisecond). */
+    int chordsOffGrid (const maket::Roll& roll, const maket::edit::TimeGrid& grid)
+    {
+        int off = 0;
+        for (const auto& voice : roll.voices)
+            for (const auto& chord : voice.chords)
+                if (std::abs (grid.snap (chord.onset) - chord.onset) > 0.5) ++off;
+        return off;
+    }
+
+    /** What the Re-bar window held last, for the next time. */
+    struct RebarMemory { juce::String metres = "4/4", bars = "all", tempo = "60"; int how = 0; };
+    RebarMemory& lastRebar()
+    {
+        static RebarMemory memory;
+        return memory;
+    }
+}
+
+void EditionPage::setMusicalTime (bool on, bool tell)
+{
+    if (! view.hasRoll()) return;
+    if (on && tell && ! hasBars())
+    {
+        setNotice ("This roll has no bars yet, so it has no musical time. Draw the bars first (the paper's menu: Add Bar Line), or lay bars over the notes with Re-bar in the Edition menu.", true);
+        return;
+    }
+    if (on == musicalTime) return;
+    musicalTime = on;
+    applyViewSettings();
+    refreshInspector();
+    if (tell)
+    {
+        if (onMusicalTimeChanged) onMusicalTimeChanged (on);
+        if (on)
+        {
+            const int off = chordsOffGrid (*document, view.timeGrid());
+            juce::String said = "Musical time, on a beat grid of " + settings.get ("beatUnits") + ". Notes snap to it (control held: free), moves go along the beats, a bar's tempo takes its notes along.";
+            if (off > 0)
+                said << " " << juce::String (off) << (off == 1 ? " chord is" : " chords are") << " not on a line: Snap to the Beat Grid (Edition menu) takes them there.";
+            setNotice (said);
+        }
+        else
+            setNotice ("Linear time: the even time grid is back, and nothing follows the bars.");
+    }
+    if (onEditStateChanged) onEditStateChanged();
+}
+
+void EditionPage::snapToBeatGrid()
+{
+    if (! view.hasRoll()) return;
+    const auto layout = maket::bars::layout (*document, document->length() + 20000.0);
+    if (layout.isEmpty()) { setNotice ("This roll has no bars, so there is no beat grid to snap to.", true); return; }
+    std::vector<maket::quantize::Rational> units;
+    if (maket::musical::parseUnits (settings.get ("beatUnits"), units).failed()) maket::musical::parseUnits ("1/16", units);
+    maket::edit::TimeGrid grid;
+    grid.lines = maket::musical::gridLines (layout, units);
+    const bool everything = selection.notes.empty() && selection.voice < 0;
+    const bool done = change ("Snap to the Beat Grid", [&grid, everything] (maket::Roll& roll, maket::RollSelection& chosen)
+    {
+        auto which = everything ? maket::edit::everything (roll) : chosen;
+        const bool onsets = maket::edit::snapOnsets (roll, which, grid);
+        const bool tails = maket::edit::snapTails (roll, which, grid);
+        if (! everything) chosen = which;
+        return onsets || tails;
+    });
+    setNotice (done ? juce::String (everything ? "All notes" : "The selected notes") + " begin and end on the nearest lines of the beat grid (" + maket::musical::unitsText (units) + ")."
+                    : juce::String (everything ? "All notes" : "The selected notes") + " are on the beat grid already (" + maket::musical::unitsText (units) + "); what is locked stays.");
+}
+
+void EditionPage::rebar()
+{
+    if (! view.hasRoll()) return;
+    namespace musical = maket::musical;
+    const auto layout = maket::bars::layout (*document);
+    const bool hasBarsNow = ! layout.isEmpty();
+    auto& memory = lastRebar();
+    juce::String words;
+    if (hasBarsNow)
+    {
+        int withMusic = 0;
+        for (const auto& bar : layout.bars) withMusic += bar.start < document->length() - 1.0e-6 && bar.end > 0.0 ? 1 : 0;
+        words << "The bars of this roll (" << juce::String (withMusic) << " with music in them) are taken out and drawn anew under other time signatures. The music stays the same.\n\n";
+    }
+    else
+        words << "This roll has no bars yet. Bars of one tempo are laid over the notes as they sound, from the start to the last note.\n\n";
+    words << "Time signatures: one, such as 3/4, or a row that is taken in turn, such as 3/4 2/4; groups as 2+3/8. When the passage does not end with a whole bar, its last bar gets the signature of what is left.\n\n"
+          << "Bars: all, or a passage by the numbers the bars have now: 5-12, 5- (to the end), or one number.\n\n"
+          << "Tempo: as it sounds keeps every note where it is, with its note value; where the old tempo changes inside a new bar, that bar gets division markers at its beats. "
+             "A new tempo is typed as 72, or as 1/8 144 for another note value than the quarter.";
+    auto* w = new juce::AlertWindow ("Re-bar", words, juce::MessageBoxIconType::NoIcon);
+    w->addTextEditor ("metres", memory.metres, "Time signatures");
+    w->addTextEditor ("bars", hasBarsNow ? memory.bars : juce::String ("all"), "Bars");
+    juce::StringArray ways;
+    if (hasBarsNow)
+    {
+        ways.add ("As it sounds: no note moves");
+        ways.add ("A new tempo: the notes keep their note values and move in time");
+    }
+    ways.add ("A new tempo: the notes stay where they sound and get other note values");
+    w->addComboBox ("how", ways, "Tempo");
+    w->getComboBoxComponent ("how")->setSelectedItemIndex (hasBarsNow ? juce::jlimit (0, 2, memory.how) : 0, juce::dontSendNotification);
+    w->addTextEditor ("tempo", memory.tempo, "The new tempo");
+    w->addButton ("Re-bar", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<juce::AlertWindow> window (w);
+    juce::Component::SafePointer<EditionPage> safe (this);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, window, hasBarsNow] (int answer)
+    {
+        if (answer == 0 || safe == nullptr || window == nullptr) return;
+        auto& page = *safe;
+        if (! page.view.hasRoll()) return;
+        auto& kept = lastRebar();
+        kept.metres = window->getTextEditorContents ("metres").trim();
+        kept.tempo = window->getTextEditorContents ("tempo").trim();
+        if (hasBarsNow)
+        {
+            kept.bars = window->getTextEditorContents ("bars").trim();
+            kept.how = window->getComboBoxComponent ("how")->getSelectedItemIndex();
+        }
+        musical::Rebar how;
+        how.tempo = ! hasBarsNow ? musical::Rebar::Tempo::notesStay
+                  : kept.how == 1 ? musical::Rebar::Tempo::notesMove : kept.how == 2 ? musical::Rebar::Tempo::notesStay : musical::Rebar::Tempo::asItSounds;
+        if (const auto r = musical::parseMetres (kept.metres, how.metres); r.failed()) { page.setNotice ("Not re-barred. " + r.getErrorMessage(), true); return; }
+        if (const auto r = musical::parseBarRange (window->getTextEditorContents ("bars"), how.fromBar, how.toBar); r.failed()) { page.setNotice ("Not re-barred. " + r.getErrorMessage(), true); return; }
+        if (how.tempo != musical::Rebar::Tempo::asItSounds)
+        {
+            // A tempo without a note value is counted in the beat of the first new time signature.
+            if (const auto r = maket::bars::parseTempo (kept.tempo, how.metres.front().beat(), how.figure, how.perMinute); r.failed()) { page.setNotice ("Not re-barred. " + r.getErrorMessage(), true); return; }
+        }
+        auto facts = std::make_shared<musical::RebarFacts>();
+        auto trouble = std::make_shared<juce::String>();
+        const bool done = page.change ("Re-bar", [how, facts, trouble] (maket::Roll& roll, maket::RollSelection& chosen)
+        {
+            const auto r = musical::rebar (roll, how, *facts);
+            if (r.failed()) { *trouble = r.getErrorMessage(); return false; }
+            chosen.markers.clear();         // (the markers are other ones now)
+            return true;
+        });
+        if (! done) { page.setNotice ("Not re-barred. " + (trouble->isNotEmpty() ? *trouble : juce::String ("Nothing changed.")), true); return; }
+        page.setNotice (facts->remark());
+    }), true);
+}
+
 // --- Stage 4c.2: the View settings -----------------------------------------------------
 
 void EditionPage::applyViewSettings()
@@ -2651,6 +2840,7 @@ void EditionPage::applyViewSettings()
     view.setGrid (settings.isOn ("gridFixed"), settings.getDouble ("gridPeriod"), settings.getInt ("gridParts"));
     view.setShown (settings.isOn ("showStems"), settings.isOn ("showDurationLines"), settings.isOn ("showGroups"));
     view.setBars (settings.isOn ("showBars"), settings.isOn ("showBeats"), settings.isOn ("showBarTempi"));      // stage 11a
+    view.setBeatGrid (musicalTime, settings.get ("beatUnits"));                                                   // stage 11e
     view.setSlotText (settings.isOn ("showSlotText"), settings.getInt ("slotTextSize"));
     // Stage 4e.4: the curves behind the notes.
     std::vector<int> curveSlots;
@@ -2678,7 +2868,7 @@ void EditionPage::setSetting (const char* key, const juce::String& value)
 
 void EditionPage::showViewSettings()
 {
-    enum { pitch = 1, onsets, tails, fixedGrid, linearSnap, linearJump, linearSound, stems, lines, groups, slotText, curvesOn, dynamicsOn, lyricsOn, annotationsOn, barsOn, beatsOn, barTempiOn, periodFirst = 100, slotSizeFirst = 400, partsFirst = 200, stepFirst = 300, curveSlotFirst = 500, curveStrengthFirst = 600 };
+    enum { pitch = 1, onsets, tails, fixedGrid, linearSnap, linearJump, linearSound, stems, lines, groups, slotText, curvesOn, dynamicsOn, lyricsOn, annotationsOn, barsOn, beatsOn, barTempiOn, musicalOn, periodFirst = 100, beatUnitsFirst = 700, slotSizeFirst = 400, partsFirst = 200, stepFirst = 300, curveSlotFirst = 500, curveStrengthFirst = 600 };
     static const int periods[] = { 250, 500, 1000, 2000, 5000, 10000 };
     static const int parts[] = { 1, 2, 3, 4, 5, 8, 10, 16 };
     static const int steps[] = { 10, 25, 50, 100, 125, 200, 250, 500, 1000 };
@@ -2709,6 +2899,24 @@ void EditionPage::showViewSettings()
     menu.addItem (fixedGrid + 1000, "A fixed size: " + juce::String (settings.getInt ("gridPeriod")) + " ms in " + juce::String (settings.getInt ("gridParts")) + " parts", true, settings.isOn ("gridFixed"));
     menu.addSubMenu ("Period", numbers (periods, std::size (periods), periodFirst, "gridPeriod", " ms"));
     menu.addSubMenu ("Parts of a period", numbers (parts, std::size (parts), partsFirst, "gridParts", ""));
+    // Stage 11e: musical time, and the note values its beat grid shows.
+    static const char* const beatUnitChoices[] = { "1/8", "1/8 1/12", "1/16", "1/16 1/12", "1/16 1/12 1/20", "1/16 1/24", "1/32", "1/32 1/24" };
+    menu.addSectionHeader ("Musical time");
+    menu.addItem (musicalOn, "This roll is in musical time: the beat grid of its bars", true, musicalTime);
+    {
+        juce::PopupMenu sub;
+        const auto now = settings.get ("beatUnits");
+        bool listed = false;
+        for (size_t i = 0; i < std::size (beatUnitChoices); ++i)
+        {
+            sub.addItem (beatUnitsFirst + (int) i, beatUnitChoices[i], true, now == beatUnitChoices[i]);
+            listed = listed || now == beatUnitChoices[i];
+        }
+        if (! listed) sub.addItem (beatUnitsFirst + 99, now + "  (typed in the preferences, or taken from Quantize)", true, true);
+        sub.addSeparator();
+        sub.addItem (beatUnitsFirst + 98, "Any other list: Utilities > Preferences > Editing a roll", false, false);
+        menu.addSubMenu ("Note values of the beat grid", sub);
+    }
     menu.addSectionHeader ("Entry note by note");
     menu.addSubMenu ("Time step", numbers (steps, std::size (steps), stepFirst, "linearStep", " ms"));
     toggle (menu, linearSnap, "linearSnap", "By the time grid, when that has a fixed size");
@@ -2821,6 +3029,7 @@ void EditionPage::showViewSettings()
             case barsOn:            flip ("showBars"); return;
             case beatsOn:           flip ("showBeats"); return;
             case barTempiOn:        flip ("showBarTempi"); return;
+            case musicalOn:         page.setMusicalTime (! page.inMusicalTime()); return;
             case slotText:          flip ("showSlotText"); return;
             case curvesOn:          flip ("showCurves"); return;
             case dynamicsOn:        flip ("showDynamics"); return;
@@ -2829,6 +3038,7 @@ void EditionPage::showViewSettings()
 
             default: break;
         }
+        if (chosen >= beatUnitsFirst && chosen < beatUnitsFirst + (int) std::size (beatUnitChoices)) { page.setSetting ("beatUnits", beatUnitChoices[chosen - beatUnitsFirst]); return; }
         if (pick (periods, std::size (periods), periodFirst, "gridPeriod") || pick (parts, std::size (parts), partsFirst, "gridParts")) { page.setSetting ("gridFixed", "on"); return; }
         pick (steps, std::size (steps), stepFirst, "linearStep");
     });
@@ -2870,7 +3080,8 @@ void EditionPage::enterLinear (int voice, double ms, int step)
     linear.voice = voice;
     linear.ms = juce::jmax (0.0, ms);
     linear.step = step;
-    if (view.gridIsFixed() && settings.isOn ("linearSnap")) linear.ms = maket::edit::snapMs (linear.ms, view.gridStepMs());
+    if (onBeatGrid())                                            linear.ms = view.timeGrid().snap (linear.ms);       // stage 11e
+    else if (view.gridIsFixed() && settings.isOn ("linearSnap")) linear.ms = maket::edit::snapMs (linear.ms, view.gridStepMs());
     else linear.ms = std::round (linear.ms);
     // A click near a chord means that chord.
     const int near = maket::edit::chordAtOnset (*document, voice, linear.ms, 3.0 / juce::jmax (0.001, view.horizontalZoom() * 0.1));
@@ -2908,6 +3119,14 @@ double EditionPage::linearStepMs (bool faster) const
 double EditionPage::linearDurationFor (int digit) const
 {
     const int count = digit == 0 ? 10 : digit;
+    if (onBeatGrid())
+    {
+        // Stage 11e: a digit gives that many steps of the beat grid, from the cursor on.
+        const auto lines = view.timeGrid();
+        double end = linear.ms;
+        for (int i = 0; i < count; ++i) end = lines.next (end, 1);
+        return juce::jmax (1.0, end - linear.ms);
+    }
     return count * (view.gridIsFixed() && settings.isOn ("linearSnap") ? view.gridStepMs() : settings.getDouble ("linearStep"));
 }
 
@@ -2979,6 +3198,11 @@ bool EditionPage::linearKey (const juce::KeyPress& key)
             }
         }
         else if (alt)   linear.ms = std::round (linear.ms + sign * (shift ? 10.0 : 1.0));
+        else if (onBeatGrid())
+        {
+            // Stage 11e: from line to line of the beat grid; with shift from beat to beat.
+            linear.ms = (shift ? view.beatsGrid() : view.timeGrid()).next (linear.ms, sign > 0 ? 1 : -1);
+        }
         else            linear.ms += sign * linearStepMs (shift);
         cursorMoved();
         return true;
@@ -4472,6 +4696,25 @@ void EditionPage::refreshInspector()
             return juce::String();
         } };
     };
+    // Stage 11e: where the chord begins as a place in its bar, when the roll has bars; it can be typed.
+    const auto placeField = [this] (int v, int c, double onset)
+    {
+        return Field { "In its bar", maket::musical::placeText (view.barLayout(), onset), [this, v, c, onset] (const juce::String& typed)
+        {
+            double ms = 0.0;
+            if (const auto read = maket::musical::parsePlace (view.barLayout(), typed, ms); read.failed()) return read.getErrorMessage();
+            if (onBeatGrid())
+            {
+                // In musical time the chord keeps its note values on the way.
+                const auto map = view.clock();
+                const double wholes = map.wholesAt (ms) - map.wholesAt (onset);
+                change ("Onset", [map, wholes] (maket::Roll& r, maket::RollSelection& s) { return maket::edit::retime (r, s, [&map, wholes] (double t) { return map.msAt (map.wholesAt (t) + wholes); }); });
+            }
+            else
+                change ("Onset", [v, c, ms] (maket::Roll& r, maket::RollSelection& s) { return maket::edit::setOnset (r, s, v, c, ms); });
+            return juce::String();
+        } };
+    };
     const auto pitchField = [this] (const maket::NoteRef& ref, const maket::Note& n)
     {
         return Field { "Pitch (cents, or a name as C#5)", maket::edit::pitchText (n), [this, ref] (const juce::String& typed)
@@ -4586,14 +4829,28 @@ void EditionPage::refreshInspector()
             // Stage 11a: the bar that begins at this marker, and its tempo, which can be typed.
             const auto barLayout = maket::bars::layout (roll);
             if (const auto* bar = barLayout.ofMarker (index); bar != nullptr && bar->kind == maket::bars::Bar::Kind::drawn)
-                fields.push_back ({ "Tempo of its bar", bar->tempoText(), [set] (const juce::String& typed)
+                fields.push_back ({ "Tempo of its bar", bar->tempoText(), [this, set] (const juce::String& typed)
                 {
-                    return set ("Tempo of a Bar", [&typed] (maket::Roll& r, int& at) { return maket::bars::setTempo (r, at, typed); });
+                    if (! onBeatGrid())
+                        return set ("Tempo of a Bar", [&typed] (maket::Roll& r, int& at) { return maket::bars::setTempo (r, at, typed); });
+                    // Stage 11e: in musical time the bar's notes go with its tempo, and all that follows moves along.
+                    maket::musical::Moved moved;
+                    const auto wrong = set ("Tempo of a Bar", [&typed, &moved] (maket::Roll& r, int& at) { return maket::musical::setTempo (r, at, typed, moved); });
+                    if (wrong.isEmpty())
+                    {
+                        juce::String said = "The bar has its new tempo and its notes went along";
+                        if (std::abs (moved.afterMs) >= 0.5) said << "; what follows is " << juce::String (juce::roundToInt (std::abs (moved.afterMs))) << " ms " << (moved.afterMs > 0.0 ? "later" : "earlier");
+                        said << ".";
+                        if (moved.lockedChords > 0) said << " " << juce::String (moved.lockedChords) << (moved.lockedChords == 1 ? " locked chord" : " locked chords") << " stayed.";
+                        setNotice (said);
+                    }
+                    return wrong;
                 } });
             note = juce::String::fromUTF8 ("Drag it to move it; \xe2\x8c\xab deletes it. The role is chosen from a list. "
                                            "A time signature is typed as 3 4, a tempo as 60 (a quarter note) or 1/8 72.");
             if (const auto words = maket::bars::describe (barLayout, index); words.isNotEmpty())
-                note = words + juce::String::fromUTF8 (". A tempo typed for the bar (72, or 1/8 144) moves the next bar line alone: what follows it stays.\n") + note;
+                note = words + (onBeatGrid() ? juce::String::fromUTF8 (". Musical time: a tempo typed for the bar (72, or 1/8 144) takes its notes along, and all that follows moves with it.\n")
+                                             : juce::String::fromUTF8 (". A tempo typed for the bar (72, or 1/8 144) moves the next bar line alone: what follows it stays.\n")) + note;
         }
         else
         {
@@ -4744,6 +5001,7 @@ void EditionPage::refreshInspector()
             kind = wholeChord ? "Chord of one note" : "Note of a chord of " + juce::String ((int) chord.notes.size());
             name = maket::notation::shortName (maket::notation::spellAs (n.pitchName, n.cents, view.toneDivision()));
             if (wholeChord) fields.push_back (onsetField (first.voice, first.chord, chord.onset));
+            if (wholeChord && ! view.barLayout().isEmpty() && view.barLayout().at (chord.onset) != nullptr) fields.push_back (placeField (first.voice, first.chord, chord.onset));
             else            fields.push_back ({ "Onset of its chord (ms)", numberText (chord.onset), nullptr });
             fields.push_back (pitchField (first, n));
             fields.push_back (durationField (numberText (n.duration)));
@@ -4802,6 +5060,7 @@ void EditionPage::refreshInspector()
             for (const auto* each : byPitch) names.add (maket::notation::shortName (maket::notation::spellAs (each->pitchName, each->cents, view.toneDivision())));
             name = names.joinIntoString (", ");
             if (wholeChord) fields.push_back (onsetField (first.voice, first.chord, chord.onset));
+            if (wholeChord && ! view.barLayout().isEmpty() && view.barLayout().at (chord.onset) != nullptr) fields.push_back (placeField (first.voice, first.chord, chord.onset));
             else            fields.push_back ({ "Onset of the chord (ms)", numberText (chord.onset), nullptr });
             fields.push_back (durationField (shared ([] (const maket::Note& each) { return numberText (each.duration); })));
             fields.push_back (velocityField (shared ([] (const maket::Note& each) { return juce::String (each.velocity); })));
@@ -4993,7 +5252,17 @@ void EditionPage::quantize()
             maket::Roll quantized;
             juce::StringArray remarks;
             if (const auto r = q::asRoll (*page.document, *result, quantized, remarks); r.failed()) { page.setNotice ("Not quantized. " + r.getErrorMessage(), true); return; }
-            const auto trouble = page.makeSnippetOf (quantized, page.title + " (quantized)", said + " This is the new snippet, with the notes on the grid; \"" + page.title + "\" is as it was.");
+            // Stage 11e: the new snippet is in musical time and remembers this one, its linear original. The beat grid
+            // takes the units that were quantized with when they are a plain list.
+            juce::String grid;
+            if (page.makeQuantizedSnippetOf != nullptr)
+            {
+                std::vector<q::Rational> plain;
+                if (maket::musical::parseUnits (chosenSettings.unitsText(), plain).wasOk() && page.settings.set ("beatUnits", maket::musical::unitsText (plain)).wasOk()) page.settings.save();
+                grid = " It is in musical time, on a beat grid of " + page.settings.get ("beatUnits") + "; Open the Linear Original in the Edition menu brings this one back.";
+            }
+            const auto& make = page.makeQuantizedSnippetOf != nullptr ? page.makeQuantizedSnippetOf : page.makeSnippetOf;
+            const auto trouble = make (quantized, page.title + " (quantized)", said + " This is the new snippet, with the notes on the grid; \"" + page.title + "\" is as it was." + grid);
             if (trouble.isNotEmpty()) page.setNotice (trouble, true);
             else                      page.setNotice (said + " The result is in a new snippet; this one is as it was.");
             return;

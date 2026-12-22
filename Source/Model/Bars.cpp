@@ -397,6 +397,27 @@ juce::String describe (const Layout& bars, int marker)
            + ", " + trimmedNumber (bar->length(), 0) + " ms" + (bar->kind == Bar::Kind::open ? " (the last bar line: its length comes from the tempo before it)" : "");
 }
 
+juce::Result parseTempo (const juce::String& typed, const Figure& own, Figure& figure, double& perMinute)
+{
+    // "60" in the bar's own beat, or "1/8 72" (also "1/8 = 72").
+    juce::StringArray words;
+    words.addTokens (typed.replaceCharacter ('=', ' ').replaceCharacter (',', '.').trim(), " \t", "");
+    words.removeEmptyStrings();
+    figure = own;
+    if (words.size() == 2)
+    {
+        const auto upper = words[0].upToFirstOccurrenceOf ("/", false, false), lower = words[0].fromFirstOccurrenceOf ("/", false, false);
+        if (! words[0].containsChar ('/') || ! upper.containsOnly ("0123456789") || ! lower.containsOnly ("0123456789") || upper.getIntValue() < 1 || lower.getIntValue() < 1)
+            return juce::Result::fail ("The note value of a tempo is a part of a whole note, such as 1/4 or 3/8.");
+        figure = reduced (upper.getIntValue(), lower.getIntValue());
+        words.remove (0);
+    }
+    if (words.size() != 1 || ! words[0].containsOnly ("0123456789.") || words[0].retainCharacters (".").length() > 1 || words[0].getDoubleValue() <= 0.0)
+        return juce::Result::fail ("A tempo is the beats a minute, such as 60, with a note value before it when it is not the bar's own beat: 1/8 72.");
+    perMinute = words[0].getDoubleValue();
+    return juce::Result::ok();
+}
+
 juce::Result setTempo (Roll& roll, int marker, const juce::String& typed, int* moved)
 {
     const auto bars = layout (roll);
@@ -408,22 +429,9 @@ juce::Result setTempo (Roll& roll, int marker, const juce::String& typed, int* m
     if (bar->kind != Bar::Kind::drawn || next == nullptr)
         return juce::Result::fail ("No bar line follows this one, so there is nothing to move: add the next bar line first.");
 
-    // "60" in the bar's own beat, or "1/8 72" (also "1/8 = 72").
-    juce::StringArray words;
-    words.addTokens (typed.replaceCharacter ('=', ' ').replaceCharacter (',', '.').trim(), " \t", "");
-    words.removeEmptyStrings();
     Figure figure = bar->figure;
-    if (words.size() == 2)
-    {
-        const auto upper = words[0].upToFirstOccurrenceOf ("/", false, false), lower = words[0].fromFirstOccurrenceOf ("/", false, false);
-        if (! words[0].containsChar ('/') || ! upper.containsOnly ("0123456789") || ! lower.containsOnly ("0123456789") || upper.getIntValue() < 1 || lower.getIntValue() < 1)
-            return juce::Result::fail ("The note value of a tempo is a part of a whole note, such as 1/4 or 3/8.");
-        figure = reduced (upper.getIntValue(), lower.getIntValue());
-        words.remove (0);
-    }
-    if (words.size() != 1 || ! words[0].containsOnly ("0123456789.") || words[0].retainCharacters (".").length() > 1 || words[0].getDoubleValue() <= 0.0)
-        return juce::Result::fail ("A tempo is the beats a minute, such as 60, with a note value before it when it is not the bar's own beat: 1/8 72.");
-    const double perMinute = words[0].getDoubleValue();
+    double perMinute = 0.0;
+    if (const auto r = parseTempo (typed, bar->figure, figure, perMinute); r.failed()) return r;
 
     const double begins = roll.markers[(size_t) marker].position;
     const double length = 60000.0 * (bar->metre.whole() / figure.whole()) / perMinute;

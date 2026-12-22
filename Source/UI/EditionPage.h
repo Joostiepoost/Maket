@@ -135,6 +135,31 @@ public:
     void exportSpear();         // stage 10c: the roll in front as SPEAR partials (text), a partial for each note
     void quantize();            // stage 11b: the notes fitted into the bars; a new snippet or a bach.score file
     void quantizeSettings();    // stage 11c: all of bach.quantize's settings, and sets of them under a name
+    // --- Stage 11e: musical time and re-barring ---
+    /** A roll in musical time: the lines of its paper are the note values of the beat grid inside its bars (the
+        setting `beatUnits`), its notes begin and end on those lines when they are added, dragged, pasted or moved
+        with the arrows (control held leaves them between the lines), a move takes the notes along the beats, so
+        that they keep their note values where the tempo differs, and a tempo typed for a bar takes the bar's notes
+        and all that follows along. Linear time (the roll as it always was) is the other choice. */
+    bool inMusicalTime() const          { return musicalTime; }
+    /** `tell`: said in the roll's bar, and the library is told to keep it with the snippet. */
+    void setMusicalTime (bool on, bool tell = true);
+    bool hasBars() const                { return ! view.barLayout().isEmpty(); }
+    /** The Re-bar window: the same music under other time signatures, and another tempo if wanted. */
+    void rebar();
+    /** The selected notes (all of them when none is selected) begin and end on the nearest lines of the beat grid,
+        whether the roll is in musical time or not. */
+    void snapToBeatGrid();
+    /** The library keeps the choice with the snippet. Not set for a roll outside a project. */
+    std::function<void (bool)> onMusicalTimeChanged;
+    /** The name of the snippet this one was quantized from (its linear original); empty when it has none or that
+        one is gone. `openLinearOriginal` opens it. */
+    std::function<juce::String()> linearOriginalName;
+    std::function<void()> openLinearOriginal;
+    /** As `makeSnippetOf`, for what Quantize makes: the new snippet is in musical time and remembers this one as
+        its linear original. */
+    std::function<juce::String (const maket::Roll&, const juce::String& name, const juce::String& notice)> makeQuantizedSnippetOf;
+
     /** Stage 11d: the engraved preview of the quantized roll, in a strip under the roll: shown or hidden. */
     void showPreview (bool shown);
     bool previewShown() const   { return preview.isVisible(); }
@@ -384,6 +409,11 @@ private:
     double linearDurationFor (int digit) const;
     void soundChordAt (int voice, double ms);
     void setSetting (const char* key, const juce::String& value);
+    // Stage 11e
+    bool musicalTime = false;
+    bool onBeatGrid() const             { return musicalTime && view.beatGridIsOn(); }      // in musical time, and the roll has bars
+    bool snapsOnsets() const            { return onBeatGrid() || settings.isOn ("snapOnsets"); }
+    bool snapsTails() const             { return onBeatGrid() || settings.isOn ("snapTails"); }
     juce::TextButton viewSettingsButton;
     std::shared_ptr<const maket::Roll> dragBase;
     maket::RollSelection dragSelection;

@@ -228,6 +228,8 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
         s.name = cleanName (info->getProperty ("name").toString());
         s.added = info->getProperty ("added").toString();
         s.edited = (bool) info->getProperty ("edited");
+        s.musical = (bool) info->getProperty ("musicalTime");                   // stage 11e
+        s.quantizedFrom = info->getProperty ("quantizedFrom").toString();
         if (info->hasProperty ("import")) s.importPlan = info->getProperty ("import");      // stage 4e.9
         if (auto* listed = info->getProperty ("engines").getArray())
             for (const auto& e : *listed) s.engines.add (e.toString());
@@ -1071,6 +1073,8 @@ juce::Result Project::writeInfo (const SnippetInfo& s) const
     object->setProperty ("name", s.name);
     object->setProperty ("added", s.added);
     if (s.edited) object->setProperty ("edited", true);
+    if (s.musical) object->setProperty ("musicalTime", true);                   // stage 11e
+    if (s.quantizedFrom.isNotEmpty()) object->setProperty ("quantizedFrom", s.quantizedFrom);
     if (! s.importPlan.isVoid()) object->setProperty ("import", s.importPlan);
     if (! s.engines.isEmpty())
     {
@@ -1632,6 +1636,25 @@ juce::Result Project::loadRoll (const juce::String& id, Roll& roll, juce::String
         for (size_t v = 0; v < roll.voices.size(); ++v)
             roll.voices[v].omGrid = s->omGrids[(int) v].trim();
     return read;
+}
+
+juce::Result Project::setMusicalTime (const juce::String& id, bool on)
+{
+    auto* s = findMutable (id);
+    if (s == nullptr) return juce::Result::fail ("That snippet is not in the library.");
+    if (s->isAudio()) return juce::Result::fail ("Only a snippet of notes has a musical time.");
+    if (s->musical == on) return juce::Result::ok();
+    s->musical = on;
+    return writeInfo (*s);
+}
+
+juce::Result Project::setQuantizedFrom (const juce::String& id, const juce::String& fromId)
+{
+    auto* s = findMutable (id);
+    if (s == nullptr) return juce::Result::fail ("That snippet is not in the library.");
+    if (s->quantizedFrom == fromId) return juce::Result::ok();
+    s->quantizedFrom = fromId;
+    return writeInfo (*s);
 }
 
 juce::Result Project::saveRoll (const juce::String& id, const Roll& roll)

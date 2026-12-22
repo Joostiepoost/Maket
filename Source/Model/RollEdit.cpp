@@ -1399,7 +1399,61 @@ double snapMs (double ms, double step)
 
 bool snapOnsets (Roll& roll, RollSelection& selection, double step)
 {
-    if (step <= 0.0) return false;
+    TimeGrid grid;
+    grid.step = step;
+    return snapOnsets (roll, selection, grid);
+}
+
+bool snapTails (Roll& roll, const RollSelection& selection, double step)
+{
+    TimeGrid grid;
+    grid.step = step;
+    return snapTails (roll, selection, grid);
+}
+
+// --- Stage 11e: a grid that need not be even --------------------------------------------
+
+double TimeGrid::snap (double ms) const
+{
+    if (lines.empty()) return snapMs (ms, step);
+    if (ms < lines.front() || ms > lines.back()) return juce::jmax (0.0, ms);
+    const auto above = std::lower_bound (lines.begin(), lines.end(), ms);
+    if (above == lines.begin()) return juce::jmax (0.0, *above);
+    const double low = *(above - 1), high = *above;
+    return juce::jmax (0.0, ms - low <= high - ms ? low : high);
+}
+
+double TimeGrid::next (double ms, int direction) const
+{
+    const double same = 1.0e-6;
+    if (lines.empty())
+    {
+        if (step <= 0.0) return ms;
+        const double on = std::round (ms / step) * step;
+        const double from = std::abs (on - ms) < same ? on : (direction > 0 ? std::floor (ms / step) * step : std::ceil (ms / step) * step);
+        return juce::jmax (0.0, from + (direction > 0 ? step : -step));
+    }
+    if (direction > 0)
+    {
+        const auto above = std::upper_bound (lines.begin(), lines.end(), ms + same);
+        return above == lines.end() ? ms : *above;
+    }
+    const auto notBelow = std::lower_bound (lines.begin(), lines.end(), ms - same);
+    return notBelow == lines.begin() ? ms : juce::jmax (0.0, *(notBelow - 1));
+}
+
+double TimeGrid::stepAt (double ms) const
+{
+    if (lines.size() < 2) return lines.empty() ? juce::jmax (0.0, step) : 0.0;
+    auto above = std::upper_bound (lines.begin(), lines.end(), ms);
+    if (above == lines.begin()) ++above;
+    if (above == lines.end()) --above;
+    return *above - *(above - 1);
+}
+
+bool snapOnsets (Roll& roll, RollSelection& selection, const TimeGrid& grid)
+{
+    if (! grid.isOn()) return false;
     tag (roll, selection);
     bool any = false;
     for (auto& voice : roll.voices)
@@ -1412,7 +1466,7 @@ bool snapOnsets (Roll& roll, RollSelection& selection, double step)
             for (const auto& note : chord.notes)
                 if ((note.flags & flagTagged) != 0) { chosen = true; free = free || (note.flags & flagLocked) == 0; }
             if (! chosen || ! free) continue;
-            const double wanted = snapMs (chord.onset, step);
+            const double wanted = grid.snap (chord.onset);
             if (juce::exactlyEqual (wanted, chord.onset)) continue;
             chord.onset = wanted;
             any = true;
@@ -1423,15 +1477,75 @@ bool snapOnsets (Roll& roll, RollSelection& selection, double step)
     return any;
 }
 
-bool snapTails (Roll& roll, const RollSelection& selection, double step)
+bool snapTails (Roll& roll, const RollSelection& selection, const TimeGrid& grid)
 {
-    if (step <= 0.0) return false;
-    return forEachFree (roll, selection, [step] (Chord& chord, Note& note)
+    if (! grid.isOn()) return false;
+    return forEachFree (roll, selection, [&grid] (Chord& chord, Note& note)
     {
-        double end = snapMs (chord.onset + note.duration, step);
-        if (end <= chord.onset) end += step;                    // the line the note starts on is no end for it
+        double end = grid.snap (chord.onset + note.duration);
+        if (end <= chord.onset + 1.0e-6) end = grid.next (chord.onset, 1);      // the line the note starts on is no end for it
+        if (end <= chord.onset + 1.0e-6) return false;
         const double wanted = juce::jmax (1.0, end - chord.onset);
         if (std::abs (wanted - note.duration) < 1.0e-9) return false;
+        note.duration = wanted;
+        return true;
+    });
+}
+
+double firstOnset (const Roll& roll, const RollSelection& selection)
+{
+    double first = -1.0;
+    for (const auto& ref : selection.notes)
+    {
+        if (ref.voice < 0 || ref.voice >= (int) roll.voices.size()) continue;
+        const auto& voice = roll.voices[(size_t) ref.voice];
+        if (ref.chord < 0 || ref.chord >= (int) voice.chords.size()) continue;
+        const auto& chord = voice.chords[(size_t) ref.chord];
+        if (((voice.flags | chord.flags) & flagLocked) != 0) continue;
+        if (first < 0.0 || chord.onset < first) first = chord.onset;
+    }
+    return first;
+}
+
+bool retime (Roll& roll, RollSelection& selection, const std::function<double (double)>& to)
+{
+    if (to == nullptr) return false;
+    tag (roll, selection);
+    bool any = false;
+    for (auto& voice : roll.voices)
+    {
+        if ((voice.flags & flagLocked) != 0) continue;
+        for (auto& chord : voice.chords)
+        {
+            if ((chord.flags & flagLocked) != 0) continue;
+            bool chosen = false, free = false;
+            for (const auto& note : chord.notes)
+                if ((note.flags & flagTagged) != 0) { chosen = true; free = free || (note.flags & flagLocked) == 0; }
+            if (! chosen || ! free) continue;
+            const double onset = juce::jmax (0.0, to (chord.onset));
+            for (auto& note : chord.notes)
+            {
+                const double wanted = juce::jmax (1.0, to (chord.onset + note.duration) - onset);
+                if (std::abs (wanted - note.duration) > 1.0e-9) { note.duration = wanted; any = true; }
+            }
+            if (std::abs (onset - chord.onset) > 1.0e-9) { chord.onset = onset; any = true; }
+        }
+    }
+    tidy (roll);
+    untag (roll, selection);
+    return any;
+}
+
+bool retimeEnds (Roll& roll, const RollSelection& selection, const std::function<double (double)>& to, bool trim)
+{
+    if (to == nullptr) return false;
+    return forEachFree (roll, selection, [&to, trim] (Chord& chord, Note& note)
+    {
+        const double end = to (chord.onset + note.duration);
+        if (end <= chord.onset + 1.0e-6) return false;
+        const double wanted = juce::jmax (1.0, end - chord.onset);
+        if (std::abs (wanted - note.duration) < 1.0e-9) return false;
+        if (trim) keepGlideTimes (note, 0.0, wanted);
         note.duration = wanted;
         return true;
     });

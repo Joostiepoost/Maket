@@ -84,6 +84,8 @@ public:
         cmdExportShelf = 0x314b,                                         // stage 10d
         cmdQuantize = 0x314c,                                            // stage 11b
         cmdEngravedPreview = 0x314d,                                     // stage 11d
+        cmdMusicalTime = 0x314e, cmdRebar = 0x314f,                      // stage 11e
+        cmdSnapToBeats = 0x3142, cmdLinearOriginal = 0x3143,
         cmdEdition = 0x3150,            // stage 9a: + the command's place in maket::edition::commands()
         cmdNoteKey = 0x3090                 // stage 4c.1: one command for every EditionPage::NoteKey, in their order (28 of them)
     };

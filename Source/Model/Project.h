@@ -43,6 +43,8 @@ struct SnippetInfo
     juce::var importPlan;           // stage 4e.9: the choices it came in with (transfer::ImportPlan), applied again by "update from file" (stored)
     juce::StringArray instruments;  // stage 7b: the instrument of each voice where it is not the one of the voice's own name (stored)
     juce::StringArray omGrids;      // stage 10b: OpenMusic's scale of each voice that came from an instance (Voice::omGrid), in the order of the voices (stored)
+    bool musical = false;           // stage 11e: it is in musical time: its notes stand on the beat grid of its bars and go with a bar's tempo (stored)
+    juce::String quantizedFrom;     // stage 11e: the id of the snippet it was quantized from, its linear original (stored); may be gone from the library
     juce::StringArray engines;      // stage 4e.1: the engine of each voice, by its id, in the order of the voices (stored);
                                     // empty, or of another length than the voices: not chosen yet, Maket's guess counts
 
@@ -307,6 +309,10 @@ public:
 
     juce::Result loadRoll (const juce::String& id, Roll& roll, juce::StringArray& remarks) const;
     juce::Result saveRoll (const juce::String& id, const Roll& roll);
+    /** Stage 11e: whether that snippet is in musical time (SnippetInfo::musical). */
+    juce::Result setMusicalTime (const juce::String& id, bool on);
+    /** Stage 11e: that snippet was quantized from the snippet `fromId`, its linear original. */
+    juce::Result setQuantizedFrom (const juce::String& id, const juce::String& fromId);
 
     /** Stage 3d: the project's build surface (one for now), kept in Surfaces/main.json. A project without one gets an empty one. */
     juce::Result loadSurface (Surface& surface) const;

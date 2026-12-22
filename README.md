@@ -117,6 +117,7 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 11b | The quantizer, first part. Edition > Quantize (⇧⌘U) fits the notes of a roll into the bars its markers draw, by the method of bach.quantize: each beat a box, one smallest unit for each box from a list (plain or "dynamic"), a greedy or an exhaustive search, a tempo for each bar. The result is a new snippet with the notes on the grid, or a bach.score file. Laid beside bach's own scores of Joost's examples | tested by Joost on 20 Dec |
 | 11c | The quantizer, second part: the rest of bach.quantize's settings. The search is bach's own (greedy, exhaustive, exhaustive greedy first; the order of the search; its width), small notes (delete, merge, grace notes; the merging policy; the thresholds), grace notes (try to avoid them; when they are dropped), voices kept together, tempi (none, from tempo markers, for each bar, for each beat; compensation; decimals). All of it in a second window of Edition > Quantize (now ⌥⌘U), and sets of settings kept under a name | tested by Joost on 21 Dec |
 | 11d | MusicXML out and in, and the engraved preview. A quantized roll is written as MusicXML for MuseScore, Dorico and Sibelius (two more results of Edition > Quantize): note values, dots, ties, tuplets and beams worked out per beat, the accidentals by eighths of a tone with the alteration as a real number, tempi, dynamics and hairpins, lyrics, the annotation, the names of slot 1 if wanted, glides as glissando lines. A MusicXML file (`.musicxml`, `.mxl`, `.xml`) from MuseScore, Dorico or bach comes in as a roll, as a bach.score does. Edition > Engraved Preview (⌥⌘P) shows the quantized roll as engraved music in a strip under the roll, drawn by Verovio 6.4.1, which is now built into Maket | tested by Joost on 21 Dec |
+| 11e | Musical time and re-barring. A roll can be put in musical time (Edition > Musical Time): its paper shows note values inside the beats of its bars, its notes begin and end on them, moves and the arrows go along the beats so that every note keeps its note value where the tempo differs, and a tempo typed for a bar takes its notes along. Quantize into a new snippet gives a snippet in musical time that remembers its linear original. Edition > Re-bar draws the bars anew under other time signatures: as it sounds, or under a new tempo with the notes moving or staying; it also lays the first bars over a roll that has none. Edition > Snap to the Beat Grid, and a chord's place in its bar in the inspector | built, to be tested by Joost |
 | 11 | Quantize, musical time and MusicXML export, in six stages (11a to 11f): the bars, the quantizer, the engraved preview, MusicXML export and import with the engraved preview, quantizing inside a snippet and re-barring, the closing test (bach.score items turned into rolls came first, as 11a.1) | under way |
 | 12 | BPF snippets: curve editor, curves on the surface, baking into slots | dropped on 21 Dec by Joost's word; after step 11 comes step 13 |
 | 13 | Build surface, second part, in six stages (13a to 13f): the proportion strip as in Projet, the surface made comfortable, stretch for a block of notes, containers, nesting and linking, the closing test. No warp, transposition or voice map, by Joost's word of 21 Dec | |
@@ -3755,6 +3756,77 @@ bach writes a level of grace chords as `[ [ leveltype 32 ] g [ 1/8 … ] ]`, the
 7. Open one of bach's own files, `4s - independent voices.musicxml`, beside `4s - independent voices.txt`.
 
 Tried here: all checks with both compilers without warnings, every source compiled with libc++ as well, the memory checker, the strip, the Preview button, the result list and the opening of a MusicXML file on a virtual screen. Not tried here: the build of Verovio on a Mac, and the files in Dorico, MuseScore and Sibelius.
+
+
+## Using stage 11e: musical time and re-barring
+
+A roll is in linear time: every note has its place in milliseconds. The bars its markers draw give every moment a second address: a bar, a beat and a part of that beat. This stage lets a roll be worked on by that second address, and lets the bars themselves be drawn anew.
+
+### Musical time
+
+**Edition > Musical Time** puts the roll in front in musical time, or back in linear time (also in **View settings**, under *Musical time*). It needs bars. A project keeps the choice with the snippet; a roll opened by itself has it for as long as it is open.
+
+In musical time:
+
+- **The paper shows the beat grid** in place of the even time grid: the note values of **View settings > Note values of the beat grid** inside every beat of every bar. `1/16 1/12`, the start value, draws each beat in four and in three at once. A value that does not go into a beat a whole number of times cuts it into the nearest number of equal parts, as the quantizer does. The lines of the beats are a little darker. Lines that would stand closer than four pixels are not drawn, but they are there.
+- **Notes begin and end on those lines** when they are added, dragged or pasted, whatever the two Snap switches say. The control key held leaves a note between the lines, as in linear time.
+- **A move goes along the beats.** The first of the dragged notes lands on the line nearest to the mouse; the others keep their distance from it in the music. So every note keeps its note value where the tempo differs: an eighth dragged from a bar at 120 into a bar at 80 lasts 375 ms there instead of 250.
+- **The arrows go from line to line** (left and right), and from beat to beat with the key that goes faster. The arrows for the length take each end to its own next line.
+- **Entry note by note** steps along the lines, and a digit gives a note of that many steps.
+- **A tempo typed for a bar takes its notes along.** Select a bar line and type in *Tempo of its bar* (72, or 1/8 144): the bar gets longer or shorter, what is in it keeps its place in the bar, and everything after it, notes and markers, moves along. A tempo marker at that bar line says the new tempo. In linear time this field moves the next bar line alone, as before.
+
+Two things work in both times, as soon as a roll has bars:
+
+- The inspector of a chord has a field **In its bar**: `bar 3, beat 2 + 1/16`. It can be typed, as `3 2 1/16`, as `3 2` or as `3`.
+- **Edition > Snap to the Beat Grid** takes the selected notes (all of them when none is selected) to the nearest lines, beginnings and ends.
+
+**Quantize into a new snippet** now gives a snippet in musical time. Its beat grid takes the smallest units it was quantized with, and it remembers the snippet it came from: **Edition > Open the Linear Original** opens that one, which stayed as it was.
+
+Nothing new is written into a bach file: musical time is the markers with roles the roll already has. On the build surface a snippet in musical time is a snippet like any other.
+
+### Re-bar
+
+**Edition > Re-bar…** takes the bars of the roll out and draws new ones. One undo takes it back.
+
+| Field | What is typed |
+|---|---|
+| Time signatures | One, such as `3/4`, or a row taken in turn, such as `3/4 2/4`. Groups as `2+3/8` |
+| Bars | `all`, or a passage by the numbers the bars have now: `5-12`, `5-` (to the end), or one number |
+| Tempo | One of the three ways below |
+| The new tempo | `72` (counted in the beat of the first time signature), or `1/8 144` |
+
+The three ways:
+
+- **As it sounds: no note moves.** The new bar lines stand where the music reaches them now, so every note keeps its note value and its time. Where the old tempo changes inside a new bar, that bar gets division markers at its beats, so that each beat keeps its own time (a 5/8 bar gets a marker at every eighth, as bach reads groups).
+- **A new tempo: the notes keep their note values and move in time.** The new bars have one tempo. What follows the passage moves along, and a tempo marker says the tempo.
+- **A new tempo: the notes stay where they sound and get other note values.** Bars of one tempo are laid over the notes. This is also how a roll without bars gets its first bars; quantize afterwards to see the note values.
+
+When a passage does not end with a whole bar, its last bar gets the time signature of what is left (two bars of 4/4 into 3/4 give 3/4, 3/4, 2/4). The bar after a passage keeps its time signature; its bar line says so from then on. Markers that are no part of the bars stay with the music. Locked chords stay where they are and are counted in the line under the roll.
+
+### Keys
+
+The four commands have no key until you give them one (Utilities > Keys and mouse): Musical time, Snap to the beat grid, Re-bar, Open the linear original.
+
+### Limits, known (stage 11e)
+
+- Re-bar as it sounds: where an old tempo change falls inside a new *beat*, that beat gets one tempo, and the notes in it move to keep their note values. The line under the roll says by how much at most. In your example 2 re-barred into 3/4 that is 55 ms, in example 5 it is 62 ms; examples 1, 3 and 4 move nothing.
+- With several note values on the grid (`1/16 1/12`) a move puts the first note on a line; a note that keeps its distance from it can come to stand between two lines. Snap to the Beat Grid takes it to the nearest one.
+- The beat grid goes on for twenty seconds after the last note, in bars like the last one.
+- When a note gets longer or shorter by a move along the beats, the points of a glide and of its curves keep their places by ratio.
+- A roll opened by itself, outside a project, is in linear time each time it is opened.
+
+## Testing stage 11e
+
+1. `git pull`, then `./build.sh tests`. Expected last line: **All 791 checks passed.** Push `Measurements/report.md`. Section 60 is new (Test material is now section 61).
+2. `./build.sh`. Open `Temp/written by Maket/Musical time of 11e by Maket.txt`, which the tests wrote: three bars of 4/4 at a quarter = 120, 80 and 60, a voice on the grid and a voice of three notes beside it. Choose **Edition > Musical Time**. The paper shows the beat grid, wider in the slower bars, and the line under the roll says that three chords are not on a line.
+3. Drag a note of the lower voice: it lands on a line, and the inspector says where (*In its bar*). Drag once with control held. Press the left and right arrows, also with the key that goes faster. Select the three notes and choose **Edition > Snap to the Beat Grid**.
+4. Select a few notes of the first bar and drag them into the second: they keep their note values, so they are longer there.
+5. Click the bar line of bar 2 and type 60 in *Tempo of its bar*: the bar is longer with its notes, and all that follows is a second later. Undo.
+6. **Edition > Re-bar…**, `3/4`, all, as it sounds: four bars of 3/4, two of them with division markers, no note moved. Undo. Once more for bars `1-2` with a new tempo of 60 and the notes keeping their values. Undo. Once more with the notes staying where they sound.
+7. In a project: open one of your quantise examples, ⌥⌘U, result **A new snippet…**. The new snippet opens in musical time. Edit it on the beat grid, re-bar a passage, look at it in the preview (⌥⌘P), and choose **Edition > Open the Linear Original**. Close the project and open it again: the snippet is still in musical time.
+8. Open a roll without bars and use Re-bar on it.
+
+Tried here: all checks with both compilers without warnings, every source compiled with libc++ as well, the memory checker (it found one fault before the push, a bar read after its list of bars was gone, which is repaired), and on a virtual screen the beat grid, a drag, the arrows, Snap to the Beat Grid, a bar's tempo typed in the inspector, the Re-bar window, and Quantize into a snippet in musical time inside a project. Not tried here: the four menu items by the mouse (the virtual screen has no menu bar; they were reached by keys given for the trial), Open the Linear Original, and anything by ear.
 
 
 ## The repository

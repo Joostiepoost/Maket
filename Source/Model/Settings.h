@@ -34,7 +34,8 @@ enum class SettingKind
     onOff,          // "on" or "off" (stage 4c.2)
     count,          // a whole number from 1 to 100 (stage 4c.2)
     slotList,       // slot numbers, 1 to 30, with spaces between them; none at all is allowed (stage 4e.4)
-    step            // a step in time in whole ms: 0 for "no steps", or 10 to 2000 (stage 4e.8)
+    step,           // a step in time in whole ms: 0 for "no steps", or 10 to 2000 (stage 4e.8)
+    noteValues      // note values as parts of a whole note with spaces between them, such as 1/16 1/12 (stage 11e)
 };
 
 struct SettingInfo

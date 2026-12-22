@@ -119,6 +119,9 @@ const std::vector<SettingInfo>& Settings::all()
           "A faint line at every beat of a bar: at its division markers when it has them, else at equal parts by its metre. Left out where they would stand closer than a few points." },
         { "showBarTempi", "Editing a roll", "Show the tempo of each bar", SettingKind::onOff, "on", false,
           "The tempo worked out from the length of each bar and its metre, beside the bar's number, with one decimal." },
+        { "beatUnits", "Editing a roll", "Musical time: the note values of the beat grid", SettingKind::noteValues, "1/16 1/12", false,
+          "Stage 11e. A snippet in musical time shows these note values as lines inside every beat of its bars, and its notes begin and end on them: 1/16 for sixteenths, 1/16 1/12 for sixteenths and triplet eighths at once. "
+          "A value that does not go into a beat a whole number of times cuts it into the nearest number of equal parts, as the quantizer does." },
         { "showSlotText", "Editing a roll", "Show the text of slot 1 beside the notes", SettingKind::onOff, "on", false,
           "The text a note holds in slot 1 (the program of a conTimbre voice, the sound of another), written small beside its head, as bach.roll shows a slot in the background. Only in a roll whose slot 1 is a text." },
         { "slotTextSize", "Editing a roll", "Size of that text", SettingKind::count, "11", false,
@@ -257,6 +260,24 @@ juce::Result Settings::validate (const SettingInfo& info, const juce::String& va
             if (word == "on" || word == "yes" || word == "1")        tidied = "on";
             else if (word == "off" || word == "no" || word == "0")   tidied = "off";
             else return juce::Result::fail ("This one is either on or off.");
+            return juce::Result::ok();
+        }
+
+        case SettingKind::noteValues:
+        {
+            juce::StringArray words, kept;
+            words.addTokens (text.replaceCharacter (',', ' '), " ", "");
+            words.removeEmptyStrings();
+            for (const auto& word : words)
+            {
+                const auto upper = word.upToFirstOccurrenceOf ("/", false, false), lower = word.fromFirstOccurrenceOf ("/", false, false);
+                if (! word.containsChar ('/') || upper.isEmpty() || lower.isEmpty() || ! upper.containsOnly ("0123456789") || ! lower.containsOnly ("0123456789")
+                    || upper.length() > 3 || lower.length() > 3 || upper.getIntValue() < 1 || lower.getIntValue() < 1 || upper.getIntValue() > lower.getIntValue())
+                    return juce::Result::fail ("Note values as parts of a whole note with spaces between them, such as 1/16 or 1/16 1/12.");
+                kept.addIfNotAlreadyThere (upper + "/" + lower);
+            }
+            if (kept.isEmpty() || kept.size() > 6) return juce::Result::fail ("One to six note values, such as 1/16 or 1/16 1/12.");
+            tidied = kept.joinIntoString (" ");
             return juce::Result::ok();
         }
 

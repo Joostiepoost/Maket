@@ -261,6 +261,39 @@ namespace edit
     /** bach's snaptail: the selected notes end on the nearest line of the grid (never shorter than 1 ms). A glide keeps its shape. */
     bool snapTails (Roll&, const RollSelection&, double step);
 
+    // --- Stage 11e: a grid that need not be even ---
+
+    /** The lines onsets and ends snap to. Either an even one (`step` ms from 0 on, as above) or, for a roll in
+        musical time, the lines of its beat grid (`lines`, in order: see MusicalTime.h); outside those lines nothing
+        snaps. Neither: no grid. */
+    struct TimeGrid
+    {
+        double step = 0.0;
+        std::vector<double> lines;
+
+        bool isOn() const               { return step > 0.0 || ! lines.empty(); }
+        /** The line nearest to `ms` (never before 0); `ms` itself without a grid, and beyond the first and last line. */
+        double snap (double ms) const;
+        /** The next line after `ms` (direction +1) or the one before it (-1), a line that `ms` stands on not counted;
+            `ms` itself when there is none. */
+        double next (double ms, int direction) const;
+        /** The distance between the lines around `ms`: what one step is worth there. 0 without a grid. */
+        double stepAt (double ms) const;
+    };
+    bool snapOnsets (Roll&, RollSelection&, const TimeGrid&);
+    bool snapTails (Roll&, const RollSelection&, const TimeGrid&);
+
+    /** Where the selection begins: the earliest onset of a chord with a selected note that is free to move; -1
+        without one. */
+    double firstOnset (const Roll&, const RollSelection&);
+    /** A move through time that is not even, as along the beats of bars with different tempi: every chord with a
+        selected note goes where `to` sends its onset (never before 0), as a whole, and its notes end where `to`
+        sends their ends (never shorter than 1 ms). What is locked stays. */
+    bool retime (Roll&, RollSelection&, const std::function<double (double)>& to);
+    /** The selected notes end where `to` sends their ends; an end that would not come after its onset stays.
+        `trim`: the points of a glide keep their places in time, as with `trimEnd`. */
+    bool retimeEnds (Roll&, const RollSelection&, const std::function<double (double)>& to, bool trim);
+
     // --- Stage 4c.2: entry note by note (bach's linear editing) ------------------------------
     //
     // A cursor stands in one voice, at a time and on a natural note; letters, digits and a few other keys

@@ -370,6 +370,53 @@ void RollView::setBars (bool barsOn, bool beatsOn, bool tempiOn)
     paperLayer.repaint();
 }
 
+void RollView::setBeatGrid (bool on, const juce::String& units)
+{
+    if (on == beatGrid && units == beatUnits) return;
+    beatGrid = on;
+    beatUnits = units;
+    refreshBeatLines();
+    paperLayer.repaint();
+}
+
+void RollView::refreshBeatLines()
+{
+    beatLines.clear();
+    beatStarts.clear();
+    beatBars = {};
+    if (! beatGrid || bars.isEmpty()) return;
+    std::vector<maket::quantize::Rational> units;
+    if (maket::musical::parseUnits (beatUnits, units).failed()) maket::musical::parseUnits ("1/16", units);
+    // The bars go on for a while after the last note, so that a note put there finds lines too.
+    beatBars = maket::bars::layout (roll, juce::jmax (roll.length(), bars.bars.back().end) + 20000.0);
+    beatLines = maket::musical::gridLines (beatBars, units);
+    for (const auto& bar : beatBars.bars)
+        for (const auto& beat : bar.beats) beatStarts.push_back (beat.ms);
+}
+
+maket::edit::TimeGrid RollView::beatsGrid() const
+{
+    maket::edit::TimeGrid grid;
+    if (beatGridIsOn()) grid.lines = beatStarts;
+    else
+        for (const auto& bar : bars.bars)
+            for (const auto& beat : bar.beats) grid.lines.push_back (beat.ms);
+    return grid;
+}
+
+maket::musical::TimeMap RollView::clock() const
+{
+    return maket::musical::mapOf (beatGridIsOn() ? beatBars : bars);
+}
+
+maket::edit::TimeGrid RollView::timeGrid() const
+{
+    maket::edit::TimeGrid grid;
+    if (beatGridIsOn()) grid.lines = beatLines;
+    else                grid.step = gridStepMs();
+    return grid;
+}
+
 int RollView::barStripHeight() const
 {
     return barsShown && ! bars.isEmpty() ? 17 : 0;
@@ -756,6 +803,7 @@ void RollView::rebuild()
     }
 
     bars = maket::bars::layout (roll);         // stage 11a
+    refreshBeatLines();                         // stage 11e
 
     markers.clear();
     for (const auto& m : roll.markers)
@@ -1060,14 +1108,35 @@ void RollView::paintPaper (juce::Graphics& g)
             g.reduceClipRegion (area);
 
             // The time grid behind everything.
-            double major = 1.0, minor = 0.5;
-            gridSteps (major, minor);
-            const double first = std::floor (timeAt (area.getX()) / 1000.0 / minor) * minor;
-            for (double t = juce::jmax (0.0, first); xOf (t * 1000.0) < area.getRight(); t += minor)
+            if (beatGridIsOn())
             {
-                const bool isMajor = std::abs (t / major - std::round (t / major)) < 1.0e-6;
-                g.setColour (isMajor ? gridMajor : gridMinor);
-                g.fillRect (juce::Rectangle<float> ((float) xOf (t * 1000.0) - 0.5f, (float) area.getY(), 1.0f, (float) area.getHeight()));
+                // Stage 11e: the note values inside the beats of the bars. A line that would stand closer than four
+                // pixels to the one before it is left out, a beat never.
+                const double from = timeAt (area.getX()), to = timeAt (area.getRight());
+                float lastX = -1.0e9f;
+                auto beat = std::lower_bound (beatStarts.begin(), beatStarts.end(), from - 1.0e-6);
+                for (auto line = std::lower_bound (beatLines.begin(), beatLines.end(), from); line != beatLines.end() && *line <= to; ++line)
+                {
+                    while (beat != beatStarts.end() && *beat < *line - 1.0e-6) ++beat;
+                    const bool isBeat = beat != beatStarts.end() && std::abs (*beat - *line) < 1.0e-6;
+                    const float x = (float) xOf (*line);
+                    if (! isBeat && x - lastX < 4.0f) continue;
+                    g.setColour (isBeat ? gridMajor : gridMinor);
+                    g.fillRect (juce::Rectangle<float> (x - 0.5f, (float) area.getY(), 1.0f, (float) area.getHeight()));
+                    lastX = x;
+                }
+            }
+            else
+            {
+                double major = 1.0, minor = 0.5;
+                gridSteps (major, minor);
+                const double first = std::floor (timeAt (area.getX()) / 1000.0 / minor) * minor;
+                for (double t = juce::jmax (0.0, first); xOf (t * 1000.0) < area.getRight(); t += minor)
+                {
+                    const bool isMajor = std::abs (t / major - std::round (t / major)) < 1.0e-6;
+                    g.setColour (isMajor ? gridMajor : gridMinor);
+                    g.fillRect (juce::Rectangle<float> ((float) xOf (t * 1000.0) - 0.5f, (float) area.getY(), 1.0f, (float) area.getHeight()));
+                }
             }
 
             // The loop region over the staves, when play goes round it.

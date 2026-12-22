@@ -609,6 +609,10 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     c.add (cmdExportShelf);             // stage 10d
     c.add (cmdQuantize);                // stage 11b
     c.add (cmdEngravedPreview);         // stage 11d
+    c.add (cmdMusicalTime);             // stage 11e
+    c.add (cmdRebar);
+    c.add (cmdSnapToBeats);
+    c.add (cmdLinearOriginal);
     for (int i = 0; i < (int) maket::edition::commands().size(); ++i)
         c.add (cmdEdition + i);
 }
@@ -895,6 +899,31 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             info.setActive (rollInFront);
             info.setTicked (rollInFront && editor()->previewShown());
             return;
+        case cmdMusicalTime:
+            info.setInfo ("Musical Time", "The roll in front in musical time: the lines of its paper are note values inside the beats of its bars, its notes begin and end on them, and a bar's tempo takes its notes along", "Edition", 0);
+            addKey (info, "edition.musicalTime");
+            info.setActive (rollInFront);
+            info.setTicked (rollInFront && editor()->inMusicalTime());
+            return;
+        case cmdRebar:
+            info.setInfo (juce::String::fromUTF8 ("Re-bar\xe2\x80\xa6"), "The same music under other time signatures, and another tempo if wanted; also lays bars over a roll that has none", "Edition", 0);
+            addKey (info, "edition.rebar");
+            info.setActive (rollInFront);
+            return;
+        case cmdSnapToBeats:
+            info.setInfo ("Snap to the Beat Grid", "The selected notes (all of them when none is selected) begin and end on the nearest note value inside the beats of the bars", "Edition", 0);
+            addKey (info, "edition.snapToBeats");
+            info.setActive (rollInFront && editor()->hasBars());
+            return;
+        case cmdLinearOriginal:
+        {
+            const auto original = rollInFront && editor()->linearOriginalName ? editor()->linearOriginalName() : juce::String();
+            info.setInfo (original.isNotEmpty() ? "Open the Linear Original: " + original : juce::String ("Open the Linear Original"),
+                          "Opens the snippet this one was quantized from, which stayed as it was", "Edition", 0);
+            addKey (info, "edition.linearOriginal");
+            info.setActive (original.isNotEmpty());
+            return;
+        }
         case cmdExportShelf:
             info.setInfo (juce::String::fromUTF8 ("Export the Library as a bach Shelf\xe2\x80\xa6"), "Write note snippets of the library as a shelf that a bach.shelf in Max reads", "File", 0);
             addKey (info, "file.exportShelf");
@@ -1286,6 +1315,10 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdExportSpear:        edition->exportSpear();         return true;
             case cmdQuantize:           edition->quantize();            return true;
             case cmdEngravedPreview:    edition->showPreview (! edition->previewShown()); commandManager.commandStatusChanged(); return true;
+            case cmdMusicalTime:        edition->setMusicalTime (! edition->inMusicalTime()); commandManager.commandStatusChanged(); return true;
+            case cmdRebar:              edition->rebar();               return true;
+            case cmdSnapToBeats:        edition->snapToBeatGrid();      return true;
+            case cmdLinearOriginal:     if (edition->openLinearOriginal) edition->openLinearOriginal(); return true;
             case cmdSelectAll:          edition->selectAll();           return true;
             // Stage 4d.1.
             case cmdCut:                edition->copySelection (true);  commandManager.commandStatusChanged(); return true;
@@ -1503,6 +1536,11 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addCommandItem (&commandManager, cmdScriptWindow);       // stage 9f.1
         m.addCommandItem (&commandManager, cmdQuantize);           // stage 11b
         m.addCommandItem (&commandManager, cmdEngravedPreview);    // stage 11d
+        m.addSeparator();
+        m.addCommandItem (&commandManager, cmdMusicalTime);        // stage 11e
+        m.addCommandItem (&commandManager, cmdSnapToBeats);
+        m.addCommandItem (&commandManager, cmdRebar);
+        m.addCommandItem (&commandManager, cmdLinearOriginal);
         juce::String group;
         const auto& commands = maket::edition::commands();
         const bool rollThere = editor() != nullptr && editor()->hasRoll() && tabBar.getCurrent() == Tabs::library;

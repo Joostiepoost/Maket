@@ -31,6 +31,7 @@
 
 #include "../Model/Bars.h"
 #include "../Model/Bindings.h"
+#include "../Model/MusicalTime.h"
 #include "../Model/Roll.h"
 #include "../Model/RollEdit.h"
 #include "../Model/CurveEdit.h"
@@ -157,6 +158,18 @@ public:
         every beat; `tempi`: the tempo of each bar beside its number. */
     void setBars (bool bars, bool beats, bool tempi);
     const maket::bars::Layout& barLayout() const        { return bars; }
+    /** Stage 11e: the beat grid of a roll in musical time. `on`: the lines of the paper are the note values `units`
+        ("1/16 1/12") inside every beat of the bars, in place of the even grid, and snapping goes by them. Lines that
+        would lie closer than a few pixels are left out of the drawing, not of the snapping. Without bars the even
+        grid stays. */
+    void setBeatGrid (bool on, const juce::String& units);
+    bool beatGridIsOn() const                           { return beatGrid && ! beatLines.empty(); }
+    /** What onsets and ends snap to now: the beat grid when it is on, else the even grid as it is drawn. */
+    maket::edit::TimeGrid timeGrid() const;
+    /** The beats alone, as lines to go by: where every beat of every bar begins. Empty without bars. */
+    maket::edit::TimeGrid beatsGrid() const;
+    /** The clock of the bars (Model/MusicalTime.h), for moves along the beats. */
+    maket::musical::TimeMap clock() const;
     /** Stage 4e.3: the text of slot 1 written small beside every note (bach's slot in the background), in letters
         of `size` points; only when the roll's slot 1 is a text slot. */
     void setSlotText (bool shown, int size);
@@ -428,6 +441,12 @@ private:
     bool stemsShown = true, durationLinesShown = true, groupsShown = true;
     bool barsShown = true, beatsShown = true, barTempiShown = true;            // stage 11a
     maket::bars::Layout bars;
+    bool beatGrid = false;              // stage 11e
+    juce::String beatUnits;
+    std::vector<double> beatLines;      // the lines of the beat grid, in ms; empty when it is off or the roll has no bars
+    std::vector<double> beatStarts;     // where the beats begin, to draw those lines a little darker
+    maket::bars::Layout beatBars;       // the bars those lines come from: the roll's own, and more of the last one after the last note
+    void refreshBeatLines();
     int barStripHeight() const;         // the room along the top of the paper for the bars' numbers; 0 when there are none
     void paintBars (juce::Graphics&, juce::Rectangle<int> area, bool texts);
     bool slotTextShown = true;          // stage 4e.3

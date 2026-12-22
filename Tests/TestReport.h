@@ -162,3 +162,7 @@ void testQuantizeSecond (const juce::File& workFolder, const juce::File& tempFol
 
 /** Stage 11d: a quantized roll as MusicXML, and a MusicXML file as a roll (Tests/MusicXmlTests.cpp). */
 void testMusicXml (const juce::File& workFolder, const juce::File& tempFolder);
+
+/** Stage 11e: the clock of the bars, the beat grid, places in bars, the tempo of a bar with its notes, re-barring,
+    and the snippet's own "musical time" (Tests/MusicalTimeTests.cpp). */
+void testMusicalTime (const juce::File& workFolder, const juce::File& tempFolder);

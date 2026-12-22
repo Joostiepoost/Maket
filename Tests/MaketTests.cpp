@@ -143,7 +143,7 @@ void testSettings (const juce::File& work)
                                 : s.kind == SettingKind::milliseconds ? "milliseconds"
                                 : s.kind == SettingKind::duration ? "length"
                                 : s.kind == SettingKind::onOff ? "on or off" : s.kind == SettingKind::count ? "count"
-                                : s.kind == SettingKind::slotList ? "slot numbers" : s.kind == SettingKind::step ? "step" : "port";
+                                : s.kind == SettingKind::slotList ? "slot numbers" : s.kind == SettingKind::step ? "step" : s.kind == SettingKind::noteValues ? "note values" : "port";
         const juce::String def (s.defaultValue);
         line ("| " + juce::String (s.group) + ": " + s.label + " | " + kind + " | "
               + (def.isEmpty() ? "not set" : "`" + def + "`") + " | `" + s.key + "` |");
@@ -320,7 +320,7 @@ juce::String plainName (const juce::String& name)
 
 void testMaterial (const juce::File& temp)
 {
-    line ("## 60. Test material");
+    line ("## 61. Test material");
     line();
     line ("The files Joost puts in the repository's `Temp` folder are what the coming steps are tested on. "
           "This section lists what the program finds there; nothing is read yet. A missing file is not a "
@@ -483,6 +483,7 @@ int main (int argc, char** argv)
     std::cout << "The quantizer..." << std::endl;        testQuantize (work, sourceDir.getChildFile ("Temp"));
     std::cout << "The quantizer, second part..." << std::endl;   testQuantizeSecond (work, sourceDir.getChildFile ("Temp"));
     std::cout << "MusicXML..." << std::endl;             testMusicXml (work, sourceDir.getChildFile ("Temp"));
+    std::cout << "Musical time..." << std::endl;         testMusicalTime (work, sourceDir.getChildFile ("Temp"));
     std::cout << "Test material..." << std::endl;        testMaterial (sourceDir.getChildFile ("Temp"));
 
     work.deleteRecursively();

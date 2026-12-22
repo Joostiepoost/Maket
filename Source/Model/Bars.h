@@ -127,6 +127,9 @@ Layout layout (const Roll&, double until);
 /** "Bar 5 of 34: 3/4, 1/4 = 49.9, 3607 ms" for the bar that begins at that marker; empty when none does. */
 juce::String describe (const Layout&, int marker);
 
+/** A tempo as it is typed: "60" (counted in `own`), "1/8 72", "1/8 = 72". Fails with a reason. */
+juce::Result parseTempo (const juce::String& typed, const Figure& own, Figure& figure, double& perMinute);
+
 /** Gives the bar that begins at `marker` the tempo `perMinute` (counted in the bar's own beat, or in `figure` when
     that is given as "1/8"): the bar marker after it goes to where the bar then ends, alone. Fails with a reason:
     no bar begins there, no bar marker follows it, the tempo is none. Returns through `moved` where that marker

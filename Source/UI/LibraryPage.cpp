@@ -1035,11 +1035,17 @@ void LibraryPage::openSnippet (const juce::String& id)
     o.page->keepExportPlan = [this] (const maket::transfer::ExportPlan& plan) { if (project.isOpen()) project.setExportPlan (plan); };
     o.page->programNames = [this] (const juce::String& voiceName) { return programsOf (voiceName); };
     // Stage 9a: an Edition command whose result is asked "as a new snippet".
-    o.page->makeSnippetOf = [this] (const maket::Roll& changedRoll, const juce::String& name, const juce::String& toSay)
+    // Stage 11e: what Quantize makes is in musical time and remembers the snippet it came from.
+    const auto makeSnippet = [this] (const maket::Roll& changedRoll, const juce::String& name, const juce::String& toSay, const juce::String& quantizedFrom)
     {
         juce::String newId;
         const auto made = project.addRoll (name, changedRoll, newId);
         if (made.failed()) return "The new snippet could not be made: " + made.getErrorMessage();
+        if (quantizedFrom.isNotEmpty())
+        {
+            project.setMusicalTime (newId, true);
+            project.setQuantizedFrom (newId, quantizedFrom);
+        }
         refreshMiniature (newId);
         changed();
         // Opened a moment later: the command that asked for it is still at work in the editor that is in front now.
@@ -1052,7 +1058,30 @@ void LibraryPage::openSnippet (const juce::String& id)
         });
         return juce::String();
     };
+    o.page->makeSnippetOf = [makeSnippet] (const maket::Roll& changedRoll, const juce::String& name, const juce::String& toSay) { return makeSnippet (changedRoll, name, toSay, {}); };
+    o.page->makeQuantizedSnippetOf = [makeSnippet, id] (const maket::Roll& changedRoll, const juce::String& name, const juce::String& toSay) { return makeSnippet (changedRoll, name, toSay, id); };
+    o.page->onMusicalTimeChanged = [this, id] (bool on)
+    {
+        const auto kept = project.setMusicalTime (id, on);
+        if (kept.failed()) setNotice ("The choice could not be kept with the snippet: " + kept.getErrorMessage(), true);
+        changed();
+    };
+    o.page->linearOriginalName = [this, id]
+    {
+        const auto* self = project.find (id);
+        const auto* original = self != nullptr && self->quantizedFrom.isNotEmpty() ? project.find (self->quantizedFrom) : nullptr;
+        return original != nullptr ? original->name : juce::String();
+    };
+    o.page->openLinearOriginal = [this, id]
+    {
+        const auto* self = project.find (id);
+        if (self == nullptr || self->quantizedFrom.isEmpty() || project.find (self->quantizedFrom) == nullptr) return;
+        const auto original = self->quantizedFrom;
+        juce::Component::SafePointer<LibraryPage> safe (this);
+        juce::MessageManager::callAsync ([safe, original] { if (safe != nullptr) safe->openSnippet (original); });
+    };
     o.page->showRoll (roll, info->name);
+    o.page->setMusicalTime (info->musical, false);
     bringToFront ((int) open.size() - 1);
 }
 
@@ -1490,7 +1519,11 @@ void LibraryPage::updateSnippet (const juce::String& id)
     {
         // The open tab takes the new notes (a play of it is stopped).
         maket::Roll roll;
-        if (project.loadRoll (id, roll, remarks).wasOk()) open[(size_t) at].page->showRoll (roll, info->name);
+        if (project.loadRoll (id, roll, remarks).wasOk())
+        {
+            open[(size_t) at].page->showRoll (roll, info->name);
+            open[(size_t) at].page->setMusicalTime (info->musical, false);     // stage 11e
+        }
     }
     setNotice ("\"" + info->name + "\" now holds what its file holds: " + juce::String (info->notes) + " notes.");
     changed();
