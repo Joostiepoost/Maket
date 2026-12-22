@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "Roll.h"
+#include "ProportionStrip.h"
 #include "../Notation/Spelling.h"
 #include "../Notation/Staves.h"
 
@@ -452,6 +453,9 @@ public:
         std::shared_ptr<const Roll> before, after;
         RollSelection selectedBefore, selectedAfter;
         juce::String what;          // the change, in a few words
+        // Stage 13a.2: a change to the proportion strip of the roll is a step as well; the roll is then the same
+        // before and after. Null: the strip did not change.
+        std::shared_ptr<const ProportionStrip> stripBefore {}, stripAfter {};
     };
 
     void clear();

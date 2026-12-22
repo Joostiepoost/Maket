@@ -79,8 +79,10 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
         // Stage 4c.2, as bach: onto the time grid where the snap switches say so.
         // Stage 11e: in musical time that grid is the beat grid of the bars.
         const auto timeGrid = view.timeGrid();
-        const double onset = snapsOnsets() ? timeGrid.snap (ms) : ms;
-        const bool tails = snapsTails();
+        // Stage 13a.2: where the proportion strip catches, the chord begins on its line and the even grid is left out.
+        const auto onStrip = stripCatch (ms);
+        const double onset = onStrip.caught() ? ms + onStrip.shift : snapsOnsets() ? timeGrid.snap (ms) : ms;
+        const bool tails = snapsTails() && ! onStrip.caught();
         change ("Add a chord", [=] (maket::Roll& roll, maket::RollSelection& chosen)
         {
             const auto made = maket::edit::insertChord (roll, voice, onset, maket::edit::snapCents (cents, grid), duration, 100);
@@ -213,6 +215,36 @@ EditionPage::EditionPage (maket::Settings& s, maket::Bindings& keysTable, maket:
         c->setWantsKeyboardFocus (false);
 
     view.onViewChanged = [this] { repaint (barArea); placeSlotWindow(); placeChordField(); };
+    {
+        // Stage 13a.2: the proportion strip. The view draws it and says what the mouse does on it; the strip itself
+        // is the page's, as the roll is.
+        auto& part = view.proportions();
+        part.stripNow = [this] { return document != nullptr ? &strip : nullptr; };
+        part.frame = [this] { return stripFrame(); };
+        part.frameName = [this] (const maket::ProportionFrame& f) { return stripFrameName (f); };
+        part.onChange = [this] (const maket::ProportionStrip& next, bool finished, const juce::String& what) { stripChanged (next, finished, what); };
+        part.onPlayheadSet = [this] (double ms) { if (view.onPlayheadSet) view.onPlayheadSet (ms, false); };
+        part.catches = [this] (const juce::ModifierKeys& mods) { return strip.snap != mods.isCommandDown(); };
+        part.onNotice = [this] (const juce::String& text, bool isProblem) { setNotice (text, isProblem); };
+        part.frameChoices = [this]
+        {
+            using Choice = ProportionStripView::FrameChoice;
+            std::vector<Choice> choices;
+            const auto f = stripFrame();
+            choices.push_back ({ "The whole snippet", true, f.key == "snippet", [] (maket::ProportionStrip& to) { to.frame = "snippet"; } });
+            if (strip.hasNotes())
+                choices.push_back ({ "The notes taken before: " + strip.notesName + " (" + ProportionStripView::timeText (strip.notesStart) + " to " + ProportionStripView::timeText (strip.notesEnd) + ")",
+                                     true, f.key == "notes", [] (maket::ProportionStrip& to) { to.frame = "notes"; } });
+            const auto sum = document != nullptr ? maket::edit::summary (*document, selection) : maket::edit::Summary();
+            const bool can = canFrameSelection();
+            const auto name = juce::String (sum.notes) + (sum.notes == 1 ? " note" : " notes");
+            const double from = sum.firstOnset, until = sum.lastEnd;
+            choices.push_back ({ can ? "The selected notes: " + name + " (" + ProportionStripView::timeText (from) + " to " + ProportionStripView::timeText (until) + ")"
+                                     : juce::String ("The selected notes (select one or more first)"),
+                                 can, false, [from, until, name] (maket::ProportionStrip& taken) { taken.frameNotes (from, until, name); } });
+            return choices;
+        };
+    }
     view.onTextEditWanted = [this] (const maket::TextRef& text) { beginChordText (text); };
     addChildComponent (view);
 
@@ -404,6 +436,9 @@ void EditionPage::take (const maket::Roll& roll)
 {
     musicalTime = false;            // stage 11e: the library says so again for a snippet that is in musical time
     view.setBeatGrid (false, settings.get ("beatUnits"));
+    strip = freshStrip();           // stage 13a.2: and it gives the strip it kept with the snippet
+    stripBefore = nullptr;
+    view.setProportionStripShown (strip.shown);
     problem.clear();
     detail = facts (roll);
     stopTimer();
@@ -1995,7 +2030,130 @@ void EditionPage::changed()
     if (preview.isVisible()) previewLater.startTimer (500);     // stage 11d: the engraved preview follows
     if (transport.isPlaying()) setNotice ("The change is heard from the next play.");
     repaint (barArea);
+    view.refreshProportions();              // stage 13a.2: the snippet may have another length now
     selectionChanged();
+}
+
+// --- Stage 13a.2: the proportion strip of the roll ----------------------------------
+
+maket::ProportionStrip EditionPage::freshStrip()
+{
+    maket::ProportionStrip fresh;
+    fresh.frame = "snippet";
+    return fresh;
+}
+
+maket::ProportionFrame EditionPage::stripFrame() const
+{
+    // While notes are dragged the frame stays as it was when the drag began: the last note of the snippet would
+    // else pull the lines along that it is to catch on.
+    const auto& roll = dragBase != nullptr ? dragBase : document;
+    return strip.frameInRoll (roll != nullptr ? roll->length() : 0.0);
+}
+
+juce::String EditionPage::stripFrameName (const maket::ProportionFrame& f) const
+{
+    if (f.key == "span") return "the span";
+    if (f.key == "notes") return strip.notesName.isNotEmpty() ? "the " + strip.notesName : juce::String ("the notes");
+    return "the snippet";
+}
+
+void EditionPage::showStrip (const maket::ProportionStrip& next, bool tell)
+{
+    strip = next;
+    view.setProportionStripShown (strip.shown);
+    view.refreshProportions();
+    if (tell && onProportionsChanged) onProportionsChanged (strip.toVar());
+    refreshInspector();
+    if (onEditStateChanged) onEditStateChanged();
+}
+
+void EditionPage::stripChanged (const maket::ProportionStrip& given, bool finished, const juce::String& what)
+{
+    const auto next = given;        // (it may be the page's own strip that comes back)
+    if (! finished)
+    {
+        // A drag on the strip goes on: shown at once, a step to undo when it ends.
+        if (stripBefore == nullptr) stripBefore = std::make_shared<const maket::ProportionStrip> (strip);
+        strip = next;
+        view.refreshProportions();
+        return;
+    }
+    const auto before = stripBefore != nullptr ? stripBefore : std::make_shared<const maket::ProportionStrip> (strip);
+    stripBefore = nullptr;
+    if (what.isEmpty() || *before == next)
+    {
+        // The drag came to nothing.
+        strip = next;
+        view.refreshProportions();
+        return;
+    }
+    runWhat.clear();        // (a run of key presses does not go on through this step)
+    history.record ({ document, document, selection, selection, what, before, std::make_shared<const maket::ProportionStrip> (next) });
+    showStrip (next, true);
+}
+
+void EditionPage::setProportions (const juce::var& kept)
+{
+    auto read = freshStrip();
+    if (! kept.isVoid())
+        read.readVar (kept, "snippet", [] (const juce::String& key) { return key == "snippet" || key == "span" || key == "notes"; });
+    stripBefore = nullptr;
+    showStrip (read, false);
+}
+
+void EditionPage::toggleStrip()
+{
+    if (document == nullptr) return;
+    auto next = strip;
+    next.shown = ! next.shown;
+    stripChanged (next, true, next.shown ? "Show the proportion strip" : "Hide the proportion strip");
+}
+
+void EditionPage::markAtPlayhead()
+{
+    if (document == nullptr) return;
+    if (! strip.shown) toggleStrip();
+    view.proportions().newMarkAtPlayhead();
+}
+
+bool EditionPage::canFrameSelection() const
+{
+    if (document == nullptr) return false;
+    const auto sum = maket::edit::summary (*document, selection);
+    return sum.notes > 0 && sum.lastEnd - sum.firstOnset >= maket::ProportionStrip::shortest;
+}
+
+void EditionPage::frameSelection()
+{
+    if (document == nullptr) return;
+    const auto sum = maket::edit::summary (*document, selection);
+    if (sum.notes == 0) { setNotice ("Select the notes the strip is to measure first.", true); return; }
+    if (sum.lastEnd - sum.firstOnset < maket::ProportionStrip::shortest) { setNotice ("Those notes are too short together for the strip to measure: under 10 ms.", true); return; }
+    auto next = strip;
+    next.shown = true;
+    next.frameNotes (sum.firstOnset, sum.lastEnd, juce::String (sum.notes) + (sum.notes == 1 ? " note" : " notes"));
+    stripChanged (next, true, "The selected notes as the strip's frame");
+    setNotice ("The strip measures the " + strip.notesName + ": from " + ProportionStripView::timeText (strip.notesStart) + " to " + ProportionStripView::timeText (strip.notesEnd)
+               + ". It keeps that stretch when the notes are moved.");
+}
+
+void EditionPage::stripTargets (std::vector<double>& holds, std::vector<double>& lines) const
+{
+    holds.clear();
+    lines.clear();
+    // Control held leaves a note between all lines, as it always did; in musical time the beat grid holds the notes.
+    if (! strip.shown || ! strip.snap || onBeatGrid() || juce::ModifierKeys::currentModifiers.isCtrlDown()) return;
+    holds = view.proportions().catchHolds();
+    lines = view.proportions().catchLines();
+}
+
+maket::Catch EditionPage::stripCatch (double ms) const
+{
+    std::vector<double> holds, lines;
+    stripTargets (holds, lines);
+    if (holds.empty()) return {};
+    return maket::catchTime (ms, holds, lines, view.catchReachMs());
 }
 
 // --- Stage 4b: the mouse on notes ---------------------------------------------------
@@ -2023,12 +2181,22 @@ void EditionPage::drag (const RollView::NoteDrag& how)
     const double grid = pitchGrid();
     bool any = false;
     bool movedAlongBeats = false;       // stage 11e: the notes were moved in musical time, so they are on their lines already
+    // Stage 13a.2: what the proportion strip does to this drag. The stretch of the dragged notes (from where the
+    // first begins to where the last one ends) is tried at both ends; the frame's ends and the marks hold first,
+    // the drawn lines after them. Where the strip catches, the even grid is left out for this move.
+    maket::Catch onStrip;
+    const auto stretchWas = maket::edit::summary (*dragBase, dragSelection);
+    bool tailDragged = false;
 
     if (how.kind == Kind::marker)
     {
         // Stage 4f.2: a marker dragged, made anew from the roll as it was when the drag began.
         double to = how.ms;
-        if (how.snapWithin > 0.0) to = maket::markers::snapTarget (next, to, how.snapWithin);
+        // Stage 13a.2: the proportion strip catches a marker first; where it does not, the notes do as before.
+        onStrip = stripCatch (to);
+        if (onStrip.caught())           to += onStrip.shift;
+        else if (how.snapWithin > 0.0)  to = maket::markers::snapTarget (next, to, how.snapWithin);
+        if (strip.shown) view.proportions().setReadout (view.proportions().readoutFor ("marker", juce::jmax (0.0, to)), juce::jmax (0.0, to));
         int at = -1;
         if (how.markerCopies)           at = maket::markers::duplicate (next, how.marker, to);
         else if (how.markerMode == 2)   at = maket::markers::stretchBefore (next, how.marker, to);
@@ -2064,8 +2232,15 @@ void EditionPage::drag (const RollView::NoteDrag& how)
                 // every note keeps its note value where the tempo differs. Control held: as in linear time.
                 const double first = maket::edit::firstOnset (next, chosen);
                 const bool alongBeats = onBeatGrid() && first >= 0.0 && ! juce::ModifierKeys::currentModifiers.isCtrlDown() && ! juce::exactlyEqual (how.ms, 0.0);
+                if (! alongBeats && stretchWas.notes > 0 && ! juce::exactlyEqual (how.ms, 0.0))
+                {
+                    std::vector<double> holds, lines;
+                    stripTargets (holds, lines);
+                    if (! holds.empty())
+                        onStrip = maket::catchStretch (stretchWas.firstOnset + how.ms, stretchWas.lastEnd + how.ms, holds, lines, view.catchReachMs());
+                }
                 maket::edit::Move by;
-                by.ms = alongBeats ? 0.0 : how.ms;
+                by.ms = alongBeats ? 0.0 : how.ms + onStrip.shift;
                 by.cents = how.cents;
                 by.pitchGrid = grid;
                 by.mayChangeVoice = how.mayChangeVoice;
@@ -2080,7 +2255,9 @@ void EditionPage::drag (const RollView::NoteDrag& how)
             }
             break;
         case Kind::tail:
-            any |= how.trim ? maket::edit::trimEnd (next, chosen, how.ms) : maket::edit::changeDuration (next, chosen, how.ms);
+            // (Stage 13a.2: the end of the note that ends last is what the strip catches.)
+            if (! how.trim && stretchWas.notes > 0 && ! juce::exactlyEqual (how.ms, 0.0)) onStrip = stripCatch (stretchWas.lastEnd + how.ms);
+            any |= how.trim ? maket::edit::trimEnd (next, chosen, how.ms) : maket::edit::changeDuration (next, chosen, how.ms + onStrip.shift);
             any |= maket::edit::moveTail (next, chosen, how.cents, grid);
             break;
         case Kind::velocity:
@@ -2088,9 +2265,16 @@ void EditionPage::drag (const RollView::NoteDrag& how)
             velocityDragged = juce::roundToInt (how.velocity);
             break;
         case Kind::points:          // stage 4e.2
-            any |= maket::edit::movePoints (next, chosen, how.ms, how.cents, grid, how.trim);
+        {
+            // (Stage 13a.2: a selected tail that is dragged catches on the strip as the end of its note; where
+            // several are dragged, the one that ends last.)
+            const auto tailsWere = maket::edit::summary (*dragBase, maket::edit::notesOfTails (dragSelection));
+            tailDragged = tailsWere.notes > 0 && ! how.trim;
+            if (tailDragged && ! juce::exactlyEqual (how.ms, 0.0)) onStrip = stripCatch (tailsWere.lastEnd + how.ms);
+            any |= maket::edit::movePoints (next, chosen, how.ms + onStrip.shift, how.cents, grid, how.trim);
             dragOfNewPoint = how.newPoint;
             break;
+        }
         case Kind::slope:
             any |= maket::edit::changeSlope (next, how.slopeNote, how.slopePoint, how.slope);
             break;
@@ -2111,7 +2295,7 @@ void EditionPage::drag (const RollView::NoteDrag& how)
 
     // Stage 4c.2: onto the time grid. bach snaps when the mouse is let go; here the notes show at once where they
     // will lie. As in bach, the control key held leaves them between the lines (so a trim never snaps).
-    if (any && ! juce::ModifierKeys::currentModifiers.isCtrlDown() && ! juce::exactlyEqual (how.ms, 0.0))
+    if (any && ! onStrip.caught() && ! juce::ModifierKeys::currentModifiers.isCtrlDown() && ! juce::exactlyEqual (how.ms, 0.0))
     {
         const auto step = view.timeGrid();      // (stage 11e: the beat grid in musical time)
         if (how.kind == Kind::notes && ! how.trim)
@@ -2130,16 +2314,27 @@ void EditionPage::drag (const RollView::NoteDrag& how)
     selection = any ? chosen : dragSelection;
     view.updateRoll (*document);
     view.setSelection (selection);
+    // Stage 13a.2: while notes or an end are dragged, the strip says where they lie in its frame.
+    if (strip.shown && (how.kind == Kind::notes || how.kind == Kind::tail || tailDragged) && ! how.trim)
+    {
+        auto& part = view.proportions();
+        const auto now = maket::edit::summary (*document, tailDragged ? maket::edit::notesOfTails (selection) : selection);
+        const bool atEnd = how.kind == Kind::tail || tailDragged || (onStrip.caught() && onStrip.end);
+        const double at = atEnd ? now.lastEnd : now.firstOnset;
+        if (now.notes > 0 && any) part.setReadout (part.readoutFor (atEnd ? "end" : "start", at), at);
+        else                      part.setReadout ({}, 0.0);
+    }
     refreshInspector();
 }
 
 void EditionPage::endDrag (const juce::String& what)
 {
     velocityDragged = 0;
+    view.proportions().setReadout ({}, 0.0);        // stage 13a.2
     if (dragBase == nullptr) return;
     const auto base = dragBase;
     dragBase = nullptr;
-    if (document == base) { refreshInspector(); return; }       // nothing moved in the end
+    if (document == base) { view.refreshProportions(); refreshInspector(); return; }       // nothing moved in the end
     // Stage 4e.2, as bach: a glide point made and dragged on in one press is one step to undo.
     if (! (dragOfNewPoint && history.extendLast (document, selection)))
         history.record ({ base, document, dragSelection, selection, what });
@@ -2868,7 +3063,7 @@ void EditionPage::setSetting (const char* key, const juce::String& value)
 
 void EditionPage::showViewSettings()
 {
-    enum { pitch = 1, onsets, tails, fixedGrid, linearSnap, linearJump, linearSound, stems, lines, groups, slotText, curvesOn, dynamicsOn, lyricsOn, annotationsOn, barsOn, beatsOn, barTempiOn, musicalOn, periodFirst = 100, beatUnitsFirst = 700, slotSizeFirst = 400, partsFirst = 200, stepFirst = 300, curveSlotFirst = 500, curveStrengthFirst = 600 };
+    enum { pitch = 1, onsets, tails, fixedGrid, linearSnap, linearJump, linearSound, stems, lines, groups, slotText, curvesOn, dynamicsOn, lyricsOn, annotationsOn, barsOn, beatsOn, barTempiOn, musicalOn, stripOn, stripFrameNotes, periodFirst = 100, beatUnitsFirst = 700, slotSizeFirst = 400, partsFirst = 200, stepFirst = 300, curveSlotFirst = 500, curveStrengthFirst = 600 };
     static const int periods[] = { 250, 500, 1000, 2000, 5000, 10000 };
     static const int parts[] = { 1, 2, 3, 4, 5, 8, 10, 16 };
     static const int steps[] = { 10, 25, 50, 100, 125, 200, 250, 500, 1000 };
@@ -2899,6 +3094,10 @@ void EditionPage::showViewSettings()
     menu.addItem (fixedGrid + 1000, "A fixed size: " + juce::String (settings.getInt ("gridPeriod")) + " ms in " + juce::String (settings.getInt ("gridParts")) + " parts", true, settings.isOn ("gridFixed"));
     menu.addSubMenu ("Period", numbers (periods, std::size (periods), periodFirst, "gridPeriod", " ms"));
     menu.addSubMenu ("Parts of a period", numbers (parts, std::size (parts), partsFirst, "gridParts", ""));
+    // Stage 13a.2
+    menu.addSectionHeader ("Proportion strip");
+    menu.addItem (stripOn, "The proportion strip under the time ruler", document != nullptr, strip.shown);
+    menu.addItem (stripFrameNotes, "The selected notes as its frame", canFrameSelection(), false);
     // Stage 11e: musical time, and the note values its beat grid shows.
     static const char* const beatUnitChoices[] = { "1/8", "1/8 1/12", "1/16", "1/16 1/12", "1/16 1/12 1/20", "1/16 1/24", "1/32", "1/32 1/24" };
     menu.addSectionHeader ("Musical time");
@@ -3030,6 +3229,8 @@ void EditionPage::showViewSettings()
             case beatsOn:           flip ("showBeats"); return;
             case barTempiOn:        flip ("showBarTempi"); return;
             case musicalOn:         page.setMusicalTime (! page.inMusicalTime()); return;
+            case stripOn:           page.toggleStrip(); return;
+            case stripFrameNotes:   page.frameSelection(); return;
             case slotText:          flip ("showSlotText"); return;
             case curvesOn:          flip ("showCurves"); return;
             case dynamicsOn:        flip ("showDynamics"); return;
@@ -3368,7 +3569,9 @@ void EditionPage::undo()
     if (const auto* step = history.undo())
     {
         const auto what = step->what;
-        show (step->before, step->selectedBefore);
+        // Stage 13a.2: a step of the proportion strip leaves the notes as they are.
+        if (step->stripBefore != nullptr)   showStrip (*step->stripBefore, true);
+        if (step->before != step->after || step->stripBefore == nullptr) show (step->before, step->selectedBefore);
         setNotice ("Undone: " + what);
     }
 }
@@ -3378,7 +3581,8 @@ void EditionPage::redo()
     if (const auto* step = history.redo())
     {
         const auto what = step->what;
-        show (step->after, step->selectedAfter);
+        if (step->stripAfter != nullptr)    showStrip (*step->stripAfter, true);
+        if (step->before != step->after || step->stripAfter == nullptr) show (step->after, step->selectedAfter);
         setNotice ("Redone: " + what);
     }
 }
@@ -5088,6 +5292,24 @@ void EditionPage::refreshInspector()
         fields.push_back ({ "Each velocity", eachVelocity(), nullptr });
         note = "A typed duration or velocity goes to every selected note. " + markKeys;
     }
+
+    // Stage 13a.2: where the selected notes lie in the frame of the proportion strip.
+    if (strip.shown && sum.notes > 0 && selection.voice < 0)
+        if (const auto f = stripFrame(); f.isValid())
+        {
+            const auto in = stripFrameName (f);
+            const bool outside = sum.lastEnd <= f.start + 1.0e-6 || sum.firstOnset >= f.end() - 1.0e-6;
+            const bool all = std::abs (sum.firstOnset - f.start) < 1.0e-6 && std::abs (sum.lastEnd - f.end()) < 1.0e-6;
+            if (outside || all)
+                fields.push_back ({ "In " + in, view.proportions().describeStretch (sum.firstOnset, sum.lastEnd), nullptr });
+            else
+            {
+                const auto& dens = strip.denominators;
+                fields.push_back ({ "Begins in " + in + " at", maket::proportion::describe (f.proportionOf (sum.firstOnset), dens), nullptr });
+                fields.push_back ({ "Ends in " + in + " at", maket::proportion::describe (f.proportionOf (sum.lastEnd), dens), nullptr });
+                fields.push_back ({ "Its part of " + in, maket::proportion::describe ((sum.lastEnd - sum.firstOnset) / f.length, dens), nullptr });
+            }
+        }
 
     inspector->showFields (this, kind, name, std::move (fields), note);
     inspector->onKey = [this] (const juce::KeyPress& key) { return inspectorKey (key); };

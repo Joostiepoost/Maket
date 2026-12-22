@@ -230,6 +230,7 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
         s.edited = (bool) info->getProperty ("edited");
         s.musical = (bool) info->getProperty ("musicalTime");                   // stage 11e
         s.quantizedFrom = info->getProperty ("quantizedFrom").toString();
+        if (info->hasProperty ("proportions")) s.proportions = info->getProperty ("proportions");      // stage 13a.2
         if (info->hasProperty ("import")) s.importPlan = info->getProperty ("import");      // stage 4e.9
         if (auto* listed = info->getProperty ("engines").getArray())
             for (const auto& e : *listed) s.engines.add (e.toString());
@@ -1075,6 +1076,7 @@ juce::Result Project::writeInfo (const SnippetInfo& s) const
     if (s.edited) object->setProperty ("edited", true);
     if (s.musical) object->setProperty ("musicalTime", true);                   // stage 11e
     if (s.quantizedFrom.isNotEmpty()) object->setProperty ("quantizedFrom", s.quantizedFrom);
+    if (! s.proportions.isVoid()) object->setProperty ("proportions", s.proportions);       // stage 13a.2
     if (! s.importPlan.isVoid()) object->setProperty ("import", s.importPlan);
     if (! s.engines.isEmpty())
     {
@@ -1645,6 +1647,15 @@ juce::Result Project::setMusicalTime (const juce::String& id, bool on)
     if (s->isAudio()) return juce::Result::fail ("Only a snippet of notes has a musical time.");
     if (s->musical == on) return juce::Result::ok();
     s->musical = on;
+    return writeInfo (*s);
+}
+
+juce::Result Project::setProportions (const juce::String& id, const juce::var& strip)
+{
+    auto* s = findMutable (id);
+    if (s == nullptr) return juce::Result::fail ("That snippet is not in the library.");
+    if (s->isAudio()) return juce::Result::fail ("Only a snippet of notes has a proportion strip.");
+    s->proportions = strip;
     return writeInfo (*s);
 }
 

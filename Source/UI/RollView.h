@@ -38,6 +38,7 @@
 #include "../Model/Dynamics.h"
 #include "../Notation/Glides.h"
 #include "../Notation/Staves.h"
+#include "ProportionStripView.h"
 
 class RollView : public juce::Component,
                  private juce::ScrollBar::Listener,
@@ -286,6 +287,21 @@ public:
         on or off as it was. */
     std::function<void (double startMs, double endMs)> onLoopMoved;
 
+    // --- Stage 13a.2: the proportion strip under the time ruler ---
+    /** The strip as a part of the view. The editor gives it the strip and takes its changes; the view says where a
+        time stands across it. */
+    ProportionStripView& proportions()              { return stripView; }
+    const ProportionStripView& proportions() const  { return stripView; }
+    /** Shown or not: the paper begins under it. */
+    void setProportionStripShown (bool);
+    bool proportionStripShown() const               { return stripShown; }
+    /** The strip or its frame changed: it is drawn again, with its lines through the paper. */
+    void refreshProportions();
+    /** The playhead, the loop, the markers and the beginnings and ends of the notes in view. */
+    std::vector<double> timesInView() const;
+    /** Eight pixels in ms at this zoom: how near a dragged time must come to be caught. */
+    double catchReachMs() const                     { return 8.0 / pixelsPerMs(); }
+
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
@@ -495,6 +511,9 @@ private:
     void updateScrollBars();
     void viewChanged();
 
+    ProportionStripView stripView;              // stage 13a.2
+    bool stripShown = false;
+    int paperTop() const;                       // where the paper begins: under the ruler, and under the strip when it shows
     juce::Rectangle<int> rollArea() const;      // where notes are drawn
     double pixelsPerMs() const          { return zoomX * 0.1; }
     double pixelsPerUnit() const        { return zoomY; }

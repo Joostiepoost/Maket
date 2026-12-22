@@ -120,8 +120,9 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 11e | Musical time and re-barring. A roll can be put in musical time (Edition > Musical Time): its paper shows note values inside the beats of its bars, its notes begin and end on them, moves and the arrows go along the beats so that every note keeps its note value where the tempo differs, and a tempo typed for a bar takes its notes along. Quantize into a new snippet gives a snippet in musical time that remembers its linear original. Edition > Re-bar draws the bars anew under other time signatures: as it sounds, or under a new tempo with the notes moving or staying; it also lays the first bars over a roll that has none. Edition > Snap to the Beat Grid, and a chord's place in its bar in the inspector | tested by Joost on 22 Dec, every row and call OK |
 | 11 | Quantize, musical time and MusicXML export, in five stages (11a to 11e, with 11a.1): the bars, bach.score items turned into rolls, the quantizer in two parts, MusicXML export and import with the engraved preview, musical time and re-barring. The closing test (11f) was left out by Joost's word of 22 Dec: quantizing and the exchange with Dorico and MuseScore are tested by long use in his composing | closed on 22 Dec with the test of 11e |
 | 12 | BPF snippets: curve editor, curves on the surface, baking into slots | dropped on 21 Dec by Joost's word; after step 11 comes step 13 |
-| 13a | Step 13, the build surface, second part. 13a: the proportion strip. A strip under the time ruler of the build surface cuts a frame into proportions: the whole surface (as far as its blocks reach, or a length you set), a span drawn on the strip, or a block. Its divisions follow the zoom (halves, thirds … twentieths, your own denominators), and series can be laid over them (golden section, Fibonacci, harmonic, primes, geometric, your own). Blocks, the playhead and marks catch on its lines, and while an edge moves a label says where it lies ("start 3/11 of the surface"). Named marks stand at a proportion of their frame, which can be typed, also by the names of other marks (`m1 + 1/8`, `golden of m2`), and a ratio (`3:5:8`) splits the frame into marks. One layer, by Joost's word | built, to be tested by Joost |
-| 13 | Build surface, second part, in six stages (13a to 13f): the proportion strip as in Projet, the surface made comfortable, stretch for a block of notes, containers, nesting and linking, the closing test. No warp, transposition or voice map, by Joost's word of 21 Dec | under way |
+| 13a | Step 13, the build surface, second part. 13a: the proportion strip. A strip under the time ruler of the build surface cuts a frame into proportions: the whole surface (as far as its blocks reach, or a length you set), a span drawn on the strip, or a block. Its divisions follow the zoom (halves, thirds … twentieths, your own denominators), and series can be laid over them (golden section, Fibonacci, harmonic, primes, geometric, your own). Blocks, the playhead and marks catch on its lines, and while an edge moves a label says where it lies ("start 3/11 of the surface"). Named marks stand at a proportion of their frame, which can be typed, also by the names of other marks (`m1 + 1/8`, `golden of m2`), and a ratio (`3:5:8`) splits the frame into marks. One layer, by Joost's word | tested by Joost on 22 Dec: every row and call marked OK in the sign-off doc |
+| 13a.2 | The proportion strip in the edition view, put in at Joost's request of 22 Dec while he tested 13a. The same strip lies under the time ruler of a roll. Its frame is the whole snippet (as far as its notes reach, or a length set for the strip), the stretch of the notes that were selected when they were taken as the frame, or a span drawn on the strip. Notes that are dragged, the end of a note, markers, a new chord, the playhead and the marks catch on its lines, with the same label that says where an edge lies. Divisions, series, named marks with typed proportions and the ratio split are as on the build surface. Every change is a step of the roll's undo, and the strip is kept with the snippet in the project | built, to be tested by Joost |
+| 13 | Build surface, second part, in six stages (13a to 13f, with 13a.2): the proportion strip as in Projet, the same strip in the edition view, the surface made comfortable, stretch for a block of notes, containers, nesting and linking, the closing test. No warp, transposition or voice map, by Joost's word of 21 Dec | under way |
 | 14 | Render and freeze | |
 | 15 | Custom engine: playout over OSC. No live input, by Joost's word of 22 Dec | |
 | 16 | Orchestra generator for conTimbre | set aside on 22 Dec by Joost's word |
@@ -3905,6 +3906,79 @@ The two commands have no key until you give them one (Utilities > Keys and mouse
 Tried here: all checks with both compilers without warnings, every source compiled with libc++ as well, the memory checker, and on a virtual screen the strip with its fractions and marks, its menu, a block caught on 1/2 with the label, a new mark by a double click with a typed name, a mark's menu, a mark dragged, a span drawn, a block as the frame (moved, with a mark inside, and undo), a ratio split into marks, a typed surface length, hiding and showing, and the saved file. Five things were found and repaired on the way (the fit of the view ignored a set length; the typing field of the windows had no keyboard; the label of a block that is the frame; the bar's line of text under the new button; the wording at the frame's ends). Not tried here: the two menu items of the Edit menu by the mouse (the virtual screen has no menu bar; they were reached by keys given for the trial), zooming by the trackpad, and a real form beside Projet.
 
 
+## Using stage 13a.2: the proportion strip in the edition view
+
+Joost asked for this stage on 22 Dec, while he tested 13a: the same strip in the edition view, measuring the snippet, selected notes or a span. It is the strip of 13a with everything it has there. This section says what is different in a roll; the divisions, the series, the marks and what can be typed as a proportion are described under stage 13a above.
+
+### Where it is
+
+The strip lies under the time ruler of every roll in the Library and edition tab, between the ruler and the paper. It is shown until you hide it, and each snippet has its own. To hide and show it: **Edit > Proportion Strip** (the same menu item as for the build surface; it acts on what is in front), **View settings > The proportion strip under the time ruler**, or *Hide the strip* in the strip's menu. The strip's menu opens with a click on its label at the left ("the snippet", "the span 0'04.3"", "the 3 notes") or with a right click on the strip.
+
+### The frame
+
+- **The whole snippet.** From 0 to where its last note ends. A length can be set for the strip alone (*Set the length of the snippet for the strip…*, or drag the dark line at the frame's end), so that the strip measures a form that is not filled yet; nothing of the notes changes. *The snippet as long as its notes reach* takes the set length away.
+- **The selected notes.** Select one note or several and choose **Edit > Selected Notes as the Strip's Frame** (also in View settings and in the strip's *Frame* menu, where it says how many notes and from where to where). The frame runs from where the first of them begins to where the last one ends; one note alone gives its own length. A selected voice counts as all its notes. The stretch is taken at that moment: it stays where it is when the notes are moved afterwards (see the limits). The *Frame* menu keeps it as *The notes taken before* so that you can come back to it from the snippet or the span.
+- **A span.** Drag on the strip. Its ends can be dragged afterwards, and they catch on where notes begin and end, on the markers, the loop and the playhead. *Remove the span* gives the whole snippet back.
+
+Outside the frame the strip is greyed. The lines with a written fraction run on faintly through the paper, the series in green, the marks dashed, and the two ends of a frame of notes or of a span as grey lines.
+
+### Catching, and the label
+
+With *Notes, markers and the playhead catch on the strip* ticked in the strip's menu:
+
+- **Notes that are dragged** catch as one stretch: where the first of them begins or where the last one ends, whichever comes nearer to a line. A copy that is dragged does the same.
+- **The end of a note** that is dragged catches (of several, the one that ends last).
+- **A marker** that is dragged, and **a new chord** made with a double click on the paper.
+- **The playhead** clicked on the strip, **a mark** that is dragged, and a new mark.
+
+The ends of the frame and the marks hold first, within 8 pixels; the drawn lines after them, within 6. Where the strip catches, the even time grid of View settings is left out for that move; where it does not, the grid works as before. The control key held leaves a note between all lines, as it always did in a roll. On the strip itself ⌘ held turns catching the other way round for a mark or a span, as on the build surface.
+
+In **musical time** the beat grid holds the notes: nothing in the paper catches on the strip there. The strip is still drawn, and its marks and its span catch as described.
+
+While notes, an end or a marker are dragged, a dark label on the strip says where they lie: `start 1/4 of the 2 notes  0'02.933"`, `end 0.618 ≈ 8/13 of the snippet  0'04.944"`. For selected notes the inspector has three lines at the bottom: where they begin in the frame, where they end, and which part of it they are.
+
+While notes are dragged the frame stays as it was when the drag began, also when it is the whole snippet and its last note is among them; it follows when the mouse is let go.
+
+### Marks
+
+As on the build surface: a double click on the strip, **Edit > New Mark at the Playhead**, drag, the right-click menu, typed proportions that can name other marks, the ratio split. A mark belongs to one of the three frames (the snippet, the notes, the span) and is shown when that frame is chosen.
+
+### Undo, and where it is kept
+
+Every change to the strip is a step of the roll's own undo, in the order in which things were done, between the changes to the notes. In a project the strip is kept with the snippet (in its file under `Snippets`, as `proportions`) and is there again when the snippet is opened. A roll opened outside a project keeps its strip as long as it is open. The strip changes nothing of what sounds and is not written into an exported file.
+
+### Keys
+
+Three commands, without a key until you give them one (Utilities > Keys and mouse, under *Roll: selecting and marking*): *Show or hide the proportion strip*, *New mark at the playhead*, *The selected notes as the strip's frame*. The two of the build surface keep their own entries.
+
+### Limits, known (stage 13a.2)
+
+- A frame of notes is taken once and does not follow the notes when they are moved, stretched or deleted afterwards: notes in a roll have no lasting name to follow them by. Select them again and take them again. The marks of the notes frame keep their proportions in the stretch that is taken next.
+- When the last note of the snippet is moved, the whole-snippet frame changes with it, and so do its lines. A length set for the strip keeps it still.
+- Notes that begin or end on an end of the frame catch back on it when they are dragged only a little; hold control to get past it.
+- Only what the mouse drags catches: the arrow keys, paste, typed values, glide points, the dilation rectangle, bach's trim and entry note by note do not.
+- The divisions and series are chosen per snippet; they are not shared between snippets or with the build surface.
+- Snippets of sound have no strip.
+- The build surface still draws its own strip with the code of 13a. Both use the same arithmetic and the same kept form; moving the surface onto the shared part is left for a quiet moment, so that nothing changes under your test of 13a.
+
+## Testing stage 13a.2
+
+1. `git pull`, then `./build.sh tests`. Expected last line: **All 815 checks passed.** Push `Measurements/report.md`. Section 62 is new (Test material is now section 63).
+2. `./build.sh`. Open the project `Temp/written by Maket/Proportions of 13a.2 by Maket`, which the tests wrote. It has three snippets: "phrase" (twelve notes in 16 seconds, a new strip), "golden" (eight notes in 8 seconds, the golden section shown, the marks "small" at 0'03.056" and "large" at 0'04.944") and "plain" (its strip hidden).
+3. Open "golden". Zoom in and out, open the strip's menu from its label, try *Divisions* and *Series*.
+4. Drag a note along the paper: its start or its end catches on lines and marks, and the label says where. Drag several notes together. Drag the end of a note onto "large". Once with control held.
+5. Double click on empty paper near "small": the new chord begins on the mark. Add a marker (⌥⇧ click) and drag it.
+6. Select two or three notes and choose **Edit > Selected Notes as the Strip's Frame**. Look at the inspector's last three lines. Move one of the notes: the frame stays. Take them again.
+7. Drag on the strip for a span; move its ends; make a mark in it with a double click; **Edit > New Mark at the Playhead**; give a mark a typed proportion; *Split the frame by a ratio into marks…* with `3:5:8`.
+8. ⌘Z several times: the strip's changes and the notes' changes come back in their order. Redo.
+9. Choose the whole snippet again, *Set the length of the snippet for the strip…* to 20", then drag the frame's end, then *The snippet as long as its notes reach*.
+10. Hide and show the strip (Edit menu, View settings). Open "plain" and show its strip. Close the project and open it again: each snippet has its strip as you left it.
+11. Put a snippet with bars in musical time: its notes stay on the beat grid, the strip is drawn over it.
+12. The test of the plan: lay out a phrase by proportions in "phrase", as you would on the build surface.
+
+Tried here: all checks with both compilers without warnings, every source compiled with libc++ as well, the memory checker, and on a virtual screen the strip in "golden" with its marks and lines through the paper, its menu, two notes taken as the frame, notes dragged onto 1/4 with the label, the end of a note caught on "large", a new chord caught on "small", a marker dragged with its label, a span, a mark by a double click with a typed name, a mark at the playhead, a mark's menu and a typed proportion, a mark dragged onto 3/4, the ratio split, the frame's end dragged to 10", undo and redo of several of these, hiding and showing, View settings, and the strip kept over closing and opening the project. The build surface of the 13a trial project was opened as well, to see that its strip is as it was. Two things were found and repaired on the way: a dragged note end did not catch, and the inspector's one line was too long to read. Not tried here: the three menu items of the Edit menu by the mouse (the virtual screen has no menu bar; they were reached by keys given for the trial), musical time with the strip, a roll outside a project, and anything by ear.
+
+
 ## The repository
 
 ```
@@ -3913,9 +3987,9 @@ CMakeLists.txt      what is built, and with which JUCE
 Source/             the application
   Main.cpp            the application object and its window
   MainComponent.*     everything inside the window
-  UI/                 interface code: tab row (with the Audio switch), panel buttons and edges, pages, the library with its tabs and start panel, preferences, inspector, colours, the roll view, the music font, the keys page
+  UI/                 interface code: tab row (with the Audio switch), panel buttons and edges, pages, the library with its tabs and start panel, preferences, inspector, colours, the roll view, the proportion strip as it lies under a roll's ruler (`ProportionStripView`), the music font, the keys page
   Platform/           what differs per operating system (on macOS: telling the system that Maket is busy)
-  Model/              no interface code: the settings; what the window remembers; the project on disk and its library; the name, version and build stage; bach's list type; the roll; the keys and mouse table (`Bindings`); selecting, changing and undoing in a roll (`RollEdit`); the Edition commands and their presets (`Edition`); scripts on the selected notes (`Script`); proportions of a frame, their typed form, divisions and series (`Proportion`, taken over from Projet)
+  Model/              no interface code: the settings; what the window remembers; the project on disk and its library; the name, version and build stage; bach's list type; the roll; the keys and mouse table (`Bindings`); selecting, changing and undoing in a roll (`RollEdit`); the Edition commands and their presets (`Edition`); scripts on the selected notes (`Script`); proportions of a frame, their typed form, divisions and series (`Proportion`, taken over from Projet); the proportion strip that the build surface and a roll share: frame, marks, what a dragged time catches on, its kept form (`ProportionStrip`)
   Formats/            no interface code: reading and writing files (bach's text, bach.roll, bach.score into a roll, the bach shelf, MIDI files, OpenMusic instances, SPEAR analyses, MusicXML out and in)
   Engraving/          the way to Verovio, the engraving library (`Engraver`, built with Verovio's sources into a library of its own), and the texts of its picture (`EngravedText`)
   Engine/             no interface code: OSC messages, the sender and its thread, the ePlayer's commands, the timing test; what of a roll plays from where to where and on which engine (`Playing`), the transport (`Transport`), the synth (`Synth`) and the clock of the audio stream (`StreamClock`)

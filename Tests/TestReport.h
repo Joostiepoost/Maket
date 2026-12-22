@@ -170,3 +170,7 @@ void testMusicalTime (const juce::File& workFolder, const juce::File& tempFolder
 /** Stage 13a: typed proportions, the divisions, series, frame and marks of the proportion strip, and a project
     with a form in proportions, written to `Temp/written by Maket` (Tests/ProportionTests.cpp). */
 void testProportions (const juce::File& workFolder, const juce::File& tempFolder);
+/** Stage 13a.2: the proportion strip of a roll: its frames, its marks, what a dragged time catches on, the strip as
+    a step of the roll's undo and kept with the snippet; a project to try it on is written to
+    `Temp/written by Maket` (Tests/RollStripTests.cpp). */
+void testRollStrip (const juce::File& workFolder, const juce::File& tempFolder);

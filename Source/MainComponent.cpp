@@ -615,6 +615,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     c.add (cmdLinearOriginal);
     c.add (cmdProportionStrip);         // stage 13a
     c.add (cmdMarkAtPlayhead);
+    c.add (cmdStripNotes);              // stage 13a.2
     for (int i = 0; i < (int) maket::edition::commands().size(); ++i)
         c.add (cmdEdition + i);
 }
@@ -1086,16 +1087,23 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             addKey (info, "surface.addTrack");
             info.setActive (onSurface);
             return;
-        case cmdProportionStrip:        // stage 13a
-            info.setInfo ("Proportion Strip", "Show or hide the proportion strip under the build surface's time ruler", "Edit", 0);
+        case cmdProportionStrip:        // stage 13a; stage 13a.2: a roll has one as well
+            info.setInfo ("Proportion Strip", "Show or hide the proportion strip under the time ruler of the build surface, or of the roll in front", "Edit", 0);
             addKey (info, "surface.strip");
-            info.setActive (onSurface);
-            info.setTicked (onSurface && surface->stripIsShown());
+            addKey (info, "roll.strip");
+            info.setActive (onSurface || rollInFront);
+            info.setTicked ((onSurface && surface->stripIsShown()) || (rollInFront && editor()->stripIsShown()));
             return;
         case cmdMarkAtPlayhead:
             info.setInfo ("New Mark at the Playhead", "A named mark on the proportion strip, where the playhead stands", "Edit", 0);
             addKey (info, "surface.mark");
-            info.setActive (onSurface);
+            addKey (info, "roll.mark");
+            info.setActive (onSurface || rollInFront);
+            return;
+        case cmdStripNotes:             // stage 13a.2
+            info.setInfo ("Selected Notes as the Strip's Frame", "The proportion strip of the roll measures the selected notes: from where the first begins to where the last one ends", "Edit", 0);
+            addKey (info, "roll.stripNotes");
+            info.setActive (rollInFront && editor()->canFrameSelection());
             return;
         case cmdZoomAcrossIn:
             info.setInfo ("More time detail", "Zoom in along the time axis", "View", 0);
@@ -1331,6 +1339,10 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdQuantize:           edition->quantize();            return true;
             case cmdEngravedPreview:    edition->showPreview (! edition->previewShown()); commandManager.commandStatusChanged(); return true;
             case cmdMusicalTime:        edition->setMusicalTime (! edition->inMusicalTime()); commandManager.commandStatusChanged(); return true;
+            // Stage 13a.2: the proportion strip of the roll.
+            case cmdProportionStrip:    edition->toggleStrip();         commandManager.commandStatusChanged(); return true;
+            case cmdMarkAtPlayhead:     edition->markAtPlayhead();      commandManager.commandStatusChanged(); return true;
+            case cmdStripNotes:         edition->frameSelection();      commandManager.commandStatusChanged(); return true;
             case cmdRebar:              edition->rebar();               return true;
             case cmdSnapToBeats:        edition->snapToBeatGrid();      return true;
             case cmdLinearOriginal:     if (edition->openLinearOriginal) edition->openLinearOriginal(); return true;
@@ -1495,8 +1507,11 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdAddTrack);
         m.addSeparator();
-        m.addCommandItem (&commandManager, cmdProportionStrip);     // stage 13a
+        m.addSeparator();
+        // The proportion strip, of the build surface or of the roll in front (stages 13a and 13a.2).
+        m.addCommandItem (&commandManager, cmdProportionStrip);
         m.addCommandItem (&commandManager, cmdMarkAtPlayhead);
+        m.addCommandItem (&commandManager, cmdStripNotes);
     }
     else if (menuIndex == 2)
     {

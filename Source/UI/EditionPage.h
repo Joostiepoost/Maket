@@ -160,6 +160,26 @@ public:
         its linear original. */
     std::function<juce::String (const maket::Roll&, const juce::String& name, const juce::String& notice)> makeQuantizedSnippetOf;
 
+    // --- Stage 13a.2: the proportion strip under the roll's time ruler ---
+    /** The strip of this roll: its frame is the whole snippet (from 0 to the end of the last note, or to a length
+        set for the strip), the stretch of notes that were selected when they were taken as the frame, or a span
+        drawn on the strip. Notes that are dragged, their ends, markers and a new chord catch on its lines where
+        the strip's catching is on (not in musical time: there the beat grid holds them). A change to the strip is
+        a step of the roll's undo. */
+    const maket::ProportionStrip& proportionStrip() const   { return strip; }
+    bool stripIsShown() const                               { return strip.shown; }
+    void toggleStrip();
+    /** A new mark where the playhead stands (asks for its name). */
+    void markAtPlayhead();
+    /** The selected notes as the strip's frame: from where the first of them begins to where the last one ends.
+        The stretch is taken once; it does not follow the notes when they are moved afterwards. */
+    bool canFrameSelection() const;
+    void frameSelection();
+    /** The strip as the library kept it with the snippet (void: a new one), and the library is told when it
+        changes. Not set for a roll outside a project: there the strip lasts as long as the roll is open. */
+    void setProportions (const juce::var&);
+    std::function<void (const juce::var&)> onProportionsChanged;
+
     /** Stage 11d: the engraved preview of the quantized roll, in a strip under the roll: shown or hidden. */
     void showPreview (bool shown);
     bool previewShown() const   { return preview.isVisible(); }
@@ -414,6 +434,18 @@ private:
     bool onBeatGrid() const             { return musicalTime && view.beatGridIsOn(); }      // in musical time, and the roll has bars
     bool snapsOnsets() const            { return onBeatGrid() || settings.isOn ("snapOnsets"); }
     bool snapsTails() const             { return onBeatGrid() || settings.isOn ("snapTails"); }
+    // Stage 13a.2
+    maket::ProportionStrip strip;
+    std::shared_ptr<const maket::ProportionStrip> stripBefore;     // the strip as it was when a drag on it began
+    static maket::ProportionStrip freshStrip();
+    maket::ProportionFrame stripFrame() const;
+    juce::String stripFrameName (const maket::ProportionFrame&) const;
+    void stripChanged (const maket::ProportionStrip& next, bool finished, const juce::String& what);
+    void showStrip (const maket::ProportionStrip&, bool tell);
+    /** What a dragged time catches on now; both empty when nothing catches (the strip hidden, its catching off,
+        control held, or the roll in musical time). */
+    void stripTargets (std::vector<double>& holds, std::vector<double>& lines) const;
+    maket::Catch stripCatch (double ms) const;
     juce::TextButton viewSettingsButton;
     std::shared_ptr<const maket::Roll> dragBase;
     maket::RollSelection dragSelection;

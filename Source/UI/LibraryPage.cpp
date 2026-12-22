@@ -1066,6 +1066,12 @@ void LibraryPage::openSnippet (const juce::String& id)
         if (kept.failed()) setNotice ("The choice could not be kept with the snippet: " + kept.getErrorMessage(), true);
         changed();
     };
+    // Stage 13a.2: the proportion strip of the roll is kept with the snippet.
+    o.page->onProportionsChanged = [this, id] (const juce::var& strip)
+    {
+        const auto kept = project.setProportions (id, strip);
+        if (kept.failed()) setNotice ("The proportion strip could not be kept with the snippet: " + kept.getErrorMessage(), true);
+    };
     o.page->linearOriginalName = [this, id]
     {
         const auto* self = project.find (id);
@@ -1082,6 +1088,7 @@ void LibraryPage::openSnippet (const juce::String& id)
     };
     o.page->showRoll (roll, info->name);
     o.page->setMusicalTime (info->musical, false);
+    o.page->setProportions (info->proportions);         // stage 13a.2
     bringToFront ((int) open.size() - 1);
 }
 
@@ -1523,6 +1530,7 @@ void LibraryPage::updateSnippet (const juce::String& id)
         {
             open[(size_t) at].page->showRoll (roll, info->name);
             open[(size_t) at].page->setMusicalTime (info->musical, false);     // stage 11e
+            open[(size_t) at].page->setProportions (info->proportions);        // stage 13a.2
         }
     }
     setNotice ("\"" + info->name + "\" now holds what its file holds: " + juce::String (info->notes) + " notes.");

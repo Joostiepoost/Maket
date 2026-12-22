@@ -89,6 +89,14 @@ RollView::RollView()
         bar->addListener (this);
         addAndMakeVisible (*bar);
     }
+    // Stage 13a.2: the proportion strip under the time ruler, between the paper and the playhead's layer. It asks the
+    // view where a time stands; the strip itself, and what a change does, are the editor's (see proportions()).
+    addChildComponent (stripView, 1);
+    stripView.xOf = [this] (double ms) { return xOf (ms); };
+    stripView.msAt = [this] (double x) { return timeAt (x); };
+    stripView.axisLeft = [this] { return rollArea().getX(); };
+    stripView.playhead = [this] { return playheadMs; };
+    stripView.holds = [this] { return timesInView(); };
 }
 
 RollView::~RollView() = default;
@@ -957,9 +965,51 @@ double RollView::zeroPad() const
     return juce::jmax (4.0, startReach + 0.4) * spacePixels();
 }
 
+int RollView::paperTop() const
+{
+    return rulerHeight + (stripShown ? ProportionStripView::stripHeight : 0);
+}
+
+void RollView::setProportionStripShown (bool shouldShow)
+{
+    if (shouldShow == stripShown) return;
+    stripShown = shouldShow;
+    stripView.setVisible (shouldShow);
+    viewChanged();
+}
+
+void RollView::refreshProportions()
+{
+    stripView.refresh();
+    overlayLayer.repaint();
+}
+
+std::vector<double> RollView::timesInView() const
+{
+    // What a mark or the span's end catches on: the playhead, the loop, the markers, and where the notes in view
+    // begin and end (left out when there are very many of them).
+    std::vector<double> out { playheadMs, rollLength };
+    if (loopEndMs > loopStartMs) { out.push_back (loopStartMs); out.push_back (loopEndMs); }
+    for (const auto& m : markers) out.push_back (m.ms);
+    const auto area = rollArea();
+    const double from = timeAt (area.getX()), to = timeAt (area.getRight());
+    std::vector<double> notes;
+    for (const auto& v : voices)
+        for (const auto& c : v.chords)
+        {
+            if (c.onset > to) break;
+            if (c.end < from) continue;
+            notes.push_back (c.onset);
+            for (const auto& n : c.notes) notes.push_back (n.end);
+            if (notes.size() > 6000) return out;
+        }
+    out.insert (out.end(), notes.begin(), notes.end());
+    return out;
+}
+
 juce::Rectangle<int> RollView::rollArea() const
 {
-    return getLocalBounds().withTrimmedTop (rulerHeight).withTrimmedLeft (headerWidth())
+    return getLocalBounds().withTrimmedTop (paperTop()).withTrimmedLeft (headerWidth())
                            .withTrimmedRight (barThickness).withTrimmedBottom (barThickness);
 }
 
@@ -975,7 +1025,7 @@ double RollView::timeAt (double x) const
 
 double RollView::yOf (double units) const
 {
-    return rulerHeight + units * pixelsPerUnit() - scrollY;
+    return paperTop() + units * pixelsPerUnit() - scrollY;
 }
 
 juce::String RollView::describeView() const
@@ -997,11 +1047,11 @@ void RollView::setHorizontalZoom (double zoom, double anchorX)
 
 void RollView::setVerticalZoom (double zoom, double anchorY)
 {
-    if (anchorY < rulerHeight) anchorY = rulerHeight;
-    const double units = (anchorY - rulerHeight + scrollY) / pixelsPerUnit();
+    if (anchorY < paperTop()) anchorY = paperTop();
+    const double units = (anchorY - paperTop() + scrollY) / pixelsPerUnit();
     const double timeLeft = scrollMs;                   // the header widens with the zoom; keep the time at the left edge
     zoomY = juce::jlimit (minZoomY, maxZoomY, zoom);
-    scrollY = units * pixelsPerUnit() - (anchorY - rulerHeight);
+    scrollY = units * pixelsPerUnit() - (anchorY - paperTop());
     scrollMs = timeLeft;
     viewChanged();
 }
@@ -1027,6 +1077,7 @@ void RollView::viewChanged()
     updateScrollBars();
     paperLayer.repaint();
     overlayLayer.repaint();
+    stripView.repaint();
     if (onViewChanged) onViewChanged();
 }
 
@@ -1046,6 +1097,7 @@ void RollView::scrollBarMoved (juce::ScrollBar* bar, double newRangeStart)
     else                       scrollY = newRangeStart;
     paperLayer.repaint();
     overlayLayer.repaint();
+    stripView.repaint();
     if (onViewChanged) onViewChanged();
 }
 
@@ -1053,6 +1105,7 @@ void RollView::resized()
 {
     paperLayer.setBounds (getLocalBounds());
     overlayLayer.setBounds (getLocalBounds());
+    stripView.setBounds (0, rulerHeight, getWidth() - barThickness, ProportionStripView::stripHeight);
     auto area = getLocalBounds();
     verticalBar.setBounds (area.removeFromRight (barThickness).withTrimmedBottom (barThickness));
     horizontalBar.setBounds (area.removeFromBottom (barThickness));
@@ -1158,7 +1211,7 @@ void RollView::paintPaper (juce::Graphics& g)
             paintMarkers (g, area.withTrimmedTop (barStripHeight()), true);     // (the names stand under the bars' numbers)
             paintBars (g, area, true);
         }
-        paintHeader (g, { 0, rulerHeight, headerWidth(), area.getHeight() });
+        paintHeader (g, { 0, paperTop(), headerWidth(), area.getHeight() });
         paintRuler (g, { 0, 0, getWidth() - barThickness, rulerHeight });
 
         // The loop region in the ruler: always shown when there is one, stronger when play goes round it.
@@ -1248,6 +1301,29 @@ void RollView::paintOverlay (juce::Graphics& g)
 
     if (dilationShown) paintDilation (g);
     paintLinearCursor (g);
+
+    // Stage 13a.2: the lines of the proportion strip go on through the paper: the lines with a written fraction
+    // faintly, the series in their green, the frame's ends, and the marks dashed.
+    if (stripShown)
+    {
+        using Kind = ProportionStripView::Through::Kind;
+        const float top = (float) area.getY(), height = (float) area.getHeight();
+        for (const auto& line : stripView.throughLines())
+        {
+            const float at = (float) xOf (line.ms);
+            if (at < (float) area.getX() - 1.0f || at > (float) area.getRight() + 1.0f) continue;
+            if (line.kind == Kind::mark)
+            {
+                g.setColour (ProportionStripView::markColour.withAlpha (0.85f));
+                for (float y = top; y < top + height; y += 7.0f) g.fillRect (juce::Rectangle<float> (at - 0.5f, y, 1.0f, 4.0f));
+                continue;
+            }
+            g.setColour (line.kind == Kind::series ? ProportionStripView::seriesColour.withAlpha (0.4f)
+                         : line.kind == Kind::frameEnd ? ink.withAlpha (0.35f)
+                         : ink.withAlpha (line.kind == Kind::plain ? 0.2f : 0.1f));
+            g.fillRect (juce::Rectangle<float> (at - 0.5f, top, 1.0f, height));
+        }
+    }
 
     const float x = (float) xOf (playheadMs);
     if (x < (float) area.getX() - 1.0f || x > (float) area.getRight() + 1.0f) return;
@@ -1518,7 +1594,7 @@ void RollView::updatePointer (juce::Point<float> at, const juce::ModifierKeys& m
                  : part == LoopPart::bar ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor;
 
     // Stage 4b: the handles of the dilation rectangle, and a note's tail.
-    if (hasRoll() && part == LoopPart::none && at.y >= rulerHeight)
+    if (hasRoll() && part == LoopPart::none && at.y >= (float) paperTop())
     {
         switch (dilationShown ? dilationPartAt (at) : DilationPart::none)
         {
@@ -1575,7 +1651,7 @@ void RollView::mouseDown (const juce::MouseEvent& e)
     pressedUnits = unitsAt (e.position.y);
 
     // A click on a voice's tag.
-    if (hasRoll() && e.x < rollArea().getX() && e.y > rulerHeight && onVoiceTagClicked)
+    if (hasRoll() && e.x < rollArea().getX() && e.y > paperTop() && onVoiceTagClicked)
         for (size_t i = 0; i < voices.size(); ++i)
             if (! voices[i].place.hidden && voices[i].place.voice < voiceTags.size()
                 && tagBounds (voices[i]).expanded (2.0f).contains (e.position))
@@ -1589,7 +1665,7 @@ void RollView::mouseDown (const juce::MouseEvent& e)
 
     // Stage 4e.6: a click on dynamics, lyrics or an annotation selects them, as in bach; with the key that adds to a
     // selection it joins the selected ones or leaves them.
-    if (maket::TextRef text; ! e.mods.isPopupMenu() && e.y > rulerHeight && textAt (e.position, text) && hitAt (e.position).part == Part::none)
+    if (maket::TextRef text; ! e.mods.isPopupMenu() && e.y > paperTop() && textAt (e.position, text) && hitAt (e.position).part == Part::none)
     {
         maket::RollSelection next;
         if (mouseIs ("mouse.roll.add", e.mods))
@@ -1610,7 +1686,7 @@ void RollView::mouseDown (const juce::MouseEvent& e)
     // A click on a voice's name, or left of the paper on its staves (the clefs): the voice is selected, as in bach
     // (Joost at the test of 4e.2: "I can't seem to select voices in Maket itself"). Until now a voice could only
     // be reached with the keys, by going out from a chord.
-    if (e.x < rollArea().getX() && e.y > rulerHeight)
+    if (e.x < rollArea().getX() && e.y > paperTop())
     {
         bool onName = false;
         const int found = voiceLeftAt (e.position, &onName);
@@ -1659,7 +1735,7 @@ void RollView::mouseDown (const juce::MouseEvent& e)
     }
 
     // Stage 4f.2: markers (bach's M29 to M32). A marker is taken by its name or by its line where no note lies.
-    if (e.y > rulerHeight && rollArea().contains (e.getPosition()) && hitAt (e.position).part == Part::none
+    if (e.y > paperTop() && rollArea().contains (e.getPosition()) && hitAt (e.position).part == Part::none
         && ! (dilationShown && dilationPartAt (e.position) != DilationPart::none))
     {
         const int marker = markerAt (e.position);
@@ -1974,7 +2050,7 @@ void RollView::mouseDown (const juce::MouseEvent& e)
 RollView::Place RollView::placeAt (juce::Point<float> at) const
 {
     Place place;
-    if (! hasRoll() || ! rollArea().toFloat().contains (at) || at.y < (float) rulerHeight) return place;
+    if (! hasRoll() || ! rollArea().toFloat().contains (at) || at.y < (float) paperTop()) return place;
     place.ms = juce::jmax (0.0, timeAt (at.x));
     place.voice = maket::notation::voiceAtUnits (rollLayout, unitsAt (at.y));
     return place;
@@ -1985,7 +2061,7 @@ void RollView::mouseDoubleClick (const juce::MouseEvent& e)
     // Joost's addition to bach (M2): a double click on empty paper adds a chord. Since stage 4c.1 it is the only way
     // with the mouse: bach's click with the command key lets the selection sound in Maket.
     // Stage 4f.1, as bach: a double click on a voice's name types it.
-    if (hasRoll() && ! e.mods.isRightButtonDown() && e.x < rollArea().getX() && e.y > rulerHeight)
+    if (hasRoll() && ! e.mods.isRightButtonDown() && e.x < rollArea().getX() && e.y > paperTop())
     {
         bool onName = false;
         const int voice = voiceLeftAt (e.position, &onName);
@@ -1993,7 +2069,7 @@ void RollView::mouseDoubleClick (const juce::MouseEvent& e)
         return;
     }
     // Stage 4f.2, as bach: a double click on a marker's name types it; on its line nothing is added.
-    if (hasRoll() && ! e.mods.isRightButtonDown() && rollArea().contains (e.getPosition()) && e.y > rulerHeight && hitAt (e.position).part == Part::none)
+    if (hasRoll() && ! e.mods.isRightButtonDown() && rollArea().contains (e.getPosition()) && e.y > paperTop() && hitAt (e.position).part == Part::none)
     {
         bool onName = false;
         const int marker = markerAt (e.position, &onName);
@@ -2003,7 +2079,7 @@ void RollView::mouseDoubleClick (const juce::MouseEvent& e)
             return;
         }
     }
-    if (! hasRoll() || e.mods.isRightButtonDown() || addedKeys (e.mods) != 0 || ! rollArea().contains (e.getPosition()) || e.y < rulerHeight) return;
+    if (! hasRoll() || e.mods.isRightButtonDown() || addedKeys (e.mods) != 0 || ! rollArea().contains (e.getPosition()) || e.y < paperTop()) return;
     if (hitAt (e.position).part != Part::none || (dilationShown && dilationPartAt (e.position) != DilationPart::none)) return;
     // Stage 4e.6: a double click on dynamics, lyrics or an annotation types them (bach: lyrics are edited directly).
     if (maket::TextRef text; textAt (e.position, text))
@@ -2021,7 +2097,7 @@ void RollView::mouseDoubleClick (const juce::MouseEvent& e)
 
 double RollView::unitsAt (double y) const
 {
-    return (y - rulerHeight + scrollY) / pixelsPerUnit();
+    return (y - paperTop() + scrollY) / pixelsPerUnit();
 }
 
 double RollView::visibleMs() const
