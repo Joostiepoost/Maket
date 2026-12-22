@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
+<score-partwise version="4.0">
+<work><work-title>2r - irregular rhythms (quantized)</work-title></work>
+<identification><encoding><software>Maket 0.0.1 (stage 11e)</software><encoding-date>2026-12-22</encoding-date></encoding></identification>
+<part-list>
+<score-part id="P1"><part-name></part-name></score-part>
+</part-list>
+<part id="P1">
+<measure number="1">
+<attributes><divisions>12</divisions><key><fifths>0</fifths></key><time><beats>6</beats><beat-type>8</beat-type></time><staves>4</staves><clef number="1"><sign>G</sign><line>2</line><clef-octave-change>2</clef-octave-change></clef><clef number="2"><sign>G</sign><line>2</line></clef><clef number="3"><sign>F</sign><line>4</line></clef><clef number="4"><sign>F</sign><line>4</line><clef-octave-change>-2</clef-octave-change></clef></attributes>
+<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><beat-unit-dot/><per-minute>66</per-minute></metronome></direction-type><staff>1</staff><sound tempo="99"/></direction>
+<note><rest/><duration>18</duration><voice>1</voice><type>quarter</type><dot/><staff>1</staff></note>
+<note><rest/><duration>12</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+<note><pitch><step>D</step><octave>4</octave></pitch><duration>6</duration><tie type="start"/><voice>1</voice><type>eighth</type><staff>2</staff><notations><tied type="start"/></notations></note>
+</measure>
+<measure number="2">
+<note><pitch><step>D</step><octave>4</octave></pitch><duration>9</duration><tie type="stop"/><voice>1</voice><type>eighth</type><dot/><staff>2</staff><beam number="1">begin</beam><notations><tied type="stop"/></notations></note>
+<note><pitch><step>E</step><octave>4</octave></pitch><duration>9</duration><tie type="start"/><voice>1</voice><type>eighth</type><dot/><staff>2</staff><beam number="1">end</beam><notations><tied type="start"/></notations></note>
+<note><pitch><step>E</step><octave>4</octave></pitch><duration>6</duration><tie type="stop"/><voice>1</voice><type>eighth</type><staff>2</staff><beam number="1">begin</beam><notations><tied type="stop"/></notations></note>
+<note><pitch><step>A</step><octave>4</octave></pitch><duration>9</duration><voice>1</voice><type>eighth</type><dot/><staff>2</staff><beam number="1">continue</beam></note>
+<note><pitch><step>C</step><octave>5</octave></pitch><duration>3</duration><tie type="start"/><voice>1</voice><type>16th</type><staff>2</staff><beam number="1">end</beam><beam number="2">backward hook</beam><notations><tied type="start"/></notations></note>
+</measure>
+<measure number="3">
+<note><pitch><step>C</step><octave>5</octave></pitch><duration>6</duration><tie type="stop"/><voice>1</voice><type>eighth</type><dot/><time-modification><actual-notes>9</actual-notes><normal-notes>6</normal-notes><normal-type>16th</normal-type></time-modification><staff>2</staff><beam number="1">begin</beam><notations><tied type="stop"/><tuplet type="start" number="1" bracket="yes"/></notations></note>
+<note><pitch><step>E</step><alter>-1</alter><octave>5</octave></pitch><duration>6</duration><voice>1</voice><type>eighth</type><dot/><accidental>flat</accidental><time-modification><actual-notes>9</actual-notes><normal-notes>6</normal-notes><normal-type>16th</normal-type></time-modification><staff>2</staff><beam number="1">continue</beam></note>
+<note><pitch><step>F</step><alter>1</alter><octave>5</octave></pitch><duration>4</duration><voice>1</voice><type>eighth</type><accidental>sharp</accidental><time-modification><actual-notes>9</actual-notes><normal-notes>6</normal-notes><normal-type>16th</normal-type></time-modification><staff>2</staff><beam number="1">continue</beam></note>
+<note><pitch><step>B</step><alter>-1</alter><octave>5</octave></pitch><duration>2</duration><tie type="start"/><voice>1</voice><type>16th</type><accidental>flat</accidental><time-modification><actual-notes>9</actual-notes><normal-notes>6</normal-notes><normal-type>16th</normal-type></time-modification><staff>1</staff><beam number="1">end</beam><beam number="2">backward hook</beam><notations><tied type="start"/><tuplet type="stop" number="1"/></notations></note>
+<note><pitch><step>B</step><alter>-1</alter><octave>5</octave></pitch><duration>3</duration><tie type="stop"/><voice>1</voice><type>16th</type><staff>1</staff><beam number="1">begin</beam><beam number="2">begin</beam><notations><tied type="stop"/></notations></note>
+<note><pitch><step>B</step><octave>5</octave></pitch><duration>3</duration><voice>1</voice><type>16th</type><accidental>natural</accidental><staff>1</staff><beam number="1">end</beam><beam number="2">end</beam></note>
+<note><pitch><step>A</step><alter>-1</alter><octave>3</octave></pitch><duration>12</duration><tie type="start"/><voice>1</voice><type>quarter</type><accidental>flat</accidental><staff>3</staff><notations><tied type="start"/></notations></note>
+<note><chord/><pitch><step>E</step><octave>6</octave></pitch><duration>12</duration><tie type="start"/><voice>1</voice><type>quarter</type><staff>1</staff><notations><tied type="start"/></notations></note>
+</measure>
+<measure number="4">
+<note><pitch><step>A</step><alter>-1</alter><octave>3</octave></pitch><duration>8</duration><tie type="stop"/><voice>1</voice><type>quarter</type><time-modification><actual-notes>9</actual-notes><normal-notes>6</normal-notes><normal-type>16th</normal-type></time-modification><staff>3</staff><notations><tied type="stop"/><tuplet type="start" number="1" bracket="yes"/></notations></note>
+<note><chord/><pitch><step>E</step><octave>6</octave></pitch><duration>8</duration><tie type="stop"/><voice>1</voice><type>quarter</type><time-modification><actual-notes>9</actual-notes><normal-notes>6</normal-notes><normal-type>16th</normal-type></time-modification><staff>1</staff><notations><tied type="stop"/></notations></note>
+<note><pitch><step>A</step><octave>3</octave></pitch><duration>2</duration><voice>1</voice><type>16th</type><time-modification><actual-notes>9</actual-notes><normal-notes>6</normal-notes><normal-type>16th</normal-type></time-modification><staff>3</staff><beam number="1">begin</beam><beam number="2">begin</beam></note>
+<note><pitch><step>C</step><alter>1</alter><octave>4</octave></pitch><duration>2</duration><voice>1</voice><type>16th</type><accidental>sharp</accidental><time-modification><actual-notes>9</actual-notes><normal-notes>6</normal-notes><normal-type>16th</normal-type></time-modification><staff>2</staff><beam number="1">continue</beam><beam number="2">end</beam></note>
+<note><pitch><step>B</step><octave>4</octave></pitch><duration>6</duration><tie type="start"/><voice>1</voice><type>eighth</type><dot/><time-modification><actual-notes>9</actual-notes><normal-notes>6</normal-notes><normal-type>16th</normal-type></time-modification><staff>2</staff><beam number="1">end</beam><notations><tied type="start"/><tuplet type="stop" number="1"/></notations></note>
+<note><pitch><step>B</step><octave>4</octave></pitch><duration>2</duration><tie type="stop"/><voice>1</voice><type>16th</type><time-modification><actual-notes>9</actual-notes><normal-notes>6</normal-notes><normal-type>16th</normal-type></time-modification><staff>2</staff><beam number="1">begin</beam><beam number="2">forward hook</beam><notations><tied type="stop"/><tuplet type="start" number="1" bracket="yes"/></notations></note>
+<note><pitch><step>D</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>eighth</type><time-modification><actual-notes>9</actual-notes><normal-notes>6</normal-notes><normal-type>16th</normal-type></time-modification><staff>2</staff><beam number="1">end</beam></note>
+<note><pitch><step>C</step><octave>5</octave></pitch><duration>8</duration><voice>1</voice><type>quarter</type><time-modification><actual-notes>9</actual-notes><normal-notes>6</normal-notes><normal-type>16th</normal-type></time-modification><staff>2</staff></note>
+<note><pitch><step>F</step><alter>1</alter><octave>4</octave></pitch><duration>2</duration><voice>1</voice><type>16th</type><accidental>sharp</accidental><time-modification><actual-notes>9</actual-notes><normal-notes>6</normal-notes><normal-type>16th</normal-type></time-modification><staff>2</staff><beam number="1">begin</beam><beam number="2">begin</beam></note>
+<note><pitch><step>G</step><octave>4</octave></pitch><duration>2</duration><voice>1</voice><type>16th</type><time-modification><actual-notes>9</actual-notes><normal-notes>6</normal-notes><normal-type>16th</normal-type></time-modification><staff>2</staff><beam number="1">end</beam><beam number="2">end</beam><notations><tuplet type="stop" number="1"/></notations></note>
+</measure>
+<measure number="5">
+<note><pitch><step>F</step><octave>6</octave></pitch><duration>18</duration><tie type="start"/><voice>1</voice><type>quarter</type><dot/><staff>1</staff><notations><tied type="start"/></notations></note>
+<note><pitch><step>F</step><octave>6</octave></pitch><duration>12</duration><tie type="stop"/><voice>1</voice><type>quarter</type><staff>1</staff><notations><tied type="stop"/></notations></note>
+<note><pitch><step>E</step><octave>1</octave></pitch><duration>6</duration><tie type="start"/><voice>1</voice><type>eighth</type><staff>4</staff><notations><tied type="start"/></notations></note>
+<note><chord/><pitch><step>E</step><octave>3</octave></pitch><duration>6</duration><tie type="start"/><voice>1</voice><type>eighth</type><staff>3</staff><notations><tied type="start"/></notations></note>
+</measure>
+<measure number="6">
+<note><pitch><step>E</step><octave>1</octave></pitch><duration>6</duration><tie type="stop"/><voice>1</voice><type>eighth</type><staff>4</staff><beam number="1">begin</beam><notations><tied type="stop"/></notations></note>
+<note><chord/><pitch><step>E</step><octave>3</octave></pitch><duration>6</duration><tie type="stop"/><voice>1</voice><type>eighth</type><staff>3</staff><notations><tied type="stop"/></notations></note>
+<note><pitch><step>D</step><octave>4</octave></pitch><duration>6</duration><voice>1</voice><type>eighth</type><staff>2</staff><beam number="1">continue</beam></note>
+<note><pitch><step>B</step><alter>-1</alter><octave>4</octave></pitch><duration>6</duration><tie type="start"/><voice>1</voice><type>eighth</type><accidental>flat</accidental><staff>2</staff><beam number="1">end</beam><notations><tied type="start"/></notations></note>
+<note><pitch><step>B</step><alter>-1</alter><octave>4</octave></pitch><duration>9</duration><tie type="stop"/><voice>1</voice><type>eighth</type><dot/><staff>2</staff><beam number="1">begin</beam><notations><tied type="stop"/></notations></note>
+<note><pitch><step>F</step><alter>1</alter><octave>4</octave></pitch><duration>3</duration><voice>1</voice><type>16th</type><accidental>sharp</accidental><staff>2</staff><beam number="1">continue</beam><beam number="2">backward hook</beam></note>
+<note><pitch><step>C</step><octave>5</octave></pitch><duration>6</duration><tie type="start"/><voice>1</voice><type>eighth</type><staff>2</staff><beam number="1">end</beam><notations><tied type="start"/></notations></note>
+</measure>
+<measure number="7">
+<note><pitch><step>C</step><octave>5</octave></pitch><duration>2</duration><tie type="stop"/><voice>1</voice><type>16th</type><time-modification><actual-notes>9</actual-notes><normal-notes>6</normal-notes><normal-type>16th</normal-type></time-modification><staff>2</staff><beam number="1">begin</beam><beam number="2">begin</beam><notations><tied type="stop"/><tuplet type="start" number="1" bracket="yes"/></notations></note>
+<note><pitch><step>C</step><alter>1</alter><octave>4</octave></pitch><duration>2</duration><voice>1</voice><type>16th</type><accidental>sharp</accidental><time-modification><actual-notes>9</actual-notes><normal-notes>6</normal-notes><normal-type>16th</normal-type></time-modification><staff>2</staff><beam number="1">continue</beam><beam number="2">continue</beam></note>
+<note><pitch><step>F</step><octave>4</octave></pitch><duration>2</duration><voice>1</voice><type>16th</type><time-modification><actual-notes>9</actual-notes><normal-notes>6</normal-notes><normal-type>16th</normal-type></time-modification><staff>2</staff><beam number="1">end</beam><beam number="2">end</beam></note>
+<note><pitch><step>B</step><octave>6</octave></pitch><duration>12</duration><tie type="start"/><voice>1</voice><type>quarter</type><dot/><time-modification><actual-notes>9</actual-notes><normal-notes>6</normal-notes><normal-type>16th</normal-type></time-modification><staff>1</staff><notations><tied type="start"/><tuplet type="stop" number="1"/></notations></note>
+<note><pitch><step>B</step><octave>6</octave></pitch><duration>6</duration><tie type="stop"/><voice>1</voice><type>eighth</type><staff>1</staff><notations><tied type="stop"/></notations></note>
+<note><pitch><step>E</step><alter>-1</alter><octave>1</octave></pitch><duration>12</duration><tie type="start"/><voice>1</voice><type>quarter</type><accidental>flat</accidental><staff>4</staff><notations><tied type="start"/></notations></note>
+</measure>
+<measure number="8">
+<note><pitch><step>E</step><alter>-1</alter><octave>1</octave></pitch><duration>12</duration><tie type="stop"/><voice>1</voice><type>quarter</type><staff>4</staff><notations><tied type="stop"/></notations></note>
+<note><pitch><step>D</step><octave>1</octave></pitch><duration>6</duration><tie type="start"/><voice>1</voice><type>eighth</type><staff>4</staff><notations><tied type="start"/></notations></note>
+<note><pitch><step>D</step><octave>1</octave></pitch><duration>18</duration><tie type="stop"/><voice>1</voice><type>quarter</type><dot/><staff>4</staff><notations><tied type="stop"/></notations></note>
+</measure>
+<measure number="9">
+<note><pitch><step>C</step><alter>1</alter><octave>1</octave></pitch><duration>18</duration><voice>1</voice><type>quarter</type><dot/><accidental>sharp</accidental><staff>4</staff></note>
+<note><pitch><step>C</step><octave>1</octave></pitch><duration>18</duration><voice>1</voice><type>quarter</type><dot/><accidental>natural</accidental><staff>4</staff></note>
+</measure>
+<measure number="10">
+<note><pitch><step>B</step><alter>-1</alter><octave>3</octave></pitch><duration>3</duration><voice>1</voice><type>16th</type><accidental>flat</accidental><staff>3</staff></note>
+<note><pitch><step>A</step><alter>-1</alter><octave>4</octave></pitch><duration>12</duration><voice>1</voice><type>quarter</type><accidental>flat</accidental><staff>2</staff></note>
+<note><pitch><step>B</step><octave>3</octave></pitch><duration>3</duration><tie type="start"/><voice>1</voice><type>16th</type><accidental>natural</accidental><staff>3</staff><notations><tied type="start"/></notations></note>
+<note><pitch><step>B</step><octave>3</octave></pitch><duration>3</duration><tie type="stop"/><voice>1</voice><type>16th</type><staff>3</staff><beam number="1">begin</beam><beam number="2">forward hook</beam><notations><tied type="stop"/></notations></note>
+<note><pitch><step>G</step><octave>4</octave></pitch><duration>6</duration><voice>1</voice><type>eighth</type><staff>2</staff><beam number="1">continue</beam></note>
+<note><pitch><step>E</step><octave>5</octave></pitch><duration>9</duration><voice>1</voice><type>eighth</type><dot/><staff>2</staff><beam number="1">end</beam></note>
+</measure>
+<measure number="11">
+<attributes><time><beats>5</beats><beat-type>8</beat-type></time></attributes>
+<note><pitch><step>F</step><alter>1</alter><octave>7</octave></pitch><duration>6</duration><voice>1</voice><type>eighth</type><accidental>sharp</accidental><staff>1</staff></note>
+<note><rest/><duration>12</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+<note><rest/><duration>12</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+<barline location="right"><bar-style>light-heavy</bar-style></barline>
+</measure>
+</part>
+</score-partwise>
