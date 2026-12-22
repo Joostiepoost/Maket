@@ -36,8 +36,17 @@ struct Placement
     double length = 0.0;        // ms
     double gainDb = 0.0;
     double fadeIn = 0.0, fadeOut = 0.0;     // ms
+    // Stage 13c, for a block of notes only (a sound is never stretched): how slowly the block plays its snippet,
+    // in ms of the surface for every ms of the roll (1.5: half as long again), and which of the two kinds of
+    // Projet it is. The kind says only what an edge and a typed length do: a "stretch" block keeps its part of
+    // the roll and changes its scale, a "window" block keeps its scale and shows more or less of the roll. So
+    // switching between the two changes nothing that sounds.
+    double scale = 1.0;
+    bool stretch = false;
 
     double end() const          { return start + length; }
+    /** How much of its snippet the block uses, in the snippet's own ms. */
+    double inner() const        { return length / scale; }
 };
 
 struct Surface
@@ -112,6 +121,21 @@ struct Surface
     double typedTime (const juce::String& text, bool asLength, const juce::String& forPlacement) const;
     juce::String setStart (const juce::String& placementId, double ms);
     juce::String setLength (const juce::String& placementId, double ms, double most);
+    /** Stage 13c (a stretch block's typed length, above, changes its scale: `most` does not count for it).
+        The scale of a block of notes: the block keeps its start and its part of the roll, and becomes that much
+        longer or shorter. */
+    juce::String setScale (const juce::String& placementId, double scale);
+    /** The kind of a block of notes: stretch, or window. Nothing else changes. */
+    bool setStretch (const juce::String& placementId, bool stretch);
+    /** A dragged edge of a block, by its kind (`from`: the block as it was when the drag began; `byMs`: how far
+        the edge has gone; `whole`: the length of its snippet, 0 when not known). A window block shows more or
+        less of its snippet at its scale; a stretch block keeps its part and changes its scale, the other edge
+        staying where it is. */
+    static void dragStart (Placement& block, const Placement& from, double byMs, double whole);
+    static void dragEnd (Placement& block, const Placement& from, double byMs, double whole);
+    /** A typed scale: "1.5", "x1.5", "150 %", "3/2", "1,5". Below 0: not understood. */
+    static double typedScale (const juce::String& text);
+    static juce::String scaleText (double scale);
     juce::String setGain (const juce::String& placementId, double dB);
     juce::String setFades (const juce::String& placementId, double fadeInMs, double fadeOutMs);
 
@@ -122,6 +146,8 @@ struct Surface
     /** Stage 13b.1, by Joost's word of 22 Dec: the fade each side of a cut gets, as in Projet, and the fade-out a new
         block of sound begins with. */
     static constexpr double standardFade = 5.0;        // ms
+    /** Stage 13c: how far a block of notes can be stretched either way. */
+    static constexpr double smallestScale = 0.01, largestScale = 100.0;
 private:
     juce::String newId (const char* prefix) const;
 };

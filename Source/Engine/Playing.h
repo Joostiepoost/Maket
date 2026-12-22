@@ -78,6 +78,13 @@ double glideCentsAt (const Note&, double position);
     still sounding at `to` ends there. */
 Roll excerpt (const Roll&, double from, double to);
 
+/** Stage 13c: the whole roll `scale` times as slow, from 0: every onset, every duration, the places of the markers,
+    and the points of every curve whose times are in ms (by the roll's table; the level and the gain, slots 2 and
+    3, also where the table does not have them, since the engines read those in ms). A curve whose times are a
+    share of its note, and a glide, follow by themselves. Call it before `toEngineUnits`, which takes slots out
+    of the table. */
+void stretchTime (Roll&, double scale);
+
 /** The commands for one pass over the part of `roll` from `from` to `to`: `audible`, `excerpt`, the mapping
     by number with notes numbered from `firstNumber`, and before them, at `from`, the last program and gain
     every voice was given earlier in the roll. Times are those of the roll. `numbersUsed` gets how many

@@ -21,7 +21,11 @@
 //     marker whose name begins with `cpe` is a command to the ePlayer);
 //   - a block that uses a part of its roll plays that part as a play from
 //     the middle and a stop do: a note sounding where the part begins plays
-//     its remainder, a note sounding where it ends ends there.
+//     its remainder, a note sounding where it ends ends there;
+//   - stage 13c: a block with a scale plays its part that much slower or
+//     faster: onsets, durations, the curves whose times are in ms and the
+//     markers are stretched (`playing::stretchTime`); glides and curves
+//     that lie along their note as a share of it follow by themselves.
 //
 // No interface code.
 
@@ -48,6 +52,9 @@ struct NoteBlock
     /** Which engine each voice of the roll plays on; empty: `playing::defaultEngines`. (The library's page
         of a roll gives the choice made there by its voice tags.) */
     std::vector<playing::VoiceEngine> engines;
+    /** Stage 13c: how slowly the block plays its roll, in ms of the surface for every ms of the roll. The block
+        plays the roll from `offset` to `offset + length / scale`, over `length`. */
+    double scale = 1.0;
 };
 
 struct SurfaceRoll

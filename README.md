@@ -124,6 +124,7 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 13a.2 | The proportion strip in the edition view, put in at Joost's request of 22 Dec while he tested 13a. The same strip lies under the time ruler of a roll. Its frame is the whole snippet (as far as its notes reach, or a length set for the strip), the stretch of the notes that were selected when they were taken as the frame, or a span drawn on the strip. Notes that are dragged, the end of a note, markers, a new chord, the playhead and the marks catch on its lines, with the same label that says where an edge lies. Divisions, series, named marks with typed proportions and the ratio split are as on the build surface. Every change is a step of the roll's undo, and the strip is kept with the snippet in the project | tested by Joost on 22 Dec |
 | 13b | The build surface made comfortable. Several blocks selected at once (⇧ click, a frame drawn over the tracks, ⌘A) and moved, duplicated and removed together; a block cut in two at the playhead (⌘T, as in Projet), a cut that is not heard in a block of sound; two blocks swapped; start, end and length typed in the inspector, as a time or as a proportion of the strip's frame, and for a block of sound its gain and fades as well. The surface's proportion strip now runs on the same code as the roll's (Joost's word on call 186). A snippet can be duplicated in the library, with its proportion strip (his word on call 183) | tested by Joost on 22 Dec |
 | 13b.1 | After his test of 13b: no click where a block of sound stops inside its sound. A cut gives each side a fade of 5 ms, as in Projet; a new block of sound begins with a fade-out of 5 ms; where the two parts of a cut still lie together the sound runs on unbroken | built, to be tested by Joost |
+| 13c | Stretch for a block of notes, as in Projet. A block of notes has a scale (×1.50: half as long again) and one of two kinds: a stretch block, whose edges and typed length stretch its notes, or a window block, whose edges and typed length show more or less of its snippet at the scale it has. Starts, lengths, the curves whose times are in ms and the markers are stretched; glides and curves that lie along their note follow. *Kind* and *Scale* in the inspector, the same in the block's menu, the scale on the block, the miniature at the block's scale. Switching between the two kinds changes nothing that sounds. A sound is never stretched | built, to be tested by Joost |
 | 13 | Build surface, second part, in six stages (13a to 13f, with 13a.2): the proportion strip as in Projet, the same strip in the edition view, the surface made comfortable, stretch for a block of notes, containers, nesting and linking, the closing test. No warp, transposition or voice map, by Joost's word of 21 Dec | under way |
 | 14 | Render and freeze | |
 | 15 | The final step, for now. Its first two stages were added by Joost on 22 Dec after his test of 13b: 15a folders in the list of snippets (made, named and nested, snippets dragged into them, the same folders beside the build surface; it can be pulled forward), 15b a project made where he wants it and "Save as" (the whole project folder copied under a new name). Then the custom engine (playout over OSC, no live input) and sharing (a build for colleagues, when the whole first version stands). Put together by Joost on 22 Dec from what was left of steps 15 and 17 | |
@@ -4101,6 +4102,58 @@ A fade of 5 ms is too short to see at most zooms: the inspector shows it. At a c
 5. A block that was on a surface before today still clicks if it stops inside its sound: type `0.005` in *Fade out*.
 
 Tried here: all checks with both compilers without warnings, every source compiled with libc++ as well, and the memory checker. The levels at the end of a block and at a cut are checked in section 63 (a steady level falls to silence over the last 5 ms; parts that lie together play every sample as the uncut block did, also through a device at 44.1 and 96 kHz). Not tried here: listening.
+
+## Using stage 13c: stretch for a block of notes
+
+A block of notes can now play its snippet slower or faster. It is the stretch of Projet's containers, for a block: the snippet itself is not touched, and every block of one snippet has its own scale.
+
+### Scale and kind
+
+- **The scale** says how slowly the block plays its snippet: ×1.00 is the snippet's own tempo, ×1.50 half as long again, ×0.50 twice as fast. A block that is not at ×1 shows its scale in a small tag at its bottom right, and its miniature is drawn at that scale.
+- **The kind** is one of the two of Projet. It says only what an edge and a typed length do:
+  - a **stretch** block keeps its part of the snippet and changes its scale. Drag its end and the notes stretch with it; drag its start and they stretch towards the end, which stays where it is. Its tag reads *stretch ×1.50*.
+  - a **window** block keeps its scale and shows more or less of the snippet, as every block did until now: the notes stay where they sound, and the block goes no further than the snippet does.
+- A new block is a window at ×1. So nothing changes for the surfaces you have.
+- **Switching between the two changes nothing that sounds.** A block that was stretched to ×1.50 and is then made a window still plays at ×1.50; its edges now trim it.
+
+### Where you set them
+
+- **The inspector** of a block of notes has two more fields. *Kind* is a list: window or stretch. *Scale* is typed: `1.5`, `1,5`, `x1.5`, `150 %` or `3/2`. A typed scale keeps the block's start and its part of the snippet, and makes the block that much longer or shorter.
+- *Length* and *Ends at* follow the kind: for a stretch block they change the scale (and can be a proportion of the strip's frame, as before, so a block can be stretched to exactly a third of the surface); for a window block they show more or less.
+- **The block's menu** (right-click) has *Stretch: an edge stretches the notes*, *Window: an edge shows more or less of the snippet* (the one that counts is ticked) and *Back to the snippet's own tempo (×1)*.
+- While you drag an edge of a stretch block with the proportion strip shown, the readout tells the scale beside the time. Edges catch on the strip's lines and on other blocks as before, so a block can be stretched onto a proportion.
+
+### What stretches
+
+- The start and the length of every note, and the places of the markers that lie in the block's part (a `cpe` marker is sent at its stretched moment).
+- A curve whose times are in ms, such as the level in slot 2, the gain in slot 3 and the controller curves: it reaches the note's new end.
+- A glide and a curve that lies along its note as a share of it need no change: they follow their note.
+- What does not stretch: pitch, velocity, the sound itself. A synth note's attack and release, a soundfont's or the ePlayer's samples and their own vibrato or tremolo are what they are; a note twice as long is held twice as long.
+- A cut (⌘T) inside a stretched block gives two blocks with the same scale and kind; the second carries on in the snippet where the first stops. A duplicate keeps scale and kind. *Use the whole snippet again* shows the whole snippet at the block's scale.
+
+### Limits, known (stage 13c)
+
+- Only blocks of notes. A block of sound has no scale and no kind: a sound is never stretched (your word of 21 Dec).
+- A scale from ×0.01 to ×100, and no block shorter than 10 ms.
+- No keys yet for the kind or the scale: the inspector and the menu.
+- Several blocks selected cannot be stretched together yet: one block at a time. Containers (13d) will do that for a group.
+- When a snippet is made shorter in the edition view, its blocks keep their scale and show what is left, whichever their kind.
+- A note that sounds where a block's part begins plays its remainder, as before, now at the block's scale.
+- No warp (a scale that changes along the block), no transposition, no voice map: out of the plan by your word.
+
+## Testing stage 13c
+
+1. `git pull`, then `./build.sh tests`. Expected last line: **All 838 checks passed.** Push `Measurements/report.md`. Section 64 is new (Test material is now section 65).
+2. `./build.sh` and open `Temp/written by Maket/Stretch of 13c by Maket` (written by the checks). The build surface has the snippet *figure* four times: as written, as a stretch block at ×1.50, as a window block at ×0.50, and a part of it at ×2.
+3. **Against its snippet.** Play the first block, then the stretch block: the same figure, half as long again. The fourth note's glide takes longer, the last note's swell too. Then the block at ×0.50: twice as fast.
+4. **Stretch by the edge.** Drag the end of the stretch block: the notes stretch, the tag follows. Drag its start: the end stays. With the proportion strip shown, let the end catch on a line of the strip.
+5. **Window.** Right-click the block and choose *Window*: nothing changes in what plays. Now drag its end: it trims, at the same scale. Choose *Stretch* again.
+6. **Typed.** In the inspector type `3/2` in *Scale*, then `2/3`, then `1`. For a stretch block type a length, or a proportion (`1/3`) with the strip shown: the scale follows.
+7. **A part.** The block on the third track uses the snippet from 1 to 2.5 s at ×2. Drag its edges: more or less of the snippet, the notes staying where they sound.
+8. **Cut.** Put the playhead inside the stretch block and press ⌘T: two blocks, both *stretch ×1.50*, playing what the one played.
+9. With conTimbre or a plugin on a voice: a stretched block there, with a dynamics curve on a long note. The curve should reach the end of the longer note.
+
+Tried here: all checks with both compilers without warnings, every source compiled with libc++ as well, and the memory checker. What a stretched block plays is checked note for note against *Stretch in Time* of the Edition tab, which is another piece of code (section 64). On a virtual screen: a block stretched by its end, the kind switched in the menu and in the inspector, a scale typed as `3/4`, a word refused in *Scale*, and both edges of a window block at ×2. Not tried here: listening, the ePlayer and plugins, the readout while an edge is dragged.
 
 ## The repository
 

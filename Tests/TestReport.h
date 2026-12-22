@@ -178,3 +178,7 @@ void testRollStrip (const juce::File& workFolder, const juce::File& tempFolder);
     typed start, length, gain and fades, the new keys, and a snippet duplicated in the library with its proportion
     strip; a project to try the stage on, written to `Temp/written by Maket` (Tests/ComfortTests.cpp). */
 void testComfort (const juce::File& workFolder, const juce::File& tempFolder);
+/** Stage 13c: stretch for a block of notes, as in Projet: scale and kind, edges and typed values by kind, a cut inside a
+    stretched block, the surface's file, what a stretched block plays (against the Edition tab's "Stretch in Time"); a
+    project to try the stage on, written to `Temp/written by Maket` (Tests/StretchTests.cpp). */
+void testStretch (const juce::File& workFolder, const juce::File& tempFolder);

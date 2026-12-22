@@ -400,6 +400,36 @@ double glideCentsAt (const Note& note, double position)
     return note.breakpoints.back().cents;
 }
 
+void stretchTime (Roll& roll, double scale)
+{
+    if (scale <= 0.0 || std::abs (scale - 1.0) <= 1.0e-12) return;
+    // Which slots hold points at times in ms.
+    bool inMs[31] = {};
+    for (int number = 1; number <= 30; ++number)
+    {
+        const auto* info = roll.slot (number);
+        inMs[number] = info != nullptr ? info->type == "function" && info->temporalMode == "milliseconds"
+                                       : number == 2 || number == 3;
+    }
+    for (auto& voice : roll.voices)
+        for (auto& chord : voice.chords)
+        {
+            chord.onset *= scale;
+            for (auto& note : chord.notes)
+            {
+                note.duration *= scale;
+                for (auto& slot : note.slots)
+                {
+                    if (slot.number < 1 || slot.number > 30 || ! inMs[slot.number]) continue;
+                    for (auto& point : slot.content.items)
+                        if (point.isList() && point.size() >= 2 && point.items[0].isNumber() && point.items[1].isNumber())
+                            point.items[0] = Llll::makeReal (point.items[0].value * scale);
+                }
+            }
+        }
+    for (auto& marker : roll.markers) marker.position *= scale;
+}
+
 Roll excerpt (const Roll& roll, double from, double to)
 {
     // Only what lies in the part is copied: a loop of ten seconds in a roll of an hour costs ten seconds' worth.

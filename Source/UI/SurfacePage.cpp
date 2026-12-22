@@ -523,7 +523,7 @@ std::vector<maket::NoteBlock> SurfacePage::noteBlocks()
         if (track < 0 || ! isNotes (p.snippetId)) continue;
         const auto& t = surface.tracks[(size_t) track];
         if (t.mute || (anySolo && ! t.solo)) continue;
-        if (auto roll = rollOf (p.snippetId)) blocks.push_back ({ roll, p.start, p.offset, p.length, {} });
+        if (auto roll = rollOf (p.snippetId)) blocks.push_back ({ roll, p.start, p.offset, p.length, {}, p.scale });
     }
     return blocks;
 }
@@ -570,10 +570,11 @@ void SurfacePage::snippetChanged (const juce::String& id)
         const double length = isNotes (id) ? soundLength (id) : soundOf (id) != nullptr ? soundOf (id)->lengthMs() : 0.0;
         if (length > 0.0)
             for (auto& p : surface.placements)
-                if (p.snippetId == id && p.offset + p.length > length + 0.5)
+                if (p.snippetId == id && p.offset + p.inner() > length + 0.5)
                 {
-                    p.offset = juce::jmin (p.offset, juce::jmax (0.0, length - maket::Surface::shortestBlock));
-                    p.length = juce::jmax (maket::Surface::shortestBlock, length - p.offset);
+                    // (Stage 13c: a block keeps its scale, whichever its kind: what is left of it sounds as it did.)
+                    p.offset = juce::jmin (p.offset, juce::jmax (0.0, length - maket::Surface::shortestBlock / p.scale));
+                    p.length = juce::jmax (maket::Surface::shortestBlock, (length - p.offset) * p.scale);
                     fitted = true;
                 }
     }
@@ -797,8 +798,10 @@ void SurfacePage::showSelection()
     const int track = surface.trackIndex (p->trackId);
     const double whole = soundLength (p->snippetId);
     const bool notes = isNotes (p->snippetId);
-    const double most = whole > 0.0 ? whole - p->offset : 0.0;       // how long the block can be from where it begins in its snippet
-    const juce::String tooLong = "The " + juce::String (notes ? "roll" : "sound") + " has only " + preciseTime (most) + " from where this block begins in it.";
+    // How long the block can be from where it begins in its snippet (stage 13c: at its scale; a stretch block has no such limit).
+    const double most = p->stretch ? 0.0 : whole > 0.0 ? (whole - p->offset) * p->scale : 0.0;
+    const juce::String tooLong = "The " + juce::String (notes ? "roll" : "sound") + " has only " + preciseTime (most) + " from where this block begins in it"
+                               + (juce::approximatelyEqual (p->scale, 1.0) ? juce::String() : " at " + maket::Surface::scaleText (p->scale)) + ".";
 
     fields.push_back ({ "Starts at", preciseTime (p->start), [safe, id, notATime] (const juce::String& typed) -> juce::String
     {
@@ -832,6 +835,26 @@ void SurfacePage::showSelection()
         safe->edit ([&] { wrong = safe->surface.setLength (id, ms, most); });
         return wrong;
     } });
+    if (notes)
+    {
+        // Stage 13c: the two kinds of Projet, and the scale.
+        const juce::StringArray kinds { "window", "stretch" };
+        fields.push_back ({ "Kind", p->stretch ? "stretch" : "window", [safe, id] (const juce::String& word) -> juce::String
+        {
+            if (safe == nullptr) return {};
+            safe->edit ([&] { safe->surface.setStretch (id, word == "stretch"); });
+            return {};
+        }, kinds });
+        fields.push_back ({ "Scale", maket::Surface::scaleText (p->scale), [safe, id] (const juce::String& typed) -> juce::String
+        {
+            if (safe == nullptr) return {};
+            const double scale = maket::Surface::typedScale (typed);
+            if (scale <= 0.0) return juce::String ("Type a scale: 1.5, 150 % or 3/2 (1 is the snippet's own tempo).");
+            juce::String wrong;
+            safe->edit ([&] { wrong = safe->surface.setScale (id, scale); });
+            return wrong;
+        } });
+    }
     if (! notes)
     {
         const auto dB = [] (double v) { return (v > 0.0 ? "+" : "") + juce::String (v, 1) + " dB"; };
@@ -887,8 +910,13 @@ void SurfacePage::showSelection()
 
     juce::String note = juce::String (notes ? "Part of its roll: " : "Part of its sound: ")
                       + (whole <= 0.0 ? juce::String ("its snippet is not in the library: the block is silent")
-                         : p->offset < 0.5 && p->length > whole - 0.5 ? juce::String (notes ? "the whole roll (" : "the whole sound (") + preciseTime (whole) + ")"
-                                                                     : "from " + preciseTime (p->offset) + " to " + preciseTime (p->offset + p->length) + " of " + preciseTime (whole));
+                         : p->offset < 0.5 && p->inner() > whole - 0.5 ? juce::String (notes ? "the whole roll (" : "the whole sound (") + preciseTime (whole) + ")"
+                                                                      : "from " + preciseTime (p->offset) + " to " + preciseTime (p->offset + p->inner()) + " of " + preciseTime (whole));
+    if (notes)
+        note << "\n\n" << (p->stretch ? "A stretch block: dragging an edge, or typing a length or an end, stretches its notes. The part of the roll stays."
+                                      : "A window block: dragging an edge, or typing a length or an end, shows more or less of the roll. The scale stays.")
+             << (juce::approximatelyEqual (p->scale, 1.0) ? juce::String (" It plays at the snippet's own tempo.")
+                                                           : " It plays " + maket::Surface::scaleText (p->scale) + " as long as the snippet is written: starts, lengths, curves, glides and markers alike.");
     if (notes)
     {
         // Which voice plays where: the ePlayer voice of its name in the project's list, the synth, or nothing.
@@ -1057,7 +1085,16 @@ void SurfacePage::showBlockMenu (const juce::String& placementId)
     m.addItem (8, (several ? "Cut them at the playhead" : "Cut at the playhead") + key ("surface.cut"), canCutAtPlayhead());
     m.addItem (9, "Swap the two blocks" + key ("surface.swap"), canSwap());
     m.addSeparator();
-    m.addItem (2, "Use the whole snippet again", ! several && whole > 0.0 && (p->offset > 0.5 || p->length < whole - 0.5));
+    m.addItem (2, "Use the whole snippet again", ! several && whole > 0.0 && (p->offset > 0.5 || p->inner() < whole - 0.5));
+    if (! several && isNotes (p->snippetId))
+    {
+        // Stage 13c.
+        m.addSeparator();
+        m.addItem (10, "Stretch: an edge stretches the notes", true, p->stretch);
+        m.addItem (11, "Window: an edge shows more or less of the snippet", true, ! p->stretch);
+        m.addItem (12, juce::String::fromUTF8 ("Back to the snippet's own tempo (\xc3\x97" "1)"), ! juce::approximatelyEqual (p->scale, 1.0));
+        m.addSeparator();
+    }
     m.addItem (4, "Gain back to 0 dB", ! several && std::abs (p->gainDb) > 0.049);
     m.addItem (5, "Take its fades away", ! several && (p->fadeIn > 0.0 || p->fadeOut > 0.0));
     m.addSeparator();
@@ -1089,13 +1126,15 @@ void SurfacePage::showBlockMenu (const juce::String& placementId)
         {
             if (auto* block = page.surface.find (placementId))
             {
-                // The sound stays where it sounds: the block grows around it.
-                const double startOfSound = block->start - block->offset;
+                // The sound stays where it sounds: the block grows around it (stage 13c: at its scale).
+                const double startOfSound = block->start - block->offset * block->scale;
                 block->start = juce::jmax (0.0, startOfSound);
-                block->offset = block->start - startOfSound;
-                block->length = whole - block->offset;
+                block->offset = (block->start - startOfSound) / block->scale;
+                block->length = (whole - block->offset) * block->scale;
             }
         });
+        else if (picked == 10 || picked == 11) page.edit ([&page, placementId, picked] { page.surface.setStretch (placementId, picked == 10); });
+        else if (picked == 12) page.edit ([&page, placementId] { page.surface.setScale (placementId, 1.0); });
     });
 }
 
@@ -2000,14 +2039,11 @@ void SurfacePage::mouseDrag (const juce::MouseEvent& e)
     }
     else if (drag == Drag::trimStart)
     {
-        // The sound stays where it sounds; the block begins later or earlier in it.
+        // The sound stays where it sounds; the block begins later or earlier in it. (A stretch block of notes keeps its part.)
         double caught = -1.0;
         if (snap) moved = snapTo (grabbed.start + moved, targets, lines, reach, &caught) - grabbed.start;
         edgeShown = "start";
-        const double by = juce::jlimit (-juce::jmin (grabbed.offset, grabbed.start), grabbed.length - maket::Surface::shortestBlock, moved);
-        p->start = grabbed.start + by;
-        p->offset = grabbed.offset + by;
-        p->length = grabbed.length - by;
+        maket::Surface::dragStart (*p, grabbed, moved, whole);        // (stage 13c: by the block's kind)
         if (caught >= 0.0 && std::abs (p->start - caught) < 1.0e-6) snapLine = caught;
     }
     else if (drag == Drag::trimEnd)
@@ -2015,8 +2051,7 @@ void SurfacePage::mouseDrag (const juce::MouseEvent& e)
         double caught = -1.0;
         if (snap) moved = snapTo (grabbed.end() + moved, targets, lines, reach, &caught) - grabbed.end();
         edgeShown = "end";
-        const double most = whole > 0.0 ? whole - grabbed.offset : grabbed.length;
-        p->length = juce::jlimit (maket::Surface::shortestBlock, juce::jmax (maket::Surface::shortestBlock, most), grabbed.length + moved);
+        maket::Surface::dragEnd (*p, grabbed, moved, whole);
         if (caught >= 0.0 && std::abs (p->end() - caught) < 1.0e-6) snapLine = caught;
     }
     else if (drag == Drag::fadeIn)
@@ -2037,7 +2072,8 @@ void SurfacePage::mouseDrag (const juce::MouseEvent& e)
     {
         const double edgeMs = edgeShown == "end" ? p->end() : p->start;
         // A block that is the frame itself has no place in it: only the time is said.
-        stripView.setReadout (surface.strip.frame == p->id ? edgeShown + "  " + preciseTime (edgeMs) : stripView.readoutFor (edgeShown, edgeMs), edgeMs);
+        stripView.setReadout ((surface.strip.frame == p->id ? edgeShown + "  " + preciseTime (edgeMs) : stripView.readoutFor (edgeShown, edgeMs))
+                              + (p->stretch && (drag == Drag::trimStart || drag == Drag::trimEnd) ? "   " + maket::Surface::scaleText (p->scale) : juce::String()), edgeMs);
     }
     else stripView.setReadout ({}, 0.0);
     touched();
@@ -2186,8 +2222,8 @@ void SurfacePage::paintBlock (juce::Graphics& g, const maket::Placement& p, juce
             const float top = (float) b.getY() + 18.0f, height = (float) b.getHeight() - 24.0f;
             for (const auto& l : *lines)
             {
-                const float x0 = (float) b.getX() + (float) ((l.x0 * whole - p.offset) * pixelsPerMs);
-                const float x1 = juce::jmax (x0 + 1.0f, (float) b.getX() + (float) ((l.x1 * whole - p.offset) * pixelsPerMs));
+                const float x0 = (float) b.getX() + (float) ((l.x0 * whole - p.offset) * p.scale * pixelsPerMs);       // (stage 13c: at the block's scale)
+                const float x1 = juce::jmax (x0 + 1.0f, (float) b.getX() + (float) ((l.x1 * whole - p.offset) * p.scale * pixelsPerMs));
                 if (x1 < (float) shown.getX() || x0 > (float) shown.getRight()) continue;
                 g.setColour (ink.withAlpha (0.35f + 0.6f * l.weight));
                 g.drawLine (x0, top + l.y0 * height, x1, top + l.y1 * height, 1.3f);
@@ -2248,6 +2284,22 @@ void SurfacePage::paintBlock (juce::Graphics& g, const maket::Placement& p, juce
     g.setFont (Theme::font (11.5f, true));
     g.drawText (info != nullptr ? info->name : juce::String ("snippet not in the library"), b.getX() + 6, b.getY() + 2, juce::jmax (0, b.getWidth() - 10), 15,
                 juce::Justification::centredLeft, false);
+    // Stage 13c: a block of notes tells its kind when it is a stretch block, and its scale when that is not 1.
+    if (notes && (p.stretch || ! juce::approximatelyEqual (p.scale, 1.0)))
+    {
+        const auto tag = (p.stretch ? juce::String ("stretch ") : juce::String()) + maket::Surface::scaleText (p.scale);
+        g.setFont (Theme::font (10.5f, true));
+        const int width = juce::roundToInt (juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), tag)) + 10;
+        if (b.getWidth() > width + 6)
+        {
+            // (At the bottom right, so that a narrow block still shows it beside nothing else.)
+            const juce::Rectangle<int> box (b.getRight() - width - 3, b.getBottom() - 16, width, 13);
+            g.setColour (ink.withAlpha (0.78f));
+            g.fillRoundedRectangle (box.toFloat(), 3.0f);
+            g.setColour (juce::Colours::white);
+            g.drawText (tag, box, juce::Justification::centred, false);
+        }
+    }
     g.restoreState();
 
     g.setColour (ink.withAlpha (0.5f));

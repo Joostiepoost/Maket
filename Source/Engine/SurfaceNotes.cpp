@@ -65,10 +65,15 @@ SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::
         // (the synth's slot 3 is its waveshape, no gain), and every note of the synth and of a soundfont gets its
         // sound written out here, within its snippet: on the surface they share one voice with other snippets' notes.
         auto whole = playing::audible (*block.roll);
+        // Stage 13c: the whole roll at the block's scale first, so that the part is cut in the time it plays in
+        // (a note cut at the part's start catches up in its usual time, however slow the block).
+        const double scale = block.scale > 0.0 ? block.scale : 1.0;
+        playing::stretchTime (whole, scale);
         playing::toEngineUnits (whole, engines);
         playing::carrySounds (whole, engines, true);
-        auto part = playing::excerpt (whole, block.offset, block.offset + block.length);
-        const double shift = block.start - block.offset;
+        const double from = block.offset * scale;
+        auto part = playing::excerpt (whole, from, from + block.length);
+        const double shift = block.start - from;
         for (auto marker : part.markers)
         {
             marker.position += shift;
