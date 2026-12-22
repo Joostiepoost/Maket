@@ -82,7 +82,9 @@ struct Surface
     SurfaceTrack& addTrack();
     /** Takes the track away, with the blocks on it. */
     void removeTrack (const juce::String& trackId);
-    Placement& addPlacement (const juce::String& snippetId, const juce::String& trackId, double start, double soundLength);
+    /** A new block. Stage 13b.1, `ofSound`: a block of sound gets the standard fade-out (`standardFade`), so that
+        a block that stops inside its sound does not click; a block of notes has no fades. */
+    Placement& addPlacement (const juce::String& snippetId, const juce::String& trackId, double start, double soundLength, bool ofSound = false);
     void removePlacement (const juce::String& placementId);
 
     // --- Stage 13b: several blocks at once, a cut, a swap, typed values ---
@@ -91,8 +93,9 @@ struct Surface
         its copy right after it. Returns the copies' ids, in the order of `ids` (unknown ids are left out). */
     juce::StringArray duplicateAfter (const juce::StringArray& ids);
     /** Cuts a block in two at a time on the surface. The block ends there; a new block on the same track carries
-        on from there with the rest of the snippet. The outer fades stay at the outer ends and the cut has none,
-        so the sound runs on unbroken while both parts lie where they are. Returns the id of the second part;
+        on from there with the rest of the snippet. The outer fades stay at the outer ends; each side of the cut
+        gets `standardFade` (stage 13b.1, as in Projet), which is passed over in playing while both parts lie where
+        they are, so that the sound runs on unbroken there. Returns the id of the second part;
         empty when the time does not lie inside the block, at least `shortestBlock` from each end. */
     juce::String cutAt (const juce::String& placementId, double atMs);
     /** Two blocks change places, as in Projet: the later one goes to the start and the track of the earlier one,
@@ -116,6 +119,9 @@ struct Surface
     static juce::Result fromJson (const juce::String& text, Surface& result);
 
     static constexpr double shortestBlock = 10.0;      // ms
+    /** Stage 13b.1, by Joost's word of 22 Dec: the fade each side of a cut gets, as in Projet, and the fade-out a new
+        block of sound begins with. */
+    static constexpr double standardFade = 5.0;        // ms
 private:
     juce::String newId (const char* prefix) const;
 };

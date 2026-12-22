@@ -24,15 +24,16 @@ namespace
 
     bool near (double a, double b, double within = 1.0e-9)      { return std::abs (a - b) < within; }
 
-    std::vector<float> played (const Surface& surface, const std::function<std::shared_ptr<const maket::Sound> (const juce::String&)>& soundOf, double seconds)
+    std::vector<float> played (const Surface& surface, const std::function<std::shared_ptr<const maket::Sound> (const juce::String&)>& soundOf, double seconds,
+                               double deviceRate = rate)
     {
         maket::SurfaceEngine engine;
         engine.setArrangement (maket::buildArrangement (surface, rate, soundOf));
         engine.play (0.0);
-        const size_t total = (size_t) std::llround (seconds * rate);
+        const size_t total = (size_t) std::llround (seconds * deviceRate);
         std::vector<float> left (total, 0.0f), right (total, 0.0f);
         for (size_t done = 0; done < total; done += 512)
-            engine.render (left.data() + done, right.data() + done, (int) std::min ((size_t) 512, total - done), rate);
+            engine.render (left.data() + done, right.data() + done, (int) std::min ((size_t) 512, total - done), deviceRate);
         return left;
     }
 
@@ -141,8 +142,8 @@ void testComfort (const juce::File& work, const juce::File& temp)
         const auto* first = s.find (a);
         const auto* second = s.find (b);
         bool ok = refused && b.isNotEmpty() && b != a && first != nullptr && second != nullptr && s.placements.size() == 2
-                  && near (first->start, 2000.0) && near (first->offset, 500.0) && near (first->length, 1500.0) && near (first->fadeIn, 100.0) && near (first->fadeOut, 0.0)
-                  && near (second->start, 3500.0) && near (second->offset, 2000.0) && near (second->length, 2500.0) && near (second->fadeIn, 0.0) && near (second->fadeOut, 200.0)
+                  && near (first->start, 2000.0) && near (first->offset, 500.0) && near (first->length, 1500.0) && near (first->fadeIn, 100.0) && near (first->fadeOut, 5.0)
+                  && near (second->start, 3500.0) && near (second->offset, 2000.0) && near (second->length, 2500.0) && near (second->fadeIn, 5.0) && near (second->fadeOut, 200.0)
                   && near (second->gainDb, -3.0) && near (first->gainDb, -3.0) && second->trackId == track && second->snippetId == "a";
         // The strip stays with the first part: it measures that part now, and its mark is at the half of it.
         const auto f = s.frame();
@@ -154,9 +155,9 @@ void testComfort (const juce::File& work, const juce::File& temp)
         longFades.fadeIn = 600.0; longFades.fadeOut = 400.0;
         const auto la = longFades.id;
         const auto lb = t.cutAt (la, 300.0);
-        ok = ok && lb.isNotEmpty() && near (t.find (la)->fadeIn, 300.0) && near (t.find (la)->fadeOut, 0.0) && near (t.find (lb)->fadeIn, 0.0) && near (t.find (lb)->fadeOut, 400.0);
+        ok = ok && lb.isNotEmpty() && near (t.find (la)->fadeIn, 295.0) && near (t.find (la)->fadeOut, 5.0) && near (t.find (lb)->fadeIn, 5.0) && near (t.find (lb)->fadeOut, 400.0);
         checkRow (ok, "A block cut in two: the first part ends at the cut, the second begins there and goes on in its snippet where the first stopped; together they are as long as the block was. "
-                      "The fade at the beginning stays with the first part and the fade at the end with the second; at the cut there is none. Gain, track and snippet are those of the block. "
+                      "The fade at the beginning stays with the first part and the fade at the end with the second, within what is left beside the cut's own fade; each side of the cut gets 5 ms, as in Projet (stage 13b.1). Gain, track and snippet are those of the block. "
                       "A cut within 10 ms of an end, outside the block or of a block that is not there is refused. A block that was the frame of the proportion strip: the strip stays with the first part");
     }
     {
@@ -172,6 +173,7 @@ void testComfort (const juce::File& work, const juce::File& temp)
         bool same = true;
         int cuts = 0;
         size_t differing = 0;
+        double furthest = 0.0;
         const double starts[] = { 0.0, 100.0, 333.3371, 12.3456 }, offsets[] = { 0.0, 250.0, 77.7713, 401.0101 };
         for (int n = 0; n < 4; ++n)
         {
@@ -194,10 +196,58 @@ void testComfort (const juce::File& work, const juce::File& temp)
             const auto parts = played (cut, soundOf, 2.0);
             for (size_t i = 0; i < uncut.size(); ++i) if (! juce::exactlyEqual (uncut[i], parts[i])) ++differing;
             same = same && cut.placements.size() == 4;
+            // Through a device at another rate, where every sample is worked out anew: the same again.
+            for (double deviceRate : { 44100.0, 96000.0 })
+            {
+                const auto a = played (whole, soundOf, 2.0, deviceRate), b = played (cut, soundOf, 2.0, deviceRate);
+                for (size_t i = 0; i < a.size(); ++i) furthest = std::max (furthest, (double) std::abs (a[i] - b[i]));
+            }
         }
-        checkRow (same && cuts == 12 && differing == 0,
-                  "A block of sound cut in two sounds as it did uncut: with twelve cuts at moments that fall between two samples, in four blocks with a gain and fades, "
-                  "every sample that comes out is the same as before the cut (" + juce::String ((int) differing) + " differ)");
+        checkRow (same && cuts == 12 && differing == 0 && furthest < 1.0e-6,
+                  "A block of sound cut in two sounds as it did uncut while its parts lie where they were cut: with twelve cuts at moments that fall between two samples, "
+                  "in four blocks with a gain and fades, every sample that comes out is the same as before the cut (" + juce::String ((int) differing) + " differ); "
+                  "through a device at 44.1 and at 96 kHz as well (the furthest apart: " + juce::String (furthest, 9) + "). The 5 ms the cut gave each side are passed over there");
+        // Stage 13b.1. A part played without the other ends, or begins, with its 5 ms: no click. A steady level of 0.5,
+        // a block from 100 to 1100 ms, cut at 600 ms.
+        auto steady = std::make_shared<maket::Sound>();
+        steady->sampleRate = rate;
+        steady->samples.setSize (1, 96000);
+        for (int i = 0; i < 96000; ++i) steady->samples.setSample (0, i, 0.5f);
+        sounds["steady"] = steady;
+        Surface s;
+        const auto track = s.addTrack().id;
+        const auto id = s.addPlacement ("steady", track, 100.0, 1000.0, true).id;
+        // A new block of sound: no fade in, the standard fade out. Its last sample but one is all but silent, and 5 ms before its end it is at its level.
+        bool standard = near (s.find (id)->fadeIn, 0.0) && near (s.find (id)->fadeOut, 5.0);
+        auto out = played (s, soundOf, 1.5);
+        const size_t ends = 52800;              // 1100 ms
+        standard = standard && juce::exactlyEqual (out[4800], 0.5f) && juce::exactlyEqual (out[ends - 240], 0.5f) && std::abs (out[ends - 120] - 0.25f) < 0.003f
+                   && std::abs (out[ends - 1]) < 0.003f && juce::exactlyEqual (out[ends], 0.0f);
+        // A block of notes has none.
+        standard = standard && near (s.addPlacement ("notes", track, 5000.0, 1000.0).fadeOut, 0.0);
+        s.removePlacement (s.placements.back().id);
+        // Cut at 600 ms, the parts together: unbroken. The second part moved away by 200 ms: the first ends in 5 ms, the second begins in 5 ms.
+        const auto second = s.cutAt (id, 600.0);
+        out = played (s, soundOf, 1.5);
+        const size_t cutAt = 28800;             // 600 ms
+        bool unbroken = second.isNotEmpty();
+        for (size_t i = cutAt - 480; unbroken && i < cutAt + 480; ++i) unbroken = juce::exactlyEqual (out[i], 0.5f);
+        bool apart = second.isNotEmpty() && s.setStart (second, 800.0).isEmpty();
+        out = played (s, soundOf, 1.5);
+        const size_t begins = 38400;            // 800 ms
+        apart = apart && juce::exactlyEqual (out[cutAt - 240], 0.5f) && std::abs (out[cutAt - 120] - 0.25f) < 0.003f && std::abs (out[cutAt - 1]) < 0.003f && juce::exactlyEqual (out[cutAt], 0.0f)
+                && juce::exactlyEqual (out[begins - 1], 0.0f) && std::abs (out[begins]) < 0.003f && std::abs (out[begins + 120] - 0.25f) < 0.003f && juce::exactlyEqual (out[begins + 240], 0.5f);
+        // Parts that lie together but at another level each, or with a fade made by hand: the fades count.
+        bool byHand = s.setStart (second, 600.0).isEmpty() && s.setGain (second, -6.0).isEmpty();
+        out = played (s, soundOf, 1.5);
+        byHand = byHand && std::abs (out[cutAt - 1]) < 0.003f && std::abs (out[cutAt]) < 0.003f;
+        byHand = byHand && s.setGain (second, 0.0).isEmpty() && s.setFades (id, 0.0, 100.0).isEmpty();
+        out = played (s, soundOf, 1.5);
+        byHand = byHand && std::abs (out[cutAt - 2400] - 0.25f) < 0.003f && std::abs (out[cutAt - 1]) < 0.003f && std::abs (out[cutAt]) < 0.003f && juce::exactlyEqual (out[cutAt + 240], 0.5f);
+        checkRow (standard && unbroken && apart && byHand,
+                  "Stage 13b.1, no click where a block of sound stops inside its sound: a new block of sound begins with a fade-out of 5 ms and no fade-in (a block of notes has neither), "
+                  "and its last 5 ms fall to silence. A cut gives each side 5 ms: with the second part moved away the first ends in 5 ms and the second begins in 5 ms; "
+                  "with the parts together the level runs on unbroken. Parts that lie together at different gains, or with a longer fade made by hand, keep their fades");
     }
     {
         // Notes. Four notes of 800 ms, one every 1000 ms; the block shows them from the beginning.
@@ -424,10 +474,10 @@ void testComfort (const juce::File& work, const juce::File& temp)
             surface.addPlacement (second, upper, 6000.0, 4200.0);
             surface.addPlacement (copyId, middle, 3000.0, 4000.0);
             surface.addPlacement (second, middle, 12000.0, 4200.0);
-            surface.addPlacement (sound, lower, 1000.0, 2000.0);
-            auto& faded = surface.addPlacement (sound, lower, 5000.0, 2000.0);
+            surface.addPlacement (sound, lower, 1000.0, 2000.0, true);
+            auto& faded = surface.addPlacement (sound, lower, 5000.0, 2000.0, true);
             faded.fadeIn = 200.0; faded.fadeOut = 600.0; faded.gainDb = -6.0;
-            surface.addPlacement (soundCopyId, lower, 9000.0, 2000.0);
+            surface.addPlacement (soundCopyId, lower, 9000.0, 2000.0, true);
             sounds = project.saveSurface (surface).wasOk();
         }
         maket::Project again;

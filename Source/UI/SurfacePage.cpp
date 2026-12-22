@@ -1012,7 +1012,7 @@ void SurfacePage::addBlock (const juce::String& snippetId, const juce::String& t
         auto track = trackId;
         if (surface.trackIndex (track) < 0) track = surface.addTrack().id;
         currentTrack = track;
-        selection = juce::StringArray (surface.addPlacement (snippetId, track, atMs, length).id);
+        selection = juce::StringArray (surface.addPlacement (snippetId, track, atMs, length, ! notes).id);     // (13b.1: sound begins with the standard fade-out)
     });
 }
 

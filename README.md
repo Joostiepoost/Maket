@@ -122,10 +122,11 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 12 | BPF snippets: curve editor, curves on the surface, baking into slots | dropped on 21 Dec by Joost's word; after step 11 comes step 13 |
 | 13a | Step 13, the build surface, second part. 13a: the proportion strip. A strip under the time ruler of the build surface cuts a frame into proportions: the whole surface (as far as its blocks reach, or a length you set), a span drawn on the strip, or a block. Its divisions follow the zoom (halves, thirds … twentieths, your own denominators), and series can be laid over them (golden section, Fibonacci, harmonic, primes, geometric, your own). Blocks, the playhead and marks catch on its lines, and while an edge moves a label says where it lies ("start 3/11 of the surface"). Named marks stand at a proportion of their frame, which can be typed, also by the names of other marks (`m1 + 1/8`, `golden of m2`), and a ratio (`3:5:8`) splits the frame into marks. One layer, by Joost's word | tested by Joost on 22 Dec: every row and call marked OK in the sign-off doc |
 | 13a.2 | The proportion strip in the edition view, put in at Joost's request of 22 Dec while he tested 13a. The same strip lies under the time ruler of a roll. Its frame is the whole snippet (as far as its notes reach, or a length set for the strip), the stretch of the notes that were selected when they were taken as the frame, or a span drawn on the strip. Notes that are dragged, the end of a note, markers, a new chord, the playhead and the marks catch on its lines, with the same label that says where an edge lies. Divisions, series, named marks with typed proportions and the ratio split are as on the build surface. Every change is a step of the roll's undo, and the strip is kept with the snippet in the project | tested by Joost on 22 Dec |
-| 13b | The build surface made comfortable. Several blocks selected at once (⇧ click, a frame drawn over the tracks, ⌘A) and moved, duplicated and removed together; a block cut in two at the playhead (⌘T, as in Projet), a cut that is not heard in a block of sound; two blocks swapped; start, end and length typed in the inspector, as a time or as a proportion of the strip's frame, and for a block of sound its gain and fades as well. The surface's proportion strip now runs on the same code as the roll's (Joost's word on call 186). A snippet can be duplicated in the library, with its proportion strip (his word on call 183) | built, to be tested by Joost |
+| 13b | The build surface made comfortable. Several blocks selected at once (⇧ click, a frame drawn over the tracks, ⌘A) and moved, duplicated and removed together; a block cut in two at the playhead (⌘T, as in Projet), a cut that is not heard in a block of sound; two blocks swapped; start, end and length typed in the inspector, as a time or as a proportion of the strip's frame, and for a block of sound its gain and fades as well. The surface's proportion strip now runs on the same code as the roll's (Joost's word on call 186). A snippet can be duplicated in the library, with its proportion strip (his word on call 183) | tested by Joost on 22 Dec |
+| 13b.1 | After his test of 13b: no click where a block of sound stops inside its sound. A cut gives each side a fade of 5 ms, as in Projet; a new block of sound begins with a fade-out of 5 ms; where the two parts of a cut still lie together the sound runs on unbroken | built, to be tested by Joost |
 | 13 | Build surface, second part, in six stages (13a to 13f, with 13a.2): the proportion strip as in Projet, the same strip in the edition view, the surface made comfortable, stretch for a block of notes, containers, nesting and linking, the closing test. No warp, transposition or voice map, by Joost's word of 21 Dec | under way |
 | 14 | Render and freeze | |
-| 15 | The final step, for now: the custom engine (playout over OSC, no live input) and sharing (a build for colleagues, when the whole first version stands). Put together by Joost on 22 Dec from what was left of steps 15 and 17 | |
+| 15 | The final step, for now. Its first two stages were added by Joost on 22 Dec after his test of 13b: 15a folders in the list of snippets (made, named and nested, snippets dragged into them, the same folders beside the build surface; it can be pulled forward), 15b a project made where he wants it and "Save as" (the whole project folder copied under a new name). Then the custom engine (playout over OSC, no live input) and sharing (a build for colleagues, when the whole first version stands). Put together by Joost on 22 Dec from what was left of steps 15 and 17 | |
 | 16 | Orchestra generator for conTimbre | set aside on 22 Dec by Joost's word |
 | 17 | Sharing | now part of step 15, by Joost's word of 22 Dec |
 
@@ -4003,7 +4004,7 @@ Of several selected blocks none shows its handles (trim, fades, gain): select on
 
 **⌘T**, **Edit > Cut at the Playhead**, or the block's right-click menu. The selected blocks under the playhead are cut in two there; with nothing selected, every block under it. The second parts are selected afterwards, as in Projet, and the bar says how many were cut. With nothing under the playhead it says so.
 
-- The two parts play what the block played. In a block of sound the cut is not heard: the parts meet on the same sample, and there is no fade at the cut. The fade at the block's beginning stays with the first part, the fade at its end with the second, and both keep the gain.
+- The two parts play what the block played. In a block of sound the cut is not heard while the parts lie where they were cut: they meet on the same sample. The fade at the block's beginning stays with the first part, the fade at its end with the second, and both keep the gain. Since 13b.1 each side of the cut has a fade of 5 ms, as in Projet (see stage 13b.1 below).
 - In a block of notes, a note that sounds across the cut ends there and is struck again in the second part for the rest of its length. That is how a block plays a part of its roll since step 3, and it is audible on an instrument with an attack. Cut between notes when that matters.
 - A cut closer than 10 ms to an end of the block is not made.
 - A block that is the frame of the proportion strip: the strip stays with the first part.
@@ -4074,6 +4075,32 @@ In the library, right click a snippet: **Duplicate**. The copy is a snippet of i
 11. In the library, duplicate a snippet that has a strip with marks; open the copy; change a mark in the copy and look at the original.
 
 Tried here: all checks with both compilers without warnings, every source compiled with libc++ as well, the memory checker, and on a virtual screen: three blocks selected with ⇧ and moved together, a block taken out of the selection, a click on one of several, the selection frame, ⌘A, a group duplicated and removed with undo, a group moved a track down, a cut of a selected block and a cut with nothing selected, the block menu, a swap on two tracks and its undo, typed start (`1/3`), gain, fade and a refused length, a typed beginning of a group (`1/2`), the strip's menu, a mark dragged with its label, a span, a mark at the playhead, a mark's menu, a block dragged with its label, playhead and loop across the strip, and a snippet duplicated in the library with its strip. Not tried here: how any of it sounds (the cut in sound is checked sample by sample in section 63), and your running project.
+
+## Using stage 13b.1: no click at the end of a block of sound
+
+In your test of 13b you heard a loud click when the playhead passed the end of a block of sound. A block had no fade unless you gave it one, so a block that stopped inside its sound stopped on a full sample. Three things change, by your words on rows 192 and 208.
+
+- **A cut gives each side 5 ms**, as in Projet: the first part gets a fade-out of 5 ms, the second a fade-in of 5 ms. The fades at the outer ends stay, within what is left of each part.
+- **A new block of sound begins with a fade-out of 5 ms.** It is an ordinary fade: you see it in the inspector, you can type another length or 0, drag its handle, or take it away with *Take its fades away*. There is no standard fade-in, so that an attack at the very start of a sound stays as sharp as it is.
+- **Where the two parts of a cut still lie together** (the second begins on the sample where the first ends, in time and in the sound, and both have the same gain), the two 5 ms fades are passed over in playing and the sound runs on unbroken. Move one part, remove it, or give the parts different gains, and the fades count. A fade longer than 5 ms at such a place is taken as made by hand and always counts. In Projet the level dips for 10 ms at a cut; here it does not.
+
+A fade of 5 ms is too short to see at most zooms: the inspector shows it. At a cut whose parts lie together the two fades are still shown there, though they are passed over in playing.
+
+### Limits, known (stage 13b.1)
+
+- Blocks that were on a surface before this stage keep the fades they have. To give one the standard: select it and type `0.005` in *Fade out*.
+- A copy made with ⌘D has the fades of its block, as before.
+- The fades are straight lines. Where blocks overlap on a track they cross over at equal power, as before.
+
+## Testing stage 13b.1
+
+1. `git pull`, then `./build.sh tests`. Expected last line: **All 829 checks passed.** Push `Measurements/report.md`. Section 63 has one more row.
+2. `./build.sh`. Drop a sound on a track and trim its end so that it stops inside the sound. Play past the end: no click. The inspector shows a fade-out of 0'00.005".
+3. Cut a block of sound with ⌘T and play across the cut: nothing is heard of it.
+4. Move the second part away, or remove it, and play: the first part ends without a click. Play the second part alone: it begins without a click.
+5. A block that was on a surface before today still clicks if it stops inside its sound: type `0.005` in *Fade out*.
+
+Tried here: all checks with both compilers without warnings, every source compiled with libc++ as well, and the memory checker. The levels at the end of a block and at a cut are checked in section 63 (a steady level falls to silence over the last 5 ms; parts that lie together play every sample as the uncut block did, also through a device at 44.1 and 96 kHz). Not tried here: listening.
 
 ## The repository
 

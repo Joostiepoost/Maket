@@ -67,7 +67,7 @@ void Surface::removeTrack (const juce::String& trackId)
     tracks.erase (std::remove_if (tracks.begin(), tracks.end(), [&] (const SurfaceTrack& t) { return t.id == trackId; }), tracks.end());
 }
 
-Placement& Surface::addPlacement (const juce::String& snippetId, const juce::String& trackId, double start, double soundLength)
+Placement& Surface::addPlacement (const juce::String& snippetId, const juce::String& trackId, double start, double soundLength, bool ofSound)
 {
     Placement p;
     p.id = newId ("p");
@@ -75,12 +75,16 @@ Placement& Surface::addPlacement (const juce::String& snippetId, const juce::Str
     p.trackId = trackId;
     p.start = juce::jmax (0.0, start);
     p.length = juce::jmax (shortestBlock, soundLength);
+    if (ofSound) p.fadeOut = juce::jmin (standardFade, p.length);
     placements.push_back (p);
     return placements.back();
 }
 
-void Surface::removePlacement (const juce::String& placementId)
+void Surface::removePlacement (const juce::String& given)
 {
+    // (A copy: the caller may have given the id of the block itself, which is gone after the first line. Found by
+    // the memory checker in stage 13b.1.)
+    const juce::String placementId = given;
     placements.erase (std::remove_if (placements.begin(), placements.end(), [&] (const Placement& p) { return p.id == placementId; }), placements.end());
     // A block that was the strip's frame takes its marks with it, and the strip measures the whole again.
     strip.marks.erase (std::remove_if (strip.marks.begin(), strip.marks.end(), [&] (const ProportionMark& m) { return m.frame == placementId; }), strip.marks.end());
@@ -119,12 +123,15 @@ juce::String Surface::cutAt (const juce::String& placementId, double atMs)
     second.start = atMs;
     second.offset = whole.offset + (atMs - whole.start);
     second.length = whole.end() - atMs;
-    second.fadeIn = 0.0;
-    second.fadeOut = juce::jmin (whole.fadeOut, second.length);
+    // Stage 13b.1, as in Projet: each side of the cut gets a short fade, so that a part played without the other
+    // does not click; the outer fades stay, within what is left of each part. (Where the two parts still lie
+    // together, `buildArrangement` passes these two fades over: the sound runs on unbroken.)
+    second.fadeIn = juce::jmin (standardFade, second.length);
+    second.fadeOut = juce::jmin (whole.fadeOut, second.length - second.fadeIn);
     auto* first = find (placementId);
     first->length = atMs - whole.start;
-    first->fadeIn = juce::jmin (whole.fadeIn, first->length);
-    first->fadeOut = 0.0;
+    first->fadeOut = juce::jmin (standardFade, first->length);
+    first->fadeIn = juce::jmin (whole.fadeIn, first->length - first->fadeOut);
     placements.push_back (second);          // (after this `first` may point nowhere)
     return second.id;
 }

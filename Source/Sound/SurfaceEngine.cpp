@@ -74,6 +74,20 @@ std::shared_ptr<const Arrangement> buildArrangement (const Surface& surface, dou
             arrangement->clips.push_back (std::move (c));
         }
 
+        // Stage 13b.1. Two parts of a cut block that still lie together as they were cut (the same sound, the second
+        // beginning on the sample where the first ends, in time and in the sound, at the same level): the short
+        // fades the cut gave them are passed over, and the sound runs on unbroken. A longer fade is one that was
+        // made by hand: it stays.
+        const double cutFade = Surface::standardFade * perMs + 0.5;
+        for (size_t i = firstOfTrack + 1; i < arrangement->clips.size(); ++i)
+        {
+            auto& a = arrangement->clips[i - 1];
+            auto& b = arrangement->clips[i];
+            const bool together = a.sound == b.sound && juce::exactlyEqual (b.start, a.start + a.length) && juce::exactlyEqual (b.offset, a.offset + a.length)
+                                  && juce::exactlyEqual (a.gainLeft, b.gainLeft) && juce::exactlyEqual (a.gainRight, b.gainRight);
+            if (together && a.fadeOut <= cutFade && b.fadeIn <= cutFade) { a.fadeOut = 0.0; b.fadeIn = 0.0; }
+        }
+
         // Where a block begins before the one before it has ended, the two cross over at equal power.
         for (size_t i = firstOfTrack + 1; i < arrangement->clips.size(); ++i)
         {
