@@ -1,0 +1,79 @@
+// SnippetFolders.h — stage 13d.1 (15a of the plan, pulled forward): folders in the list of snippets.
+// A tree of named folders, and for every snippet that lies in one, its folder. The snippets themselves stay what
+// and where they are in the project's folder: a folder here is a place in the list, nothing on the disk.
+
+#pragma once
+
+#include <JuceHeader.h>
+#include <map>
+#include <vector>
+
+namespace maket
+{
+
+struct SnippetFolder
+{
+    juce::String id;            // "f" and six hex digits, never changed
+    juce::String name;
+    juce::String parent;        // the folder it lies in; empty: at the top of the list
+    bool open = true;           // shown with what is in it
+};
+
+class SnippetFolders
+{
+public:
+    const std::vector<SnippetFolder>& all() const       { return folders; }
+    bool isEmpty() const                                { return folders.empty(); }
+    const SnippetFolder* find (const juce::String& folderId) const;
+
+    /** The folder a snippet lies in; empty: at the top of the list. */
+    juce::String folderOf (const juce::String& snippetId) const;
+
+    /** A new folder, in `parent` (empty: at the top), after the folders that are there. */
+    juce::Result add (const juce::String& name, const juce::String& parent, juce::String& idOut);
+    juce::Result rename (const juce::String& folderId, const juce::String& name);
+    /** Takes the folder away. What was in it, snippets and folders, goes to the folder it lay in. */
+    juce::Result remove (const juce::String& folderId);
+    /** Puts a snippet in a folder; an empty folder id: at the top of the list. */
+    juce::Result put (const juce::String& snippetId, const juce::String& folderId);
+    /** Moves a folder, with all that is in it, into another one (empty: to the top). Refused into itself or
+        into a folder that lies in it. */
+    juce::Result moveFolder (const juce::String& folderId, const juce::String& newParent);
+    bool setOpen (const juce::String& folderId, bool open);
+    /** A snippet that left the library. */
+    void forget (const juce::String& snippetId);
+
+    /** How deep a folder lies: 0 at the top. */
+    int depthOf (const juce::String& folderId) const;
+    /** Whether `folderId` is `ancestorId` or lies in it, however deep. */
+    bool isInside (const juce::String& folderId, const juce::String& ancestorId) const;
+    /** The names from the top down: "strings / high". */
+    juce::String path (const juce::String& folderId) const;
+    /** How many of these snippets lie in the folder, the folders in it counted too. */
+    int count (const juce::String& folderId, const juce::StringArray& snippetIds) const;
+
+    struct Row
+    {
+        bool isFolder = false;
+        juce::String id;
+        int depth = 0;
+    };
+    /** The list as it is shown: of every level first its folders, in their order, then its snippets, in the
+        order given (the library's). What lies in a closed folder is left out, unless `closedToo`. */
+    std::vector<Row> rows (const juce::StringArray& snippetIds, bool closedToo = false) const;
+
+    /** The folders as a list, for the project's file. */
+    juce::var toVar() const;
+    /** Reads what `toVar` wrote. What does not fit is put right: a folder without its parent comes to the top, a
+        snippet that is not in `snippetIds`, or whose folder is not there, is left out. */
+    void fromVar (const juce::var& stored, const juce::StringArray& snippetIds);
+
+private:
+    SnippetFolder* findMutable (const juce::String& folderId);
+    void collect (const juce::String& parent, int depth, const juce::StringArray& snippetIds, bool closedToo, std::vector<Row>& rows) const;
+
+    std::vector<SnippetFolder> folders;
+    std::map<juce::String, juce::String> where;         // snippet id -> folder id (only snippets that lie in a folder)
+};
+
+} // namespace maket

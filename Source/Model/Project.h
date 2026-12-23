@@ -21,6 +21,7 @@
 
 #include "Roll.h"
 #include "Surface.h"
+#include "SnippetFolders.h"
 #include "SlotPlan.h"
 #include "DynamicsApply.h"
 #include "RollExport.h"
@@ -79,6 +80,12 @@ public:
     juce::Result setStandardPitch (double hz);
 
     const std::vector<SnippetInfo>& getSnippets() const     { return snippets; }
+    /** Stage 13d.1: the folders of the list of snippets, and the ids of the snippets in the library's order. */
+    const SnippetFolders& getFolders() const                { return folders; }
+    juce::StringArray snippetIds() const;
+    /** Changes the folders and writes the project's file. When the change is refused, nothing is written and
+        what it said comes back. */
+    juce::Result changeFolders (const std::function<juce::Result (SnippetFolders&)>& change);
 
     /** Stage 3e: the project's voices for the conTimbre ePlayer, a stopgap until the instruments of step 7.
         A voice's place in this list is its number for the ePlayer: the voice on line k plays on the voice that is
@@ -343,6 +350,7 @@ private:
     juce::File folder;
     double sampleRate = defaultSampleRate, standardPitch = 442.0;
     std::vector<SnippetInfo> snippets;
+    SnippetFolders folders;             // stage 13d.1
     juce::StringArray voices;
     struct OwnInstrument
     {

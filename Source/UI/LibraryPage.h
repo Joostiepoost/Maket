@@ -158,6 +158,15 @@ private:
     void stopAllBut (const juce::Component* keep);
     void refreshMiniature (const juce::String& id);
     void showMenuFor (const juce::String& id);
+    // Stage 13d.1: folders in the list of snippets.
+    void newFolder (const juce::String& parentId, const juce::String& snippetToPutIn);
+    void renameFolder (const juce::String& folderId);
+    void removeFolder (const juce::String& folderId);
+    void toggleFolder (const juce::String& folderId);
+    void putInFolder (const juce::String& snippetId, const juce::String& folderId);
+    void moveFolderInto (const juce::String& folderId, const juce::String& parentId);
+    void showFolderMenu (const juce::String& folderId);
+    void showListMenu();
     void renameSnippet (const juce::String& id);
     void duplicateSnippet (const juce::String& id);     // stage 13b
     void updateSnippet (const juce::String& id);

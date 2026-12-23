@@ -32,11 +32,10 @@ namespace
 //==============================================================================
 // The library's list.
 
-class LibraryPage::List : public juce::Component,
-                          private juce::ListBoxModel
+class LibraryPage::List : public juce::Component
 {
 public:
-    explicit List (LibraryPage& o) : owner (o)
+    explicit List (LibraryPage& o) : owner (o), rows (*this)
     {
         importButton.setButtonText (juce::String::fromUTF8 ("Import\xe2\x80\xa6"));
         importButton.setTooltip (juce::String::fromUTF8 ("Bring bach.roll text files and sound files into the library  (\xe2\x8c\x98I). Files can also be dropped here."));
@@ -48,27 +47,40 @@ public:
         newButton.onClick = [this] { owner.newSnippet(); };
         styleButton (newButton);
         addAndMakeVisible (newButton);
+        // Stage 13d.1: folders.
+        folderButton.setButtonText ("+ Folder");
+        folderButton.setTooltip ("Make a folder in the list. A snippet is dragged into a folder, or put there with its menu (right-click); a folder can lie in a folder.");
+        folderButton.onClick = [this] { owner.newFolder ({}, {}); };
+        styleButton (folderButton);
+        addAndMakeVisible (folderButton);
 
-        box.setModel (this);
-        box.setColour (juce::ListBox::backgroundColourId, Theme::panel);
-        box.setWantsKeyboardFocus (false);
-        addAndMakeVisible (box);
+        viewport.setViewedComponent (&rows, false);
+        viewport.setScrollBarsShown (true, false);
+        viewport.setScrollBarThickness (10);
+        addAndMakeVisible (viewport);
     }
 
     void refresh()
     {
-        box.updateContent();
-        box.setVisible (! owner.project.getSnippets().empty());
-        box.repaint();
+        viewport.setVisible (! owner.project.getSnippets().empty() || ! owner.project.getFolders().isEmpty());
+        rows.layout (juce::jmax (1, viewport.getMaximumVisibleWidth()));
+        rows.repaint();
         repaint();
     }
 
     void showSelected (const juce::String& id)
     {
-        const auto& all = owner.project.getSnippets();
-        int row = -1;
-        for (size_t i = 0; i < all.size(); ++i) if (all[i].id == id) row = (int) i;
-        if (row >= 0) box.selectRow (row, false, true); else box.deselectAllRows();
+        if (selected == id) { rows.repaint(); return; }
+        selected = id;
+        // Brought into view when it is not (a snippet in a closed folder stays where it is).
+        for (const auto& placed : rows.placed)
+            if (! placed.row.isFolder && placed.row.id == id)
+            {
+                const int top = viewport.getViewPositionY(), bottom = top + viewport.getViewHeight();
+                if (placed.y < top) viewport.setViewPosition (0, placed.y);
+                else if (placed.y + placed.height > bottom) viewport.setViewPosition (0, juce::jmax (0, placed.y + placed.height - viewport.getViewHeight()));
+            }
+        rows.repaint();
     }
 
     void paint (juce::Graphics& g) override
@@ -86,9 +98,9 @@ public:
         g.drawText (juce::String (juce::roundToInt (owner.project.getSampleRate() / 1000.0)) + juce::String::fromUTF8 (" kHz  \xc2\xb7  A ")
                     + juce::String (owner.project.getStandardPitch(), 1).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") + " Hz"
                     + juce::String::fromUTF8 ("  \xc2\xb7  ") + juce::String ((int) owner.project.getSnippets().size()) + " snippets",
-                    head.removeFromTop (18), juce::Justification::centredLeft, true);
+                    head.removeFromTop (18).withTrimmedRight (folderButton.getWidth() + 2), juce::Justification::centredLeft, true);
 
-        if (owner.project.getSnippets().empty())
+        if (owner.project.getSnippets().empty() && owner.project.getFolders().isEmpty())
         {
             g.setFont (Theme::font (12.5f));
             g.drawFittedText (juce::String::fromUTF8 ("The library is empty. Import\xe2\x80\xa6 brings bach.roll text files and sound files in; they can also be dropped here."),
@@ -107,33 +119,166 @@ public:
     {
         auto area = getLocalBounds();
         auto head = area.removeFromTop (headHeight);
+        folderButton.setBounds (head.withTrimmedTop (36).removeFromRight (84).withTrimmedRight (10).withSizeKeepingCentre (74, 20));
         importButton.setBounds (head.removeFromRight (84).withTrimmedRight (10).withSizeKeepingCentre (74, 26).translated (0, -8));
         newButton.setBounds (head.removeFromRight (62).withTrimmedRight (4).withSizeKeepingCentre (58, 26).translated (0, -8));
         area.removeFromRight (1);
         if (owner.notice.isNotEmpty()) area.removeFromBottom (noticeHeight);
-        box.setBounds (area);
+        viewport.setBounds (area);
         // The rows follow the width: a miniature a third as high as it is wide, and the line with the name under it.
-        box.setRowHeight (juce::jlimit (70, 300, juce::roundToInt ((float) (area.getWidth() - 20) * 0.34f)) + captionHeight + 10);
+        snippetHeight = juce::jlimit (70, 300, juce::roundToInt ((float) (area.getWidth() - 20) * 0.34f)) + captionHeight + 10;
+        rows.layout (juce::jmax (1, viewport.getMaximumVisibleWidth()));
     }
 
-    static constexpr int captionHeight = 20, headHeight = 62, noticeHeight = 52;
+    static constexpr int captionHeight = 20, headHeight = 62, noticeHeight = 52, folderHeight = 26, indent = 14;
 
 private:
-    int getNumRows() override       { return (int) owner.project.getSnippets().size(); }
-
-    void paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected) override
+    /** The rows: folders and snippets, as `SnippetFolders::rows` lists them (stage 13d.1). A click on a snippet opens
+        it, on a folder opens or closes it; a row is dragged onto a folder, or onto a row of the place it should lie in. */
+    struct Rows : public juce::Component
     {
-        const auto& all = owner.project.getSnippets();
-        if (row < 0 || row >= (int) all.size()) return;
-        const auto& s = all[(size_t) row];
+        explicit Rows (List& l) : list (l) {}
+
+        struct Placed { maket::SnippetFolders::Row row; int y = 0, height = 0; };
+        std::vector<Placed> placed;
+
+        void layout (int width)
+        {
+            placed.clear();
+            int y = 0;
+            for (const auto& row : list.owner.project.getFolders().rows (list.owner.project.snippetIds()))
+            {
+                const int height = row.isFolder ? folderHeight : list.snippetHeight;
+                placed.push_back ({ row, y, height });
+                y += height;
+            }
+            setSize (width, juce::jmax (y + 40, list.viewport.getMaximumVisibleHeight()));      // (room under the last row, to drop on and to click: the top of the list)
+        }
+
+        const Placed* at (int y) const
+        {
+            for (const auto& p : placed) if (y >= p.y && y < p.y + p.height) return &p;
+            return nullptr;
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            const auto clip = g.getClipBounds();
+            const auto& library = list.owner.project;
+            const auto ids = library.snippetIds();
+            for (const auto& p : placed)
+            {
+                if (p.y > clip.getBottom() || p.y + p.height < clip.getY()) continue;
+                const int x = p.row.depth * indent;
+                if (p.row.isFolder)
+                {
+                    const auto* folder = library.getFolders().find (p.row.id);
+                    if (folder == nullptr) continue;
+                    const juce::Rectangle<int> row (0, p.y, getWidth(), p.height);
+                    g.setColour (Theme::header.withAlpha (0.55f));
+                    g.fillRect (row.withTrimmedLeft (x));
+                    if (dragging && target == p.row.id) { g.setColour (Theme::accent); g.drawRect (row.withTrimmedLeft (x).reduced (1), 2); }
+                    // The small triangle: to the right when closed, down when open.
+                    juce::Path triangle;
+                    const float cx = (float) x + 14.0f, cy = (float) p.y + (float) p.height * 0.5f;
+                    if (folder->open) triangle.addTriangle (cx - 4.5f, cy - 2.5f, cx + 4.5f, cy - 2.5f, cx, cy + 3.5f);
+                    else              triangle.addTriangle (cx - 2.5f, cy - 4.5f, cx - 2.5f, cy + 4.5f, cx + 3.5f, cy);
+                    g.setColour (Theme::textMuted);
+                    g.fillPath (triangle);
+                    const int count = library.getFolders().count (folder->id, ids);
+                    auto text = row.withTrimmedLeft (x + 26).withTrimmedRight (10);
+                    g.setFont (Theme::font (11.0f));
+                    g.drawText (juce::String (count), text.removeFromRight (34), juce::Justification::centredRight, false);
+                    g.setColour (Theme::text);
+                    g.setFont (Theme::font (12.5f, true));
+                    g.drawText (folder->name, text, juce::Justification::centredLeft, true);
+                    g.setColour (Theme::line.withAlpha (0.6f));
+                    g.fillRect (x, p.y + p.height - 1, getWidth() - x, 1);
+                }
+                else if (const auto* info = library.find (p.row.id))
+                {
+                    g.saveState();
+                    g.setOrigin (x, p.y);
+                    list.paintSnippet (g, *info, getWidth() - x, p.height, info->id == list.selected);
+                    g.restoreState();
+                    if (dragging && pressed.id == p.row.id && ! pressed.isFolder) { g.setColour (Theme::accent.withAlpha (0.5f)); g.drawRect (x, p.y, getWidth() - x, p.height, 1); }
+                }
+            }
+            // A drop on the top of the list: a line down the left edge.
+            if (dragging && targetIsTop) { g.setColour (Theme::accent); g.fillRect (0, 0, 3, getHeight()); }
+        }
+
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            dragging = false;
+            const auto* p = at (e.y);
+            pressed = p != nullptr ? p->row : maket::SnippetFolders::Row();
+            if (! e.mods.isPopupMenu()) return;
+            if (p == nullptr)               list.owner.showListMenu();
+            else if (p->row.isFolder)       list.owner.showFolderMenu (p->row.id);
+            else                            list.owner.showMenuFor (p->row.id);
+            pressed = {};
+        }
+
+        void mouseDrag (const juce::MouseEvent& e) override
+        {
+            if (pressed.id.isEmpty() || e.mods.isPopupMenu()) return;
+            if (! dragging && e.getDistanceFromDragStart() < 6) return;
+            dragging = true;
+            setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+            // Where it would go: into the folder under the mouse, or into the folder of the snippet under it; under the last row, to the top.
+            const auto& folders = list.owner.project.getFolders();
+            const auto* p = at (e.y);
+            juce::String into = p == nullptr ? juce::String() : p->row.isFolder ? p->row.id : folders.folderOf (p->row.id);
+            if (pressed.isFolder && into.isNotEmpty() && folders.isInside (into, pressed.id)) into = "-";      // (not into itself: nowhere)
+            if (into != target || targetIsTop != into.isEmpty()) { target = into; targetIsTop = into.isEmpty(); repaint(); }
+            // Near the upper or lower edge the list scrolls along.
+            const int inView = e.getEventRelativeTo (&list.viewport).y;
+            if (inView < 24) list.viewport.setViewPosition (0, juce::jmax (0, list.viewport.getViewPositionY() - 12));
+            else if (inView > list.viewport.getHeight() - 24) list.viewport.setViewPosition (0, list.viewport.getViewPositionY() + 12);
+        }
+
+        void mouseUp (const juce::MouseEvent& e) override
+        {
+            const auto was = pressed;
+            const bool dragged = dragging;
+            const auto into = target;
+            pressed = {};
+            dragging = false;
+            target.clear();
+            targetIsTop = false;
+            setMouseCursor (juce::MouseCursor::NormalCursor);
+            repaint();
+            if (was.id.isEmpty() || e.mods.isPopupMenu()) return;
+            if (dragged)
+            {
+                if (into == "-") return;
+                if (was.isFolder) list.owner.moveFolderInto (was.id, into);
+                else              list.owner.putInFolder (was.id, into);
+                return;
+            }
+            const auto* p = at (e.y);
+            if (p == nullptr || p->row.id != was.id) return;
+            if (was.isFolder) list.owner.toggleFolder (was.id);
+            else              list.owner.openSnippet (was.id);
+        }
+
+        List& list;
+        maket::SnippetFolders::Row pressed;
+        juce::String target;            // while dragging: the folder it would go into ("-": nowhere)
+        bool dragging = false, targetIsTop = false;
+    };
+
+    void paintSnippet (juce::Graphics& g, const maket::SnippetInfo& s, int width, int height, bool isSelected) const
+    {
         const int openAt = owner.indexOfSnippet (s.id);
 
-        if (selected || openAt >= 0)
+        if (isSelected || openAt >= 0)
         {
-            g.setColour (selected ? Theme::accent.withAlpha (0.16f) : Theme::header.withAlpha (0.6f));
+            g.setColour (isSelected ? Theme::accent.withAlpha (0.16f) : Theme::header.withAlpha (0.6f));
             g.fillRect (0, 0, width, height);
         }
-        if (selected) { g.setColour (Theme::accent); g.fillRect (0, 0, 3, height); }
+        if (isSelected) { g.setColour (Theme::accent); g.fillRect (0, 0, 3, height); }
 
         // The miniature: the notes as lines, across by time, up and down by pitch. It takes the width of the list,
         // so that a wider list gives larger miniatures (stage 3b.1).
@@ -191,18 +336,12 @@ private:
         g.fillRect (0, height - 1, width, 1);
     }
 
-    void listBoxItemClicked (int row, const juce::MouseEvent& e) override
-    {
-        const auto& all = owner.project.getSnippets();
-        if (row < 0 || row >= (int) all.size()) return;
-        const auto id = all[(size_t) row].id;
-        if (e.mods.isPopupMenu()) owner.showMenuFor (id);
-        else                      owner.openSnippet (id);
-    }
-
     LibraryPage& owner;
-    juce::ListBox box;
-    juce::TextButton importButton, newButton;
+    juce::Viewport viewport;
+    Rows rows;
+    juce::String selected;
+    int snippetHeight = 90;
+    juce::TextButton importButton, newButton, folderButton;
 };
 
 //==============================================================================
@@ -1451,6 +1590,20 @@ void LibraryPage::showMenuFor (const juce::String& id)
     m.addItem (1, "Open");
     m.addItem (2, juce::String::fromUTF8 ("Rename\xe2\x80\xa6"));
     m.addItem (7, "Duplicate");         // stage 13b
+    {
+        // Stage 13d.1: its place in the list.
+        juce::PopupMenu places;
+        const auto& folders = project.getFolders();
+        const auto now = folders.folderOf (id);
+        places.addItem (99, "The top of the list", now.isNotEmpty(), now.isEmpty());
+        int n = 0;
+        for (const auto& row : folders.rows ({}, true))
+            if (const auto* folder = folders.find (row.id))
+                places.addItem (100 + n++, folders.path (folder->id), folder->id != now, folder->id == now);
+        places.addSeparator();
+        places.addItem (98, juce::String::fromUTF8 ("A new folder\xe2\x80\xa6"));
+        m.addSubMenu ("Move to", places);
+    }
     m.addSeparator();
     m.addItem (3, "Update from its file", info->sourcePath.isNotEmpty());
     m.addItem (4, "Show its file in Finder", juce::File (info->sourcePath).existsAsFile());
@@ -1464,6 +1617,14 @@ void LibraryPage::showMenuFor (const juce::String& id)
         if (chosen == 1) openSnippet (id);
         if (chosen == 2) renameSnippet (id);
         if (chosen == 7) { duplicateSnippet (id); return; }
+        if (chosen == 99) { putInFolder (id, {}); return; }
+        if (chosen == 98) { newFolder (project.getFolders().folderOf (id), id); return; }
+        if (chosen >= 100)
+        {
+            const auto rows = project.getFolders().rows ({}, true);
+            if (chosen - 100 < (int) rows.size()) putInFolder (id, rows[(size_t) (chosen - 100)].id);
+            return;
+        }
         if (chosen == 3)
         {
             // Stage 4a: notes changed in Maket would be lost under the file's.
@@ -1496,6 +1657,138 @@ void LibraryPage::duplicateSnippet (const juce::String& id)
     if (! copy->isAudio()) refreshMiniature (copyId);
     changed();
     setNotice ("\"" + copy->name + "\" made: a snippet of its own" + (copy->isAudio() ? juce::String (".") : juce::String (", with the proportion strip of the one it was copied from.")));
+}
+
+//==============================================================================
+// Stage 13d.1: folders in the list of snippets. A folder is a place in the list; the snippets' files stay where they are.
+
+void LibraryPage::newFolder (const juce::String& parentId, const juce::String& snippetToPutIn)
+{
+    if (! project.isOpen()) return;
+    const auto* parent = project.getFolders().find (parentId);
+    auto* w = new juce::AlertWindow ("New folder", parent != nullptr ? "In \"" + project.getFolders().path (parentId) + "\"." : juce::String(), juce::MessageBoxIconType::NoIcon);
+    w->addTextEditor ("name", "folder", "Name");
+    w->addButton ("Make", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w, parentId, snippetToPutIn] (int result)
+    {
+        if (result != 1) return;
+        const auto name = w->getTextEditorContents ("name");
+        const auto made = project.changeFolders ([&] (maket::SnippetFolders& folders)
+        {
+            juce::String id;
+            if (const auto said = folders.add (name, parentId, id); said.failed()) return said;
+            return snippetToPutIn.isNotEmpty() ? folders.put (snippetToPutIn, id) : juce::Result::ok();
+        });
+        setNotice (made.wasOk() ? juce::String() : made.getErrorMessage(), made.failed());
+        changed();
+    }), true);
+    if (auto* field = w->getTextEditor ("name")) { field->grabKeyboardFocus(); field->selectAll(); }
+}
+
+void LibraryPage::renameFolder (const juce::String& folderId)
+{
+    const auto* folder = project.getFolders().find (folderId);
+    if (folder == nullptr) return;
+    auto* w = new juce::AlertWindow ("Rename the folder", "", juce::MessageBoxIconType::NoIcon);
+    w->addTextEditor ("name", folder->name, "Name");
+    w->addButton ("Rename", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w, folderId] (int result)
+    {
+        if (result != 1) return;
+        const auto name = w->getTextEditorContents ("name");
+        const auto renamed = project.changeFolders ([&] (maket::SnippetFolders& folders) { return folders.rename (folderId, name); });
+        setNotice (renamed.wasOk() ? juce::String() : renamed.getErrorMessage(), renamed.failed());
+        changed();
+    }), true);
+    if (auto* field = w->getTextEditor ("name")) field->grabKeyboardFocus();
+}
+
+void LibraryPage::removeFolder (const juce::String& folderId)
+{
+    const auto* folder = project.getFolders().find (folderId);
+    if (folder == nullptr) return;
+    const auto name = folder->name;
+    const auto parent = folder->parent;
+    const int held = project.getFolders().count (folderId, project.snippetIds());
+    const auto removed = project.changeFolders ([&] (maket::SnippetFolders& folders) { return folders.remove (folderId); });
+    if (removed.failed()) setNotice (removed.getErrorMessage(), true);
+    else setNotice ("The folder \"" + name + "\" is gone" + (held > 0 ? "; what was in it lies " + (parent.isEmpty() ? juce::String ("at the top of the list") : "in \"" + project.getFolders().path (parent) + "\"")
+                                                                       + " now. No snippet was removed." : juce::String (".")), false);
+    changed();
+}
+
+void LibraryPage::toggleFolder (const juce::String& folderId)
+{
+    const auto* folder = project.getFolders().find (folderId);
+    if (folder == nullptr) return;
+    const bool nowOpen = ! folder->open;
+    project.changeFolders ([&] (maket::SnippetFolders& folders) { folders.setOpen (folderId, nowOpen); return juce::Result::ok(); });
+    if (list != nullptr) list->refresh();
+}
+
+void LibraryPage::putInFolder (const juce::String& snippetId, const juce::String& folderId)
+{
+    if (project.find (snippetId) == nullptr || project.getFolders().folderOf (snippetId) == folderId) return;
+    const auto put = project.changeFolders ([&] (maket::SnippetFolders& folders)
+    {
+        if (const auto said = folders.put (snippetId, folderId); said.failed()) return said;
+        folders.setOpen (folderId, true);         // (so that it is seen where it went)
+        return juce::Result::ok();
+    });
+    setNotice (put.wasOk() ? juce::String() : put.getErrorMessage(), put.failed());
+    changed();
+}
+
+void LibraryPage::moveFolderInto (const juce::String& folderId, const juce::String& parentId)
+{
+    const auto* folder = project.getFolders().find (folderId);
+    if (folder == nullptr || folder->parent == parentId || folderId == parentId) return;
+    const auto moved = project.changeFolders ([&] (maket::SnippetFolders& folders)
+    {
+        if (const auto said = folders.moveFolder (folderId, parentId); said.failed()) return said;
+        folders.setOpen (parentId, true);
+        return juce::Result::ok();
+    });
+    setNotice (moved.wasOk() ? juce::String() : moved.getErrorMessage(), moved.failed());
+    changed();
+}
+
+void LibraryPage::showFolderMenu (const juce::String& folderId)
+{
+    const auto* folder = project.getFolders().find (folderId);
+    if (folder == nullptr) return;
+    const auto& folders = project.getFolders();
+    juce::PopupMenu m;
+    m.addItem (1, juce::String::fromUTF8 ("New folder inside\xe2\x80\xa6"));
+    m.addItem (2, juce::String::fromUTF8 ("Rename\xe2\x80\xa6"));
+    juce::PopupMenu places;
+    places.addItem (99, "The top of the list", folder->parent.isNotEmpty(), folder->parent.isEmpty());
+    const auto rows = folders.rows ({}, true);
+    for (int i = 0; i < (int) rows.size(); ++i)
+        if (const auto* other = folders.find (rows[(size_t) i].id))
+            places.addItem (100 + i, folders.path (other->id),
+                            other->id != folder->parent && ! folders.isInside (other->id, folderId), other->id == folder->parent);
+    m.addSubMenu ("Move to", places);
+    m.addSeparator();
+    m.addItem (3, "Remove the folder (what is in it stays in the list)");
+    m.showMenuAsync (juce::PopupMenu::Options(), [this, folderId, rows] (int chosen)
+    {
+        if (chosen == 1) newFolder (folderId, {});
+        else if (chosen == 2) renameFolder (folderId);
+        else if (chosen == 3) removeFolder (folderId);
+        else if (chosen == 99) moveFolderInto (folderId, {});
+        else if (chosen >= 100 && chosen - 100 < (int) rows.size()) moveFolderInto (folderId, rows[(size_t) (chosen - 100)].id);
+    });
+}
+
+void LibraryPage::showListMenu()
+{
+    if (! project.isOpen()) return;
+    juce::PopupMenu m;
+    m.addItem (1, juce::String::fromUTF8 ("New folder\xe2\x80\xa6"));
+    m.showMenuAsync (juce::PopupMenu::Options(), [this] (int chosen) { if (chosen == 1) newFolder ({}, {}); });
 }
 
 void LibraryPage::renameSnippet (const juce::String& id)

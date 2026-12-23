@@ -187,3 +187,7 @@ void testStretch (const juce::File& workFolder, const juce::File& tempFolder);
     in a container, ungroup, the surface's file; a project to try the stage on, written to `Temp/written by Maket`
     (Tests/ContainerTests.cpp). */
 void testContainers (const juce::File& workFolder, const juce::File& tempFolder);
+/** Stage 13d.1 (15a of the plan, pulled forward): folders in the list of snippets: made, named and nested, snippets
+    and folders moved, the list as it is shown, a folder taken away, the folders kept with the project; a project to
+    try the stage on, written to `Temp/written by Maket` (Tests/FolderTests.cpp). */
+void testFolders (const juce::File& workFolder, const juce::File& tempFolder);

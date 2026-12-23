@@ -271,6 +271,7 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
         }
         result.snippets.push_back (std::move (s));
     }
+    result.folders.fromVar (object->getProperty ("folders"), result.snippetIds());      // stage 13d.1
     if (! hasByHand)
     {
         // Stage 7b, a project from before. What its lists held and no snippet uses was typed ahead or left over: Maket
@@ -950,6 +951,7 @@ juce::Result Project::writeProjectFile() const
     juce::Array<juce::var> ids;
     for (const auto& s : snippets) ids.add (s.id);
     object->setProperty ("snippets", ids);
+    if (! folders.isEmpty()) object->setProperty ("folders", folders.toVar());      // stage 13d.1
     juce::Array<juce::var> names;
     for (const auto& v : voices) names.add (v);
     object->setProperty ("voices", names);
@@ -1605,6 +1607,23 @@ juce::Result Project::duplicate (const juce::String& id, juce::String& idOut)
     idOut = s.id;
     const auto at = std::find_if (snippets.begin(), snippets.end(), [&] (const SnippetInfo& other) { return other.id == id; });
     snippets.insert (at == snippets.end() ? at : at + 1, std::move (s));
+    folders.put (idOut, folders.folderOf (id));         // stage 13d.1: the copy lies in the folder of its original
+    return writeProjectFile();
+}
+
+juce::StringArray Project::snippetIds() const
+{
+    juce::StringArray ids;
+    for (const auto& s : snippets) ids.add (s.id);
+    return ids;
+}
+
+juce::Result Project::changeFolders (const std::function<juce::Result (SnippetFolders&)>& change)
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    auto changed = folders;
+    if (const auto said = change (changed); said.failed()) return said;
+    folders = std::move (changed);
     return writeProjectFile();
 }
 
@@ -1629,6 +1648,7 @@ juce::Result Project::remove (const juce::String& id)
             return juce::Result::fail ("A file of the snippet could not be moved to the Trash folder: " + file.getFileName());
 
     snippets.erase (std::remove_if (snippets.begin(), snippets.end(), [&id] (const SnippetInfo& x) { return x.id == id; }), snippets.end());
+    folders.forget (id);
     dropUnused();                   // stage 7b: the instruments Maket made for it alone go with it (a number is remembered)
     return writeProjectFile();
 }

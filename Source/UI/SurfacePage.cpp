@@ -7,6 +7,7 @@
 #include "Theme.h"
 #include "PlayheadFlag.h"
 #include <algorithm>
+#include <set>
 #include <cmath>
 
 namespace
@@ -185,7 +186,7 @@ public:
 
     void refresh()
     {
-        rows.setSize (juce::jmax (1, viewport.getMaximumVisibleWidth()), juce::jmax (1, (int) sounds().size() * rowHeight()));
+        rows.layout (juce::jmax (1, viewport.getMaximumVisibleWidth()));
         rows.repaint();
         repaint();
     }
@@ -197,6 +198,12 @@ public:
             for (const auto& info : page.project.getSnippets()) list.push_back (&info);       // sounds and notes (stage 3e)
         return list;
     }
+
+    /** Stage 13d.1: the list with the library's folders. A click on a folder opens or closes it here; that is not
+        kept (the library's list keeps which folders are open), so `flipped` holds the folders that differ from it. */
+    bool isOpen (const maket::SnippetFolder& folder) const      { return folder.open != (flipped.count (folder.id) > 0); }
+
+    static constexpr int folderHeight = 24, indent = 12;
 
     int rowHeight() const       { return juce::jlimit (34, 150, juce::roundToInt ((float) getWidth() * 0.2f)) + captionHeight + 10; }
 
@@ -229,20 +236,80 @@ private:
     {
         explicit Rows (Shelf& s) : shelf (s)      { setTooltip ("Drag onto a track; a double click puts it at the playhead, on the track clicked last"); }
 
+        struct Placed { bool isFolder = false; juce::String id; int depth = 0, y = 0, height = 0; };
+        std::vector<Placed> placed;
+
+        void layout (int width)
+        {
+            placed.clear();
+            int y = 0;
+            if (shelf.page.project.isOpen())
+            {
+                const auto& folders = shelf.page.project.getFolders();
+                const auto ids = shelf.page.project.snippetIds();
+                // Every row, also of closed folders; then what lies in a folder that is closed here is left out.
+                juce::StringArray hiddenUnder;
+                for (const auto& row : folders.rows (ids, true))
+                {
+                    bool hidden = false;
+                    const auto inFolder = row.isFolder ? (folders.find (row.id) != nullptr ? folders.find (row.id)->parent : juce::String()) : folders.folderOf (row.id);
+                    for (const auto& closed : hiddenUnder) hidden = hidden || folders.isInside (inFolder, closed);
+                    if (row.isFolder && ! hidden)
+                        if (const auto* folder = folders.find (row.id); folder != nullptr && ! shelf.isOpen (*folder)) hiddenUnder.add (row.id);
+                    if (hidden) continue;
+                    const int height = row.isFolder ? folderHeight : shelf.rowHeight();
+                    placed.push_back ({ row.isFolder, row.id, row.depth, y, height });
+                    y += height;
+                }
+            }
+            setSize (width, juce::jmax (1, y));
+        }
+
+        const Placed* at (int y) const
+        {
+            for (const auto& p : placed) if (y >= p.y && y < p.y + p.height) return &p;
+            return nullptr;
+        }
+
         void paint (juce::Graphics& g) override
         {
-            const auto list = shelf.sounds();
-            const int height = shelf.rowHeight(), width = getWidth();
             const auto clip = g.getClipBounds();
-            for (int i = 0; i < (int) list.size(); ++i)
+            const auto& library = shelf.page.project;
+            const auto ids = library.snippetIds();
+            for (const auto& p : placed)
             {
-                const juce::Rectangle<int> row (0, i * height, width, height);
+                const int x = p.depth * indent, width = getWidth() - x, height = p.height;
+                const juce::Rectangle<int> row (x, p.y, width, height);
                 if (! row.intersects (clip)) continue;
-                const auto& info = *list[(size_t) i];
+                if (p.isFolder)
+                {
+                    const auto* folder = library.getFolders().find (p.id);
+                    if (folder == nullptr) continue;
+                    g.setColour (Theme::header.withAlpha (0.55f));
+                    g.fillRect (row);
+                    juce::Path triangle;
+                    const float cx = (float) x + 13.0f, cy = (float) p.y + (float) height * 0.5f;
+                    if (shelf.isOpen (*folder)) triangle.addTriangle (cx - 4.5f, cy - 2.5f, cx + 4.5f, cy - 2.5f, cx, cy + 3.5f);
+                    else                        triangle.addTriangle (cx - 2.5f, cy - 4.5f, cx - 2.5f, cy + 4.5f, cx + 3.5f, cy);
+                    g.setColour (Theme::textMuted);
+                    g.fillPath (triangle);
+                    auto text = row.withTrimmedLeft (24).withTrimmedRight (10);
+                    g.setFont (Theme::font (11.0f));
+                    g.drawText (juce::String (library.getFolders().count (folder->id, ids)), text.removeFromRight (30), juce::Justification::centredRight, false);
+                    g.setColour (Theme::text);
+                    g.setFont (Theme::font (12.0f, true));
+                    g.drawText (folder->name, text, juce::Justification::centredLeft, true);
+                    g.setColour (Theme::line.withAlpha (0.6f));
+                    g.fillRect (x, p.y + height - 1, width, 1);
+                    continue;
+                }
+                const auto* found = library.find (p.id);
+                if (found == nullptr) continue;
+                const auto& info = *found;
                 if (info.id == pressed) { g.setColour (Theme::accent.withAlpha (0.16f)); g.fillRect (row); }
 
                 // The small picture: from the lowest to the highest value, column by column (as in the library's list).
-                const juce::Rectangle<float> mini (10.0f, (float) row.getY() + 7.0f, (float) width - 20.0f, (float) (height - captionHeight - 10));
+                const juce::Rectangle<float> mini ((float) x + 10.0f, (float) row.getY() + 7.0f, (float) width - 20.0f, (float) (height - captionHeight - 10));
                 g.setColour (paper);
                 g.fillRoundedRectangle (mini, 3.0f);
                 const auto inner = mini.reduced (4.0f, 4.0f);
@@ -262,9 +329,9 @@ private:
                 const float middle = inner.getCentreY(), half = inner.getHeight() * 0.5f;
                 for (int c = 0; c < columns; ++c)
                 {
-                    const float x = inner.getX() + inner.getWidth() * (float) c / (float) columns;
+                    const float cx = inner.getX() + inner.getWidth() * (float) c / (float) columns;
                     const float top = middle - info.overview[(size_t) c * 2 + 1] * half, bottom = middle - info.overview[(size_t) c * 2] * half;
-                    g.fillRect (x, top, juce::jmax (1.0f, inner.getWidth() / (float) columns), juce::jmax (1.0f, bottom - top));
+                    g.fillRect (cx, top, juce::jmax (1.0f, inner.getWidth() / (float) columns), juce::jmax (1.0f, bottom - top));
                 }
                 auto caption = row.withTrimmedTop (height - captionHeight - 2).withHeight (captionHeight).reduced (12, 0);
                 g.setColour (Theme::textMuted);
@@ -276,14 +343,31 @@ private:
             }
         }
 
+        /** The snippet under `y`; empty on a folder or under the list. */
         juce::String idAt (int y) const
         {
-            const auto list = shelf.sounds();
-            const int index = y / juce::jmax (1, shelf.rowHeight());
-            return y >= 0 && index < (int) list.size() ? list[(size_t) index]->id : juce::String();
+            const auto* p = at (y);
+            return p != nullptr && ! p->isFolder ? p->id : juce::String();
         }
 
-        void mouseDown (const juce::MouseEvent& e) override       { pressed = idAt (e.y); dragging = false; repaint(); }
+        /** A click on a folder opens or closes it. */
+        bool folderClicked (int y)
+        {
+            const auto* p = at (y);
+            if (p == nullptr || ! p->isFolder) return false;
+            const auto id = p->id;
+            if (shelf.flipped.count (id) > 0) shelf.flipped.erase (id); else shelf.flipped.insert (id);
+            shelf.refresh();
+            return true;
+        }
+
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            dragging = false;
+            if (folderClicked (e.y)) { pressed.clear(); return; }
+            pressed = idAt (e.y);
+            repaint();
+        }
 
         void mouseDrag (const juce::MouseEvent& e) override
         {
@@ -314,6 +398,7 @@ private:
 
     SurfacePage& page;
     juce::Viewport viewport;
+    std::set<juce::String> flipped;
     Rows rows;
 };
 

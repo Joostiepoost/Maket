@@ -126,9 +126,10 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 13b.1 | After his test of 13b: no click where a block of sound stops inside its sound. A cut gives each side a fade of 5 ms, as in Projet; a new block of sound begins with a fade-out of 5 ms; where the two parts of a cut still lie together the sound runs on unbroken | tested by Joost on 23 Dec |
 | 13c | Stretch for a block of notes, as in Projet. A block of notes has a scale (×1.50: half as long again) and one of two kinds: a stretch block, whose edges and typed length stretch its notes, or a window block, whose edges and typed length show more or less of its snippet at the scale it has. Starts, lengths, the curves whose times are in ms and the markers are stretched; glides and curves that lie along their note follow. *Kind* and *Scale* in the inspector, the same in the block's menu, the scale on the block, the miniature at the block's scale. Switching between the two kinds changes nothing that sounds. A sound is never stretched | tested by Joost on 23 Dec |
 | 13d | Containers, as in Projet. Selected blocks are grouped (⌘G) into a container: a block with tracks and a timeline of its own, drawn with a miniature of its inside. Double click (or ⌘↓) goes inside, the row of names at the top (or ⌘↑) comes back up. A container is a stretch container or a window, as a block of notes is: stretched, the notes inside stretch and of a sound only the start moves. Mute for a container and for any block; a container's gain and fades act on the sounds inside and leave the notes as they are. A cut through a container plays unbroken while its parts lie together. Containers in containers. Ungroup (⇧⌘G) puts the blocks back where they sound. A container lives where it stands: keeping one in the library and linking are 13e | built, to be tested by Joost |
+| 13d.1 | Folders in the list of snippets (15a of the plan, pulled forward by Joost's word of 23 Dec). Folders are made (*+ Folder*), named and nested; a snippet is dragged into a folder or put there with *Move to* in its menu; a folder is moved into another with all that lies in it; a click opens or closes a folder. Taking a folder away removes no snippet. The same folders stand in the list beside the build surface. The folders are a place in the list, kept in the project's file; the snippets' files stay where they are | built, to be tested by Joost |
 | 13 | Build surface, second part, in six stages (13a to 13f, with 13a.2): the proportion strip as in Projet, the same strip in the edition view, the surface made comfortable, stretch for a block of notes, containers, nesting and linking, the closing test. No warp, transposition or voice map, by Joost's word of 21 Dec | under way |
 | 14 | Render and freeze | |
-| 15 | The final step, for now. Its first two stages were added by Joost on 22 Dec after his test of 13b: 15a folders in the list of snippets (made, named and nested, snippets dragged into them, the same folders beside the build surface; it can be pulled forward), 15b a project made where he wants it and "Save as" (the whole project folder copied under a new name). Then the custom engine (playout over OSC, no live input) and sharing (a build for colleagues, when the whole first version stands). Put together by Joost on 22 Dec from what was left of steps 15 and 17 | |
+| 15 | The final step, for now. Its first two stages were added by Joost on 22 Dec after his test of 13b: 15a folders in the list of snippets (pulled forward and built as stage 13d.1 on 23 Dec), 15b a project made where he wants it and "Save as" (the whole project folder copied under a new name). Then the custom engine (playout over OSC, no live input) and sharing (a build for colleagues, when the whole first version stands). Put together by Joost on 22 Dec from what was left of steps 15 and 17 | |
 | 16 | Orchestra generator for conTimbre | set aside on 22 Dec by Joost's word |
 | 17 | Sharing | now part of step 15, by Joost's word of 22 Dec |
 
@@ -4219,6 +4220,47 @@ Selected blocks can now be grouped into a **container**: one block that holds th
 11. With conTimbre or a plugin on a voice: a container with such notes, stretched, and one inside another.
 
 Tried here: all checks with both compilers without warnings, every source compiled with libc++ as well, and the memory checker. What a container plays is checked against the same blocks placed by hand, notes and samples (section 65). On a virtual screen: four blocks grouped with ⌘G, a container opened by double click and two levels deep, back up by the row of names and by ⌘↑, the menu, the inspector of a container, a container stretched by its end, ungroup of a stretched container. Not tried here: listening, the ePlayer and plugins, the fade and gain handles of a container with the mouse.
+
+## Using stage 13d.1: folders in the list of snippets
+
+The list of snippets in the Library tab can now be ordered in folders. This is 15a of the plan, built now by your word of 23 Dec. A folder is a place in the list and nothing else: the snippets' own files stay where they are in the project's folder, a block on the build surface does not care in which folder its snippet lies, and nothing is ever removed by a folder.
+
+### Making and ordering
+
+- **+ Folder**, under *Import…* at the top of the list, makes a folder at the top of the list and asks for its name. *New folder inside…* in a folder's menu (right-click) makes one inside it; a right-click under the last row offers *New folder…* too.
+- **A snippet goes into a folder** in two ways. Drag its row onto the folder (the folder gets a frame while you are over it), or onto a snippet that lies where it should lie; drag it under the last row to bring it back to the top of the list. Or right-click it and choose **Move to**: the top of the list, any folder, or *A new folder…*, which makes one and puts the snippet in it.
+- **A folder goes into a folder** the same way, by dragging or by *Move to* in its menu, with all that lies in it. It cannot go into itself or into a folder that lies in it.
+- **A click on a folder** opens or closes it; the small triangle shows which. The number at the right says how many snippets lie in it, the folders inside it counted too. Which folders are open is kept with the project.
+- *Rename…* in the folder's menu. *Remove the folder* takes only the folder away: what lay in it goes to the folder it lay in, or to the top of the list.
+- In each folder the folders come first, in the order they were made or moved there, then the snippets in the library's order.
+- A duplicated snippet lies in the folder of its original. An imported or new snippet comes at the top of the list.
+
+### Beside the build surface
+
+- The list beside the build surface shows the same folders. A click opens or closes a folder there (for as long as the project is open: which folders are open is kept by the library's list); a snippet is dragged from inside a folder onto a track as before.
+- Folders are made and ordered in the Library tab.
+
+### Limits, known (stage 13d.1)
+
+- No keys for the folders, and no arrow keys in the list.
+- One row is dragged at a time. There is no order by hand inside a folder: folders first, then snippets in the library's order.
+- A new or imported snippet comes at the top of the list, not in the folder you last looked at.
+- No search in the list yet, and no colours for folders.
+- 15b (a project made where you want it, *Save as*) is still in step 15.
+
+## Testing stage 13d.1
+
+1. `git pull`, then `./build.sh tests`. Expected last line: **All 859 checks passed.** Push `Measurements/report.md`. Section 66 is new (Test material is now section 67).
+2. `./build.sh` and open `Temp/written by Maket/Folders of 13d by Maket` (written by the checks): nine snippets, four of them in *themes* (two of those in *themes / fast and low*), two in *sketches*, which is closed, a sound in *sounds*, and two at the top.
+3. **Open and close.** Click *sketches*, then *themes*.
+4. **Drag.** Drag *bridge* onto *themes*; drag it back under the last row. Drag *sketches* onto *themes*, then onto itself (nothing happens).
+5. **Menu.** Right-click *ending*: *Move to* > *sounds*; then *Move to* > *A new folder…*.
+6. **+ Folder**, a name; right-click it: *New folder inside…*, *Rename…*, *Remove the folder*: what lay in it is still in the list.
+7. **Beside the surface.** In the Build surface tab the list has the same folders; open one and drag a snippet from it onto a track.
+8. Close the project and open it again: the folders are as you left them.
+9. One of your own projects with many snippets: order it.
+
+Tried here: all checks with both compilers without warnings, every source compiled with libc++ as well, and the memory checker. On a virtual screen: a folder opened and closed, a snippet dragged into a folder, a folder made with *+ Folder*, the menus of a snippet and of a folder, the folders beside the build surface and a snippet dragged from one onto a track. Not tried here: *Move to* chosen in the menu, a folder dragged into a folder, a list long enough to scroll while dragging.
 
 ## The repository
 
