@@ -68,6 +68,7 @@ public:
         cmdCutAtPlayhead = 0x306b, cmdSwapBlocks,                         // stage 13b: on the build surface
         cmdGroupBlocks = 0x306d, cmdUngroupBlocks, cmdLevelUp,            // stage 13d: containers (0x306f is the last before 0x3070)
         cmdGoInside = 0x30D0,           // (0x30D0 to 0x30FF are free)
+        cmdKeepInLibrary, cmdMakeUnique,                                    // stage 13e: a container kept in the library, and broken off again
                                        // stage 3d
         cmdExportRoll = 0x3070, cmdSelectAll, cmdSelectRight, cmdSelectLeft, cmdSelectUp, cmdSelectDown,                                               // stage 4a
         cmdLock, cmdMute, cmdSolo, cmdSoundSelection, cmdPlaySelection, cmdInspect,

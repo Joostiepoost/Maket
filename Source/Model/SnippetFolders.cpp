@@ -202,4 +202,28 @@ void SnippetFolders::fromVar (const juce::var& stored, const juce::StringArray& 
     }
 }
 
+juce::StringArray SnippetFolders::snippetsBetween (const std::vector<Row>& shown, const juce::String& from, const juce::String& to)
+{
+    juce::StringArray snippets;
+    for (const auto& row : shown) if (! row.isFolder) snippets.add (row.id);
+    const int a = snippets.indexOf (from), b = snippets.indexOf (to);
+    juce::StringArray between;
+    if (a < 0 || b < 0) return between;
+    for (int i = juce::jmin (a, b); i <= juce::jmax (a, b); ++i) between.add (snippets[i]);
+    return between;
+}
+
+juce::Result SnippetFolders::putAll (const juce::StringArray& snippetIds, const juce::String& folderId, int* moved)
+{
+    if (moved != nullptr) *moved = 0;
+    if (folderId.isNotEmpty() && find (folderId) == nullptr) return juce::Result::fail ("That folder is not in the list.");
+    for (const auto& id : snippetIds)
+    {
+        if (id.isEmpty() || folderOf (id) == folderId) continue;
+        if (const auto said = put (id, folderId); said.failed()) return said;
+        if (moved != nullptr) ++*moved;
+    }
+    return juce::Result::ok();
+}
+
 } // namespace maket

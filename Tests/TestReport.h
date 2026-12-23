@@ -191,3 +191,4 @@ void testContainers (const juce::File& workFolder, const juce::File& tempFolder)
     and folders moved, the list as it is shown, a folder taken away, the folders kept with the project; a project to
     try the stage on, written to `Temp/written by Maket` (Tests/FolderTests.cpp). */
 void testFolders (const juce::File& workFolder, const juce::File& tempFolder);
+void testLinks (const juce::File& workFolder, const juce::File& tempFolder);

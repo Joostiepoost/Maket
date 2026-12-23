@@ -62,6 +62,14 @@ public:
         order given (the library's). What lies in a closed folder is left out, unless `closedToo`. */
     std::vector<Row> rows (const juce::StringArray& snippetIds, bool closedToo = false) const;
 
+    // --- Stage 13e: several snippets at once ---
+    /** The snippets of a shown list from one to another, both counted, whichever comes first; the folders
+        between them are passed over. Empty when one of the two is not in the list. */
+    static juce::StringArray snippetsBetween (const std::vector<Row>& shown, const juce::String& from, const juce::String& to);
+    /** Puts these snippets in a folder together (an empty folder id: at the top of the list). A folder that is
+        not there is refused, and then none is moved. `moved`: how many did not lie there already. */
+    juce::Result putAll (const juce::StringArray& snippetIds, const juce::String& folderId, int* moved = nullptr);
+
     /** The folders as a list, for the project's file. */
     juce::var toVar() const;
     /** Reads what `toVar` wrote. What does not fit is put right: a folder without its parent comes to the top, a

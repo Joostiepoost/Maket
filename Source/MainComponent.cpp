@@ -204,6 +204,13 @@ MainComponent::MainComponent()
                 if (utilities != nullptr) utilities->projectChanged();      // stage 7b: the list of instruments follows the rolls
             };
             library->onWillPlay = [this] { refreshMidiPorts(); pluginHost.saveSettings(); if (surface != nullptr) surface->stopPlaying(); };
+            library->onShowContainer = [this] (const juce::String& id)      // stage 13e: a container snippet is looked into on the build surface
+            {
+                if (surface == nullptr) return;
+                showTab (Tabs::buildSurface);
+                surface->showContainerSnippet (id);
+                commandManager.commandStatusChanged();
+            };
             pages[(size_t) i] = std::move (page);
         }
         else if (i == Tabs::buildSurface && library != nullptr)
@@ -228,6 +235,15 @@ MainComponent::MainComponent()
                 commandManager.commandStatusChanged();
             };
             surface->miniatureOf = [this] (const juce::String& id) { return library != nullptr ? library->miniature (id) : nullptr; };
+            // Stage 13e: a container kept in the library, and a change inside one that is.
+            surface->onKeepContainer = [this] (const juce::String& name, const maket::Surface& inside)
+            {
+                return library != nullptr ? library->keepContainer (name, inside) : juce::String();
+            };
+            surface->onContainerEdited = [this] (const juce::String& id, const maket::Surface& inside)
+            {
+                return library != nullptr ? library->containerEdited (id, inside) : juce::String();
+            };
             // Only while the build surface is in front: a roll that is being edited is kept a moment after every
             // change, the surface behind it reads the project again, and its selected block must not take the
             // inspector away from the roll (Joost, 6 Dec: "the inspector jumps to a summary display after typing").
@@ -625,6 +641,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     c.add (cmdCutAtPlayhead);           // stage 13b
     c.add (cmdSwapBlocks);
     for (auto id : { cmdGroupBlocks, cmdUngroupBlocks, cmdGoInside, cmdLevelUp }) c.add (id);      // stage 13d
+    for (auto id : { cmdKeepInLibrary, cmdMakeUnique }) c.add (id);                                 // stage 13e
     for (int i = 0; i < (int) maket::edition::commands().size(); ++i)
         c.add (cmdEdition + i);
 }
@@ -1124,6 +1141,16 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             addKey (info, "surface.up");
             info.setActive (onSurface && surface->depth() > 0);
             return;
+        case cmdKeepInLibrary:          // stage 13e
+            info.setInfo ("Keep in the Library", "The selected container becomes a snippet of the library: it can lie in several places, and a change inside one is a change in all", "Edit", 0);
+            addKey (info, "surface.keep");
+            info.setActive (onSurface && surface->canKeepInLibrary());
+            return;
+        case cmdMakeUnique:
+            info.setInfo ("Make Unique", "The selected block of a container of the library becomes a container of its own again, a variant", "Edit", 0);
+            addKey (info, "surface.unique");
+            info.setActive (onSurface && surface->canMakeUnique());
+            return;
         case cmdAddTrack:
             info.setInfo ("Add a track", "Add a track at the bottom of the build surface", "Edit", 0);
             addKey (info, "surface.addTrack");
@@ -1345,6 +1372,8 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdUngroupBlocks:  surface->ungroupSelected();     commandManager.commandStatusChanged(); return true;
             case cmdGoInside:       surface->goInsideSelected();    commandManager.commandStatusChanged(); return true;
             case cmdLevelUp:        surface->goUp (surface->depth() - 1); commandManager.commandStatusChanged(); return true;
+            case cmdKeepInLibrary:  surface->keepSelectedInLibrary(); commandManager.commandStatusChanged(); return true;
+            case cmdMakeUnique:     surface->makeSelectedUnique();  commandManager.commandStatusChanged(); return true;
             case cmdAddTrack:       surface->addTrack();            return true;
             case cmdProportionStrip: surface->toggleStrip();        commandManager.commandStatusChanged(); return true;
             case cmdMarkAtPlayhead: surface->markAtPlayhead();      return true;
@@ -1558,6 +1587,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addCommandItem (&commandManager, cmdUngroupBlocks);
         m.addCommandItem (&commandManager, cmdGoInside);
         m.addCommandItem (&commandManager, cmdLevelUp);
+        m.addCommandItem (&commandManager, cmdKeepInLibrary);
+        m.addCommandItem (&commandManager, cmdMakeUnique);
         m.addCommandItem (&commandManager, cmdDeleteBlock);
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdAddTrack);

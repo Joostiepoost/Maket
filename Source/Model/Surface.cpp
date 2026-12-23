@@ -397,10 +397,12 @@ juce::var Surface::toVar() const
         if (! juce::approximatelyEqual (p.scale, 1.0)) o->setProperty ("scale", p.scale);
         if (p.stretch) o->setProperty ("stretch", true);
         // Stage 13d: a container has its inside, a surface of its own.
+        // Stage 13e: a linked container is written by its link; what it holds is the snippet's.
         if (p.isContainer())
         {
             o->setProperty ("name", p.name);
-            o->setProperty ("inside", p.inside->toVar());
+            if (p.link.isNotEmpty()) o->setProperty ("link", p.link);
+            else o->setProperty ("inside", p.inside->toVar());
         }
         if (p.mute) o->setProperty ("mute", true);
         blockList.add (juce::var (o));
@@ -452,7 +454,15 @@ juce::Result Surface::fromVar (const juce::var& parsed, Surface& result)
             if (v.hasProperty ("scale")) p.scale = juce::jlimit (smallestScale, largestScale, (double) v["scale"]);
             p.stretch = v.hasProperty ("stretch") && (bool) v["stretch"];
             // Stage 13d. (An inside that cannot be read leaves an empty container, so that nothing else is lost.)
-            if (v.hasProperty ("inside"))
+            if (v.hasProperty ("link") && v["link"].toString().isNotEmpty())
+            {
+                // Stage 13e: the inside is fetched from the library by `resolveLinks`.
+                p.name = v["name"].toString();
+                p.link = v["link"].toString();
+                p.linkUnread = true;
+                p.inside.make();
+            }
+            else if (v.hasProperty ("inside"))
             {
                 p.name = v["name"].toString();
                 if (fromVar (v["inside"], p.inside.make()).failed()) *p.inside = Surface();
@@ -679,6 +689,101 @@ void Surface::followInside (Placement& c, double insideBefore)
     const double now = c.inside->length();
     const bool showedAll = c.offset < 0.5 && c.inner() > insideBefore - 0.5;
     if (showedAll && now > 0.0 && std::abs (now - insideBefore) > 1.0e-9) c.length = juce::jmax (shortestBlock, (now - c.offset) * c.scale);
+}
+
+//==============================================================================
+// Stage 13e: containers kept in the library.
+
+void Surface::resolveLinks (const KeptLookup& lookup)
+{
+    for (auto& p : placements)
+    {
+        if (! p.isContainer()) continue;
+        const double before = p.inside->length();
+        if (p.link.isNotEmpty())
+        {
+            const auto kept = lookup ? lookup (p.link) : Kept();
+            const bool unread = p.linkUnread;
+            p.linkUnread = false;
+            if (kept.inside == nullptr)
+            {
+                // The snippet is gone: the block is a container of its own again, with what it held.
+                p.link.clear();
+                p.inside->resolveLinks (lookup);
+                continue;
+            }
+            if (kept.inside != &*p.inside) *p.inside = *kept.inside;
+            p.name = kept.name;
+            if (! unread) followInside (p, before);
+        }
+        else
+        {
+            p.inside->resolveLinks (lookup);
+            followInside (p, before);
+        }
+    }
+}
+
+bool Surface::holdsLink (const juce::String& snippetId) const
+{
+    for (const auto& p : placements)
+        if (p.isContainer() && (p.link == snippetId || p.inside->holdsLink (snippetId))) return true;
+    return false;
+}
+
+int Surface::countLinks (const juce::String& snippetId) const
+{
+    int count = 0;
+    for (const auto& p : placements)
+        if (p.isContainer()) count += p.link == snippetId ? 1 : p.inside->countLinks (snippetId);
+    return count;
+}
+
+void Surface::addLinksTo (juce::StringArray& snippetIds) const
+{
+    for (const auto& p : placements)
+    {
+        if (! p.isContainer()) continue;
+        if (p.link.isNotEmpty()) snippetIds.addIfNotAlreadyThere (p.link);
+        p.inside->addLinksTo (snippetIds);
+    }
+}
+
+Placement& Surface::addLinked (const juce::String& snippetId, const Kept& kept, const juce::String& trackId, double start)
+{
+    Placement p;
+    p.id = newId ("p");
+    p.trackId = trackId;
+    p.start = juce::jmax (0.0, start);
+    p.link = snippetId;
+    p.name = kept.name;
+    p.inside.make();
+    if (kept.inside != nullptr) *p.inside = *kept.inside;
+    p.length = juce::jmax (shortestBlock, p.inside->length());
+    p.stretch = true;               // (as a new container: its edges stretch it)
+    placements.push_back (std::move (p));
+    return placements.back();
+}
+
+bool Surface::fitToSnippet (const juce::String& snippetId, double length)
+{
+    bool any = false;
+    for (auto& p : placements)
+    {
+        if (p.isContainer())
+        {
+            const double before = p.inside->length();
+            if (p.inside->fitToSnippet (snippetId, length)) { followInside (p, before); any = true; }
+        }
+        else if (p.snippetId == snippetId && p.offset + p.inner() > length + 0.5)
+        {
+            // (Stage 13c: a block keeps its scale, whichever its kind: what is left of it sounds as it did.)
+            p.offset = juce::jmin (p.offset, juce::jmax (0.0, length - shortestBlock / p.scale));
+            p.length = juce::jmax (shortestBlock, (length - p.offset) * p.scale);
+            any = true;
+        }
+    }
+    return any;
 }
 
 Surface* Surface::levelAt (const juce::StringArray& containerIds)

@@ -100,6 +100,14 @@ public:
         const auto found = miniatures.find (id);
         return found != miniatures.end() ? &found->second : nullptr;
     }
+    /** Stage 13e. A container of the build surface joins the library as a snippet: gives its id, or nothing when
+        it could not be kept (the notice says why). */
+    juce::String keepContainer (const juce::String& name, const maket::Surface& inside);
+    /** Stage 13e. What a container snippet holds was changed on the build surface. Gives what is wrong, or nothing.
+        (The build surface is not told in turn: it is where the change comes from.) */
+    juce::String containerEdited (const juce::String& id, const maket::Surface& inside);
+    /** Stage 13e. A container snippet was clicked in the list: it is to be shown on the build surface. */
+    std::function<void (const juce::String& id)> onShowContainer;
     /** Stage 3e: the project's voices for the ePlayer, one line each, in a small window. */
     void editVoices();
     /** Something changed that the menus or the window's title show. */
@@ -164,6 +172,7 @@ private:
     void removeFolder (const juce::String& folderId);
     void toggleFolder (const juce::String& folderId);
     void putInFolder (const juce::String& snippetId, const juce::String& folderId);
+    void putSeveralInFolder (const juce::StringArray& snippetIds, const juce::String& folderId);      // stage 13e
     void moveFolderInto (const juce::String& folderId, const juce::String& parentId);
     void showFolderMenu (const juce::String& folderId);
     void showListMenu();

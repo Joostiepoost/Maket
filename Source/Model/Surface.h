@@ -75,6 +75,13 @@ struct Placement
     Inside inside;
     juce::String name;          // of a container
     bool mute = false;
+    // Stage 13e: a container that is kept in the library is a snippet (of the kind "container"), and a block of it
+    // is linked to it: `link` is the snippet's id, and `inside` a copy of what the snippet holds now, brought up
+    // to date by `Surface::resolveLinks`. Its name is the snippet's. Where it lies, its window, scale and kind, its
+    // gain, fades and mute are the block's own, so the same container can lie in several places in different ways.
+    juce::String link;
+    /** Only between reading a file and the first `resolveLinks`: the link's inside has not been fetched yet. */
+    bool linkUnread = false;
     /** Only in a flattened surface (`Surface::flattened`): the fades of the containers a block of sound lay in, as
         times on that surface. */
     struct OuterFade { double from = 0.0, to = 0.0; bool rising = true; };
@@ -88,6 +95,7 @@ struct Placement
     Uncut uncut;
 
     bool isContainer() const    { return (bool) inside; }
+    bool isLinked() const       { return isContainer() && link.isNotEmpty(); }
     double end() const          { return start + length; }
     /** How much of its snippet the block uses, in the snippet's own ms. */
     double inner() const        { return length / scale; }
@@ -209,6 +217,29 @@ struct Surface
     /** The level reached by going into these containers, one after the other; null when one is not there. */
     Surface* levelAt (const juce::StringArray& containerIds);
 
+    // --- Stage 13e: containers kept in the library, and their blocks ---
+    /** What the library keeps of a container snippet: its inside (with its own links brought up to date) and its
+        name. No inside: there is no such snippet. */
+    struct Kept { const Surface* inside = nullptr; juce::String name; };
+    using KeptLookup = std::function<Kept (const juce::String& snippetId)>;
+    /** Every linked container, on every level of this surface, takes the inside and the name its snippet has now.
+        A block that showed all of its inside still does afterwards, as after a change inside a container. A link
+        whose snippet is gone becomes a container of its own, with the inside it had. */
+    void resolveLinks (const KeptLookup&);
+    /** Whether a block of that container snippet lies in here, on any level. */
+    bool holdsLink (const juce::String& snippetId) const;
+    /** How many blocks of that container snippet lie in here, on all levels together. */
+    int countLinks (const juce::String& snippetId) const;
+    /** The ids of all container snippets with a block in here, on any level. */
+    void addLinksTo (juce::StringArray& snippetIds) const;
+    /** A new block of a container snippet, showing all of its inside at x1. */
+    Placement& addLinked (const juce::String& snippetId, const Kept&, const juce::String& trackId, double start);
+    /** A snippet became shorter (`length` ms now): its blocks keep within it, on every level, and a container
+        that showed all of its inside still does. Returns whether anything changed. */
+    bool fitToSnippet (const juce::String& snippetId, double length);
+
+    /** The surface as it is kept in a file. A linked container is written by its link alone: its inside is the
+        snippet's. */
     juce::var toVar() const;
     static juce::Result fromVar (const juce::var&, Surface& result);
     juce::String toJson() const;

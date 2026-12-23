@@ -203,7 +203,8 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
     if (auto* listed = object->getProperty ("snippets").getArray())
         for (const auto& v : *listed) ids.addIfNotAlreadyThere (v.toString());
     for (const auto& found : f.getChildFile ("Snippets").findChildFiles (juce::File::findFiles, false, "*.json"))
-        if (! ids.contains (found.getFileNameWithoutExtension()))
+        if (! found.getFileName().endsWith (".surface.json")        // (what a container holds lies beside its snippet's own file)
+            && ! ids.contains (found.getFileNameWithoutExtension()))
         {
             ids.add (found.getFileNameWithoutExtension());
             remarks.add ("A snippet that was not in the project's list was put back at the end: " + found.getFileName());
@@ -269,8 +270,18 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
                 remarks.add ("The notes of \"" + s.name + "\" could not be read (" + result.rollFile (id).getFileName() + ").");
             }
         }
+        if (s.kind == "container")
+        {
+            // Stage 13e: what it holds; its links are fetched below, when all container snippets are read.
+            Surface inside;
+            // (What is kept as its text is how Maket writes it, so that a file that was only laid out otherwise is not written anew.)
+            if (Surface::fromJson (result.containerFile (id).loadFileAsString(), inside).wasOk()) result.containerTexts[id] = inside.toJson();
+            else remarks.add ("What the container \"" + s.name + "\" holds could not be read (" + result.containerFile (id).getFileName() + "); it is empty now.");
+            result.containers[id] = std::move (inside);
+        }
         result.snippets.push_back (std::move (s));
     }
+    result.resolveContainers();                                                         // stage 13e
     result.folders.fromVar (object->getProperty ("folders"), result.snippetIds());      // stage 13d.1
     if (! hasByHand)
     {
@@ -1138,7 +1149,7 @@ juce::String Project::newId() const
     for (;;)
     {
         const auto id = juce::String::toHexString (random.nextInt()).paddedLeft ('0', 8).substring (0, 8);
-        if (find (id) == nullptr && ! infoFile (id).exists() && ! rollFile (id).exists() && ! soundFile (id).exists()) return id;
+        if (find (id) == nullptr && ! infoFile (id).exists() && ! rollFile (id).exists() && ! soundFile (id).exists() && ! containerFile (id).exists()) return id;
     }
 }
 
@@ -1536,6 +1547,7 @@ juce::Result Project::updateFromFile (const juce::String& id, juce::StringArray&
         s->length = facts.lengthMs;
         s->sourceRate = facts.sourceRate;
         s->sourceModified = source.getLastModificationTime().toMilliseconds();
+        fitContainers (id, s->length);          // stage 13e
         return writeInfo (*s);
     }
 
@@ -1563,6 +1575,7 @@ juce::Result Project::updateFromFile (const juce::String& id, juce::StringArray&
     s->instruments.clear();         // (stage 7b: and its voices play on the instruments of their names again)
     s->omGrids = omGridsOf (roll);  // (stage 10b)
     measure (*s, roll);
+    fitContainers (id, s->length);  // stage 13e: its blocks inside the container snippets keep within it
     const auto voicesBefore = voices;
     const auto ownBefore = ownInstruments.size();
     learnVoices (roll);
@@ -1598,12 +1611,18 @@ juce::Result Project::duplicate (const juce::String& id, juce::String& idOut)
     s.edited = false;
     s.proportions = original->proportions.clone();      // (its own strip from here on, not one shared with the original)
 
-    const auto from = original->isAudio() ? soundFile (id) : rollFile (id);
-    const auto to = original->isAudio() ? soundFile (s.id) : rollFile (s.id);
+    const auto from = original->isAudio() ? soundFile (id) : original->isContainer() ? containerFile (id) : rollFile (id);
+    const auto to = original->isAudio() ? soundFile (s.id) : original->isContainer() ? containerFile (s.id) : rollFile (s.id);
     if (! from.existsAsFile()) return juce::Result::fail ("The snippet's own file is not in the project's folder: " + from.getFileName());
     if (! to.getParentDirectory().createDirectory().wasOk() || ! from.copyFileTo (to)) return juce::Result::fail ("The copy could not be written into the project's folder.");
     if (const auto info = writeInfo (s); info.failed()) { to.deleteFile(); return info; }
 
+    if (original->isContainer())
+    {
+        // Stage 13e: a container snippet of its own from here on, holding what the original holds now.
+        containers[s.id] = containers[id];
+        containerTexts[s.id] = containerTexts[id];
+    }
     idOut = s.id;
     const auto at = std::find_if (snippets.begin(), snippets.end(), [&] (const SnippetInfo& other) { return other.id == id; });
     snippets.insert (at == snippets.end() ? at : at + 1, std::move (s));
@@ -1633,7 +1652,9 @@ juce::Result Project::rename (const juce::String& id, const juce::String& newNam
     if (s == nullptr) return juce::Result::fail ("That snippet is not in the library.");
     if (newName.trim().isEmpty()) return juce::Result::fail ("A snippet needs a name.");
     s->name = newName.trim();
-    return writeInfo (*s);
+    const auto wrote = writeInfo (*s);
+    if (s->isContainer()) resolveContainers();        // stage 13e: its blocks in other containers carry its name
+    return wrote;
 }
 
 juce::Result Project::remove (const juce::String& id)
@@ -1643,12 +1664,14 @@ juce::Result Project::remove (const juce::String& id)
 
     const auto trash = folder.getChildFile ("Trash");
     if (! trash.createDirectory().wasOk()) return juce::Result::fail ("The project's Trash folder could not be made.");
-    for (const auto& file : { infoFile (id), rollFile (id), soundFile (id) })
+    for (const auto& file : { infoFile (id), rollFile (id), soundFile (id), containerFile (id) })
         if (file.existsAsFile() && ! file.moveFileTo (trash.getNonexistentChildFile (file.getFileNameWithoutExtension(), file.getFileExtension(), false)))
             return juce::Result::fail ("A file of the snippet could not be moved to the Trash folder: " + file.getFileName());
 
     snippets.erase (std::remove_if (snippets.begin(), snippets.end(), [&id] (const SnippetInfo& x) { return x.id == id; }), snippets.end());
     folders.forget (id);
+    // Stage 13e: a container snippet that goes leaves its blocks in the other containers as containers of their own.
+    if (containers.erase (id) > 0) { containerTexts.erase (id); resolveContainers(); }
     dropUnused();                   // stage 7b: the instruments Maket made for it alone go with it (a number is remembered)
     return writeProjectFile();
 }
@@ -1671,7 +1694,147 @@ juce::Result Project::loadSurface (Surface& surface) const
     surface = Surface();
     if (! isOpen()) return juce::Result::fail ("No project is open.");
     if (! surfaceFile().existsAsFile()) return juce::Result::ok();
-    return Surface::fromJson (surfaceFile().loadFileAsString(), surface);
+    const auto read = Surface::fromJson (surfaceFile().loadFileAsString(), surface);
+    resolveLinks (surface);         // stage 13e
+    return read;
+}
+
+//==============================================================================
+// Stage 13e: containers kept in the library.
+
+const Surface* Project::containerOf (const juce::String& id) const
+{
+    const auto found = containers.find (id);
+    return found != containers.end() ? &found->second : nullptr;
+}
+
+Surface::KeptLookup Project::keptLookup() const
+{
+    return [this] (const juce::String& id) -> Surface::Kept
+    {
+        const auto* info = find (id);
+        const auto* inside = containerOf (id);
+        return info != nullptr && inside != nullptr ? Surface::Kept { inside, info->name } : Surface::Kept();
+    };
+}
+
+bool Project::containerHolds (const juce::String& outer, const juce::String& inner) const
+{
+    if (outer == inner) return true;
+    const auto* inside = containerOf (outer);
+    return inside != nullptr && inside->holdsLink (inner);
+}
+
+namespace
+{
+    bool usesSnippet (const Surface& surface, const juce::String& snippetId)
+    {
+        for (const auto& p : surface.placements)
+        {
+            if (p.snippetId == snippetId || p.link == snippetId) return true;
+            if (p.isContainer() && ! p.isLinked() && usesSnippet (*p.inside, snippetId)) return true;
+        }
+        return false;
+    }
+}
+
+int Project::containersUsing (const juce::String& snippetId) const
+{
+    int count = 0;
+    for (const auto& c : containers) if (c.first != snippetId && usesSnippet (c.second, snippetId)) ++count;
+    return count;
+}
+
+void Project::measureContainer (SnippetInfo& s) const
+{
+    const auto* inside = containerOf (s.id);
+    s.length = inside != nullptr ? inside->length() : 0.0;
+    s.blocks = inside != nullptr ? (int) inside->placements.size() : 0;
+    s.tracks = inside != nullptr ? (int) inside->tracks.size() : 0;
+}
+
+void Project::resolveContainers()
+{
+    // Each container snippet takes what the ones it holds blocks of hold now, those first. (0: not yet, 1: under
+    // way, 2: done.) A link back to a container that is under way would make it hold itself: it is cut, and the
+    // block becomes a container of its own. Maket never writes such a link; a file changed by hand can have one.
+    std::map<juce::String, int> state;
+    std::function<void (const juce::String&)> bringUpToDate = [&] (const juce::String& id)
+    {
+        const auto found = containers.find (id);
+        if (found == containers.end() || state[id] != 0) return;
+        state[id] = 1;
+        found->second.resolveLinks ([&] (const juce::String& wanted) -> Surface::Kept
+        {
+            if (state[wanted] == 1) return {};
+            bringUpToDate (wanted);
+            const auto* info = find (wanted);
+            const auto at = containers.find (wanted);
+            return info != nullptr && at != containers.end() ? Surface::Kept { &at->second, info->name } : Surface::Kept();
+        });
+        state[id] = 2;
+    };
+    for (auto& c : containers) bringUpToDate (c.first);
+
+    for (auto& c : containers)
+    {
+        const auto text = c.second.toJson();
+        auto& kept = containerTexts[c.first];
+        if (text != kept && containerFile (c.first).getParentDirectory().createDirectory().wasOk()
+            && containerFile (c.first).replaceWithText (text, false, false, "\n"))
+            kept = text;
+        if (auto* info = findMutable (c.first)) measureContainer (*info);
+    }
+}
+
+juce::Result Project::keepContainer (const juce::String& name, const Surface& inside, juce::String& idOut)
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    SnippetInfo s;
+    s.id = newId();
+    s.kind = "container";
+    s.name = cleanName (name);
+    if (s.name.isEmpty()) s.name = "container";
+    s.added = juce::Time::getCurrentTime().toISO8601 (true);
+
+    const auto text = inside.toJson();
+    if (! containerFile (s.id).getParentDirectory().createDirectory().wasOk() || ! containerFile (s.id).replaceWithText (text, false, false, "\n"))
+        return juce::Result::fail ("The container could not be written into the project's folder.");
+    if (const auto info = writeInfo (s); info.failed()) { containerFile (s.id).deleteFile(); return info; }
+    containers[s.id] = inside;
+    containerTexts[s.id] = text;
+    idOut = s.id;
+    snippets.push_back (std::move (s));
+    resolveContainers();
+    return writeProjectFile();
+}
+
+juce::Result Project::setContainer (const juce::String& id, const Surface& inside)
+{
+    const auto found = containers.find (id);
+    const auto* info = find (id);
+    if (found == containers.end() || info == nullptr) return juce::Result::fail ("That container is not in the library.");
+    juce::StringArray held;
+    inside.addLinksTo (held);
+    for (const auto& one : held)
+        if (containerHolds (one, id))
+        {
+            const auto* other = find (one);
+            return juce::Result::fail (one == id ? "A container cannot hold itself: \"" + info->name + "\" would lie inside \"" + info->name + "\"."
+                                                 : "A container cannot hold itself: \"" + (other != nullptr ? other->name : one) + "\" holds \"" + info->name + "\", so it cannot lie inside it.");
+        }
+    if (inside.toJson() == containerTexts[id]) return juce::Result::ok();      // (what it was: nothing is written)
+    found->second = inside;
+    resolveContainers();
+    return juce::Result::ok();
+}
+
+void Project::fitContainers (const juce::String& snippetId, double length)
+{
+    if (containers.empty() || length <= 0.0) return;
+    bool any = false;
+    for (auto& c : containers) any = c.second.fitToSnippet (snippetId, length) || any;
+    if (any) resolveContainers();
 }
 
 juce::Result Project::saveSurface (const Surface& surface) const
@@ -1751,6 +1914,7 @@ juce::Result Project::saveRoll (const juce::String& id, const Roll& roll)
     s->instruments = chosen;
     s->omGrids = omGridsOf (roll);              // stage 10b
     measure (*s, roll);                         // (again, now that the snippet's engines and instruments are the roll's)
+    fitContainers (id, s->length);              // stage 13e: its blocks inside the container snippets keep within it
     {
         // Stage 7b: the project's instruments follow what the roll's voices play on.
         const auto before = voices;

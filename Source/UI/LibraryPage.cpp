@@ -2,6 +2,7 @@
 
 #include "../Engine/Soundfont.h"
 #include "LibraryPage.h"
+#include "ContainerPicture.h"
 #include "../Formats/MidiFile.h"
 #include "../Formats/BachShelf.h"
 #include "../Formats/RollFiles.h"
@@ -62,6 +63,7 @@ public:
 
     void refresh()
     {
+        for (int i = picked.size(); --i >= 0;) if (owner.project.find (picked[i]) == nullptr) picked.remove (i);
         viewport.setVisible (! owner.project.getSnippets().empty() || ! owner.project.getFolders().isEmpty());
         rows.layout (juce::jmax (1, viewport.getMaximumVisibleWidth()));
         rows.repaint();
@@ -81,6 +83,45 @@ public:
                 else if (placed.y + placed.height > bottom) viewport.setViewPosition (0, juce::jmax (0, placed.y + placed.height - viewport.getViewHeight()));
             }
         rows.repaint();
+    }
+
+    // --- Stage 13e: several snippets picked at once, to be moved together ---
+
+    /** From the snippet clicked before (or the one that is open) to this one, as the list shows them. */
+    void pickUpTo (const juce::String& id)
+    {
+        std::vector<maket::SnippetFolders::Row> shown;
+        for (const auto& p : rows.placed) shown.push_back (p.row);
+        const auto isShown = [&shown] (const juce::String& one) { for (const auto& row : shown) if (! row.isFolder && row.id == one) return true; return false; };
+        const auto from = isShown (anchor) ? anchor : isShown (selected) ? selected : id;
+        const auto between = maket::SnippetFolders::snippetsBetween (shown, from, id);
+        if (between.isEmpty()) return;
+        picked = between;
+        anchor = from;
+        rows.repaint();
+    }
+
+    /** One more, or one less. */
+    void togglePicked (const juce::String& id)
+    {
+        if (picked.contains (id)) picked.removeString (id);
+        else picked.add (id);
+        anchor = id;
+        rows.repaint();
+    }
+
+    void clearPicked (const juce::String& newAnchor)
+    {
+        const bool any = ! picked.isEmpty();
+        picked.clear();
+        anchor = newAnchor;
+        if (any) rows.repaint();
+    }
+
+    /** What a drag or a menu of that snippet moves: all that are picked when it is one of several, else it alone. */
+    juce::StringArray movedWith (const juce::String& id) const
+    {
+        return picked.size() > 1 && picked.contains (id) ? picked : juce::StringArray (id);
     }
 
     void paint (juce::Graphics& g) override
@@ -201,7 +242,15 @@ private:
                     g.setOrigin (x, p.y);
                     list.paintSnippet (g, *info, getWidth() - x, p.height, info->id == list.selected);
                     g.restoreState();
-                    if (dragging && pressed.id == p.row.id && ! pressed.isFolder) { g.setColour (Theme::accent.withAlpha (0.5f)); g.drawRect (x, p.y, getWidth() - x, p.height, 1); }
+                    // Stage 13e: one of several that are picked.
+                    if (list.picked.contains (p.row.id))
+                    {
+                        g.setColour (Theme::accent.withAlpha (0.2f));
+                        g.fillRect (x, p.y, getWidth() - x, p.height - 1);
+                        g.setColour (Theme::accent.withAlpha (0.85f));
+                        g.drawRect (x, p.y, getWidth() - x, p.height - 1, 1);
+                    }
+                    if (dragging && ! pressed.isFolder && list.movedWith (pressed.id).contains (p.row.id)) { g.setColour (Theme::accent.withAlpha (0.5f)); g.drawRect (x, p.y, getWidth() - x, p.height, 1); }
                 }
             }
             // A drop on the top of the list: a line down the left edge.
@@ -213,6 +262,8 @@ private:
             dragging = false;
             const auto* p = at (e.y);
             pressed = p != nullptr ? p->row : maket::SnippetFolders::Row();
+            pressedWithShift = e.mods.isShiftDown();
+            pressedWithCommand = e.mods.isCommandDown() && ! e.mods.isPopupMenu();
             if (! e.mods.isPopupMenu()) return;
             if (p == nullptr)               list.owner.showListMenu();
             else if (p->row.isFolder)       list.owner.showFolderMenu (p->row.id);
@@ -254,19 +305,28 @@ private:
             {
                 if (into == "-") return;
                 if (was.isFolder) list.owner.moveFolderInto (was.id, into);
-                else              list.owner.putInFolder (was.id, into);
+                else              list.owner.putSeveralInFolder (list.movedWith (was.id), into);     // (stage 13e: all that are picked go along)
                 return;
             }
             const auto* p = at (e.y);
             if (p == nullptr || p->row.id != was.id) return;
-            if (was.isFolder) list.owner.toggleFolder (was.id);
-            else              list.owner.openSnippet (was.id);
+            if (was.isFolder) { list.owner.toggleFolder (was.id); return; }
+            // Stage 13e: with shift every snippet from the one clicked before up to this one is picked, with cmd
+            // this one more (or one less); they are then moved together. A plain click opens, as before.
+            if (pressedWithShift)        list.pickUpTo (was.id);
+            else if (pressedWithCommand) list.togglePicked (was.id);
+            else
+            {
+                list.clearPicked (was.id);
+                list.owner.openSnippet (was.id);
+            }
         }
 
         List& list;
         maket::SnippetFolders::Row pressed;
         juce::String target;            // while dragging: the folder it would go into ("-": nowhere)
         bool dragging = false, targetIsTop = false;
+        bool pressedWithShift = false, pressedWithCommand = false;
     };
 
     void paintSnippet (juce::Graphics& g, const maket::SnippetInfo& s, int width, int height, bool isSelected) const
@@ -286,7 +346,14 @@ private:
         g.setColour (miniPaper);
         g.fillRoundedRectangle (mini, 3.0f);
         const auto found = owner.miniatures.find (s.id);
-        if (s.isAudio())
+        if (s.isContainer())
+        {
+            // Stage 13e: a container of the build surface, as its blocks on its tracks.
+            const auto& library = owner.project;
+            if (const auto* inside = library.containerOf (s.id))
+                containerpicture::paint (g, mini.reduced (4.0f, 4.0f), *inside, [&library] (const juce::String& id) { const auto* one = library.find (id); return one != nullptr && one->isNotes(); }, miniInk);
+        }
+        else if (s.isAudio())
         {
             // A sound: from its lowest to its highest value, column by column.
             const auto inner = mini.reduced (4.0f, 4.0f);
@@ -317,8 +384,10 @@ private:
         const auto nameFont = Theme::font (13.0f, openAt >= 0), factsFont = Theme::font (11.0f);
         const int nameWidth = juce::roundToInt (juce::GlyphArrangement::getStringWidth (nameFont, s.name)) + 10;
         const juce::String length = lengthText (s.length);
-        const juce::String notes = s.isAudio() ? length : juce::String (s.notes) + " notes, " + length;
+        const juce::String notes = s.isAudio() ? length : s.isContainer() ? juce::String (s.blocks) + (s.blocks == 1 ? " block, " : " blocks, ") + length
+                                                : juce::String (s.notes) + " notes, " + length;
         const juce::String all3 = s.isAudio() ? juce::String (s.channels == 2 ? "sound, stereo, " : "sound, mono, ") + length
+                                : s.isContainer() ? "container, " + notes
                                               : juce::String (s.voices) + (s.voices == 1 ? " voice, " : " voices, ") + notes;
         juce::String facts;
         for (const auto& candidate : { all3, notes, length })
@@ -329,6 +398,14 @@ private:
         g.drawText (facts, caption, juce::Justification::centredRight, false);
         g.setColour (Theme::text);
         g.setFont (nameFont);
+        if (s.isContainer())
+        {
+            juce::Path diamond;
+            const auto mark = caption.removeFromLeft (13).toFloat();
+            const float cx = mark.getX() + 4.5f, cy = mark.getCentreY();
+            diamond.addQuadrilateral (cx, cy - 4.5f, cx + 4.5f, cy, cx, cy + 4.5f, cx - 4.5f, cy);
+            g.fillPath (diamond);
+        }
         g.drawText (s.name, facts.isEmpty() ? caption : caption.withTrimmedRight (juce::roundToInt (juce::GlyphArrangement::getStringWidth (factsFont, facts)) + 8),
                     juce::Justification::centredLeft, true);
 
@@ -340,6 +417,8 @@ private:
     juce::Viewport viewport;
     Rows rows;
     juce::String selected;
+    juce::StringArray picked;       // stage 13e: the snippets picked with shift or cmd, to be moved together
+    juce::String anchor;            //            the snippet clicked last: where a shift click counts from
     int snippetHeight = 90;
     juce::TextButton importButton, newButton, folderButton;
 };
@@ -768,7 +847,7 @@ bool LibraryPage::openProject (const juce::File& folder)
     closeProject();
     project = std::move (opened);
     miniatures.clear();
-    for (const auto& s : project.getSnippets()) if (! s.isAudio()) refreshMiniature (s.id);
+    for (const auto& s : project.getSnippets()) if (s.isNotes()) refreshMiniature (s.id);
     windowState.addRecentProject (folder.getFullPathName());
     windowState.save();
     remarks.addArray (loadSoundfonts());            // stage 4g.2
@@ -1121,6 +1200,12 @@ void LibraryPage::openSnippet (const juce::String& id)
     const auto* info = project.find (id);
     if (info == nullptr) return;
 
+    if (info->isContainer())
+    {
+        // Stage 13e: a container is looked into on the build surface, where it lies.
+        if (onShowContainer) onShowContainer (id);
+        return;
+    }
     if (info->isAudio())
     {
         auto sound = std::make_shared<maket::Sound>();
@@ -1587,7 +1672,34 @@ void LibraryPage::showMenuFor (const juce::String& id)
     const auto* info = project.find (id);
     if (info == nullptr) return;
     juce::PopupMenu m;
-    m.addItem (1, "Open");
+    // Stage 13e: one of several that are picked: they are moved together.
+    const auto moved = list != nullptr ? list->movedWith (id) : juce::StringArray (id);
+    if (moved.size() > 1)
+    {
+        m.addSectionHeader (juce::String (moved.size()) + " snippets");
+        juce::PopupMenu places;
+        const auto& folders = project.getFolders();
+        places.addItem (99, "The top of the list");
+        int n = 0;
+        for (const auto& row : folders.rows ({}, true))
+            if (const auto* folder = folders.find (row.id))
+                places.addItem (100 + n++, folders.path (folder->id));
+        places.addSeparator();
+        places.addItem (98, juce::String::fromUTF8 ("A new folder\xe2\x80\xa6"));
+        m.addSubMenu ("Move them to", places);
+        m.showMenuAsync (juce::PopupMenu::Options(), [this, id, moved] (int chosen)
+        {
+            if (chosen == 99) putSeveralInFolder (moved, {});
+            else if (chosen == 98) newFolder (project.getFolders().folderOf (id), moved.joinIntoString ("\n"));
+            else if (chosen >= 100)
+            {
+                const auto rows = project.getFolders().rows ({}, true);
+                if (chosen - 100 < (int) rows.size()) putSeveralInFolder (moved, rows[(size_t) (chosen - 100)].id);
+            }
+        });
+        return;
+    }
+    m.addItem (1, info->isContainer() ? "Show on the build surface" : "Open");
     m.addItem (2, juce::String::fromUTF8 ("Rename\xe2\x80\xa6"));
     m.addItem (7, "Duplicate");         // stage 13b
     {
@@ -1641,7 +1753,7 @@ void LibraryPage::showMenuFor (const juce::String& id)
             return;
         }
         if (chosen == 4) juce::File (s->sourcePath).revealToUser();
-        if (chosen == 5) (s->isAudio() ? project.soundFile (id) : project.rollFile (id)).revealToUser();
+        if (chosen == 5) (s->isAudio() ? project.soundFile (id) : s->isContainer() ? project.containerFile (id) : project.rollFile (id)).revealToUser();
         if (chosen == 6) removeSnippet (id);
     });
 }
@@ -1654,9 +1766,10 @@ void LibraryPage::duplicateSnippet (const juce::String& id)
     const auto made = project.duplicate (id, copyId);
     const auto* copy = project.find (copyId);
     if (made.failed() || copy == nullptr) { setNotice (made.failed() ? made.getErrorMessage() : juce::String ("The copy could not be made."), true); return; }
-    if (! copy->isAudio()) refreshMiniature (copyId);
+    if (copy->isNotes()) refreshMiniature (copyId);
     changed();
-    setNotice ("\"" + copy->name + "\" made: a snippet of its own" + (copy->isAudio() ? juce::String (".") : juce::String (", with the proportion strip of the one it was copied from.")));
+    setNotice ("\"" + copy->name + "\" made: a snippet of its own" + (copy->isContainer() ? juce::String (", holding what the one it was copied from holds now.")
+                                                                   : copy->isAudio() ? juce::String (".") : juce::String (", with the proportion strip of the one it was copied from.")));
 }
 
 //==============================================================================
@@ -1678,7 +1791,11 @@ void LibraryPage::newFolder (const juce::String& parentId, const juce::String& s
         {
             juce::String id;
             if (const auto said = folders.add (name, parentId, id); said.failed()) return said;
-            return snippetToPutIn.isNotEmpty() ? folders.put (snippetToPutIn, id) : juce::Result::ok();
+            // (Stage 13e: several picked snippets come as one id on every line.)
+            for (const auto& one : juce::StringArray::fromLines (snippetToPutIn))
+                if (one.isNotEmpty())
+                    if (const auto said = folders.put (one, id); said.failed()) return said;
+            return juce::Result::ok();
         });
         setNotice (made.wasOk() ? juce::String() : made.getErrorMessage(), made.failed());
         changed();
@@ -1739,6 +1856,45 @@ void LibraryPage::putInFolder (const juce::String& snippetId, const juce::String
     });
     setNotice (put.wasOk() ? juce::String() : put.getErrorMessage(), put.failed());
     changed();
+}
+
+void LibraryPage::putSeveralInFolder (const juce::StringArray& snippetIds, const juce::String& folderId)
+{
+    // Stage 13e: the picked snippets go into the folder together (an empty id: to the top of the list).
+    if (snippetIds.size() == 1) { putInFolder (snippetIds[0], folderId); return; }
+    int moved = 0;
+    const auto put = project.changeFolders ([&] (maket::SnippetFolders& folders)
+    {
+        if (const auto said = folders.putAll (snippetIds, folderId, &moved); said.failed()) return said;
+        folders.setOpen (folderId, true);
+        return juce::Result::ok();
+    });
+    const auto* folder = project.getFolders().find (folderId);
+    setNotice (put.failed() ? put.getErrorMessage()
+               : moved == 0 ? juce::String ("They lie there already.")
+               : juce::String (moved) + (moved == 1 ? " snippet" : " snippets") + " moved " + (folder != nullptr ? "into \"" + project.getFolders().path (folderId) + "\"." : juce::String ("to the top of the list.")),
+               put.failed());
+    changed();
+}
+
+//==============================================================================
+// Stage 13e: containers of the build surface that are kept in the library.
+
+juce::String LibraryPage::keepContainer (const juce::String& name, const maket::Surface& inside)
+{
+    juce::String id;
+    const auto kept = project.keepContainer (name, inside, id);
+    if (kept.failed()) { setNotice (kept.getErrorMessage(), true); return {}; }
+    setNotice ("\"" + name + "\" is in the library: a container, to be dragged onto the tracks of the build surface as any snippet.");
+    changed();
+    return id;
+}
+
+juce::String LibraryPage::containerEdited (const juce::String& id, const maket::Surface& inside)
+{
+    const auto set = project.setContainer (id, inside);
+    if (list != nullptr) list->refresh();           // (its picture and its counts)
+    return set.failed() ? set.getErrorMessage() : juce::String();
 }
 
 void LibraryPage::moveFolderInto (const juce::String& folderId, const juce::String& parentId)
@@ -1804,6 +1960,8 @@ void LibraryPage::renameSnippet (const juce::String& id)
         if (result != 1) return;
         const auto renamed = project.rename (id, w->getTextEditorContents ("name"));
         setNotice (renamed.wasOk() ? juce::String() : renamed.getErrorMessage(), renamed.failed());
+        // (Stage 13e: the blocks of a container of the library carry its name.)
+        if (const auto* now = project.find (id); now != nullptr && now->isContainer() && onSnippetChanged) onSnippetChanged (id);
         changed();
     }), true);
     if (auto* field = w->getTextEditor ("name")) field->grabKeyboardFocus();

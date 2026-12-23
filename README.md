@@ -125,9 +125,10 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 13b | The build surface made comfortable. Several blocks selected at once (⇧ click, a frame drawn over the tracks, ⌘A) and moved, duplicated and removed together; a block cut in two at the playhead (⌘T, as in Projet), a cut that is not heard in a block of sound; two blocks swapped; start, end and length typed in the inspector, as a time or as a proportion of the strip's frame, and for a block of sound its gain and fades as well. The surface's proportion strip now runs on the same code as the roll's (Joost's word on call 186). A snippet can be duplicated in the library, with its proportion strip (his word on call 183) | tested by Joost on 22 Dec |
 | 13b.1 | After his test of 13b: no click where a block of sound stops inside its sound. A cut gives each side a fade of 5 ms, as in Projet; a new block of sound begins with a fade-out of 5 ms; where the two parts of a cut still lie together the sound runs on unbroken | tested by Joost on 23 Dec |
 | 13c | Stretch for a block of notes, as in Projet. A block of notes has a scale (×1.50: half as long again) and one of two kinds: a stretch block, whose edges and typed length stretch its notes, or a window block, whose edges and typed length show more or less of its snippet at the scale it has. Starts, lengths, the curves whose times are in ms and the markers are stretched; glides and curves that lie along their note follow. *Kind* and *Scale* in the inspector, the same in the block's menu, the scale on the block, the miniature at the block's scale. Switching between the two kinds changes nothing that sounds. A sound is never stretched | tested by Joost on 23 Dec |
-| 13d | Containers, as in Projet. Selected blocks are grouped (⌘G) into a container: a block with tracks and a timeline of its own, drawn with a miniature of its inside. Double click (or ⌘↓) goes inside, the row of names at the top (or ⌘↑) comes back up. A container is a stretch container or a window, as a block of notes is: stretched, the notes inside stretch and of a sound only the start moves. Mute for a container and for any block; a container's gain and fades act on the sounds inside and leave the notes as they are. A cut through a container plays unbroken while its parts lie together. Containers in containers. Ungroup (⇧⌘G) puts the blocks back where they sound. A container lives where it stands: keeping one in the library and linking are 13e | built, to be tested by Joost |
-| 13d.1 | Folders in the list of snippets (15a of the plan, pulled forward by Joost's word of 23 Dec). Folders are made (*+ Folder*), named and nested; a snippet is dragged into a folder or put there with *Move to* in its menu; a folder is moved into another with all that lies in it; a click opens or closes a folder. Taking a folder away removes no snippet. The same folders stand in the list beside the build surface. The folders are a place in the list, kept in the project's file; the snippets' files stay where they are | built, to be tested by Joost |
-| 13 | Build surface, second part, in six stages (13a to 13f, with 13a.2): the proportion strip as in Projet, the same strip in the edition view, the surface made comfortable, stretch for a block of notes, containers, nesting and linking, the closing test. No warp, transposition or voice map, by Joost's word of 21 Dec | under way |
+| 13d | Containers, as in Projet. Selected blocks are grouped (⌘G) into a container: a block with tracks and a timeline of its own, drawn with a miniature of its inside. Double click (or ⌘↓) goes inside, the row of names at the top (or ⌘↑) comes back up. A container is a stretch container or a window, as a block of notes is: stretched, the notes inside stretch and of a sound only the start moves. Mute for a container and for any block; a container's gain and fades act on the sounds inside and leave the notes as they are. A cut through a container plays unbroken while its parts lie together. Containers in containers. Ungroup (⇧⌘G) puts the blocks back where they sound. A container lives where it stands: keeping one in the library and linking are 13e | tested by Joost on 23 Dec |
+| 13d.1 | Folders in the list of snippets (15a of the plan, pulled forward by Joost's word of 23 Dec). Folders are made (*+ Folder*), named and nested; a snippet is dragged into a folder or put there with *Move to* in its menu; a folder is moved into another with all that lies in it; a click opens or closes a folder. Taking a folder away removes no snippet. The same folders stand in the list beside the build surface. The folders are a place in the list, kept in the project's file; the snippets' files stay where they are | tested by Joost on 23 Dec |
+| 13e | Nesting and linking, the last stage of step 13. *Keep in the Library* makes a container a snippet of the library, and every block of it, on the surface or inside another container, is linked: a change inside one is a change in all, while each block keeps its own place, window, scale, gain, fades and mute. *Make Unique* breaks one block off as a variant. Containers of the library lie inside one another, and one can never hold itself. A container snippet is in both lists with a picture of its inside, is dragged onto a track like any snippet, and is duplicated, renamed and removed in the library. Several snippets of the list are picked with ⇧ click (a range) and ⌘ click (one more or one less) and moved into a folder together (Joost's row 287). The checks measure a surface of 2400 blocks through three levels of linked containers and write a project that uses the whole step | built, to be tested by Joost |
+| 13 | Build surface, second part, in five stages (13a to 13e, with 13a.2, 13b.1 and 13d.1): the proportion strip as in Projet, the same strip in the edition view, the surface made comfortable, stretch for a block of notes, containers, nesting and linking. No closing-test stage, by Joost's word of 23 Dec: the step closes with his test of 13e, whose checks hold the speed at scale and the project that uses the whole step, and he goes on testing with his own composition projects. No warp, transposition or voice map, by his word of 21 Dec | under way: closes with the test of 13e |
 | 14 | Render and freeze | |
 | 15 | The final step, for now. Its first two stages were added by Joost on 22 Dec after his test of 13b: 15a folders in the list of snippets (pulled forward and built as stage 13d.1 on 23 Dec), 15b a project made where he wants it and "Save as" (the whole project folder copied under a new name). Then the custom engine (playout over OSC, no live input) and sharing (a build for colleagues, when the whole first version stands). Put together by Joost on 22 Dec from what was left of steps 15 and 17 | |
 | 16 | Orchestra generator for conTimbre | set aside on 22 Dec by Joost's word |
@@ -4261,6 +4262,84 @@ The list of snippets in the Library tab can now be ordered in folders. This is 1
 9. One of your own projects with many snippets: order it.
 
 Tried here: all checks with both compilers without warnings, every source compiled with libc++ as well, and the memory checker. On a virtual screen: a folder opened and closed, a snippet dragged into a folder, a folder made with *+ Folder*, the menus of a snippet and of a folder, the folders beside the build surface and a snippet dragged from one onto a track. Not tried here: *Move to* chosen in the menu, a folder dragged into a folder, a list long enough to scroll while dragging.
+
+## Using stage 13e: nesting and linking
+
+A container can now be **kept in the library**. It becomes a snippet, and from then on every block of it is **linked**: what the blocks hold is the snippet's, so a change inside one of them is a change in all of them. This is your S8, and it closes step 13.
+
+### Keep in the Library
+
+- Select a container and choose **Keep in the Library** in its menu (right-click) or in the Edit menu. The container becomes a snippet with the container's name. It appears in the list beside the surface and in the Library tab, with a picture of its inside and a small **diamond** before its name.
+- The block you kept is the first block of it. It is drawn in a **green shade with a diamond** before its name, where a container that lives only where it stands is violet.
+- **Drag the snippet from the list onto a track** for another block of it, on the surface or inside any container. A new block shows all of the container at ×1.
+- A duplicate (⌘D) and the two halves of a cut (⌘T) of a linked block are linked blocks too.
+
+### One change, everywhere
+
+- **Go inside** any block of it (double click, ⌘↓) and work as you do in any container. The title line says *in the library, N blocks of it*, and every change is kept with the snippet at once: all the other blocks hold it, on every level, and so does the picture in the lists.
+- **What belongs to the block stays the block's own**: where it lies, its track, its kind (stretch or window), its scale, its gain, fades and mute. So the same container can stand at ×1 in one place, at ×1.50 in another and as a window on its first half in a third.
+- A block that **shows all** of the container goes on doing so: make the container longer inside and that block is longer (at its scale). A block you made a **window** keeps its window.
+- Undo inside a linked container undoes it in all blocks.
+- **The name** of a linked container is the snippet's: rename it in the library (*Rename…* in the snippet's menu) and every block has the new name.
+
+### Make Unique
+
+- **Make Unique**, in the menu of a linked block or in the Edit menu, breaks that one block off: it is a container of its own again, named *… variant*, holding what the snippet held at that moment. Changes in the snippet no longer reach it, and what you change in it stays there.
+- *Keep in the Library* on a variant makes it a snippet of its own.
+- A block of notes has no *Make Unique*: for a variant of a snippet of notes, duplicate the snippet in the library (your S7).
+
+### Containers in containers
+
+- A container of the library can hold blocks of another one, to any depth: a *phrase* that holds *cell* twice, a *section* that holds *phrase* three times. Change *cell* and every phrase and every section has the change.
+- Stretch, window, mute, gain and fades pass down through the levels as in 13d: the scales multiply, a muted container silences all of its inside, gain and fades act on the sounds inside.
+- **A container can never hold itself.** Dragging *phrase* into *phrase*, or into *cell* when the phrase holds the cell, is refused with a line that says why. The check goes through every level.
+
+### In the library
+
+- A container snippet stands in the list with its picture and *container, N blocks, length*. **A click on it shows it on the build surface**, inside the first block of it that stands there (a container is looked into and changed from a block of it). When no block of it stands on the surface itself, a line says so: drag it onto a track first.
+- *Duplicate* makes a container snippet of its own with the same inside. *Rename…* renames every block. *Show the snippet's own files in Finder* shows `Snippets/<id>.surface.json`, which holds what the container holds.
+- **Remove from the library** removes only the snippet: every block of it, on the surface and inside other containers, becomes a container of its own with what it held. Nothing that sounds is lost. The file goes to the project's Trash folder.
+- When a snippet of notes that lies inside a container becomes shorter in the edition view, its blocks in the container keep within it, as blocks on the surface do.
+
+### Several snippets into a folder at once (your row 287)
+
+- In the Library tab, **⇧ click** picks every snippet from the one you clicked before (or the open one) up to the one you click, as the list shows them, as in Finder. **⌘ click** adds one snippet or takes it out again. Picked snippets are drawn with a frame.
+- **Drag** one of the picked snippets onto a folder, onto a snippet that lies where they should lie, or under the last row: all of them go.
+- Or **right-click** one of them: the menu says *N snippets* and offers **Move them to**: the top of the list, any folder, or *A new folder…*.
+- A plain click picks nothing and opens the snippet, as before. A range passes over what lies in a closed folder.
+
+### In the project's folder
+
+- A container snippet is two files in `Snippets`: `<id>.json` (name, kind `container`, length) and `<id>.surface.json` (its tracks and blocks). A block of another container in it is written by its link alone.
+- The surface's file names a linked block by its link and holds nothing of its inside, so a surface with many blocks of the same containers stays small.
+- **A project saved by this stage should not be opened by an older build** once it holds containers of the library: an older Maket does not know the links and would show such blocks empty. Keep a copy of a real project before you open it in a newer build, as agreed.
+
+### Limits, known (stage 13e)
+
+- No keys for *Keep in the Library* and *Make Unique* until you give them one in Utilities > Keys (they are in the table under *Build surface*).
+- A container snippet is looked into from a block of it on the surface, not in a tab of the Library.
+- Several snippets can be moved together, not removed or duplicated together. The picking is in the Library tab; the list beside the surface drags one snippet at a time.
+- *Make Unique* acts on one block. To break off several, do it for each, or duplicate the snippet in the library and drag the copy in.
+- A block of a container that was removed from the library cannot be linked again to the old snippet (which is in the Trash); *Keep in the Library* makes a new one.
+- Undo counts per level, as in 13d; removing or renaming a snippet in the library is not undone on the surface.
+- Render and freeze are step 14.
+
+## Testing stage 13e
+
+1. `git pull`, then `./build.sh tests`. Expected last line: **All 870 checks passed.** Push `Measurements/report.md`. Section 67 is new (Test material is now section 68). Its last two rows are what a closing test would have held: the speed of a surface of 2400 blocks through three levels of linked containers, and the project for the next steps.
+2. `./build.sh` and open `Temp/written by Maket/Step 13 by Maket` (written by the checks). The library has the folders *containers* (*cell*, *phrase*) and *material* (*figure*, *answer*, a sound). The surface of a minute and a half shows its proportion strip with the mark *turn* at the golden section. On it: *phrase* at the start and again from the mark at ×1.25; *cell* alone as a window; *cell variant*; *lives here*, a container that is not in the library; a block of *answer* stretched to ×2; two loose blocks at the end.
+3. **Your test of the plan: a nested container placed twice and edited once.** *phrase* stands twice and holds *cell* twice. Double-click the first *phrase*, then a *cell* inside it. Move or remove a block there, or drag *answer* in. Come back up (⌘↑ twice): both phrases, all four cells in them and the lone *cell* on the Notes track have the change, and so have the pictures in the list. *cell variant* and *lives here* have not. Play.
+4. **Keep in the Library.** Right-click *lives here*: *Keep in the Library*. It is in the list; drag it from there onto the *Free* track. Change the inside of one: the other follows.
+5. **Make Unique.** Right-click the second *phrase*: *Make Unique*. Change its inside: the first phrase stays as it is.
+6. **Never itself.** Go inside *phrase* and drag *phrase* from the list onto a track; go inside a *cell* and drag *phrase* in. Both are refused.
+7. **Own place, own scale.** Stretch the first *phrase* by its end, mute the lone *cell*, give a block a fade: the other blocks of the same snippet keep theirs.
+8. **The two loose blocks.** Select them, ⌘G, *Keep in the Library*, and place the new snippet three times, one of them inside *phrase*.
+9. **In the library.** Click *cell* in the Library tab: the surface shows its inside. Rename *phrase* there: the blocks have the new name. Duplicate *cell*. Remove *cell* from the library: its blocks are still there and play, now as containers of their own (violet).
+10. **Several snippets.** In the Library tab click *figure*, ⇧ click the sound: three are picked. ⌘ click *answer* to take it out. Drag one of the two onto *containers*. Pick some again, right-click: *Move them to* > *A new folder…*.
+11. Close the project and open it again: everything is as you left it.
+12. From here on your own projects, as agreed. Keep a copy of a project before you open it in this build.
+
+Tried here: all checks with both compilers without warnings, every source compiled with libc++ as well, and the memory checker. What linked containers play is checked against the same surface with a copy in every block, notes and samples (section 67). On a virtual screen, in the project of step 2: a linked block selected (inspector) and gone into; a block removed inside *phrase* and, two levels down, inside a *cell*, seen in every block and in the list, and the files written; undo inside a linked container; *Keep in the Library* by the menu and the new snippet dragged onto a track; *Make Unique*; a container refused inside itself; a click on a container in the library; three snippets picked with ⇧ click, one taken out with ⌘ click, two dragged into a folder; the menu *N snippets*. Not tried here: listening, the ePlayer and plugins, *Move them to* chosen in the menu, renaming and removing a container snippet by the library's menu (their model is checked in section 67).
 
 ## The repository
 

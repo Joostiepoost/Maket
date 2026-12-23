@@ -34,7 +34,7 @@ namespace maket
 struct SnippetInfo
 {
     juce::String id;                // eight hex digits, never changed
-    juce::String kind = "notes";    // notes; audio from 3c; curve from step 12
+    juce::String kind = "notes";    // notes; audio from 3c; container from 13e (a container kept in the library)
     juce::String name;
     juce::String sourcePath;        // the file it was imported from, for "update from file"; may be empty
     juce::String sourceItem;        // stage 10d: when that file is a bach shelf, the name it has on the shelf (stored)
@@ -59,7 +59,11 @@ struct SnippetInfo
 
     std::vector<float> overview;    // audio: pairs of lowest and highest value, for the small picture (stored)
 
+    int blocks = 0, tracks = 0;     // container: the blocks and tracks of its inside (not stored)
+
     bool isAudio() const            { return kind == "audio"; }
+    bool isNotes() const            { return kind == "notes"; }
+    bool isContainer() const        { return kind == "container"; }     // stage 13e
 };
 
 class Project
@@ -328,10 +332,38 @@ public:
     /** Stage 11e: that snippet was quantized from the snippet `fromId`, its linear original. */
     juce::Result setQuantizedFrom (const juce::String& id, const juce::String& fromId);
 
-    /** Stage 3d: the project's build surface (one for now), kept in Surfaces/main.json. A project without one gets an empty one. */
+    /** Stage 3d: the project's build surface (one for now), kept in Surfaces/main.json. A project without one gets an empty one.
+        Stage 13e: its linked containers come with what their snippets hold. */
     juce::Result loadSurface (Surface& surface) const;
     juce::Result saveSurface (const Surface& surface) const;
     juce::File surfaceFile() const                          { return folder.getChildFile ("Surfaces").getChildFile ("main.json"); }
+
+    // --- Stage 13e: containers kept in the library ---
+    // A container of the build surface that is kept in the library is a snippet of the kind "container". What it
+    // holds (tracks and blocks, a surface of its own) is kept in Snippets/<id>.surface.json. Every block of it on
+    // the build surface, or inside another container, is linked to it: the block's file names the snippet, and
+    // what the block holds is fetched from here (`resolveLinks`). A container snippet can hold blocks of other
+    // container snippets, but never, through however many of them, a block of itself.
+
+    /** The inside of a container joins the library as a container snippet of that name ("name", then "name 2" ...
+        when the name is taken). */
+    juce::Result keepContainer (const juce::String& name, const Surface& inside, juce::String& newId);
+    /** What a container snippet holds now, its own links brought up to date; null when there is no such snippet. */
+    const Surface* containerOf (const juce::String& id) const;
+    /** Other content for a container snippet. Refused when it would then hold a block of itself. The container
+        snippets that hold a block of it follow (a block that showed all of it still does), and what changed is
+        written. Nothing is written when the content is what it was. */
+    juce::Result setContainer (const juce::String& id, const Surface& inside);
+    /** Whether a block of the container snippet `inner` lies in the container snippet `outer` on any level, or the
+        two are one: then `outer` cannot be put into `inner`. */
+    bool containerHolds (const juce::String& outer, const juce::String& inner) const;
+    /** For `Surface::resolveLinks`: the container snippets of this project. */
+    Surface::KeptLookup keptLookup() const;
+    /** The linked containers of a surface take what their snippets hold now. */
+    void resolveLinks (Surface& surface) const             { surface.resolveLinks (keptLookup()); }
+    /** In how many container snippets a block of that snippet (of any kind) lies. */
+    int containersUsing (const juce::String& snippetId) const;
+    juce::File containerFile (const juce::String& id) const { return folder.getChildFile ("Snippets").getChildFile (id + ".surface.json"); }
 
     juce::File rollFile (const juce::String& id) const      { return folder.getChildFile ("Snippets").getChildFile (id + ".roll.txt"); }
     juce::File infoFile (const juce::String& id) const      { return folder.getChildFile ("Snippets").getChildFile (id + ".json"); }
@@ -351,6 +383,16 @@ private:
     double sampleRate = defaultSampleRate, standardPitch = 442.0;
     std::vector<SnippetInfo> snippets;
     SnippetFolders folders;             // stage 13d.1
+    // Stage 13e: what the container snippets hold, their links brought up to date, and the text of each as it
+    // stands in its file.
+    std::map<juce::String, Surface> containers;
+    std::map<juce::String, juce::String> containerTexts;
+    /** Every container snippet takes what the ones it holds blocks of hold now; those that changed by it are
+        written. A link that would make a container hold itself is cut. */
+    void resolveContainers();
+    void measureContainer (SnippetInfo&) const;
+    /** A snippet became shorter: its blocks inside the container snippets keep within it. */
+    void fitContainers (const juce::String& snippetId, double length);
     juce::StringArray voices;
     struct OwnInstrument
     {

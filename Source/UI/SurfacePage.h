@@ -97,6 +97,14 @@ public:
     /** Back up to the level that many containers deep (0: the surface itself). */
     void goUp (int toDepth);
     int depth() const                       { return path.size(); }
+    // Stage 13e: a container kept in the library, and one broken off from it again.
+    bool canKeepInLibrary() const;
+    void keepSelectedInLibrary();
+    bool canMakeUnique() const;
+    void makeSelectedUnique();
+    /** A container snippet was clicked in the library: the surface goes inside the first block of it that lies on
+        the surface itself; when none does, it says how one gets there. */
+    void showContainerSnippet (const juce::String& snippetId);
 
     /** Stage 13a: the proportion strip under the time ruler. */
     bool stripIsShown() const               { return surface.strip.shown; }
@@ -113,6 +121,12 @@ public:
     std::function<void (const juce::String& kind, const juce::String& name, std::vector<Inspector::Field> fields, const juce::String& note)> showFields;
     /** A double click on a block: its snippet is to be opened in the library (stage 3f). */
     std::function<void (const juce::String& snippetId)> onOpenSnippet;
+    /** Stage 13e. A container is to be kept in the library as a snippet of that name: gives the new snippet's id,
+        or nothing when it could not be kept. */
+    std::function<juce::String (const juce::String& name, const maket::Surface& inside)> onKeepContainer;
+    /** Stage 13e. What a container snippet holds was changed on the surface: the library is to keep it. Gives
+        what is wrong, or nothing. */
+    std::function<juce::String (const juce::String& snippetId, const maket::Surface& inside)> onContainerEdited;
     /** A notes snippet's small picture (the library has them). */
     std::function<const std::vector<maket::notation::MiniLine>* (const juce::String& id)> miniatureOf;
     void audioChanged (bool isOn);
@@ -248,6 +262,9 @@ private:
     juce::StringArray path;             // the containers gone into, from the surface down
     mutable std::vector<juce::Rectangle<int>> crumbAreas;       // the names of the row at the top that can be clicked
     void commitLevel();
+    /** Stage 13e: the container snippet the level that is shown belongs to (the innermost linked container gone
+        into); empty when it belongs to the surface alone. */
+    juce::String levelOwner() const;
     void showLevel();
     double wholeOf (const maket::Placement&) const;
     void paintContainer (juce::Graphics&, const maket::Placement&, juce::Rectangle<int> bounds, juce::Rectangle<int> shown, bool picked) const;
