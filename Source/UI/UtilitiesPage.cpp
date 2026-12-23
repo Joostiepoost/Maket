@@ -16,7 +16,6 @@ namespace
         { "Instruments",  ""        },
         { "Plugins",      "on Instruments" },      // (since stage 8a a plugin is chosen there, per instrument)
         { "Orchestra",    "step 16" },              // (the numbers of Joost's order of 15 Dec 2026)
-        { "Capture",      "step 15" },
         { "Quantize",     "step 11" },
         { "Preferences",  ""        },
         { "Keys and mouse", ""      },
@@ -28,13 +27,13 @@ namespace
     };
 
     constexpr int instrumentsIndex = 0;     // stage 7a
-    constexpr int preferencesIndex = 5;
-    constexpr int keysIndex = 6;
-    constexpr int slotsIndex = 7;           // stage 4e.1
-    constexpr int oscTestIndex = 8;
-    constexpr int timingTestIndex = 9;
-    constexpr int conTimbreTestIndex = 10;
-    constexpr int playerStudyIndex = 11;
+    constexpr int preferencesIndex = 4;
+    constexpr int keysIndex = 5;
+    constexpr int slotsIndex = 6;           // stage 4e.1
+    constexpr int oscTestIndex = 7;
+    constexpr int timingTestIndex = 8;
+    constexpr int conTimbreTestIndex = 9;
+    constexpr int playerStudyIndex = 10;
     constexpr int entryHeight = 30;
     constexpr int listTop = 14;
 

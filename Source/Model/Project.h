@@ -22,6 +22,7 @@
 #include "Roll.h"
 #include "Surface.h"
 #include "SnippetFolders.h"
+#include "Render.h"
 #include "SlotPlan.h"
 #include "DynamicsApply.h"
 #include "RollExport.h"
@@ -365,6 +366,26 @@ public:
     int containersUsing (const juce::String& snippetId) const;
     juce::File containerFile (const juce::String& id) const { return folder.getChildFile ("Snippets").getChildFile (id + ".surface.json"); }
 
+    // --- Stage 14a: renders ---
+    // A render of the build surface (Render.h) is a snippet of notes like any other. Its notes remember where they
+    // came from (`Note::source`); bach's file has no place for that, so it is kept in Snippets/<id>.sources.json,
+    // written with the roll and read with it. The file counts the roll's notes: a roll file that was changed outside
+    // Maket no longer fits it, and its notes then have no source.
+
+    /** A render joins the library as a snippet of notes, with its proportion strip (`ProportionStrip::toVar`; void:
+        none), in the folder "Renders" at the top of the list, which is made when it is not there. A name that is
+        taken gets a number ("name 2"). */
+    juce::Result addRender (const juce::String& name, const Roll&, const juce::var& strip, juce::String& newId);
+    /** What `render::render` needs of this project: its snippets' rolls (read from the project's folder, each once),
+        their names, the order of its instruments and its slot table. Valid as long as the project is. */
+    render::Sources renderSources() const;
+    /** The name of the folder renders are put in. */
+    static juce::String rendersFolderName()                 { return "Renders"; }
+    /** What stands in slot 1 of the placeholder note of a sound in a render: the name the sound has in the library
+        and its file in the project's folder, as "rain - Sounds/1a2b3c4d.flac". */
+    juce::String soundReference (const juce::String& id) const;
+    juce::File sourcesFile (const juce::String& id) const   { return folder.getChildFile ("Snippets").getChildFile (id + ".sources.json"); }
+
     juce::File rollFile (const juce::String& id) const      { return folder.getChildFile ("Snippets").getChildFile (id + ".roll.txt"); }
     juce::File infoFile (const juce::String& id) const      { return folder.getChildFile ("Snippets").getChildFile (id + ".json"); }
 
@@ -375,6 +396,8 @@ private:
     juce::Result writeProjectFile() const;
     void learnVoices (const Roll&, bool conTimbreToo = true);
     juce::Result writeInfo (const SnippetInfo&) const;
+    juce::Result writeSources (const juce::String& id, const Roll&) const;     // stage 14a
+    void readSources (const juce::String& id, Roll&) const;
     SnippetInfo* findMutable (const juce::String& id);
     juce::String newId() const;
     void measure (SnippetInfo&, const Roll&) const;

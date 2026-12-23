@@ -127,10 +127,11 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 13c | Stretch for a block of notes, as in Projet. A block of notes has a scale (×1.50: half as long again) and one of two kinds: a stretch block, whose edges and typed length stretch its notes, or a window block, whose edges and typed length show more or less of its snippet at the scale it has. Starts, lengths, the curves whose times are in ms and the markers are stretched; glides and curves that lie along their note follow. *Kind* and *Scale* in the inspector, the same in the block's menu, the scale on the block, the miniature at the block's scale. Switching between the two kinds changes nothing that sounds. A sound is never stretched | tested by Joost on 23 Dec |
 | 13d | Containers, as in Projet. Selected blocks are grouped (⌘G) into a container: a block with tracks and a timeline of its own, drawn with a miniature of its inside. Double click (or ⌘↓) goes inside, the row of names at the top (or ⌘↑) comes back up. A container is a stretch container or a window, as a block of notes is: stretched, the notes inside stretch and of a sound only the start moves. Mute for a container and for any block; a container's gain and fades act on the sounds inside and leave the notes as they are. A cut through a container plays unbroken while its parts lie together. Containers in containers. Ungroup (⇧⌘G) puts the blocks back where they sound. A container lives where it stands: keeping one in the library and linking are 13e | tested by Joost on 23 Dec |
 | 13d.1 | Folders in the list of snippets (15a of the plan, pulled forward by Joost's word of 23 Dec). Folders are made (*+ Folder*), named and nested; a snippet is dragged into a folder or put there with *Move to* in its menu; a folder is moved into another with all that lies in it; a click opens or closes a folder. Taking a folder away removes no snippet. The same folders stand in the list beside the build surface. The folders are a place in the list, kept in the project's file; the snippets' files stay where they are | tested by Joost on 23 Dec |
-| 13e | Nesting and linking, the last stage of step 13. *Keep in the Library* makes a container a snippet of the library, and every block of it, on the surface or inside another container, is linked: a change inside one is a change in all, while each block keeps its own place, window, scale, gain, fades and mute. *Make Unique* breaks one block off as a variant. Containers of the library lie inside one another, and one can never hold itself. A container snippet is in both lists with a picture of its inside, is dragged onto a track like any snippet, and is duplicated, renamed and removed in the library. Several snippets of the list are picked with ⇧ click (a range) and ⌘ click (one more or one less) and moved into a folder together (Joost's row 287). The checks measure a surface of 2400 blocks through three levels of linked containers and write a project that uses the whole step | built, to be tested by Joost |
-| 13 | Build surface, second part, in five stages (13a to 13e, with 13a.2, 13b.1 and 13d.1): the proportion strip as in Projet, the same strip in the edition view, the surface made comfortable, stretch for a block of notes, containers, nesting and linking. No closing-test stage, by Joost's word of 23 Dec: the step closes with his test of 13e, whose checks hold the speed at scale and the project that uses the whole step, and he goes on testing with his own composition projects. No warp, transposition or voice map, by his word of 21 Dec | under way: closes with the test of 13e |
-| 14 | Render and freeze | |
-| 15 | The final step, for now. Its first two stages were added by Joost on 22 Dec after his test of 13b: 15a folders in the list of snippets (pulled forward and built as stage 13d.1 on 23 Dec), 15b a project made where he wants it and "Save as" (the whole project folder copied under a new name). Then the custom engine (playout over OSC, no live input) and sharing (a build for colleagues, when the whole first version stands). Put together by Joost on 22 Dec from what was left of steps 15 and 17 | |
+| 13e | Nesting and linking, the last stage of step 13. *Keep in the Library* makes a container a snippet of the library, and every block of it, on the surface or inside another container, is linked: a change inside one is a change in all, while each block keeps its own place, window, scale, gain, fades and mute. *Make Unique* breaks one block off as a variant. Containers of the library lie inside one another, and one can never hold itself. A container snippet is in both lists with a picture of its inside, is dragged onto a track like any snippet, and is duplicated, renamed and removed in the library. Several snippets of the list are picked with ⇧ click (a range) and ⌘ click (one more or one less) and moved into a folder together (Joost's row 287). The checks measure a surface of 2400 blocks through three levels of linked containers and write a project that uses the whole step | tested by Joost on 23 Dec: every row and call OK |
+| 13 | Build surface, second part, in five stages (13a to 13e, with 13a.2, 13b.1 and 13d.1): the proportion strip as in Projet, the same strip in the edition view, the surface made comfortable, stretch for a block of notes, containers, nesting and linking. No closing-test stage, by Joost's word of 23 Dec: the step closes with his test of 13e, whose checks hold the speed at scale and the project that uses the whole step, and he goes on testing with his own composition projects. No warp, transposition or voice map, by his word of 21 Dec | closed on 23 Dec by Joost's test of 13e |
+| 14a | The render. *Render…* on the build surface (Edit menu, the menu of a block or of an empty place on a track) writes the whole surface, the selected blocks, the loop's stretch of time or the container that is shown out as one snippet of notes: one voice for every voice name, each note at the time, length and scale its block gives it, through every container, with its slots; windows cut notes where they cut the sound of them; what is muted is left out. Every block of sound becomes a placeholder note in a silent voice, as long as the block, with the sound's name and its file in slot 1, one voice for every track that holds sound. The markers of the snippets come along, with a marker of each block's name, and so does the proportion strip. Every note remembers the block and the note it came from. The render is a snippet in the folder *Renders* of the library and opens in the edition view. The empty Render tab and the empty Capture page are gone: three tabs, Utilities on ⌘3 | built, 23 Dec |
+| 14 | Render, in two stages (14a, 14b), without a closing-test stage. By Joost's word of 23 Dec a render is not made for playing: it is a new starting point, to work on in Maket or to export, so it is a snippet of the library and has no tab, no list and no kind of file of its own; sounds are placeholder notes, not lanes; freeze is no separate command. 14b: where a note came from in the inspector, the notes of a block selected, a stretch rendered again, a render put in the place of the blocks it was made from, the speed at scale and a project that uses the whole step | 14a built |
+| 15 | The final step, for now. Its first two stages were added by Joost on 22 Dec after his test of 13b: 15a folders in the list of snippets (pulled forward and built as stage 13d.1 on 23 Dec), 15b a project made where he wants it and "Save as" (the whole project folder copied under a new name). Then the custom engine (playout over OSC, no live input) and sharing (a build for colleagues, when the whole first version stands). Put together by Joost on 22 Dec from what was left of steps 15 and 17. By his words of 23 Dec: *New Project* lets him choose the place (15b); capture is not built (he records with Loopback); plugins apart from Maket are not needed for now; search in the list of snippets and colours for folders (15g) and a debugger for scripts (15h) are built before sharing, which gets an extensive Help menu and stays last | |
 | 16 | Orchestra generator for conTimbre | set aside on 22 Dec by Joost's word |
 | 17 | Sharing | now part of step 15, by Joost's word of 22 Dec |
 
@@ -4340,6 +4341,81 @@ A container can now be **kept in the library**. It becomes a snippet, and from t
 12. From here on your own projects, as agreed. Keep a copy of a project before you open it in this build.
 
 Tried here: all checks with both compilers without warnings, every source compiled with libc++ as well, and the memory checker. What linked containers play is checked against the same surface with a copy in every block, notes and samples (section 67). On a virtual screen, in the project of step 2: a linked block selected (inspector) and gone into; a block removed inside *phrase* and, two levels down, inside a *cell*, seen in every block and in the list, and the files written; undo inside a linked container; *Keep in the Library* by the menu and the new snippet dragged onto a track; *Make Unique*; a container refused inside itself; a click on a container in the library; three snippets picked with ⇧ click, one taken out with ⌘ click, two dragged into a folder; the menu *N snippets*. Not tried here: listening, the ePlayer and plugins, *Move them to* chosen in the menu, renaming and removing a container snippet by the library's menu (their model is checked in section 67).
+
+## Using stage 14a: the render
+
+**Render** writes what the build surface holds out as one snippet of notes. By your word of 23 Dec a render is not made for playing: you listen to the surface. A render is a new starting point, to work on in Maket or to take elsewhere as a bach.roll, MIDI, OpenMusic or MusicXML file. So it is a snippet of the library like any other, and the empty Render tab is gone.
+
+### Render…
+
+- **Render…** is in the Edit menu, in the menu of a block (right-click) and in the menu of an empty place on a track. It has no key until you give it one in Utilities > Keys (*Build surface* > *Render*).
+- A small window asks **what**:
+  - **The whole surface**, from 0;
+  - **The selected block(s)**, a container with all that is in it; the render begins where the first of them begins;
+  - **The loop's stretch of time**, when a loop is drawn in the ruler (it need not be switched on); the render begins where the stretch begins;
+  - **The container that is shown**, when you are inside one: its inside in its own time, unstretched.
+  The likeliest choice is set: the selected blocks when there are any, else the container you are in, else the whole surface.
+- **Name**: left empty, the render is named after what was rendered (*<project> render*, *<block> render*, *2.3 to 12.0 s render*, *<container> render*). A name that is taken gets a number.
+- **Markers**: a marker with the name of each block of the rendered level where it begins, or none.
+- The render lands in the folder **Renders** at the top of the list of snippets (made for the first one) and opens in the edition view. A line under the list says what it holds: how many notes from how many blocks, how many sounds, how many notes were cut at an edge, and anything that was left out or changed on the way. The surface stays as it is.
+
+### What a render holds
+
+- **The notes where they sound.** Each note stands at the time its block gives it, through every container, with its pitch, velocity, glide and the content of all its slots.
+- **Stretch.** A block at ×1.50 gives onsets and lengths one and a half times as long, and the curves whose times are in ms with them, through all levels (the scales multiply).
+- **Windows.** A block that shows a part of its snippet gives the notes of that part. A note that began before the part comes along with what is left of it: it begins where the block begins, on the pitch its glide had reached, and its curves go on from the height they had there. A note that sounds where the part ends is cut there. The same holds for the edges of a container and of the stretch of time you render.
+- **One voice for every voice name.** Voices of the same name in different snippets fall on one staff, with the clef of the first of them. Two notes of one voice that sound together stay two notes; nothing is merged (*Align and Merge* in the Edition panel does that when you want it). The voices stand in the order of the project's instruments.
+- A voice of the same name that plays on **another engine or instrument** gets a staff of its own, *flute (synth)*, and the line under the list says so: the slots of two engines mean different things, so their notes cannot share a staff.
+- **What is muted is left out**: muted blocks and containers, muted tracks, the tracks a solo silences, and inside a snippet its muted notes, chords and voices and what a solo there silences. No note of a render is muted or solo.
+- **The render has the project's slot table.** A snippet with a table of its own is brought to it on the way, and the line under the list names it.
+
+### Sounds as placeholder notes
+
+- Every block of sound becomes **one note**, as long as the block (as a container's window cuts it), in a **silent voice**: nothing of it plays. Its **slot 1** holds the sound's name in the library and its file in the project's folder, as text: `low tone - Sounds/092c7482.flac`. The roll shows it behind the note.
+- There is one such voice **for every track that holds sound**, named after the track: *Tape (sound)*. A sound inside a container goes to the voice of the track the container lies on. These voices stand after the voices of notes, in the order of the tracks, on a percussion clef.
+- Two sounds of one track that **cross** get two different pitches, so both stay readable. The pitch means nothing else.
+- In a bach.roll file such a voice is on MIDI channel 4, which stands for sound files in your Max patch.
+
+### Markers and the proportion strip
+
+- The **markers of the snippets** come along at their moments, through containers and stretch, the commands to the ePlayer (`cpe…`) among them. The bars and tempi of a snippet in musical time do not: a render is in linear time.
+- **A marker with the block's name** stands where each block of the rendered level begins (a container's name for a container). Blocks inside a container get none.
+- **The proportion strip** of what you rendered is the render's own. Of the whole surface it measures the surface's length again, with its marks, divisions and series. Where the strip measured a block or a span, the render's strip measures that stretch as a span, with its marks. When you render a part and what the strip measured does not lie in it, the render's strip measures the whole render and the line under the list says that the marks stayed behind.
+
+### Where a note came from
+
+- Every note of a render remembers the block it came from (through its containers) and which note of the snippet it was. Nothing shows it yet: stage 14b uses it (the inspector, *Select the Notes of This Block*, *Render Again*).
+- It goes with the note through every edit, copy and duplicate. bach's file has no place for it, so the project keeps it in `Snippets/<id>.sources.json` beside the roll's file. A roll file that was changed outside Maket no longer fits that file; its notes then say nothing, and nothing else is lost.
+
+### What changed around it
+
+- **Three tabs**: Library and edition, Build surface, Utilities. **⌘3 is Utilities now**; ⌘4 does nothing. If you gave the old third tab a key of your own in Utilities > Keys, that key now brings Utilities in front.
+- The empty page **Capture** in Utilities is gone, by your word that you record with Loopback.
+- A render is dragged from the list onto a track like any snippet of notes. Stage 14b adds the command that puts it in the place of the blocks it was made from.
+
+### Limits, known (stage 14a)
+
+- A render is a copy at one moment: it does not follow the surface afterwards. Render again for a fresh one; *Render Again* for a stretch of an edited render is 14b.
+- With a solo on a track, the selected blocks on other tracks are left out, as everything else there. A line says so when nothing is left.
+- A placeholder names its sound; it does not say where in the sound the block begins, nor its gain and fades.
+- An empty voice of a snippet gives no staff: a render has the voices that hold notes.
+- Undo on the build surface does not take a render away; remove it in the library.
+
+## Testing stage 14a
+
+1. `git pull`, then `./build.sh tests`. Expected last line: **All 881 checks passed.** Push `Measurements/report.md`. Section 68 is new (Test material is now section 69).
+2. `./build.sh` and open `Temp/written by Maket/Step 14 by Maket` (written by the checks in step 1). Go to the Build surface. It is 40 s long with the mark *turn* at the golden section. On it: *figure* (flute and cello) with *answer* (flute and viola) over its end; two sounds that cross on *Tape* and one on *Room*; the container *cell* of the library at ×1.50; *answer* as a window; a muted *figure*; *figure* once more.
+3. **The whole surface.** Edit > *Render…*, leave everything, *Render*. The Library tab shows the new snippet in the folder *Renders*, open. Expect 36 notes in *cello*, *flute*, *viola*, then *Lines (sound)*, *Tape (sound)*, *Room (sound)* with four placeholders that name their sounds; green markers with the blocks' names and *peak* three times; the strip of 40 s with *turn*. The muted block gave nothing.
+4. **One staff for a name.** Around 3 to 4.5 s the flute staff holds the end of *figure* and the start of *answer* together. In the *cell* at 12 s everything is one and a half times as long, and the cello's swell with it.
+5. **A window.** At 22 s the *answer* shows from 0.8 s for 1.5 s: its first notes are cut where the window begins and ends.
+6. **Selected blocks.** Back on the surface select *answer* and ⇧ click *low tone*, right-click > *Render…*, type a name. The render begins where *low tone* begins.
+7. **The loop.** ⌥-drag a stretch in the time ruler over the first blocks, *Render…*, choose *The loop's stretch of time*. Notes and sounds that cross its edges are cut there.
+8. **A container.** Double-click *cell*, *Render…*: *The container that is shown: cell* is set. The render is the cell in its own time.
+9. **Work on it.** Edit a render as any snippet; drag it from the list beside the surface onto a track; export it (bach.roll, MIDI, or MusicXML through Quantize) and open it where you would carry on.
+10. **⌘3** brings Utilities in front; there is no Capture page.
+11. Then a passage of a project of your own, as agreed. Keep a copy of the project first.
+
+Tried here: all checks with both compilers without warnings, every source compiled with libc++ as well, and the memory checker. On a virtual screen, in the project of step 2: the Render window by a key given to it and from the menu of a block; the whole surface, two selected blocks under a typed name, the loop's stretch and the inside of *cell* rendered, each opened in the edition view with its voices, clefs, placeholders, markers and strip; the renders in the folder *Renders* in both lists; the Utilities tab without its Capture page.
 
 ## The repository
 

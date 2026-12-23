@@ -192,3 +192,6 @@ void testContainers (const juce::File& workFolder, const juce::File& tempFolder)
     try the stage on, written to `Temp/written by Maket` (Tests/FolderTests.cpp). */
 void testFolders (const juce::File& workFolder, const juce::File& tempFolder);
 void testLinks (const juce::File& workFolder, const juce::File& tempFolder);
+
+/** Stage 14a: the render (Tests/RenderTests.cpp). Writes a project to try it on to `Temp/written by Maket`. */
+void testRender (const juce::File& workFolder, const juce::File& tempFolder);

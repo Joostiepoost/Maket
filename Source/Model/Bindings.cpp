@@ -109,8 +109,7 @@ const std::vector<BindingInfo>& Bindings::all()
         // --- View ---
         { "view.tab1",          "View", "Tab: Library and edition",         K::key, P::everywhere, "", "cmd+1",        "",    "Brings the first tab in front." },
         { "view.tab2",          "View", "Tab: Build surface",               K::key, P::everywhere, "", "cmd+2",        "",    "Brings the second tab in front." },
-        { "view.tab3",          "View", "Tab: Render",                      K::key, P::everywhere, "", "cmd+3",        "",    "Brings the third tab in front." },
-        { "view.tab4",          "View", "Tab: Utilities",                   K::key, P::everywhere, "", "cmd+4",        "",    "Brings the fourth tab in front." },
+        { "view.tab3",          "View", "Tab: Utilities",                   K::key, P::everywhere, "", "cmd+3",        "",    "Brings the third tab in front. (Stage 14a: there are three tabs; a render is a snippet of the library.)" },
         { "view.list",          "View", "Hide or show the list",            K::key, P::everywhere, "", "alt+cmd+L",    "",    "The list on the left of the tab." },
         { "view.inspector",     "View", "Hide or show the inspector",       K::key, P::everywhere, "", "alt+cmd+I",    "",    "The panel on the right." },
         { "view.zoomIn",        "View", "More time detail",                 K::key, P::everywhere, "", "cmd+=",        "",    "Zooms in along the time axis. With this key at its default, \xe2\x8c\x98+ does the same." },
@@ -214,6 +213,7 @@ const std::vector<BindingInfo>& Bindings::all()
         { "surface.up",         "Build surface", "Up one level",            K::key, P::surface, "", "cmd+up",       "", "From the inside of a container back to where it stands. The row of names at the top goes to any level above." },
         { "surface.keep",       "Build surface", "Keep in the library",     K::key, P::surface, "", "",             "", "Stage 13e: the selected container becomes a snippet of the library. Every block of it is linked: a change inside one is a change in all." },
         { "surface.unique",     "Build surface", "Make unique",             K::key, P::surface, "", "",             "", "The selected block of a container from the library becomes a container of its own, a variant: changes inside it stay there." },
+        { "surface.render",     "Build surface", "Render",                  K::key, P::surface, "", "",             "", "Stage 14a: writes the surface, the selected blocks, the loop's stretch of time or the container that is shown out as one snippet of notes, in the folder Renders of the library. Sounds become placeholder notes." },
         { "surface.selectAll",  "Build surface", "Select every block",      K::key, P::surface, "", "cmd+A",        "", "Selects all blocks of the build surface." },
         { "surface.addTrack",   "Build surface", "Add a track",             K::key, P::surface, "", "shift+cmd+T",  "", "Adds a track at the bottom." },
         { "surface.remove",     "Build surface", "Remove the block",        K::key, P::surface, "", "backspace",    "", "Takes the selected blocks off the build surface; their snippets stay in the library. The other delete key does the same." },

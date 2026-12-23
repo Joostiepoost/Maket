@@ -1,6 +1,6 @@
 // MainComponent.h — everything inside Maket's main window.
 //
-// The row of four tabs (Library and edition, Build surface, Render,
+// The row of tabs (Library and edition, Build surface, and, until stage 14a, Render;
 // Utilities), a page for each, and the inspector on the right. A tab comes
 // in front by a click or by Cmd-1 to Cmd-4 (also in the View menu). Three
 // pages are still empty; the Utilities tab holds the preferences page.
@@ -69,6 +69,7 @@ public:
         cmdGroupBlocks = 0x306d, cmdUngroupBlocks, cmdLevelUp,            // stage 13d: containers (0x306f is the last before 0x3070)
         cmdGoInside = 0x30D0,           // (0x30D0 to 0x30FF are free)
         cmdKeepInLibrary, cmdMakeUnique,                                    // stage 13e: a container kept in the library, and broken off again
+        cmdRender,                                                          // stage 14a: the surface written out as a snippet of notes
                                        // stage 3d
         cmdExportRoll = 0x3070, cmdSelectAll, cmdSelectRight, cmdSelectLeft, cmdSelectUp, cmdSelectDown,                                               // stage 4a
         cmdLock, cmdMute, cmdSolo, cmdSoundSelection, cmdPlaySelection, cmdInspect,

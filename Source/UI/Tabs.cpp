@@ -20,14 +20,9 @@ const Info& info (int index)
           "The selected block or container, its snippet, the track.",
           "Tracks, audio snippets and linked note blocks arrive at step 3; containers and nesting at step 13." },
 
-        { "Render",
-          "The render as a roll, and the list of the project's renders.",
-          "The selected note and its slots, the voice, the block the note came from.",
-          "Arrives at step 14." },
-
         { "Utilities",
           "Instruments and routing tables, plugin windows, the orchestra sheet and catalogue, "
-          "capture, quantize settings, preferences.",
+          "quantize settings, preferences.",
           "The selected instrument or setting.",
           "The preferences page is here since stage 0c; instruments arrive at step 7." }
     };

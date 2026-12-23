@@ -1890,6 +1890,27 @@ juce::String LibraryPage::keepContainer (const juce::String& name, const maket::
     return id;
 }
 
+juce::String LibraryPage::keepRender (const juce::String& name, const maket::render::Rendered& rendered)
+{
+    juce::String id;
+    const auto kept = project.addRender (name, rendered.roll, rendered.strip.toVar(), id);
+    if (kept.failed()) { setNotice (kept.getErrorMessage(), true); return {}; }
+    refreshMiniature (id);
+    changed();
+    if (onSnippetChanged) onSnippetChanged (id);        // (the lists that show the library, and the instruments, follow)
+    openSnippet (id);
+    const auto* info = project.find (id);
+    const auto count = [] (int n, const char* one, const char* many) { return juce::String (n) + " " + (n == 1 ? one : many); };
+    juce::String said = "\"" + (info != nullptr ? info->name : name) + "\" rendered into the folder \"" + maket::Project::rendersFolderName() + "\": "
+                        + count (rendered.notes, "note", "notes") + " from " + count (rendered.noteBlocks, "block", "blocks");
+    if (rendered.sounds > 0) said << ", " << count (rendered.sounds, "sound as a placeholder note", "sounds as placeholder notes");
+    if (rendered.cut > 0) said << ", " << count (rendered.cut, "note cut at an edge", "notes cut at an edge");
+    said << ".";
+    for (const auto& remark : rendered.remarks) said << " " << remark;
+    setNotice (said);
+    return id;
+}
+
 juce::String LibraryPage::containerEdited (const juce::String& id, const maket::Surface& inside)
 {
     const auto set = project.setContainer (id, inside);

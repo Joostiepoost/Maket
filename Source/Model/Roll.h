@@ -55,6 +55,10 @@ struct Note
     double playElapsed = 0.0;               // for playing only, never written (stage 7f): how many ms of the note went
                                             // before the part that is played (a pass from the middle of a roll), so
                                             // that a sound that rings out goes on from there and is not struck again
+    juce::String source;                    // stage 14a: where a rendered note came from, the block of the build surface
+                                            // and the note of its snippet (render::NoteSource as text). Empty for every
+                                            // other note. It goes with the note through every edit and copy; bach's file
+                                            // has no place for it, so the project keeps it in a file beside the roll's.
 
     bool isMuted() const        { return (flags & flagMuted) != 0; }
     const SlotValue* slot (int number) const;

@@ -1,4 +1,5 @@
-// Tabs.h — the four tabs of the main window, declared once.
+// Tabs.h — the tabs of the main window, declared once. (Three since stage 14a: a render is a snippet of the
+// library and needs no tab of its own.)
 //
 // The tab row, the View menu, the empty pages and the inspector all read this
 // one table, so a tab's name or description is changed in a single place.
@@ -7,7 +8,7 @@
 
 namespace Tabs
 {
-    enum Index { library = 0, buildSurface, render, utilities, count };
+    enum Index { library = 0, buildSurface, utilities, count };
 
     struct Info
     {

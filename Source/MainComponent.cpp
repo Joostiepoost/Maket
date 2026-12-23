@@ -244,6 +244,17 @@ MainComponent::MainComponent()
             {
                 return library != nullptr ? library->containerEdited (id, inside) : juce::String();
             };
+            // Stage 14a: a render joins the library and is shown there, in the edition view.
+            surface->onRender = [this] (const juce::String& name, const maket::render::Rendered& rendered)
+            {
+                if (library == nullptr) return juce::String();
+                const auto id = library->keepRender (name, rendered);
+                if (id.isEmpty()) return id;
+                showTab (Tabs::library);
+                cameFromSurface = true;         // (after the change of tab, which forgets it)
+                commandManager.commandStatusChanged();
+                return id;
+            };
             // Only while the build surface is in front: a roll that is being edited is kept a moment after every
             // change, the surface behind it reads the project again, and its selected block must not take the
             // inspector away from the roll (Joost, 6 Dec: "the inspector jumps to a summary display after typing").
@@ -642,6 +653,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     c.add (cmdSwapBlocks);
     for (auto id : { cmdGroupBlocks, cmdUngroupBlocks, cmdGoInside, cmdLevelUp }) c.add (id);      // stage 13d
     for (auto id : { cmdKeepInLibrary, cmdMakeUnique }) c.add (id);                                 // stage 13e
+    c.add (cmdRender);                  // stage 14a
     for (int i = 0; i < (int) maket::edition::commands().size(); ++i)
         c.add (cmdEdition + i);
 }
@@ -1151,6 +1163,11 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             addKey (info, "surface.unique");
             info.setActive (onSurface && surface->canMakeUnique());
             return;
+        case cmdRender:                 // stage 14a
+            info.setInfo (juce::String::fromUTF8 ("Render\xe2\x80\xa6"), "Write the build surface, the selected blocks, the loop's stretch of time or the container that is shown out as one snippet of notes", "Edit", 0);
+            addKey (info, "surface.render");
+            info.setActive (onSurface && surface->canRender());
+            return;
         case cmdAddTrack:
             info.setInfo ("Add a track", "Add a track at the bottom of the build surface", "Edit", 0);
             addKey (info, "surface.addTrack");
@@ -1247,7 +1264,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
     const juce::String name (Tabs::info (tab).name);
     info.setInfo (name, "Bring the tab " + name + " in front", "View", 0);
     info.setTicked (tab == tabBar.getCurrent());
-    addKey (info, tab == 0 ? "view.tab1" : tab == 1 ? "view.tab2" : tab == 2 ? "view.tab3" : "view.tab4");
+    addKey (info, tab == 0 ? "view.tab1" : tab == 1 ? "view.tab2" : "view.tab3");
 }
 
 bool MainComponent::perform (const InvocationInfo& info)
@@ -1374,6 +1391,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdLevelUp:        surface->goUp (surface->depth() - 1); commandManager.commandStatusChanged(); return true;
             case cmdKeepInLibrary:  surface->keepSelectedInLibrary(); commandManager.commandStatusChanged(); return true;
             case cmdMakeUnique:     surface->makeSelectedUnique();  commandManager.commandStatusChanged(); return true;
+            case cmdRender:         surface->showRenderWindow();    return true;
             case cmdAddTrack:       surface->addTrack();            return true;
             case cmdProportionStrip: surface->toggleStrip();        commandManager.commandStatusChanged(); return true;
             case cmdMarkAtPlayhead: surface->markAtPlayhead();      return true;
@@ -1590,6 +1608,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addCommandItem (&commandManager, cmdKeepInLibrary);
         m.addCommandItem (&commandManager, cmdMakeUnique);
         m.addCommandItem (&commandManager, cmdDeleteBlock);
+        m.addSeparator();
+        m.addCommandItem (&commandManager, cmdRender);
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdAddTrack);
         m.addSeparator();

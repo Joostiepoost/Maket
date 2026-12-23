@@ -1,6 +1,7 @@
 // Project.cpp — see Project.h.
 
 #include "Project.h"
+#include "Render.h"
 #include "../Engine/Playing.h"
 #include "../Formats/BachRoll.h"
 #include "../Formats/BachShelf.h"
@@ -204,6 +205,7 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
         for (const auto& v : *listed) ids.addIfNotAlreadyThere (v.toString());
     for (const auto& found : f.getChildFile ("Snippets").findChildFiles (juce::File::findFiles, false, "*.json"))
         if (! found.getFileName().endsWith (".surface.json")        // (what a container holds lies beside its snippet's own file)
+            && ! found.getFileName().endsWith (".sources.json")     // (stage 14a: and so does where a render's notes came from)
             && ! ids.contains (found.getFileNameWithoutExtension()))
         {
             ids.add (found.getFileNameWithoutExtension());
@@ -1616,6 +1618,7 @@ juce::Result Project::duplicate (const juce::String& id, juce::String& idOut)
     if (! from.existsAsFile()) return juce::Result::fail ("The snippet's own file is not in the project's folder: " + from.getFileName());
     if (! to.getParentDirectory().createDirectory().wasOk() || ! from.copyFileTo (to)) return juce::Result::fail ("The copy could not be written into the project's folder.");
     if (const auto info = writeInfo (s); info.failed()) { to.deleteFile(); return info; }
+    if (original->isNotes() && sourcesFile (id).existsAsFile()) sourcesFile (id).copyFileTo (sourcesFile (s.id));       // stage 14a
 
     if (original->isContainer())
     {
@@ -1664,7 +1667,7 @@ juce::Result Project::remove (const juce::String& id)
 
     const auto trash = folder.getChildFile ("Trash");
     if (! trash.createDirectory().wasOk()) return juce::Result::fail ("The project's Trash folder could not be made.");
-    for (const auto& file : { infoFile (id), rollFile (id), soundFile (id), containerFile (id) })
+    for (const auto& file : { infoFile (id), rollFile (id), soundFile (id), containerFile (id), sourcesFile (id) })
         if (file.existsAsFile() && ! file.moveFileTo (trash.getNonexistentChildFile (file.getFileNameWithoutExtension(), file.getFileExtension(), false)))
             return juce::Result::fail ("A file of the snippet could not be moved to the Trash folder: " + file.getFileName());
 
@@ -1850,6 +1853,7 @@ juce::Result Project::loadRoll (const juce::String& id, Roll& roll, juce::String
     const auto* s = find (id);
     if (s == nullptr) return juce::Result::fail ("That snippet is not in the library.");
     const auto read = readBachRollFile (rollFile (id), roll, remarks);
+    if (read.wasOk()) readSources (id, roll);                                   // stage 14a
     if (read.wasOk() && s->engines.size() == (int) roll.voices.size())          // stage 4e.1
         for (size_t v = 0; v < roll.voices.size(); ++v)
             if (slots::isEngineId (s->engines[(int) v])) roll.voices[v].engine = s->engines[(int) v];    // (a word that names no engine is left out)
@@ -1860,6 +1864,147 @@ juce::Result Project::loadRoll (const juce::String& id, Roll& roll, juce::String
         for (size_t v = 0; v < roll.voices.size(); ++v)
             roll.voices[v].omGrid = s->omGrids[(int) v].trim();
     return read;
+}
+
+//==============================================================================
+// Stage 14a: renders.
+
+juce::Result Project::writeSources (const juce::String& id, const Roll& roll) const
+{
+    // The blocks once each, and for every note that has a source: where it stands, its block, and the note it was.
+    juce::StringArray blockKeys;
+    juce::Array<juce::var> blocks, notes;
+    for (size_t v = 0; v < roll.voices.size(); ++v)
+        for (size_t c = 0; c < roll.voices[v].chords.size(); ++c)
+        {
+            const auto& chord = roll.voices[v].chords[c];
+            for (size_t n = 0; n < chord.notes.size(); ++n)
+            {
+                if (chord.notes[n].source.isEmpty()) continue;
+                const auto source = render::NoteSource::fromText (chord.notes[n].source);
+                if (! source.isSet()) continue;
+                const auto key = source.block + "|" + source.snippet;
+                int at = blockKeys.indexOf (key);
+                if (at < 0)
+                {
+                    at = blockKeys.size();
+                    blockKeys.add (key);
+                    juce::Array<juce::var> pair;
+                    pair.add (source.block);
+                    pair.add (source.snippet);
+                    blocks.add (juce::var (pair));
+                }
+                juce::Array<juce::var> line;
+                for (const int value : { (int) v, (int) c, (int) n, at, source.voice, source.chord, source.note }) line.add (value);
+                notes.add (juce::var (line));
+            }
+        }
+    const auto file = sourcesFile (id);
+    if (notes.isEmpty() && ! file.existsAsFile()) return juce::Result::ok();       // (a snippet that is no render has no such file)
+    auto* object = new juce::DynamicObject();
+    const juce::var root (object);
+    object->setProperty ("maket-sources", 1);
+    object->setProperty ("notes", roll.numNotes());
+    object->setProperty ("blocks", blocks);
+    object->setProperty ("from", notes);
+    if (! file.replaceWithText (juce::JSON::toString (root, true), false, false, "\n"))
+        return juce::Result::fail ("Where the notes came from could not be written into the project's folder: " + file.getFileName());
+    return juce::Result::ok();
+}
+
+void Project::readSources (const juce::String& id, Roll& roll) const
+{
+    const auto file = sourcesFile (id);
+    if (! file.existsAsFile()) return;
+    const auto root = juce::JSON::parse (file.loadFileAsString());
+    const auto* blocks = root.getProperty ("blocks", {}).getArray();
+    const auto* notes = root.getProperty ("from", {}).getArray();
+    if (blocks == nullptr || notes == nullptr) return;
+    // A roll file that was changed outside Maket: its notes are no longer the ones that were counted here.
+    if ((int) root.getProperty ("notes", -1) != roll.numNotes()) return;
+    for (const auto& line : *notes)
+    {
+        const auto* values = line.getArray();
+        if (values == nullptr || values->size() < 7) continue;
+        const int v = (int) (*values)[0], c = (int) (*values)[1], n = (int) (*values)[2], block = (int) (*values)[3];
+        if (v < 0 || v >= (int) roll.voices.size() || block < 0 || block >= blocks->size()) continue;
+        auto& chords = roll.voices[(size_t) v].chords;
+        if (c < 0 || c >= (int) chords.size() || n < 0 || n >= (int) chords[(size_t) c].notes.size()) continue;
+        const auto* pair = (*blocks)[block].getArray();
+        if (pair == nullptr || pair->size() < 2) continue;
+        render::NoteSource source;
+        source.block = (*pair)[0].toString();
+        source.snippet = (*pair)[1].toString();
+        source.voice = (int) (*values)[4]; source.chord = (int) (*values)[5]; source.note = (int) (*values)[6];
+        chords[(size_t) c].notes[(size_t) n].source = source.toText();
+    }
+}
+
+juce::String Project::soundReference (const juce::String& id) const
+{
+    const auto* s = find (id);
+    if (s == nullptr) return id;
+    return s->name.trim() + " - " + soundFile (id).getRelativePathFrom (folder).replaceCharacter ('\\', '/');
+}
+
+render::Sources Project::renderSources() const
+{
+    render::Sources sources;
+    sources.isNotes = [this] (const juce::String& id) { const auto* s = find (id); return s != nullptr && s->isNotes(); };
+    const auto read = std::make_shared<std::map<juce::String, std::shared_ptr<const Roll>>>();
+    sources.rollOf = [this, read] (const juce::String& id) -> std::shared_ptr<const Roll>
+    {
+        if (const auto found = read->find (id); found != read->end()) return found->second;
+        auto roll = std::make_shared<Roll>();
+        juce::StringArray remarks;
+        std::shared_ptr<const Roll> result;
+        if (loadRoll (id, *roll, remarks).wasOk()) result = roll;
+        (*read)[id] = result;
+        return result;
+    };
+    sources.nameOf = [this] (const juce::String& id) { const auto* s = find (id); return s != nullptr ? s->name : juce::String(); };
+    sources.soundText = [this] (const juce::String& id) { return soundReference (id); };
+    const auto list = std::make_shared<std::vector<Instrument>> (getInstruments());
+    sources.rank = [list] (const juce::String& instrument, const juce::String& engineId)
+    {
+        for (size_t i = 0; i < list->size(); ++i)
+            if ((*list)[i].name == instrument && slots::engineId ((*list)[i].engine) == engineId) return (int) i;
+        return -1;
+    };
+    sources.plan = &plan;
+    return sources;
+}
+
+juce::Result Project::addRender (const juce::String& wantedName, const Roll& roll, const juce::var& strip, juce::String& idOut)
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    auto base = cleanName (wantedName);
+    if (base.isEmpty()) base = "render";
+    auto name = base;
+    for (int number = 2;; ++number)
+    {
+        bool taken = false;
+        for (const auto& other : snippets) taken = taken || other.name == name;
+        if (! taken) break;
+        name = base + " " + juce::String (number);
+    }
+    // The names, clefs and channels of its voices go into the file's header, as for a new snippet.
+    Roll withHeader = roll;
+    writeVoiceEntries (withHeader);
+    if (const auto added = addRoll (name, withHeader, idOut); added.failed()) return added;
+    if (! strip.isVoid())
+        if (const auto stripKept = setProportions (idOut, strip); stripKept.failed()) return stripKept;
+    // Into the folder of the renders, at the top of the list.
+    juce::String folderId;
+    for (const auto& f : folders.all())
+        if (f.parent.isEmpty() && f.name == rendersFolderName()) { folderId = f.id; break; }
+    const auto id = idOut;
+    return changeFolders ([&] (SnippetFolders& all)
+    {
+        if (folderId.isEmpty())
+            if (const auto made = all.add (rendersFolderName(), {}, folderId); made.failed()) return made;
+        return all.put (id, folderId);
+    });
 }
 
 juce::Result Project::setMusicalTime (const juce::String& id, bool on)
@@ -1896,6 +2041,7 @@ juce::Result Project::saveRoll (const juce::String& id, const Roll& roll)
     if (s == nullptr) return juce::Result::fail ("That snippet is not in the library.");
     const auto wrote = writeBachRollFile (rollFile (id), roll);
     if (wrote.failed()) return wrote;
+    if (const auto kept = writeSources (id, roll); kept.failed()) return kept;      // stage 14a
     const auto namesBefore = s->voiceNames, enginesBefore = s->voiceEngines;
     measure (*s, roll);
 

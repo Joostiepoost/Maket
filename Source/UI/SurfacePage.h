@@ -102,6 +102,15 @@ public:
     void keepSelectedInLibrary();
     bool canMakeUnique() const;
     void makeSelectedUnique();
+    // Stage 14a: the render.
+    bool canRender() const;
+    /** "Render": asks what is rendered and under which name, then renders. */
+    void showRenderWindow();
+    /** What is rendered: the whole surface, the selected blocks of the level that is shown, the loop's stretch of
+        that level, or all of that level (the container that is shown). */
+    enum class RenderWhat { surface = 0, blocks, loop, level };
+    /** Renders and hands the render to the library. An empty name: named after what was rendered. */
+    void renderNow (RenderWhat, const juce::String& name, bool blockMarkers);
     /** A container snippet was clicked in the library: the surface goes inside the first block of it that lies on
         the surface itself; when none does, it says how one gets there. */
     void showContainerSnippet (const juce::String& snippetId);
@@ -127,6 +136,9 @@ public:
     /** Stage 13e. What a container snippet holds was changed on the surface: the library is to keep it. Gives
         what is wrong, or nothing. */
     std::function<juce::String (const juce::String& snippetId, const maket::Surface& inside)> onContainerEdited;
+    /** Stage 14a. A render is to join the library under that name (the library gives it a free one): gives the new
+        snippet's id, or nothing when it could not be kept. */
+    std::function<juce::String (const juce::String& name, const maket::render::Rendered&)> onRender;
     /** A notes snippet's small picture (the library has them). */
     std::function<const std::vector<maket::notation::MiniLine>* (const juce::String& id)> miniatureOf;
     void audioChanged (bool isOn);

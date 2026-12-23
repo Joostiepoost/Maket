@@ -640,6 +640,117 @@ void SurfacePage::keepSelectedInLibrary()
     setNotice ("\"" + name + "\" is in the library now", false);
 }
 
+//==============================================================================
+// Stage 14a: the render.
+
+bool SurfacePage::canRender() const
+{
+    return project.isOpen() && (! surface.placements.empty() || ! root.placements.empty());
+}
+
+void SurfacePage::showRenderWindow()
+{
+    if (! canRender() || ! onRender) return;
+    endGesture();
+    // What can be rendered now; the choice that is likeliest stands first in the list's selection.
+    auto whats = std::make_shared<std::vector<RenderWhat>>();
+    juce::StringArray labels;
+    int likeliest = 0;
+    labels.add ("The whole surface");
+    whats->push_back (RenderWhat::surface);
+    if (! path.isEmpty())
+    {
+        juce::String shown;
+        const auto* level = &root;
+        for (const auto& id : path)
+        {
+            const auto* c = level->find (id);
+            if (c == nullptr || ! c->isContainer()) break;
+            shown = c->name;
+            level = &*c->inside;
+        }
+        labels.add ("The container that is shown: " + shown);
+        whats->push_back (RenderWhat::level);
+        likeliest = (int) whats->size() - 1;
+    }
+    if (loopEnd - loopStart >= maket::Surface::shortestBlock)
+    {
+        labels.add ("The loop's stretch of time, " + timeText (loopStart, true) + " to " + timeText (loopEnd, true));
+        whats->push_back (RenderWhat::loop);
+    }
+    if (! selection.isEmpty())
+    {
+        labels.add (selection.size() == 1 ? juce::String ("The selected block") : "The " + juce::String (selection.size()) + " selected blocks");
+        whats->push_back (RenderWhat::blocks);
+        likeliest = (int) whats->size() - 1;
+    }
+
+    auto* w = new juce::AlertWindow ("Render",
+                                     "Writes what the blocks hold out as one snippet of notes, in the folder \"" + maket::Project::rendersFolderName() + "\" of the library: "
+                                     "a new starting point, to work on here or to export. The notes stand where they sound, one voice for every voice name; every sound "
+                                     "becomes a placeholder note with its name in slot 1; what is muted is left out. The surface stays as it is.",
+                                     juce::MessageBoxIconType::NoIcon);
+    w->addComboBox ("what", labels, "What");
+    w->addTextEditor ("name", "", "Name (left empty: named after what is rendered)");
+    w->addComboBox ("markers", { "A marker with the name of each block, where it begins", "No markers for the blocks" }, "Markers");
+    if (auto* box = w->getComboBoxComponent ("what")) box->setSelectedItemIndex (likeliest, juce::dontSendNotification);
+    w->addButton ("Render", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<SurfacePage> (this), w, whats] (int result)
+    {
+        if (result != 1 || safe == nullptr) return;
+        const int picked = juce::jlimit (0, (int) whats->size() - 1, w->getComboBoxComponent ("what")->getSelectedItemIndex());
+        safe->renderNow ((*whats)[(size_t) picked], w->getTextEditorContents ("name"), w->getComboBoxComponent ("markers")->getSelectedItemIndex() == 0);
+    }), true);
+    if (auto* name = w->getTextEditor ("name")) name->grabKeyboardFocus();
+}
+
+void SurfacePage::renderNow (RenderWhat what, const juce::String& typedName, bool blockMarkers)
+{
+    if (! project.isOpen() || ! onRender) return;
+    endGesture();
+    commitLevel();              // (the whole surface as it is now, with what was changed on the level that is shown)
+    maket::render::Request request;
+    request.blockMarkers = blockMarkers;
+    const maket::Surface* level = what == RenderWhat::surface ? &root : &surface;
+    auto name = typedName.trim();
+    juce::String named;
+    if (what == RenderWhat::blocks)
+    {
+        request.blocks = selection;
+        if (const auto* first = selection.isEmpty() ? nullptr : surface.find (selection[0]))
+        {
+            const auto* info = first->isContainer() ? nullptr : project.find (first->snippetId);
+            named = first->isContainer() ? first->name : info != nullptr ? info->name : juce::String();
+            if (selection.size() > 1) named << " and " << (selection.size() - 1) << " more";
+        }
+    }
+    else if (what == RenderWhat::loop)
+    {
+        request.hasRange = true;
+        request.from = loopStart;
+        request.to = loopEnd;
+        named = juce::String (loopStart / 1000.0, 1) + " to " + juce::String (loopEnd / 1000.0, 1) + " s";
+    }
+    else if (what == RenderWhat::level)
+    {
+        const auto* at = &root;
+        for (const auto& id : path)
+        {
+            const auto* c = at->find (id);
+            if (c == nullptr || ! c->isContainer()) break;
+            named = c->name;
+            at = &*c->inside;
+        }
+    }
+    else named = project.getName();
+    if (name.isEmpty()) name = (named.isNotEmpty() ? named + " " : juce::String()) + "render";
+
+    const auto rendered = maket::render::render (*level, request, project.renderSources());
+    if (rendered.isEmpty()) { setNotice ("Nothing to render there: no notes, no sound", true); return; }
+    if (onRender (name, rendered).isNotEmpty()) shelf->refresh();
+}
+
 void SurfacePage::showContainerSnippet (const juce::String& snippetId)
 {
     const auto* info = project.find (snippetId);
@@ -1446,10 +1557,16 @@ void SurfacePage::showLaneMenu (int trackIndex, double atMs)
     m.addSubMenu (trackIndex >= 0 ? "Add a snippet here, at " + timeText (atMs, true) : juce::String ("Add a snippet on a new track"), soundsMenu (100, *ids));
     m.addSeparator();
     m.addItem (1, "Add a track");
+    m.addSeparator();
+    {
+        const auto signs = keys::signs (bindings, "surface.render");
+        m.addItem (2, juce::String::fromUTF8 ("Render\xe2\x80\xa6") + (signs.isEmpty() ? juce::String() : "     " + signs), canRender());      // stage 14a
+    }
     m.showMenuAsync (juce::PopupMenu::Options(), [safe = juce::Component::SafePointer<SurfacePage> (this), ids, trackId, atMs] (int picked)
     {
         if (safe == nullptr || picked == 0) return;
         if (picked == 1) safe->addTrack();
+        else if (picked == 2) safe->showRenderWindow();
         else if (picked >= 100 && picked - 100 < (int) ids->size()) safe->addBlock ((*ids)[(size_t) (picked - 100)], trackId, atMs);
     });
 }
@@ -1497,6 +1614,8 @@ void SurfacePage::showBlockMenu (const juce::String& placementId)
     if (surface.frame().key == p->id) m.addItem (7, "The proportion strip measures the whole surface again");
     else                              m.addItem (6, "Use as the frame of the proportion strip", ! several);
     m.addSeparator();
+    m.addItem (19, juce::String::fromUTF8 ("Render\xe2\x80\xa6") + key ("surface.render"));      // stage 14a
+    m.addSeparator();
     m.addItem (3, (several ? "Remove the blocks" : "Remove the block") + key ("surface.remove"));
     m.showMenuAsync (juce::PopupMenu::Options(), [safe = juce::Component::SafePointer<SurfacePage> (this), placementId, whole] (int picked)
     {
@@ -1535,6 +1654,7 @@ void SurfacePage::showBlockMenu (const juce::String& placementId)
         else if (picked == 13) page.goInside (placementId);
         else if (picked == 17) page.keepSelectedInLibrary();
         else if (picked == 18) page.makeSelectedUnique();
+        else if (picked == 19) page.showRenderWindow();
         else if (picked == 15) page.edit ([&page, placementId]
         {
             // Of several selected blocks all take what the clicked one becomes.
