@@ -32,6 +32,10 @@ struct Clip
     float gainLeft = 1.0f, gainRight = 1.0f;
     double fadeIn = 0.0, fadeOut = 0.0;                 // in samples
     bool fadeInEqualPower = false, fadeOutEqualPower = false;
+    /** Stage 13d: the fades of the containers the block lies in. `from`: samples after the clip's start (it can lie
+        before it); over `length` samples the level rises from 0 to 1, or falls from 1 to 0. */
+    struct Ramp { double from = 0.0, length = 0.0; bool rising = true; };
+    std::vector<Ramp> outer;
 
     /** The level of the clip `into` samples after its start, from its fades alone (0 to 1). */
     double fadeAt (double into) const;

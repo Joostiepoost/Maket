@@ -182,3 +182,8 @@ void testComfort (const juce::File& workFolder, const juce::File& tempFolder);
     stretched block, the surface's file, what a stretched block plays (against the Edition tab's "Stretch in Time"); a
     project to try the stage on, written to `Temp/written by Maket` (Tests/StretchTests.cpp). */
 void testStretch (const juce::File& workFolder, const juce::File& tempFolder);
+/** Stage 13d: containers, as in Projet: blocks grouped into a block with tracks and a timeline of its own, what a
+    container plays as it stands, stretched and as a window, mute, gain and fades for the sounds inside, a container
+    in a container, ungroup, the surface's file; a project to try the stage on, written to `Temp/written by Maket`
+    (Tests/ContainerTests.cpp). */
+void testContainers (const juce::File& workFolder, const juce::File& tempFolder);

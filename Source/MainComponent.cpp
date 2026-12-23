@@ -624,6 +624,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     c.add (cmdStripNotes);              // stage 13a.2
     c.add (cmdCutAtPlayhead);           // stage 13b
     c.add (cmdSwapBlocks);
+    for (auto id : { cmdGroupBlocks, cmdUngroupBlocks, cmdGoInside, cmdLevelUp }) c.add (id);      // stage 13d
     for (int i = 0; i < (int) maket::edition::commands().size(); ++i)
         c.add (cmdEdition + i);
 }
@@ -1103,6 +1104,26 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             addKey (info, "surface.swap");
             info.setActive (onSurface && surface->canSwap());
             return;
+        case cmdGroupBlocks:            // stage 13d
+            info.setInfo ("Group into a Container", "The selected blocks of the build surface become one container, a block with tracks and a timeline of its own", "Edit", 0);
+            addKey (info, "surface.group");
+            info.setActive (onSurface && surface->canGroup());
+            return;
+        case cmdUngroupBlocks:
+            info.setInfo ("Ungroup the Container", "The blocks of the selected container go back onto the tracks, where they sounded", "Edit", 0);
+            addKey (info, "surface.ungroup");
+            info.setActive (onSurface && surface->canUngroup());
+            return;
+        case cmdGoInside:
+            info.setInfo ("Go inside the Container", "Show the inside of the selected container: its own tracks and its own time", "Edit", 0);
+            addKey (info, "surface.inside");
+            info.setActive (onSurface && surface->canUngroup());
+            return;
+        case cmdLevelUp:
+            info.setInfo ("Up One Level", "From the inside of a container back to where it stands", "Edit", 0);
+            addKey (info, "surface.up");
+            info.setActive (onSurface && surface->depth() > 0);
+            return;
         case cmdAddTrack:
             info.setInfo ("Add a track", "Add a track at the bottom of the build surface", "Edit", 0);
             addKey (info, "surface.addTrack");
@@ -1320,6 +1341,10 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdSelectAll:      surface->selectAll();           return true;
             case cmdCutAtPlayhead:  surface->cutAtPlayhead();       commandManager.commandStatusChanged(); return true;
             case cmdSwapBlocks:     surface->swapSelected();        return true;
+            case cmdGroupBlocks:    surface->groupSelected();       commandManager.commandStatusChanged(); return true;
+            case cmdUngroupBlocks:  surface->ungroupSelected();     commandManager.commandStatusChanged(); return true;
+            case cmdGoInside:       surface->goInsideSelected();    commandManager.commandStatusChanged(); return true;
+            case cmdLevelUp:        surface->goUp (surface->depth() - 1); commandManager.commandStatusChanged(); return true;
             case cmdAddTrack:       surface->addTrack();            return true;
             case cmdProportionStrip: surface->toggleStrip();        commandManager.commandStatusChanged(); return true;
             case cmdMarkAtPlayhead: surface->markAtPlayhead();      return true;
@@ -1529,6 +1554,10 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addCommandItem (&commandManager, cmdDuplicateBlock);
         m.addCommandItem (&commandManager, cmdCutAtPlayhead);
         m.addCommandItem (&commandManager, cmdSwapBlocks);
+        m.addCommandItem (&commandManager, cmdGroupBlocks);
+        m.addCommandItem (&commandManager, cmdUngroupBlocks);
+        m.addCommandItem (&commandManager, cmdGoInside);
+        m.addCommandItem (&commandManager, cmdLevelUp);
         m.addCommandItem (&commandManager, cmdDeleteBlock);
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdAddTrack);

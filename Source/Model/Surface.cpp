@@ -1,5 +1,6 @@
 // Surface.cpp — see Surface.h.
 
+#include <limits>
 #include "Surface.h"
 #include "Proportion.h"
 #include <cmath>
@@ -126,11 +127,13 @@ juce::String Surface::cutAt (const juce::String& placementId, double atMs)
     // Stage 13b.1, as in Projet: each side of the cut gets a short fade, so that a part played without the other
     // does not click; the outer fades stay, within what is left of each part. (Where the two parts still lie
     // together, `buildArrangement` passes these two fades over: the sound runs on unbroken.)
-    second.fadeIn = juce::jmin (standardFade, second.length);
+    // (Stage 13d: a container has no such fade of its own; each sound inside that the cut goes through gets it.)
+    const double cutFade = whole.isContainer() ? 0.0 : standardFade;
+    second.fadeIn = juce::jmin (cutFade, second.length);
     second.fadeOut = juce::jmin (whole.fadeOut, second.length - second.fadeIn);
     auto* first = find (placementId);
     first->length = atMs - whole.start;
-    first->fadeOut = juce::jmin (standardFade, first->length);
+    first->fadeOut = juce::jmin (cutFade, first->length);
     first->fadeIn = juce::jmin (whole.fadeIn, first->length - first->fadeOut);
     placements.push_back (second);          // (after this `first` may point nowhere)
     return second.id;
@@ -369,7 +372,7 @@ juce::Result Surface::renameMark (const juce::String& markId, const juce::String
 void Surface::removeMark (const juce::String& markId)                               { strip.removeMark (markId); }
 int Surface::splitIntoMarks (const juce::String& ratio, const juce::String& prefix) { return strip.splitIntoMarks (frame().key, ratio, prefix); }
 
-juce::String Surface::toJson() const
+juce::var Surface::toVar() const
 {
     auto* object = new juce::DynamicObject();
     const juce::var root (object);
@@ -393,17 +396,33 @@ juce::String Surface::toJson() const
         // Stage 13c: only written when they are not what a block of before has.
         if (! juce::approximatelyEqual (p.scale, 1.0)) o->setProperty ("scale", p.scale);
         if (p.stretch) o->setProperty ("stretch", true);
+        // Stage 13d: a container has its inside, a surface of its own.
+        if (p.isContainer())
+        {
+            o->setProperty ("name", p.name);
+            o->setProperty ("inside", p.inside->toVar());
+        }
+        if (p.mute) o->setProperty ("mute", true);
         blockList.add (juce::var (o));
     }
     object->setProperty ("tracks", trackList);
     object->setProperty ("placements", blockList);
     object->setProperty ("proportions", strip.toVar());
-    return juce::JSON::toString (root) + "\n";
+    return root;
+}
+
+juce::String Surface::toJson() const
+{
+    return juce::JSON::toString (toVar()) + "\n";
 }
 
 juce::Result Surface::fromJson (const juce::String& text, Surface& result)
 {
-    const auto parsed = juce::JSON::parse (text);
+    return fromVar (juce::JSON::parse (text), result);
+}
+
+juce::Result Surface::fromVar (const juce::var& parsed, Surface& result)
+{
     auto* object = parsed.getDynamicObject();
     if (object == nullptr || ! object->hasProperty ("maket-surface")) return juce::Result::fail ("This is not a Maket surface file.");
 
@@ -432,11 +451,246 @@ juce::Result Surface::fromJson (const juce::String& text, Surface& result)
             // Stage 13c. A block of before has neither: it plays at its snippet's own tempo and is a window.
             if (v.hasProperty ("scale")) p.scale = juce::jlimit (smallestScale, largestScale, (double) v["scale"]);
             p.stretch = v.hasProperty ("stretch") && (bool) v["stretch"];
+            // Stage 13d. (An inside that cannot be read leaves an empty container, so that nothing else is lost.)
+            if (v.hasProperty ("inside"))
+            {
+                p.name = v["name"].toString();
+                if (fromVar (v["inside"], p.inside.make()).failed()) *p.inside = Surface();
+            }
+            p.mute = v.hasProperty ("mute") && (bool) v["mute"];
             if (p.id.isNotEmpty() && result.trackIndex (p.trackId) >= 0) result.placements.push_back (p);      // a block without its track is left out
         }
     // Stage 13a. A surface of before has no strip yet: it gets the one of a new surface.
     result.strip.readVar (object->getProperty ("proportions"), "surface", [&result] (const juce::String& key) { return result.find (key) != nullptr; });
     return juce::Result::ok();
+}
+
+// --- Stage 13d: containers ---
+
+Inside::Inside() = default;
+Inside::Inside (const Inside& other) : held (other.held != nullptr ? std::make_unique<Surface> (*other.held) : nullptr) {}
+Inside::Inside (Inside&&) noexcept = default;
+Inside& Inside::operator= (const Inside& other)
+{
+    if (this != &other) held = other.held != nullptr ? std::make_unique<Surface> (*other.held) : nullptr;
+    return *this;
+}
+Inside& Inside::operator= (Inside&&) noexcept = default;
+Inside::~Inside() = default;
+Surface& Inside::make()         { if (held == nullptr) held = std::make_unique<Surface>(); return *held; }
+void Inside::clear()            { held.reset(); }
+
+juce::String Surface::group (const juce::StringArray& ids, const juce::String& containerName)
+{
+    std::vector<Placement> chosen;
+    for (const auto& p : placements) if (ids.contains (p.id)) chosen.push_back (p);
+    if (chosen.empty()) return {};
+
+    double from = chosen.front().start, to = chosen.front().end();
+    for (const auto& p : chosen) { from = juce::jmin (from, p.start); to = juce::jmax (to, p.end()); }
+
+    // The tracks they were on, in the order of the surface; the container goes on the topmost.
+    std::vector<int> trackIndices;
+    for (int i = 0; i < (int) tracks.size(); ++i)
+        for (const auto& p : chosen)
+            if (p.trackId == tracks[(size_t) i].id) { trackIndices.push_back (i); break; }
+    if (trackIndices.empty()) return {};
+    const auto& home = tracks[(size_t) trackIndices.front()];
+
+    Placement c;
+    c.id = newId ("p");
+    c.trackId = home.id;
+    c.start = from;
+    c.length = juce::jmax (shortestBlock, to - from);
+    c.stretch = true;
+    c.name = containerName.trim();
+    if (c.name.isEmpty())
+        for (int number = 1;; ++number)
+        {
+            c.name = "group " + juce::String (number);
+            bool taken = false;
+            for (const auto& p : placements) taken = taken || (p.isContainer() && p.name == c.name);
+            if (! taken) break;
+        }
+
+    auto& in = c.inside.make();
+    in.id = c.id;
+    in.name = c.name;
+    for (int index : trackIndices)
+    {
+        // Each inner track has what its track had more than the container's own track, so that all sounds as it did.
+        auto t = tracks[(size_t) index];
+        t.gainDb = juce::jlimit (-60.0, 12.0, t.gainDb - home.gainDb);
+        t.pan = juce::jlimit (-1.0, 1.0, t.pan - home.pan);
+        t.mute = t.solo = false;
+        in.tracks.push_back (t);
+    }
+    for (auto p : chosen)
+    {
+        p.start -= from;
+        in.placements.push_back (std::move (p));
+    }
+    for (const auto& p : chosen) removePlacement (juce::String (p.id));
+    placements.push_back (std::move (c));
+    return placements.back().id;
+}
+
+bool Surface::intoOuter (Placement& p, const Placement& c, bool stretches)
+{
+    const double start = c.start + (p.start - c.offset) * c.scale;
+    const double scale = stretches ? p.scale * c.scale : p.scale;
+    const double length = stretches ? p.length * c.scale : p.length;
+    // The container's window.
+    const double from = juce::jmax (start, c.start), to = juce::jmin (start + length, c.end());
+    if (to - from < 1.0e-6) return false;
+    p.offset += (from - start) / (stretches ? scale : 1.0);
+    p.start = from;
+    p.length = to - from;
+    p.scale = scale;
+    // A sound that the container cuts into gets the short fade of a cut on that side.
+    if (! stretches && from > start + 1.0e-6) p.fadeIn = standardFade;
+    if (! stretches && to < start + length - 1.0e-6) p.fadeOut = standardFade;
+    p.fadeIn = juce::jmin (p.fadeIn, p.length);
+    p.fadeOut = juce::jmin (p.fadeOut, p.length - p.fadeIn);
+    p.mute = p.mute || c.mute;
+    return true;
+}
+
+juce::StringArray Surface::ungroup (const juce::String& containerId, const std::function<bool (const juce::String&)>& isNotes)
+{
+    const auto* found = find (containerId);
+    if (found == nullptr || ! found->isContainer()) return {};
+    const auto c = *found;
+    const int home = trackIndex (c.trackId);
+    removePlacement (containerId);
+
+    juce::StringArray ids;
+    const auto& in = *c.inside;
+    // A container that still stands on the track it was made on gives its blocks back to the tracks they came
+    // from (the inner tracks have their ids), so that all sounds as before. One that was moved to another track,
+    // or whose tracks are gone, lays them out from its own track down.
+    const bool atHome = ! in.tracks.empty() && in.tracks.front().id == c.trackId;
+    for (int t = 0; t < (int) in.tracks.size(); ++t)
+    {
+        int target = atHome ? trackIndex (in.tracks[(size_t) t].id) : -1;
+        if (target < 0) target = juce::jmax (0, home) + t;
+        while ((int) tracks.size() <= target)
+        {
+            auto& added = addTrack();
+            if (in.tracks[(size_t) t].name.isNotEmpty()) added.name = in.tracks[(size_t) t].name;
+        }
+        for (auto p : in.placements)
+        {
+            if (p.trackId != in.tracks[(size_t) t].id) continue;
+            const bool notes = ! p.isContainer() && isNotes && isNotes (p.snippetId);
+            if (! intoOuter (p, c, notes || p.isContainer()) || p.length < 1.0) continue;
+            p.length = juce::jmax (shortestBlock, p.length);
+            if (! notes) p.gainDb = juce::jlimit (-60.0, 24.0, p.gainDb + c.gainDb);
+            p.id = newId ("p");
+            p.trackId = tracks[(size_t) target].id;
+            ids.add (p.id);
+            placements.push_back (std::move (p));
+        }
+    }
+    return ids;
+}
+
+Surface Surface::flattened (const std::function<bool (const juce::String&)>& isNotes) const
+{
+    Surface flat;
+    flat.id = id;
+    flat.name = name;
+    flat.tracks = tracks;
+    for (const auto& p : placements)
+    {
+        if (p.mute) continue;
+        if (! p.isContainer()) { flat.placements.push_back (p); continue; }
+        const int home = trackIndex (p.trackId);
+        if (home < 0) continue;
+        const auto outer = tracks[(size_t) home];
+        const auto inner = p.inside->flattened (isNotes);
+        bool anySolo = false;
+        for (const auto& t : inner.tracks) anySolo = anySolo || t.solo;
+        for (const auto& t : inner.tracks)
+        {
+            if (t.mute || (anySolo && ! t.solo)) continue;
+            SurfaceTrack lane = outer;          // (its mute and solo are the outer track's)
+            lane.id = p.id + "/" + t.id;
+            lane.name = t.name;
+            lane.gainDb = juce::jlimit (-60.0, 24.0, outer.gainDb + t.gainDb);
+            lane.pan = juce::jlimit (-1.0, 1.0, outer.pan + t.pan);
+            bool any = false;
+            for (auto q : inner.placements)
+            {
+                if (q.trackId != t.id) continue;
+                const bool notes = isNotes && isNotes (q.snippetId);
+                if (notes)
+                {
+                    if (! intoOuter (q, p, true)) continue;
+                }
+                else
+                {
+                    // A sound is not stretched: it is moved, and cut by the window of this container and of the ones
+                    // further in, each as it lies on this level. (Cut level by level it would stay cut short where a
+                    // container further out makes the window longer again.)
+                    auto& u = q.uncut;
+                    const double infinity = std::numeric_limits<double>::infinity();
+                    if (! u.known) u = { true, q.start, q.offset, q.length, -infinity, infinity, q.fadeIn, q.fadeOut };
+                    u.start = p.start + (u.start - p.offset) * p.scale;
+                    u.from = juce::jmax (p.start, p.start + (u.from - p.offset) * p.scale);
+                    u.to = juce::jmin (p.end(), p.start + (u.to - p.offset) * p.scale);
+                    const double from = juce::jmax (u.start, u.from), to = juce::jmin (u.start + u.length, u.to);
+                    if (to - from < 1.0e-6) continue;
+                    q.start = from;
+                    q.offset = u.offset + (from - u.start);
+                    q.length = to - from;
+                    // A side that a container cuts into gets the short fade of a cut, as a block cut in two (stage
+                    // 13b.1); the other side keeps the sound's own fade.
+                    const bool cutIn = from > u.start + 1.0e-6, cutOut = to < u.start + u.length - 1.0e-6;
+                    q.fadeIn = juce::jmin (cutIn ? standardFade : u.fadeIn, q.length);
+                    q.fadeOut = juce::jmin (cutOut ? standardFade : u.fadeOut, q.length - q.fadeIn);
+                }
+                q.id = p.id + "/" + q.id;
+                q.trackId = lane.id;
+                if (! notes)
+                {
+                    q.gainDb = juce::jlimit (-60.0, 36.0, q.gainDb + p.gainDb);
+                    // The fades of the containers further in, at their places on this level; then this container's own.
+                    for (auto& f : q.outerFades)
+                    {
+                        f.from = p.start + (f.from - p.offset) * p.scale;
+                        f.to = p.start + (f.to - p.offset) * p.scale;
+                    }
+                    if (p.fadeIn > 0.0)  q.outerFades.push_back ({ p.start, p.start + p.fadeIn, true });
+                    if (p.fadeOut > 0.0) q.outerFades.push_back ({ p.end() - p.fadeOut, p.end(), false });
+                }
+                flat.placements.push_back (std::move (q));
+                any = true;
+            }
+            if (any) flat.tracks.push_back (lane);
+        }
+    }
+    return flat;
+}
+
+void Surface::followInside (Placement& c, double insideBefore)
+{
+    if (! c.isContainer()) return;
+    const double now = c.inside->length();
+    const bool showedAll = c.offset < 0.5 && c.inner() > insideBefore - 0.5;
+    if (showedAll && now > 0.0 && std::abs (now - insideBefore) > 1.0e-9) c.length = juce::jmax (shortestBlock, (now - c.offset) * c.scale);
+}
+
+Surface* Surface::levelAt (const juce::StringArray& containerIds)
+{
+    auto* level = this;
+    for (const auto& one : containerIds)
+    {
+        auto* c = level->find (one);
+        if (c == nullptr || ! c->isContainer()) return nullptr;
+        level = &*c->inside;
+    }
+    return level;
 }
 
 } // namespace maket

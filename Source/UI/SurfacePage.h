@@ -87,6 +87,16 @@ public:
     void cutAtPlayhead();
     bool canSwap() const                    { return selection.size() == 2; }
     void swapSelected();
+    // Stage 13d: containers.
+    bool canGroup() const                   { return ! selection.isEmpty(); }
+    void groupSelected();
+    bool canUngroup() const;
+    void ungroupSelected();
+    void goInside (const juce::String& containerId);
+    void goInsideSelected()                 { if (canUngroup()) goInside (selection[0]); }
+    /** Back up to the level that many containers deep (0: the surface itself). */
+    void goUp (int toDepth);
+    int depth() const                       { return path.size(); }
 
     /** Stage 13a: the proportion strip under the time ruler. */
     bool stripIsShown() const               { return surface.strip.shown; }
@@ -233,7 +243,14 @@ private:
     maket::SurfaceEngine& engine;
     const maket::Project& project;
     juce::File loadedFolder;
-    maket::Surface surface;
+    maket::Surface surface;             // the level that is shown: the whole surface, or the inside of a container (stage 13d)
+    maket::Surface root;                // the whole surface as the project keeps it
+    juce::StringArray path;             // the containers gone into, from the surface down
+    mutable std::vector<juce::Rectangle<int>> crumbAreas;       // the names of the row at the top that can be clicked
+    void commitLevel();
+    void showLevel();
+    double wholeOf (const maket::Placement&) const;
+    void paintContainer (juce::Graphics&, const maket::Placement&, juce::Rectangle<int> bounds, juce::Rectangle<int> shown, bool picked) const;
     std::map<juce::String, std::shared_ptr<const maket::Sound>> sounds;     // by snippet; null: could not be read
     std::map<juce::String, std::shared_ptr<const maket::Roll>> rolls;       // the same for notes snippets
     maket::Settings& settings;

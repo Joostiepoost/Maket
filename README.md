@@ -123,8 +123,9 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 13a | Step 13, the build surface, second part. 13a: the proportion strip. A strip under the time ruler of the build surface cuts a frame into proportions: the whole surface (as far as its blocks reach, or a length you set), a span drawn on the strip, or a block. Its divisions follow the zoom (halves, thirds … twentieths, your own denominators), and series can be laid over them (golden section, Fibonacci, harmonic, primes, geometric, your own). Blocks, the playhead and marks catch on its lines, and while an edge moves a label says where it lies ("start 3/11 of the surface"). Named marks stand at a proportion of their frame, which can be typed, also by the names of other marks (`m1 + 1/8`, `golden of m2`), and a ratio (`3:5:8`) splits the frame into marks. One layer, by Joost's word | tested by Joost on 22 Dec: every row and call marked OK in the sign-off doc |
 | 13a.2 | The proportion strip in the edition view, put in at Joost's request of 22 Dec while he tested 13a. The same strip lies under the time ruler of a roll. Its frame is the whole snippet (as far as its notes reach, or a length set for the strip), the stretch of the notes that were selected when they were taken as the frame, or a span drawn on the strip. Notes that are dragged, the end of a note, markers, a new chord, the playhead and the marks catch on its lines, with the same label that says where an edge lies. Divisions, series, named marks with typed proportions and the ratio split are as on the build surface. Every change is a step of the roll's undo, and the strip is kept with the snippet in the project | tested by Joost on 22 Dec |
 | 13b | The build surface made comfortable. Several blocks selected at once (⇧ click, a frame drawn over the tracks, ⌘A) and moved, duplicated and removed together; a block cut in two at the playhead (⌘T, as in Projet), a cut that is not heard in a block of sound; two blocks swapped; start, end and length typed in the inspector, as a time or as a proportion of the strip's frame, and for a block of sound its gain and fades as well. The surface's proportion strip now runs on the same code as the roll's (Joost's word on call 186). A snippet can be duplicated in the library, with its proportion strip (his word on call 183) | tested by Joost on 22 Dec |
-| 13b.1 | After his test of 13b: no click where a block of sound stops inside its sound. A cut gives each side a fade of 5 ms, as in Projet; a new block of sound begins with a fade-out of 5 ms; where the two parts of a cut still lie together the sound runs on unbroken | built, to be tested by Joost |
-| 13c | Stretch for a block of notes, as in Projet. A block of notes has a scale (×1.50: half as long again) and one of two kinds: a stretch block, whose edges and typed length stretch its notes, or a window block, whose edges and typed length show more or less of its snippet at the scale it has. Starts, lengths, the curves whose times are in ms and the markers are stretched; glides and curves that lie along their note follow. *Kind* and *Scale* in the inspector, the same in the block's menu, the scale on the block, the miniature at the block's scale. Switching between the two kinds changes nothing that sounds. A sound is never stretched | built, to be tested by Joost |
+| 13b.1 | After his test of 13b: no click where a block of sound stops inside its sound. A cut gives each side a fade of 5 ms, as in Projet; a new block of sound begins with a fade-out of 5 ms; where the two parts of a cut still lie together the sound runs on unbroken | tested by Joost on 23 Dec |
+| 13c | Stretch for a block of notes, as in Projet. A block of notes has a scale (×1.50: half as long again) and one of two kinds: a stretch block, whose edges and typed length stretch its notes, or a window block, whose edges and typed length show more or less of its snippet at the scale it has. Starts, lengths, the curves whose times are in ms and the markers are stretched; glides and curves that lie along their note follow. *Kind* and *Scale* in the inspector, the same in the block's menu, the scale on the block, the miniature at the block's scale. Switching between the two kinds changes nothing that sounds. A sound is never stretched | tested by Joost on 23 Dec |
+| 13d | Containers, as in Projet. Selected blocks are grouped (⌘G) into a container: a block with tracks and a timeline of its own, drawn with a miniature of its inside. Double click (or ⌘↓) goes inside, the row of names at the top (or ⌘↑) comes back up. A container is a stretch container or a window, as a block of notes is: stretched, the notes inside stretch and of a sound only the start moves. Mute for a container and for any block; a container's gain and fades act on the sounds inside and leave the notes as they are. A cut through a container plays unbroken while its parts lie together. Containers in containers. Ungroup (⇧⌘G) puts the blocks back where they sound. A container lives where it stands: keeping one in the library and linking are 13e | built, to be tested by Joost |
 | 13 | Build surface, second part, in six stages (13a to 13f, with 13a.2): the proportion strip as in Projet, the same strip in the edition view, the surface made comfortable, stretch for a block of notes, containers, nesting and linking, the closing test. No warp, transposition or voice map, by Joost's word of 21 Dec | under way |
 | 14 | Render and freeze | |
 | 15 | The final step, for now. Its first two stages were added by Joost on 22 Dec after his test of 13b: 15a folders in the list of snippets (made, named and nested, snippets dragged into them, the same folders beside the build surface; it can be pulled forward), 15b a project made where he wants it and "Save as" (the whole project folder copied under a new name). Then the custom engine (playout over OSC, no live input) and sharing (a build for colleagues, when the whole first version stands). Put together by Joost on 22 Dec from what was left of steps 15 and 17 | |
@@ -4154,6 +4155,70 @@ A block of notes can now play its snippet slower or faster. It is the stretch of
 9. With conTimbre or a plugin on a voice: a stretched block there, with a dynamics curve on a long note. The curve should reach the end of the longer note.
 
 Tried here: all checks with both compilers without warnings, every source compiled with libc++ as well, and the memory checker. What a stretched block plays is checked note for note against *Stretch in Time* of the Edition tab, which is another piece of code (section 64). On a virtual screen: a block stretched by its end, the kind switched in the menu and in the inspector, a scale typed as `3/4`, a word refused in *Scale*, and both edges of a window block at ×2. Not tried here: listening, the ePlayer and plugins, the readout while an edge is dragged.
+
+## Using stage 13d: containers
+
+Selected blocks can now be grouped into a **container**: one block that holds them, with tracks and a timeline of its own. It is the container of Projet. A container is moved, duplicated, cut, stretched, muted and faded as one, and you can go inside it to work on what it holds.
+
+### Making one, and the way back
+
+- Select the blocks (click, ⇧-click, a frame, ⌘A) and press **⌘G**, or choose *Group into a container* in the block's menu or in the Edit menu. In their place stands one container on the upper of their tracks, from where the first began to where the last ended. It is named *group 1*, *group 2* and so on; the name is typed in the inspector.
+- Nothing changes in what you hear. The container's inside has the tracks the blocks were on, each with the gain and the place left and right it had more than the container's own track.
+- A container is drawn in a shade of violet with a double line, its name at the top, and a **miniature of its inside**: a row for every inner track, a bar for every block (blue for notes, sand for sound, violet for a container, with its own inside in it).
+- **Ungroup** (**⇧⌘G**, or the menu) is the way back: the container goes and its blocks stand on the tracks they came from, where they sound. A container that was moved to another track first lays its blocks out from that track down, and a track is added where there is none.
+
+### Going inside
+
+- **Double-click** a container, or select it and press **⌘↓**: the surface shows its inside, with its own tracks, its own time from 0 and a proportion strip of its own. Everything of the build surface works there: blocks dragged in from the list, moved, cut, grouped again.
+- The title at the top becomes a **row of names**: *Build surface › phrase › group 1*. Click a name to go back up to that level; **⌘↑** goes up one level. The container you come out of is selected.
+- **Play, inside, plays the inside alone**, from its own beginning and at its own tempo (not at the container's scale). Back on the surface you hear it in its place.
+- A container that shows all of its inside goes on doing so: add a block further on inside and the container is that much longer when you come out (at its scale). One that you have made shorter, so that it shows only a part, keeps its window.
+- Undo and redo count per level: going inside or back up starts a new count.
+
+### Stretch, window, scale
+
+- A container has the two kinds and the scale of a block of notes (stage 13c). **A new container is a stretch container at ×1**, as in Projet: drag its end and what is inside stretches. As a window, its edges show more or less of its inside.
+- **Stretched, the notes inside stretch** (starts, lengths, curves in ms, markers), and a container inside it stretches too. **A sound is never stretched: only its start moves.** At ×2 a sound begins twice as far into the container and plays as it is; at ×0.50 it begins half as far and is cut where the container ends.
+- *Kind* and *Scale* are in the inspector and in the menu, as for a block of notes; *Length* and *Ends at* follow the kind and take a proportion of the strip's frame. *Show all of its inside again* in the menu undoes a window.
+- Ungrouped while stretched, the blocks stand at their stretched places, the blocks of notes with the container's scale times their own.
+
+### Mute, gain and fades
+
+- **Mute**: *Muted* in the menu and in the inspector. A muted container plays nothing of its inside. Mute is there for every block now, not only for containers (a block that comes out of a muted container is muted too, and this is how you let it sound again). A muted block is drawn pale with the word.
+- **Gain and fades** of a container are the handles you know from a block of sound: the squares at the top for the fades, the tag at the bottom left for the gain, and the fields of the inspector. They **act on the sounds inside and leave the notes as they are** (a note's loudness is its velocity and its curves). Fades of a container in a container work one times the other.
+- Tracks inside have their own mute and solo: a solo inside silences the other tracks of that inside only. The mute and solo of the track a container stands on count for all of it.
+
+### Cutting and copying
+
+- **⌘T** cuts a container like any block: two containers, each with the whole inside, the first showing it up to the cut and the second from there. While the two lie together the sound runs on unbroken; apart, each sound that the cut went through ends or begins with the short fade of a cut (5 ms).
+- A duplicate (⌘D) is a container of its own: changing the inside of one does not change the other. Containers that stay the same everywhere, kept in the library and linked, are the next stage (13e).
+
+### Limits, known (stage 13d)
+
+- A container lives only where it stands (your word, S8): no *Keep in the library*, no linking, no *Make unique* yet. That is 13e.
+- A container stands on one track of the surface, however many tracks its inside has. Its sounds do not cross over with the blocks beside it on that track: crossings are made inside one level.
+- Undo counts per level, and going inside or up forgets the steps of the level you leave.
+- Play inside plays the inside alone, at ×1. To hear it at the container's scale, play it from the level above.
+- Ungroup gives up the container's own fades (its gain goes to the sounds). A sound that a window container cut into gets the short fade of a cut on that side.
+- The length of a container that shows all of its inside follows the last block inside. A container whose blocks were all removed keeps its length and is empty.
+- The tracks of the level above are not drawn while you are inside (Projet's context strip is not there).
+- No warp, no transposition, no voice map: out of the plan by your word.
+
+## Testing stage 13d
+
+1. `git pull`, then `./build.sh tests`. Expected last line: **All 853 checks passed.** Push `Measurements/report.md`. Section 65 is new (Test material is now section 66).
+2. `./build.sh` and open `Temp/written by Maket/Containers of 13d by Maket` (written by the checks). The build surface has one phrase (two blocks of notes and two of sound on three tracks) five times: as the container *phrase*, as *phrase, slow* at ×1.50, as *phrase, soft* with -6 dB and fades, inside *two levels* (a container in a container, with a block of notes beside it), and as four loose blocks at the end.
+3. **Group.** Select the four loose blocks and press ⌘G. Play before and after: the same. Rename the container in the inspector.
+4. **Inside.** Double-click *phrase*. Move a block, drag a snippet in from the list, play. Click *Build surface* in the row of names: the container shows what you did, and is longer if you added something beyond its end.
+5. **Stretch.** Drag the end of *phrase*: the notes stretch, the two sounds keep their length and move. Compare with *phrase, slow*. Type `1` in *Scale*.
+6. **Window.** In the menu choose *Window*, then drag the end to the left: the blocks beyond it are no longer played. *Show all of its inside again* brings them back.
+7. **Mute, gain, fades.** Mute *phrase, slow* in the menu. On *phrase, soft* drag the fade handles and the gain tag: the sounds follow, the notes do not.
+8. **Two levels.** Double-click *two levels*, then the container inside it; come back with ⌘↑ twice, or with the row of names.
+9. **Cut.** Put the playhead inside *phrase*, where a sound plays, and press ⌘T: play across the cut (no click, no gap), then move the second part away and play each (no click).
+10. **Ungroup.** ⇧⌘G on *phrase, slow*: the blocks stand where they sounded, the notes at ×1.50.
+11. With conTimbre or a plugin on a voice: a container with such notes, stretched, and one inside another.
+
+Tried here: all checks with both compilers without warnings, every source compiled with libc++ as well, and the memory checker. What a container plays is checked against the same blocks placed by hand, notes and samples (section 65). On a virtual screen: four blocks grouped with ⌘G, a container opened by double click and two levels deep, back up by the row of names and by ⌘↑, the menu, the inspector of a container, a container stretched by its end, ungroup of a stretched container. Not tried here: listening, the ePlayer and plugins, the fade and gain handles of a container with the mouse.
 
 ## The repository
 

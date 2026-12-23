@@ -13,12 +13,38 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <functional>
+#include <memory>
 #include <vector>
 
 #include "ProportionStrip.h"
 
 namespace maket
 {
+
+struct Surface;
+
+/** Stage 13d: the inside of a container, a surface of its own. Kept by value: a copy of the block is a copy of
+    its inside. Empty for a block that is not a container. */
+class Inside
+{
+public:
+    Inside();
+    Inside (const Inside&);
+    Inside (Inside&&) noexcept;
+    Inside& operator= (const Inside&);
+    Inside& operator= (Inside&&) noexcept;
+    ~Inside();
+
+    explicit operator bool() const      { return held != nullptr; }
+    Surface& operator*() const          { return *held; }
+    Surface* operator->() const         { return held.get(); }
+    /** An empty inside, when there is none yet. */
+    Surface& make();
+    void clear();
+private:
+    std::unique_ptr<Surface> held;
+};
 
 struct SurfaceTrack
 {
@@ -43,7 +69,25 @@ struct Placement
     // switching between the two changes nothing that sounds.
     double scale = 1.0;
     bool stretch = false;
+    // Stage 13d: a container is a block without a snippet that holds a surface of its own, with tracks and blocks
+    // (containers among them). `offset`, `scale` and `stretch` are for its inside what they are for a block of
+    // notes and its roll; `gainDb` and the fades act on the sounds inside and leave the notes as they are.
+    Inside inside;
+    juce::String name;          // of a container
+    bool mute = false;
+    /** Only in a flattened surface (`Surface::flattened`): the fades of the containers a block of sound lay in, as
+        times on that surface. */
+    struct OuterFade { double from = 0.0, to = 0.0; bool rising = true; };
+    std::vector<OuterFade> outerFades;
+    /** Only in a flattened surface, on a block of sound that lay in a container: where the sound itself lies (not cut
+        short by any container) and the window the containers leave open, as times on that surface. A sound is cut by
+        what the containers show on the surface that plays, level by level. Where a container cuts into it, that
+        side gets the short fade of a cut (`standardFade`), and the sound's own fade (`fadeIn`, `fadeOut` here) stays
+        where it was in the sound. */
+    struct Uncut { bool known = false; double start = 0.0, offset = 0.0, length = 0.0, from = 0.0, to = 0.0, fadeIn = 0.0, fadeOut = 0.0; };
+    Uncut uncut;
 
+    bool isContainer() const    { return (bool) inside; }
     double end() const          { return start + length; }
     /** How much of its snippet the block uses, in the snippet's own ms. */
     double inner() const        { return length / scale; }
@@ -139,6 +183,34 @@ struct Surface
     juce::String setGain (const juce::String& placementId, double dB);
     juce::String setFades (const juce::String& placementId, double fadeInMs, double fadeOutMs);
 
+    // --- Stage 13d: containers ---
+    /** These blocks become one container, where they lie: a block on the track of the topmost of them, from the
+        start of the first to the end of the last, holding a track for every track they were on and the blocks on
+        them. A new container is a stretch container at x1, as in Projet. An empty name gives "group 1", "group 2" ...
+        Returns its id; empty when none of the ids is a block. */
+    juce::String group (const juce::StringArray& ids, const juce::String& containerName = {});
+    /** The container gives its blocks back to the surface: its first track's blocks to its own track, the next
+        ones to the tracks below (new ones are added when the surface has too few), each where it sounded and at
+        the scale it had through the container; what lay outside the container's window is cut away. The
+        container's gain and mute go to the blocks; its fades are given up. Returns the ids of the blocks. */
+    juce::StringArray ungroup (const juce::String& containerId, const std::function<bool (const juce::String& snippetId)>& isNotes);
+    /** A block of a container's inside as it lies on the container's own level: where it sounds, its scale (notes
+        and containers stretch with the container; of a sound only the start moves), cut to the container's window.
+        False when nothing of it is left. */
+    static bool intoOuter (Placement& block, const Placement& container, bool stretches);
+    /** The surface without containers, for playing: every block that sounds, where it sounds. The blocks of a
+        container's inside lie on tracks of their own (the container's track with the inner track's gain and pan
+        added; an inner track that is muted, or silenced by a solo beside it, is left out), and a muted container
+        is left out. Sounds carry the fades of the containers they lay in (`Placement::outerFades`). */
+    Surface flattened (const std::function<bool (const juce::String& snippetId)>& isNotes) const;
+    /** After a change inside a container: one that showed all of its inside (as long as `insideBefore`) still does,
+        at the scale it has. */
+    static void followInside (Placement& container, double insideBefore);
+    /** The level reached by going into these containers, one after the other; null when one is not there. */
+    Surface* levelAt (const juce::StringArray& containerIds);
+
+    juce::var toVar() const;
+    static juce::Result fromVar (const juce::var&, Surface& result);
     juce::String toJson() const;
     static juce::Result fromJson (const juce::String& text, Surface& result);
 

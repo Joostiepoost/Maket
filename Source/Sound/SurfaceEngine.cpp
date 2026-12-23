@@ -1,5 +1,6 @@
 // SurfaceEngine.cpp — see SurfaceEngine.h.
 
+#include <map>
 #include "SurfaceEngine.h"
 #include <algorithm>
 #include <cmath>
@@ -23,6 +24,12 @@ double Clip::fadeAt (double into) const
     {
         const double t = juce::jlimit (0.0, 1.0, (length - into) / fadeOut);
         level *= fadeOutEqualPower ? std::sin (t * halfPi) : t;
+    }
+    for (const auto& ramp : outer)
+    {
+        if (ramp.length <= 0.0) continue;
+        const double t = juce::jlimit (0.0, 1.0, (into - ramp.from) / ramp.length);
+        level *= ramp.rising ? t : 1.0 - t;
     }
     return level;
 }
@@ -71,6 +78,16 @@ std::shared_ptr<const Arrangement> buildArrangement (const Surface& surface, dou
             c.gainRight = (float) (blockGain * right);
             c.fadeIn = juce::jmin (c.length, p->fadeIn * perMs);
             c.fadeOut = juce::jmin (c.length, p->fadeOut * perMs);
+            for (const auto& f : p->outerFades)         // stage 13d
+                if (f.to > f.from) c.outer.push_back ({ f.from * perMs - c.start, (f.to - f.from) * perMs, f.rising });
+            if (p->uncut.known)
+            {
+                // A sound that a container cuts into: what is left of its own fade on that side, where it was in the sound.
+                const auto& u = p->uncut;
+                const double end = u.start + u.length;
+                if (p->start > u.start + 1.0e-6 && u.fadeIn > p->start - u.start) c.outer.push_back ({ u.start * perMs - c.start, u.fadeIn * perMs, true });
+                if (p->end() < end - 1.0e-6 && u.fadeOut > end - p->end()) c.outer.push_back ({ (end - u.fadeOut) * perMs - c.start, u.fadeOut * perMs, false });
+            }
             arrangement->clips.push_back (std::move (c));
         }
 
@@ -99,6 +116,34 @@ std::shared_ptr<const Arrangement> buildArrangement (const Surface& surface, dou
             if (over > a.fadeOut) { a.fadeOut = over; a.fadeOutEqualPower = true; }
             if (over > b.fadeIn)  { b.fadeIn = over;  b.fadeInEqualPower = true; }
         }
+    }
+    // Stage 13d: the same for two parts that lie on different tracks of the arrangement, as the two parts of a cut
+    // container do (each inner track of each part is a track here): where the second goes on in the sound on the
+    // sample where the first ends, at the same level, the short fades of the cut are passed over.
+    {
+        const double cutFade = Surface::standardFade * perMs + 0.5;
+        std::map<std::pair<const Sound*, double>, std::vector<size_t>> ends;
+        for (size_t i = 0; i < arrangement->clips.size(); ++i)
+        {
+            const auto& a = arrangement->clips[i];
+            if (a.fadeOut > 0.0 && a.fadeOut <= cutFade && ! a.fadeOutEqualPower) ends[{ a.sound.get(), a.start + a.length }].push_back (i);
+        }
+        if (! ends.empty())
+            for (auto& b : arrangement->clips)
+            {
+                if (! (b.fadeIn > 0.0 && b.fadeIn <= cutFade) || b.fadeInEqualPower) continue;
+                const auto found = ends.find ({ b.sound.get(), b.start });
+                if (found == ends.end()) continue;
+                for (size_t i : found->second)
+                {
+                    auto& a = arrangement->clips[i];
+                    if (&a == &b || ! juce::exactlyEqual (b.offset, a.offset + a.length) || ! juce::exactlyEqual (a.gainLeft, b.gainLeft) || ! juce::exactlyEqual (a.gainRight, b.gainRight)
+                        || a.fadeOut <= 0.0) continue;
+                    a.fadeOut = 0.0;
+                    b.fadeIn = 0.0;
+                    break;
+                }
+            }
     }
     arrangement->length = lengthAtLeastMs * perMs;        // (the end of the notes: the play does not end before them)
     for (const auto& c : arrangement->clips) arrangement->length = juce::jmax (arrangement->length, c.start + c.length);
@@ -220,7 +265,7 @@ void SurfaceEngine::render (float* left, float* right, int numSamples, double de
             const float* a = c.sound->samples.getReadPointer (0);
             const float* b = c.sound->numChannels() > 1 ? c.sound->samples.getReadPointer (1) : a;
             const int soundLength = c.sound->numSamples();
-            const bool fades = c.fadeIn > 0.0 || c.fadeOut > 0.0;
+            const bool fades = c.fadeIn > 0.0 || c.fadeOut > 0.0 || ! c.outer.empty();
             for (int i = first; i < last; ++i)
             {
                 const double into = stretchStart + i * ratio - c.start;

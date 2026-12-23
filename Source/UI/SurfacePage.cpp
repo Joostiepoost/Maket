@@ -14,6 +14,7 @@ namespace
     const juce::Colour paper (0xfffaf9f5), paperAlt (0xfff4f2ec), ink (0xff26262b), gridLine (0xffe1dfd8), playColour (0xff57de33), loopColour (0xffad7ab0);
     const juce::Colour card (0xffe6e2d5), cardSelected (0xfff2e4bd), chosen (0xff2f6fb7), crossColour (0xff2f6fb7);
     const juce::Colour noteCard (0xffdbe3ea);       // a block of notes is a shade of blue, a block of sound a shade of sand
+    const juce::Colour containerCard (0xffe3dcec);  // a container a shade of violet (stage 13d)
 
     juce::String timeText (double ms, bool tenths)
     {
@@ -439,7 +440,9 @@ void SurfacePage::load()
     loopOn = false;
     scrollY = 0;
 
-    const auto read = project.loadSurface (surface);
+    const auto read = project.loadSurface (root);
+    path.clear();
+    surface = root;
     if (read.failed()) setNotice ("The project's surface could not be read: " + read.getErrorMessage(), true);
     currentTrack = surface.tracks.empty() ? juce::String() : surface.tracks.front().id;
 
@@ -456,8 +459,110 @@ void SurfacePage::load()
 void SurfacePage::save()
 {
     if (! project.isOpen()) return;
-    const auto written = project.saveSurface (surface);
+    commitLevel();
+    const auto written = project.saveSurface (root);
     if (written.failed()) setNotice (written.getErrorMessage(), true);
+}
+
+//==============================================================================
+// Stage 13d: containers. `surface` is the level that is shown; `root` holds everything.
+
+double SurfacePage::wholeOf (const maket::Placement& p) const
+{
+    return p.isContainer() ? p.inside->length() : soundLength (p.snippetId);
+}
+
+void SurfacePage::commitLevel()
+{
+    if (path.isEmpty()) { root = surface; return; }
+    // The level goes back into its container, and every container on the way up follows its inside.
+    std::vector<maket::Placement*> chain;
+    auto* level = &root;
+    for (const auto& id : path)
+    {
+        auto* c = level->find (id);
+        if (c == nullptr || ! c->isContainer()) return;       // (cannot be: the levels above do not change while this one is shown)
+        chain.push_back (c);
+        level = &*c->inside;
+    }
+    std::vector<double> before;
+    for (const auto* c : chain) before.push_back (c->inside->length());
+    *level = surface;
+    for (int i = (int) chain.size(); --i >= 0;) maket::Surface::followInside (*chain[(size_t) i], before[(size_t) i]);
+}
+
+void SurfacePage::showLevel()
+{
+    if (auto* level = root.levelAt (path)) surface = *level;
+    else { path.clear(); surface = root; }
+    undoStack.clear();
+    redoStack.clear();
+    currentTrack = surface.tracks.empty() ? juce::String() : surface.tracks.front().id;
+    playhead = playedFrom = 0.0;
+    loopStart = loopEnd = 0.0;
+    loopOn = false;
+    scrollY = 0;
+    rebuild();
+    syncHeaders();
+    resized();
+    zoomToFit();
+    showSelection();
+    updateBar();
+    if (onChanged) onChanged();
+}
+
+bool SurfacePage::canUngroup() const
+{
+    if (selection.size() != 1) return false;
+    const auto* p = surface.find (selection[0]);
+    return p != nullptr && p->isContainer();
+}
+
+void SurfacePage::groupSelected()
+{
+    if (selection.isEmpty()) return;
+    juce::String made;
+    const auto ids = selection;
+    edit ([&] { made = surface.group (ids); selection.clear(); if (made.isNotEmpty()) selection.add (made); });
+    if (const auto* c = surface.find (made))
+        setNotice (juce::String (ids.size()) + (ids.size() == 1 ? " block" : " blocks") + " grouped into \"" + c->name + "\"", false);
+}
+
+void SurfacePage::ungroupSelected()
+{
+    if (! canUngroup()) return;
+    const auto id = selection[0];
+    juce::StringArray blocks;
+    edit ([&] { blocks = surface.ungroup (id, [this] (const juce::String& snippet) { return isNotes (snippet); }); selection = blocks; });
+}
+
+void SurfacePage::goInside (const juce::String& containerId)
+{
+    const auto* c = surface.find (containerId);
+    if (c == nullptr || ! c->isContainer()) return;
+    const auto name = c->name;
+    endGesture();
+    if (playing) stopPlaying();
+    save();
+    path.add (containerId);
+    selection.clear();
+    showLevel();
+    const auto up = keys::signs (bindings, "surface.up");
+    setNotice ("Inside \"" + name + "\"" + juce::String::fromUTF8 ("  \xc2\xb7  ") + (up.isNotEmpty() ? up + " goes back" : juce::String ("a name at the top goes back")), false);
+}
+
+void SurfacePage::goUp (int toDepth)
+{
+    if (toDepth < 0 || toDepth >= path.size()) return;
+    endGesture();
+    if (playing) stopPlaying();
+    save();                                         // (the containers on the way up take the length of their inside)
+    const auto cameFrom = path[toDepth];
+    while (path.size() > toDepth) path.remove (path.size() - 1);
+    selection.clear();
+    showLevel();
+    setNotice ({}, false);
+    if (surface.find (cameFrom) != nullptr) select (cameFrom);
 }
 
 std::shared_ptr<const maket::Sound> SurfacePage::soundOf (const juce::String& snippetId)
@@ -514,14 +619,16 @@ double SurfacePage::soundLength (const juce::String& snippetId) const
 
 std::vector<maket::NoteBlock> SurfacePage::noteBlocks()
 {
+    // Stage 13d: what plays is the level without its containers: every block of their insides where it sounds.
+    const auto flat = surface.flattened ([this] (const juce::String& id) { return isNotes (id); });
     bool anySolo = false;
-    for (const auto& t : surface.tracks) anySolo = anySolo || t.solo;
+    for (const auto& t : flat.tracks) anySolo = anySolo || t.solo;
     std::vector<maket::NoteBlock> blocks;
-    for (const auto& p : surface.placements)
+    for (const auto& p : flat.placements)
     {
-        const int track = surface.trackIndex (p.trackId);
+        const int track = flat.trackIndex (p.trackId);
         if (track < 0 || ! isNotes (p.snippetId)) continue;
-        const auto& t = surface.tracks[(size_t) track];
+        const auto& t = flat.tracks[(size_t) track];
         if (t.mute || (anySolo && ! t.solo)) continue;
         if (auto roll = rollOf (p.snippetId)) blocks.push_back ({ roll, p.start, p.offset, p.length, {}, p.scale });
     }
@@ -535,10 +642,18 @@ void SurfacePage::rebuild()
     double notesEnd = 0.0;
     for (const auto& p : surface.placements)
     {
+        if (p.isContainer()) continue;
+        if (isNotes (p.snippetId)) rollOf (p.snippetId);
+        else soundOf (p.snippetId);
+    }
+    // Stage 13d: the level without its containers plays.
+    const auto flat = surface.flattened ([this] (const juce::String& id) { return isNotes (id); });
+    for (const auto& p : flat.placements)
+    {
         if (isNotes (p.snippetId)) { rollOf (p.snippetId); notesEnd = juce::jmax (notesEnd, p.end()); }
         else soundOf (p.snippetId);
     }
-    engine.setArrangement (maket::buildArrangement (surface, project.getSampleRate(), [this] (const juce::String& id) { return soundOf (id); }, notesEnd));
+    engine.setArrangement (maket::buildArrangement (flat, project.getSampleRate(), [this] (const juce::String& id) { return soundOf (id); }, notesEnd));
     derive();
 }
 
@@ -555,6 +670,8 @@ void SurfacePage::derive()
     {
         const auto f = fades.find (surface.placements[(size_t) i].id);
         if (f != fades.end()) { drawn.fadeIn[(size_t) i] = f->second.first; drawn.fadeOut[(size_t) i] = f->second.second; }
+        const auto& p = surface.placements[(size_t) i];
+        if (p.isContainer()) { drawn.fadeIn[(size_t) i] = juce::jmin (p.fadeIn, p.length); drawn.fadeOut[(size_t) i] = juce::jmin (p.fadeOut, p.length); }
     }
 }
 
@@ -569,14 +686,32 @@ void SurfacePage::snippetChanged (const juce::String& id)
     {
         const double length = isNotes (id) ? soundLength (id) : soundOf (id) != nullptr ? soundOf (id)->lengthMs() : 0.0;
         if (length > 0.0)
-            for (auto& p : surface.placements)
-                if (p.snippetId == id && p.offset + p.inner() > length + 0.5)
+        {
+            // Stage 13d: on every level, also inside the containers; a container that showed all of its inside still does.
+            commitLevel();
+            const std::function<bool (maket::Surface&)> fit = [&] (maket::Surface& level)
+            {
+                bool any = false;
+                for (auto& p : level.placements)
                 {
-                    // (Stage 13c: a block keeps its scale, whichever its kind: what is left of it sounds as it did.)
-                    p.offset = juce::jmin (p.offset, juce::jmax (0.0, length - maket::Surface::shortestBlock / p.scale));
-                    p.length = juce::jmax (maket::Surface::shortestBlock, (length - p.offset) * p.scale);
-                    fitted = true;
+                    if (p.isContainer())
+                    {
+                        const double before = p.inside->length();
+                        if (fit (*p.inside)) { maket::Surface::followInside (p, before); any = true; }
+                    }
+                    else if (p.snippetId == id && p.offset + p.inner() > length + 0.5)
+                    {
+                        // (Stage 13c: a block keeps its scale, whichever its kind: what is left of it sounds as it did.)
+                        p.offset = juce::jmin (p.offset, juce::jmax (0.0, length - maket::Surface::shortestBlock / p.scale));
+                        p.length = juce::jmax (maket::Surface::shortestBlock, (length - p.offset) * p.scale);
+                        any = true;
+                    }
                 }
+                return any;
+            };
+            fitted = fit (root);
+            if (fitted) { if (auto* level = root.levelAt (path)) surface = *level; }
+        }
     }
     if (fitted) save();
     rebuild();
@@ -796,11 +931,12 @@ void SurfacePage::showSelection()
     const auto id = p->id;
     const auto* info = project.find (p->snippetId);
     const int track = surface.trackIndex (p->trackId);
-    const double whole = soundLength (p->snippetId);
+    const double whole = wholeOf (*p);
     const bool notes = isNotes (p->snippetId);
+    const bool container = p->isContainer();        // stage 13d
     // How long the block can be from where it begins in its snippet (stage 13c: at its scale; a stretch block has no such limit).
     const double most = p->stretch ? 0.0 : whole > 0.0 ? (whole - p->offset) * p->scale : 0.0;
-    const juce::String tooLong = "The " + juce::String (notes ? "roll" : "sound") + " has only " + preciseTime (most) + " from where this block begins in it"
+    const juce::String tooLong = juce::String (container ? "Its inside" : notes ? "The roll" : "The sound") + " has only " + preciseTime (most) + " from where this block begins in it"
                                + (juce::approximatelyEqual (p->scale, 1.0) ? juce::String() : " at " + maket::Surface::scaleText (p->scale)) + ".";
 
     fields.push_back ({ "Starts at", preciseTime (p->start), [safe, id, notATime] (const juce::String& typed) -> juce::String
@@ -835,7 +971,24 @@ void SurfacePage::showSelection()
         safe->edit ([&] { wrong = safe->surface.setLength (id, ms, most); });
         return wrong;
     } });
-    if (notes)
+    if (container)
+    {
+        fields.insert (fields.begin(), { "Name", p->name, [safe, id] (const juce::String& typed) -> juce::String
+        {
+            if (safe == nullptr) return {};
+            if (typed.trim().isEmpty()) return juce::String ("A container has a name.");
+            safe->edit ([&] { if (auto* block = safe->surface.find (id)) { block->name = typed.trim(); block->inside->name = block->name; } });
+            return {};
+        } });
+    }
+    // (Mute is there for every block: a block that comes out of a muted container is muted too, and can be let sound again.)
+    fields.push_back ({ "Muted", p->mute ? "yes" : "no", [safe, id] (const juce::String& word) -> juce::String
+    {
+        if (safe == nullptr) return {};
+        safe->edit ([&] { if (auto* block = safe->surface.find (id)) block->mute = word == "yes"; });
+        return {};
+    }, juce::StringArray { "no", "yes" } });
+    if (notes || container)
     {
         // Stage 13c: the two kinds of Projet, and the scale.
         const juce::StringArray kinds { "window", "stretch" };
@@ -849,7 +1002,7 @@ void SurfacePage::showSelection()
         {
             if (safe == nullptr) return {};
             const double scale = maket::Surface::typedScale (typed);
-            if (scale <= 0.0) return juce::String ("Type a scale: 1.5, 150 % or 3/2 (1 is the snippet's own tempo).");
+            if (scale <= 0.0) return juce::String ("Type a scale: 1.5, 150 % or 3/2 (1 is its own tempo).");
             juce::String wrong;
             safe->edit ([&] { wrong = safe->surface.setScale (id, scale); });
             return wrong;
@@ -912,6 +1065,18 @@ void SurfacePage::showSelection()
                       + (whole <= 0.0 ? juce::String ("its snippet is not in the library: the block is silent")
                          : p->offset < 0.5 && p->inner() > whole - 0.5 ? juce::String (notes ? "the whole roll (" : "the whole sound (") + preciseTime (whole) + ")"
                                                                       : "from " + preciseTime (p->offset) + " to " + preciseTime (p->offset + p->inner()) + " of " + preciseTime (whole));
+    if (container)
+    {
+        const auto& in = *p->inside;
+        const int tracks = (int) in.tracks.size(), blocks = (int) in.placements.size();
+        note = "A container: " + juce::String (blocks) + (blocks == 1 ? " block on " : " blocks on ") + juce::String (tracks) + (tracks == 1 ? " track" : " tracks")
+             + " of its own, " + preciseTime (whole) + " long inside. Double-click it to go inside.\n\n"
+             + (p->offset < 0.5 && p->inner() > whole - 0.5 ? juce::String ("It shows all of its inside.")
+                                                              : "It shows its inside from " + preciseTime (p->offset) + " to " + preciseTime (p->offset + p->inner()) + ".")
+             + "\n\n" + (p->stretch ? "A stretch container: dragging an edge, or typing a length or an end, stretches what is inside."
+                                     : "A window container: dragging an edge, or typing a length or an end, shows more or less of its inside. The scale stays.")
+             + " Notes inside stretch with it; of a sound only the start moves.\n\nGain and fades act on the sounds inside and leave the notes as they are.";
+    }
     if (notes)
         note << "\n\n" << (p->stretch ? "A stretch block: dragging an edge, or typing a length or an end, stretches its notes. The part of the roll stays."
                                       : "A window block: dragging an edge, or typing a length or an end, shows more or less of the roll. The scale stays.")
@@ -942,8 +1107,8 @@ void SurfacePage::showSelection()
     }
     note += "\n\nStart, end and length can be typed" + juce::String (notes ? "" : ", and the gain and the fades") + ": a time as 1'05.455\" or 65.455"
           + (stripMeasures && f.key != p->id ? ", or a proportion of " + frameName (f) + " as 1/3, golden or a mark's name." : juce::String ("."));
-    showFields (juce::String::fromUTF8 ("Block  \xc2\xb7  ") + (track >= 0 ? surface.tracks[(size_t) track].name : juce::String ("no track")),
-                info != nullptr ? info->name : juce::String ("a snippet that is not in the library"), std::move (fields), note);
+    showFields (juce::String::fromUTF8 (container ? "Container  \xc2\xb7  " : "Block  \xc2\xb7  ") + (track >= 0 ? surface.tracks[(size_t) track].name : juce::String ("no track")),
+                container ? p->name : info != nullptr ? info->name : juce::String ("a snippet that is not in the library"), std::move (fields), note);
 }
 
 //==============================================================================
@@ -1076,7 +1241,8 @@ void SurfacePage::showBlockMenu (const juce::String& placementId)
 {
     const auto* p = surface.find (placementId);
     if (p == nullptr) return;
-    const double whole = soundLength (p->snippetId);
+    const double whole = wholeOf (*p);
+    const bool container = p->isContainer();
     const bool several = selection.size() > 1;
     const auto key = [this] (const char* id) { const auto signs = keys::signs (bindings, id); return signs.isEmpty() ? juce::String() : "     " + signs; };
     juce::PopupMenu m;
@@ -1085,14 +1251,23 @@ void SurfacePage::showBlockMenu (const juce::String& placementId)
     m.addItem (8, (several ? "Cut them at the playhead" : "Cut at the playhead") + key ("surface.cut"), canCutAtPlayhead());
     m.addItem (9, "Swap the two blocks" + key ("surface.swap"), canSwap());
     m.addSeparator();
-    m.addItem (2, "Use the whole snippet again", ! several && whole > 0.0 && (p->offset > 0.5 || p->inner() < whole - 0.5));
-    if (! several && isNotes (p->snippetId))
+    // Stage 13d.
+    m.addItem (16, (several ? "Group them into a container" : "Group into a container") + key ("surface.group"));
+    if (! several && container)
+    {
+        m.addItem (14, "Ungroup: its blocks back onto the tracks" + key ("surface.ungroup"));
+        m.addItem (13, "Go inside (double click)" + key ("surface.inside"));
+    }
+    m.addItem (15, several ? "Muted (all of them)" : "Muted", true, p->mute);
+    m.addSeparator();
+    m.addItem (2, container ? "Show all of its inside again" : "Use the whole snippet again", ! several && whole > 0.0 && (p->offset > 0.5 || p->inner() < whole - 0.5));
+    if (! several && (container || isNotes (p->snippetId)))
     {
         // Stage 13c.
         m.addSeparator();
-        m.addItem (10, "Stretch: an edge stretches the notes", true, p->stretch);
-        m.addItem (11, "Window: an edge shows more or less of the snippet", true, ! p->stretch);
-        m.addItem (12, juce::String::fromUTF8 ("Back to the snippet's own tempo (\xc3\x97" "1)"), ! juce::approximatelyEqual (p->scale, 1.0));
+        m.addItem (10, container ? "Stretch: an edge stretches what is inside" : "Stretch: an edge stretches the notes", true, p->stretch);
+        m.addItem (11, container ? "Window: an edge shows more or less of its inside" : "Window: an edge shows more or less of the snippet", true, ! p->stretch);
+        m.addItem (12, juce::String::fromUTF8 (container ? "Back to its own tempo (\xc3\x97" "1)" : "Back to the snippet's own tempo (\xc3\x97" "1)"), ! juce::approximatelyEqual (p->scale, 1.0));
         m.addSeparator();
     }
     m.addItem (4, "Gain back to 0 dB", ! several && std::abs (p->gainDb) > 0.049);
@@ -1135,6 +1310,18 @@ void SurfacePage::showBlockMenu (const juce::String& placementId)
         });
         else if (picked == 10 || picked == 11) page.edit ([&page, placementId, picked] { page.surface.setStretch (placementId, picked == 10); });
         else if (picked == 12) page.edit ([&page, placementId] { page.surface.setScale (placementId, 1.0); });
+        else if (picked == 16) page.groupSelected();
+        else if (picked == 14) page.ungroupSelected();
+        else if (picked == 13) page.goInside (placementId);
+        else if (picked == 15) page.edit ([&page, placementId]
+        {
+            // Of several selected blocks all take what the clicked one becomes.
+            const auto* clicked = page.surface.find (placementId);
+            if (clicked == nullptr) return;
+            const bool mute = ! clicked->mute;
+            for (auto& block : page.surface.placements)
+                if (block.id == placementId || (page.selection.size() > 1 && page.selection.contains (block.id))) block.mute = mute;
+        });
     });
 }
 
@@ -1826,6 +2013,7 @@ void SurfacePage::mouseDoubleClick (const juce::MouseEvent& e)
     if (part == Part::body)
     {
         // A double click on the block itself opens its snippet in the library; Escape there comes back.
+        if (p->isContainer()) { goInside (id); return; }           // stage 13d: a container is gone into
         if (onOpenSnippet && project.find (p->snippetId) != nullptr) onOpenSnippet (p->snippetId);
         return;
     }
@@ -1847,6 +2035,9 @@ void SurfacePage::mouseDown (const juce::MouseEvent& e)
     grabKeyboardFocus();
     drag = Drag::none;
     downAt = e.getPosition();
+    // Stage 13d: a click on a name of the row at the top goes back up to that level.
+    for (size_t i = 0; i < crumbAreas.size(); ++i)
+        if (crumbAreas[i].contains (e.getPosition())) { goUp ((int) i); return; }
     const auto ruler = rulerArea(), lanes = lanesArea();
     const double at = juce::jmax (0.0, msAt (e.x));
     // The playhead and the loop's ends catch on the blocks' starts and ends.
@@ -1983,7 +2174,7 @@ void SurfacePage::mouseDrag (const juce::MouseEvent& e)
     if (p == nullptr) return;
     beginGesture();
     double moved = msAt (e.x) - grabMs;
-    const double whole = soundLength (grabbed.snippetId);
+    const double whole = wholeOf (grabbed);
     const bool several = selection.size() > 1;
     const auto moving = drag == Drag::move ? selection : juce::StringArray (grabbed.id);
     const auto targets = snap ? snapTargets (moving, true) : std::vector<double>();
@@ -2196,6 +2387,7 @@ void SurfacePage::paintBlock (juce::Graphics& g, const maket::Placement& p, juce
     const auto shown = b.getIntersection (lanes).getIntersection (g.getClipBounds());      // only the part that is to be drawn now
     if (shown.isEmpty()) return;
     const bool picked = isSelected (p.id);
+    if (p.isContainer()) { paintContainer (g, p, b, shown, picked); return; }       // stage 13d
     const auto found = sounds.find (p.snippetId);
     const auto* sound = found != sounds.end() ? found->second.get() : nullptr;
     const auto* info = project.find (p.snippetId);
@@ -2306,6 +2498,73 @@ void SurfacePage::paintBlock (juce::Graphics& g, const maket::Placement& p, juce
     g.drawRect (b, 1);
 }
 
+void SurfacePage::paintContainer (juce::Graphics& g, const maket::Placement& p, juce::Rectangle<int> b, juce::Rectangle<int> shown, bool picked) const
+{
+    g.saveState();
+    g.reduceClipRegion (shown);
+    const auto colour = picked ? cardSelected : containerCard;
+    g.setColour (colour);
+    g.fillRect (b);
+
+    // The miniature of its inside: a row for every track, a bar for every block, as the container shows them; a
+    // container inside it with its own inside in its bar, three levels deep.
+    const std::function<void (const maket::Placement&, juce::Rectangle<float>, float, double, int)> miniature
+        = [&] (const maket::Placement& box, juce::Rectangle<float> area, float left, double scale, int level)
+    {
+        const auto& in = *box.inside;
+        const int rows = juce::jmax (1, (int) in.tracks.size());
+        const float rowTall = area.getHeight() / (float) rows;
+        for (const auto& q : in.placements)
+        {
+            const int row = in.trackIndex (q.trackId);
+            if (row < 0) continue;
+            const bool stretches = q.isContainer() || isNotes (q.snippetId);       // (of a sound only the start moves)
+            const double from = (q.start - box.offset) * scale, to = from + (stretches ? q.length * scale : q.length);
+            const float x0 = juce::jmax (area.getX(), left + (float) (from * pixelsPerMs)), x1 = juce::jmin (area.getRight(), juce::jmax (x0 + 2.0f, left + (float) (to * pixelsPerMs)));
+            if (x1 <= x0 || x1 < (float) shown.getX() || x0 > (float) shown.getRight()) continue;
+            const juce::Rectangle<float> bar (x0, area.getY() + (float) row * rowTall + 1.0f, x1 - x0, juce::jmax (2.0f, rowTall - 2.0f));
+            const bool deeper = q.isContainer() && level < 3 && bar.getHeight() >= 8.0f && bar.getWidth() >= 6.0f;
+            g.setColour ((q.isContainer() ? juce::Colour (0xff8a78a8) : stretches ? juce::Colour (0xff6f8aa3) : juce::Colour (0xffa39878)).withAlpha (deeper ? 0.3f : p.mute || q.mute ? 0.35f : 0.85f));
+            g.fillRect (bar);
+            g.setColour (ink.withAlpha (0.35f));
+            g.drawRect (bar, 1.0f);
+            if (deeper) miniature (q, bar.reduced (1.0f), left + (float) (from * pixelsPerMs), scale * q.scale, level + 1);
+        }
+    };
+    miniature (p, { (float) b.getX(), (float) b.getY() + 19.0f, (float) b.getWidth(), juce::jmax (4.0f, (float) b.getHeight() - 38.0f) }, (float) b.getX(), p.scale, 1);
+
+    // (Its fades, which act on the sounds inside, are drawn with those of the blocks.)
+    if (p.mute)
+    {
+        g.setColour (juce::Colours::white.withAlpha (0.5f));
+        g.fillRect (b);
+    }
+
+    g.setColour (ink.withAlpha (p.mute ? 0.6f : 1.0f));
+    g.setFont (Theme::font (11.5f, true));
+    g.drawText (p.name + (p.mute ? "  (muted)" : ""), b.getX() + 6, b.getY() + 2, juce::jmax (0, b.getWidth() - 10), 15, juce::Justification::centredLeft, false);
+    // Its kind and scale, as on a block of notes.
+    {
+        const auto tag = (p.stretch ? juce::String ("stretch ") : juce::String ("window ")) + maket::Surface::scaleText (p.scale);
+        g.setFont (Theme::font (10.5f, true));
+        const int width = juce::roundToInt (juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), tag)) + 10;
+        if (b.getWidth() > width + gainTagBounds (p).getWidth() + 14)        // (the gain tag stands at the bottom left)
+        {
+            const juce::Rectangle<int> box (b.getRight() - width - 3, b.getBottom() - 16, width, 13);
+            g.setColour (ink.withAlpha (0.78f));
+            g.fillRoundedRectangle (box.toFloat(), 3.0f);
+            g.setColour (juce::Colours::white);
+            g.drawText (tag, box, juce::Justification::centred, false);
+        }
+    }
+    g.restoreState();
+
+    // A double line around it tells it from a block.
+    g.setColour (ink.withAlpha (0.55f));
+    g.drawRect (b, 1);
+    if (b.getWidth() > 8) g.drawRect (b.reduced (2), 1);
+}
+
 void SurfacePage::paintHandles (juce::Graphics& g, const maket::Placement& p) const
 {
     const auto b = blockBounds (p);
@@ -2348,7 +2607,37 @@ void SurfacePage::paint (juce::Graphics& g)
     g.setFont (Theme::font (15.0f, true));
     const juce::String title ("Build surface");
     const int titleWidth = juce::roundToInt (juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), title)) + 16;
-    g.drawText (title, top.removeFromLeft (titleWidth), juce::Justification::centredLeft, true);
+    crumbAreas.clear();
+    if (path.isEmpty()) g.drawText (title, top.removeFromLeft (titleWidth), juce::Justification::centredLeft, true);
+    else
+    {
+        // Stage 13d: inside a container the title is the row of names down to it; a name that is not the last goes back up there.
+        juce::StringArray names { title };
+        const auto* level = &root;
+        for (const auto& id : path)
+        {
+            const auto* c = level->find (id);
+            if (c == nullptr || ! c->isContainer()) break;
+            names.add (c->name);
+            level = &*c->inside;
+        }
+        for (int i = 0; i < names.size(); ++i)
+        {
+            const bool last = i == names.size() - 1;
+            g.setFont (Theme::font (15.0f, true));
+            g.setColour (last ? Theme::text : crossColour.brighter (0.5f));
+            const int width = juce::roundToInt (juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), names[i])) + 2;
+            const auto area = top.removeFromLeft (juce::jmin (width, top.getWidth()));
+            g.drawText (names[i], area, juce::Justification::centredLeft, true);
+            if (! last)
+            {
+                crumbAreas.push_back (area);
+                g.setColour (Theme::textMuted);
+                g.drawText (juce::String::fromUTF8 ("\xe2\x80\xba"), top.removeFromLeft (20), juce::Justification::centred, false);
+            }
+        }
+        top.removeFromLeft (14);
+    }
     g.setColour (Theme::textMuted);
     g.setFont (Theme::font (12.5f));
     if (project.isOpen())
@@ -2485,6 +2774,16 @@ void SurfacePage::paint (juce::Graphics& g)
             const auto& p = surface.placements[(size_t) i];
             const double in = drawn.fadeIn[(size_t) i];
             paintBlock (g, p, lanes, in > p.fadeIn + 0.01 ? in : 0.0);
+            if (p.mute && ! p.isContainer())
+            {
+                // Stage 13d: a muted block is drawn pale, with the word.
+                const auto b = blockBounds (p).getIntersection (lanes);
+                g.setColour (juce::Colours::white.withAlpha (0.55f));
+                g.fillRect (b);
+                g.setColour (ink.withAlpha (0.7f));
+                g.setFont (Theme::font (10.5f, true));
+                if (b.getWidth() > 44) g.drawText ("muted", b.reduced (5, 3), juce::Justification::topRight, false);
+            }
         }
 
     // Fades and crossings: the line of each block's level at its ends.

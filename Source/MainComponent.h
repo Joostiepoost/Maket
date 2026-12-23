@@ -66,6 +66,8 @@ public:
         cmdUndo = 0x3060, cmdRedo, cmdDeleteBlock, cmdDuplicateBlock, cmdAddTrack, cmdProjectVoices, cmdBackToSurface,
         cmdProportionStrip = 0x3068, cmdMarkAtPlayhead, cmdStripNotes,   // stages 13a, 13a.2
         cmdCutAtPlayhead = 0x306b, cmdSwapBlocks,                         // stage 13b: on the build surface
+        cmdGroupBlocks = 0x306d, cmdUngroupBlocks, cmdLevelUp,            // stage 13d: containers (0x306f is the last before 0x3070)
+        cmdGoInside = 0x30D0,           // (0x30D0 to 0x30FF are free)
                                        // stage 3d
         cmdExportRoll = 0x3070, cmdSelectAll, cmdSelectRight, cmdSelectLeft, cmdSelectUp, cmdSelectDown,                                               // stage 4a
         cmdLock, cmdMute, cmdSolo, cmdSoundSelection, cmdPlaySelection, cmdInspect,
