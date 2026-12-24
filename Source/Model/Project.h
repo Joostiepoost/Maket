@@ -76,6 +76,29 @@ public:
     static juce::Result open (const juce::File& folder, Project& result, juce::StringArray& remarks);
     static bool isProject (const juce::File& folder);
 
+    // --- Stage 15b: a project where one wants it, and a copy of a project ---
+
+    /** The folder a project called `name` gets in the folder `place`, or why it cannot be there: the name must be
+        one a folder can carry; the place must not lie inside a project (the folder of a project is no place for
+        another); and nothing may be there yet but an empty folder. */
+    static juce::Result placeFor (const juce::File& place, const juce::String& name, juce::File& folder);
+    /** The project whose folder holds `file` or is `file`, or no file: found by going up from it. */
+    static juce::File projectAround (const juce::File& file);
+    /** A name that is free in `place`: `wanted` itself, or with "2", "3" after it (a number at its end counts on). */
+    static juce::String freeNameIn (const juce::File& place, const juce::String& wanted);
+
+    struct CopyCount { int files = 0; juce::int64 bytes = 0; };
+    /** What a copy of the project in `from` holds: every file of its folder but those of its Trash folder and
+        the files the system leaves about (.DS_Store). */
+    static CopyCount countForCopy (const juce::File& from);
+    /** Copies the project in `from` to the folder `to` (see `placeFor`), which then is a project of its own under
+        the name of that folder; the project in `from` is not touched. The Trash folder is left behind.
+        `project.json` is copied last, so that a copy that was broken off is no project. `progress` hears how far
+        it is, from 0 to 1, and breaks the copy off by returning false. When the copy fails or is broken off, what
+        was copied is put in the system's trash if the folder was made here; if that fails too, the message names it. */
+    static juce::Result copyProject (const juce::File& from, const juce::File& to, CopyCount* copied = nullptr,
+                                     const std::function<bool (double)>& progress = nullptr);
+
     bool isOpen() const                 { return folder != juce::File(); }
     const juce::File& getFolder() const { return folder; }
     juce::String getName() const        { return folder.getFileName(); }

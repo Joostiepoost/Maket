@@ -58,6 +58,169 @@ bool Project::isProject (const juce::File& f)
     return object != nullptr && object->hasProperty ("maket-project");
 }
 
+// --- Stage 15b ---------------------------------------------------------------------------------
+
+namespace
+{
+    bool leftAboutBySystem (const juce::File& file)
+    {
+        const auto name = file.getFileName();
+        return name == ".DS_Store" || name == "Thumbs.db" || name == "desktop.ini" || name.startsWith ("._");
+    }
+
+    /** True when the folder holds nothing but what the system leaves about. */
+    bool holdsNothing (const juce::File& folder)
+    {
+        for (const auto& entry : juce::RangedDirectoryIterator (folder, false, "*", juce::File::findFilesAndDirectories))
+            if (! leftAboutBySystem (entry.getFile())) return false;
+        return true;
+    }
+
+    /** The files of a project that a copy holds, with their paths from the project's folder; project.json last. */
+    std::vector<juce::File> filesToCopy (const juce::File& from)
+    {
+        std::vector<juce::File> files;
+        const auto trash = from.getChildFile ("Trash");
+        juce::File projectFile;
+        for (const auto& entry : juce::RangedDirectoryIterator (from, true, "*", juce::File::findFiles))
+        {
+            const auto file = entry.getFile();
+            if (file.isAChildOf (trash) || leftAboutBySystem (file)) continue;
+            if (file.getParentDirectory() == from && file.getFileName() == "project.json") { projectFile = file; continue; }
+            files.push_back (file);
+        }
+        std::sort (files.begin(), files.end(), [] (const juce::File& a, const juce::File& b) { return a.getFullPathName() < b.getFullPathName(); });
+        if (projectFile != juce::File()) files.push_back (projectFile);
+        return files;
+    }
+}
+
+juce::File Project::projectAround (const juce::File& file)
+{
+    for (auto f = file; f != juce::File(); f = f.getParentDirectory())
+    {
+        if (isProject (f)) return f;
+        if (f.isRoot() || f == f.getParentDirectory()) break;
+    }
+    return {};
+}
+
+juce::Result Project::placeFor (const juce::File& place, const juce::String& name, juce::File& result)
+{
+    const auto wanted = name.trim();
+    if (wanted.isEmpty())                                   return juce::Result::fail ("A project needs a name.");
+    // What no folder can be called on the Mac, on Linux or on a disk that is carried to another machine. (The
+    // toolkit's own rule also takes out commas and a few more signs that a folder's name carries well.)
+    bool legal = ! wanted.containsAnyOf ("/\\:*?\"<>|") && wanted.length() <= 200;
+    for (auto c = wanted.getCharPointer(); ! c.isEmpty(); ++c) if (*c < 32) legal = false;
+    if (! legal || wanted.startsWithChar ('.') || wanted.endsWithChar ('.'))
+        return juce::Result::fail ("A folder cannot be called \"" + wanted + "\": leave out / \\ : * ? \" < > | and a dot at either end.");
+    if (place == juce::File())                              return juce::Result::fail ("No place was given for the project.");
+    if (place.existsAsFile())                               return juce::Result::fail ("That place is a file, not a folder: " + place.getFullPathName());
+    if (const auto around = projectAround (place); around != juce::File())
+        return juce::Result::fail ("That place lies inside the project \"" + around.getFileName() + "\". A project is not made inside another: choose a folder outside it.");
+    const auto folder = place.getChildFile (wanted);
+    if (folder.existsAsFile())                              return juce::Result::fail ("There is a file of that name: " + folder.getFullPathName());
+    if (isProject (folder))                                 return juce::Result::fail ("There is a project of that name already: " + folder.getFullPathName());
+    if (folder.isDirectory() && ! holdsNothing (folder))    return juce::Result::fail ("There is a folder of that name already, and it is not empty: " + folder.getFullPathName());
+    result = folder;
+    return juce::Result::ok();
+}
+
+juce::String Project::freeNameIn (const juce::File& place, const juce::String& wanted)
+{
+    const auto taken = [&place] (const juce::String& name) { return place.getChildFile (name).exists(); };
+    const auto name = wanted.trim().isEmpty() ? juce::String ("untitled") : wanted.trim();
+    if (! taken (name)) return name;
+    // A number at the end counts on: "piece 3" gives "piece 4"; without one, "piece 2".
+    auto stem = name;
+    int number = 1;
+    const int space = name.lastIndexOfChar (' ');
+    if (space > 0 && name.substring (space + 1).containsOnly ("0123456789") && name.substring (space + 1).length() <= 6 && name.substring (space + 1).isNotEmpty())
+    {
+        stem = name.substring (0, space);
+        number = name.substring (space + 1).getIntValue();
+    }
+    for (int n = number + 1; n < number + 100000; ++n)
+        if (const auto candidate = stem + " " + juce::String (n); ! taken (candidate)) return candidate;
+    return name + " " + juce::String::toHexString (juce::Random::getSystemRandom().nextInt());
+}
+
+Project::CopyCount Project::countForCopy (const juce::File& from)
+{
+    CopyCount count;
+    for (const auto& file : filesToCopy (from)) { ++count.files; count.bytes += file.getSize(); }
+    return count;
+}
+
+juce::Result Project::copyProject (const juce::File& from, const juce::File& to, CopyCount* copied, const std::function<bool (double)>& progress)
+{
+    if (! isProject (from)) return juce::Result::fail ("This folder holds no Maket project: " + from.getFullPathName());
+    juce::File checked;
+    if (const auto place = placeFor (to.getParentDirectory(), to.getFileName(), checked); place.failed()) return place;
+    if (to == from || to.isAChildOf (from)) return juce::Result::fail ("A project is not copied into itself.");
+
+    const auto files = filesToCopy (from);
+    juce::int64 all = 0;
+    for (const auto& file : files) all += file.getSize();
+    // Room for it: asked of the nearest folder that is there. On the Mac a copy on the same disk is not asked: the
+    // system copies a file there without using room for it (APFS), so the question would refuse what would have worked.
+    {
+        auto there = to.getParentDirectory();
+        while (! there.isDirectory() && there != there.getParentDirectory()) there = there.getParentDirectory();
+        const auto room = there.getBytesFreeOnVolume();
+       #if JUCE_MAC
+        const bool sameDisk = there.getVolumeTotalSize() == from.getVolumeTotalSize() && room == from.getBytesFreeOnVolume();
+       #else
+        const bool sameDisk = false;
+       #endif
+        if (! sameDisk && room > 0 && room < all + 1024 * 1024)
+            return juce::Result::fail ("There is not enough room for the copy in " + there.getFullPathName() + ": it needs "
+                                       + juce::File::descriptionOfSizeInBytes (all) + " and " + juce::File::descriptionOfSizeInBytes (room) + " are free.");
+    }
+
+    const bool madeHere = ! to.isDirectory();
+    const auto giveUp = [&to, madeHere] (const juce::String& why)
+    {
+        // What was copied so far is no project (project.json comes last). The folder goes to the system's trash
+        // when it was made here; a folder that was there before is left alone.
+        juce::String rest;
+        if (madeHere && to.isDirectory())
+            rest = to.moveToTrash() ? juce::String (" What was copied so far was put in the trash.")
+                                    : " What was copied so far is in " + to.getFullPathName() + "; it is no project and can be thrown away.";
+        else if (to.isDirectory())
+            rest = " What was copied so far is in " + to.getFullPathName() + "; it is no project.";
+        return juce::Result::fail (why + rest);
+    };
+
+    if (! to.createDirectory().wasOk()) return juce::Result::fail ("The folder could not be made: " + to.getFullPathName());
+    // The folders first, the empty ones too (a project is opened with the folders it had), but not the Trash.
+    {
+        const auto trash = from.getChildFile ("Trash");
+        for (const auto& entry : juce::RangedDirectoryIterator (from, true, "*", juce::File::findDirectories))
+        {
+            const auto dir = entry.getFile();
+            if (dir == trash || dir.isAChildOf (trash)) continue;
+            if (! to.getChildFile (dir.getRelativePathFrom (from)).createDirectory().wasOk())
+                return giveUp ("A folder of the copy could not be made: " + dir.getRelativePathFrom (from) + ".");
+        }
+    }
+    CopyCount done;
+    for (const auto& file : files)
+    {
+        if (progress && ! progress (all > 0 ? (double) done.bytes / (double) all : 0.0)) return giveUp ("The copy was broken off.");
+        const auto target = to.getChildFile (file.getRelativePathFrom (from));
+        if (! target.getParentDirectory().createDirectory().wasOk() || ! file.copyFileTo (target))
+            return giveUp ("A file could not be copied: " + file.getRelativePathFrom (from) + ".");
+        ++done.files;
+        done.bytes += file.getSize();
+    }
+    if (progress) progress (1.0);
+    if (! isProject (to)) return giveUp ("The copy holds no project.json that reads as a project.");
+    if (copied != nullptr) *copied = done;
+    return juce::Result::ok();
+}
+
 juce::Result Project::create (const juce::File& f, double rate, double pitch, Project& result)
 {
     if (f == juce::File())                  return juce::Result::fail ("No folder was given for the project.");

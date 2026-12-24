@@ -1405,3 +1405,209 @@ void testRenderAgain (const juce::File& work, const juce::File& temp)
                       "surface gives " + juce::String (fresh.notes) + " notes where it gave " + juce::String (first.notes) + ". The project opens without a remark");
     }
 }
+
+// ================================================================================================
+// Stage 15b: a project where one wants it, and a copy of a project (Save As, Save a Copy).
+
+namespace
+{
+    /** Every file under a folder as "relative path:size:hash", sorted; what `skip` names is left out. */
+    juce::StringArray listing (const juce::File& folder, const std::function<bool (const juce::String& relative)>& skip = nullptr)
+    {
+        juce::StringArray lines;
+        for (const auto& entry : juce::RangedDirectoryIterator (folder, true, "*", juce::File::findFiles))
+        {
+            const auto file = entry.getFile();
+            const auto relative = file.getRelativePathFrom (folder).replaceCharacter ('\\', '/');
+            if (skip && skip (relative)) continue;
+            juce::MemoryBlock bytes;
+            file.loadFileAsData (bytes);
+            juce::uint64 hash = 1469598103934665603ULL;        // FNV-1a over the bytes
+            for (size_t i = 0; i < bytes.getSize(); ++i) { hash ^= (juce::uint8) bytes[i]; hash *= 1099511628211ULL; }
+            lines.add (relative + ":" + juce::String (file.getSize()) + ":" + juce::String::toHexString ((juce::int64) hash));
+        }
+        lines.sort (false);
+        return lines;
+    }
+
+    bool leftBehind (const juce::String& relative)
+    {
+        return relative.startsWith ("Trash/") || relative.endsWith (".DS_Store");
+    }
+}
+
+void testProjectCopy (const juce::File& work, const juce::File&)
+{
+    line();
+    line ("## 70. A project where one wants it, and a copy of a project (stage 15b)");
+    line();
+    line ("A project is a folder that carries the project's name. Until this stage a new one was always made in the projects folder of the preferences. Now it "
+          "is made where one chooses, and Save As and Save a Copy copy the whole folder under a new name, in a place of choice: everything in it but its Trash "
+          "folder. These rows are about where a project may be made, the name that is offered, and the copy; the windows are tried by hand.");
+    line();
+    line ("| Check | Passed |");
+    line ("|---|---|");
+
+    const auto root = work.getChildFile ("projects of 15b");
+    root.deleteRecursively();
+    const auto elsewhere = root.getChildFile ("somewhere else").getChildFile ("pieces");
+    using maket::Project;
+
+    // --- Where a project may be made ---
+    Project made;
+    Trial t;
+    const auto source = root.getChildFile ("standard place").getChildFile ("piece");
+    bool built = makeTrial (source, work, made, t);
+    {
+        juce::File folder;
+        bool ok = built && elsewhere.createDirectory().wasOk();
+        // A name a folder can carry, in a place that is there or not yet.
+        ok = ok && Project::placeFor (elsewhere, "second piece", folder).wasOk() && folder == elsewhere.getChildFile ("second piece")
+                && Project::placeFor (root.getChildFile ("not there yet"), "x", folder).wasOk()
+                && Project::placeFor (elsewhere, "  spaced  ", folder).wasOk() && folder.getFileName() == "spaced"
+                && Project::placeFor (elsewhere, "piece, 2nd version (b) & more", folder).wasOk();
+        // Names no folder can carry.
+        for (const char* bad : { "", "   ", "a/b", "a:b", ".hidden", "ends with a dot.", "what?" })
+            ok = ok && Project::placeFor (elsewhere, bad, folder).failed();
+        // Inside a project: its folder, and a folder in it.
+        ok = ok && Project::placeFor (source, "inner", folder).failed() && Project::placeFor (source.getChildFile ("Snippets"), "inner", folder).failed()
+                && Project::projectAround (source.getChildFile ("Snippets").getChildFile ("x.json")) == source && Project::projectAround (elsewhere) == juce::File();
+        // What is there already: a project, a folder that holds something, a file; an empty folder is taken.
+        const auto full = elsewhere.getChildFile ("full"), empty = elsewhere.getChildFile ("empty"), file = elsewhere.getChildFile ("a file");
+        ok = ok && full.createDirectory().wasOk() && full.getChildFile ("notes.txt").replaceWithText ("x") && empty.createDirectory().wasOk()
+                && empty.getChildFile (".DS_Store").replaceWithText ("x") && file.replaceWithText ("x");
+        ok = ok && Project::placeFor (source.getParentDirectory(), "piece", folder).failed() && Project::placeFor (elsewhere, "full", folder).failed()
+                && Project::placeFor (elsewhere, "a file", folder).failed() && Project::placeFor (elsewhere, "empty", folder).wasOk();
+        // A project made there is a project, under the name of its folder.
+        Project second, opened;
+        juce::StringArray remarks;
+        ok = ok && Project::placeFor (elsewhere, "second piece", folder).wasOk() && Project::create (folder, 96000.0, 440.0, second).wasOk()
+                && Project::open (folder, opened, remarks).wasOk() && remarks.isEmpty() && opened.getName() == "second piece" && near (opened.getSampleRate(), 96000.0)
+                && Project::placeFor (elsewhere, "second piece", folder).failed();
+        checkRow (ok, "Where a project may be made. A name that a folder can carry is taken, in a place that is there or that is yet to be made, with the spaces around it "
+                      "left off, and commas, brackets and the like are fine; an empty name, a name with / or : or ? in it, and a name with a dot at either end are refused. A place inside a project is refused, its "
+                      "own folder and a folder within it alike: a project is not made inside another. Where a project, a folder that holds something or a file of that "
+                      "name is already there, it is refused; an empty folder is taken. A project made in a place of choice opens under the name of its folder");
+    }
+
+    // --- The name that is offered ---
+    {
+        const auto place = root.getChildFile ("names");
+        bool ok = place.createDirectory().wasOk();
+        ok = ok && Project::freeNameIn (place, "piece") == "piece";
+        ok = ok && place.getChildFile ("piece").createDirectory().wasOk() && Project::freeNameIn (place, "piece") == "piece 2";
+        ok = ok && place.getChildFile ("piece 2").createDirectory().wasOk() && Project::freeNameIn (place, "piece") == "piece 3" && Project::freeNameIn (place, "piece 2") == "piece 3";
+        ok = ok && place.getChildFile ("piece 7").createDirectory().wasOk() && Project::freeNameIn (place, "piece 7") == "piece 8";
+        ok = ok && Project::freeNameIn (place, "piece copy") == "piece copy" && place.getChildFile ("piece copy").createDirectory().wasOk()
+                && Project::freeNameIn (place, "piece copy") == "piece copy 2" && Project::freeNameIn (place, "") == "untitled";
+        checkRow (ok, "The name that is offered for a copy is free in the place it is offered for: \"piece\" where nothing of that name is, \"piece 2\" beside a \"piece\", "
+                      "\"piece 3\" beside those two; a number at the end counts on (\"piece 7\" gives \"piece 8\"); \"piece copy\" and then \"piece copy 2\" for Save a Copy");
+    }
+
+    // --- The copy ---
+    const auto copy = elsewhere.getChildFile ("piece, second version");
+    juce::StringArray before;
+    {
+        juce::StringArray said;
+        // The source gets a render, something in its Trash, a file the system leaves about, and an empty folder.
+        render::Order whole;
+        whole.known = true;
+        juce::String renderId, gone;
+        const auto rendered = built ? render::render (t.surface, whole.request, made.renderSources()) : render::Rendered();
+        bool ok = built && made.addRender ("first render", rendered.roll, rendered.strip.toVar(), renderId, &whole).wasOk()
+                  && made.newRoll ("thrown away", { { "flute", "G" } }, maket::playing::VoiceEngine::synth, gone).wasOk() && made.remove (gone).wasOk()
+                  && source.getChildFile (".DS_Store").replaceWithText ("x") && source.getChildFile ("Sounds").getChildFile (".DS_Store").replaceWithText ("x")
+                  && source.getChildFile ("Orchestra").getChildFile ("empty inside").createDirectory().wasOk();
+        before = listing (source);
+        const auto kept = listing (source, leftBehind);
+        const auto count = Project::countForCopy (source);
+        ok = ok && source.getChildFile ("Trash").getNumberOfChildFiles (juce::File::findFiles) > 0 && before.size() > kept.size() && count.files == kept.size() && count.bytes > 100000;
+
+        // The copy, listened to as it goes: project.json comes last.
+        std::vector<double> heard;
+        bool projectFileEarly = false;
+        Project::CopyCount copied;
+        const auto result = ok ? Project::copyProject (source, copy, &copied, [&] (double done)
+                                 {
+                                     heard.push_back (done);
+                                     if (done < 1.0 && copy.getChildFile ("project.json").existsAsFile()) projectFileEarly = true;
+                                     return true;
+                                 })
+                               : juce::Result::fail ("not tried");
+        ok = ok && result.wasOk() && copied.files == count.files && copied.bytes == count.bytes && ! projectFileEarly
+                && heard.size() == (size_t) count.files + 1 && near (heard.front(), 0.0) && near (heard.back(), 1.0) && std::is_sorted (heard.begin(), heard.end());
+        // File for file what the source holds, without its Trash and the system's files; the empty folder is there too. The source is as it was.
+        ok = ok && listing (copy) == kept && ! copy.getChildFile ("Trash").exists() && copy.getChildFile ("Orchestra").getChildFile ("empty inside").isDirectory()
+                && listing (source) == before;
+        // It opens as a project of its own, under its own name, with the same library, surface and render.
+        Project opened;
+        juce::StringArray remarks;
+        Surface there;
+        maket::Roll a, b;
+        ok = ok && Project::open (copy, opened, remarks).wasOk() && remarks.isEmpty() && opened.getName() == "piece, second version" && opened.snippetIds() == made.snippetIds()
+                && near (opened.getSampleRate(), made.getSampleRate()) && opened.loadSurface (there).wasOk() && there.placements.size() == t.surface.placements.size()
+                && opened.renderOrder (renderId).known && opened.find (gone) == nullptr
+                && opened.loadRoll (renderId, a, said).wasOk() && made.loadRoll (renderId, b, said).wasOk() && allSources (a) == allSources (b) && allSources (a).isNotEmpty();
+        checkRow (ok, "The copy of a project. A project with two rolls, two sounds, a container, a build surface and a render, with a removed snippet in its Trash folder, "
+                      "files of the system's (.DS_Store) and an empty folder, is copied to another place under another name: " + juce::String (copied.files) + " files, "
+                      + juce::File::descriptionOfSizeInBytes (copied.bytes) + ", which is what was counted beforehand. The copy holds every file of the project byte for "
+                      "byte, the empty folder too, but not the Trash folder and not the system's files. project.json is copied last, and the progress that is told "
+                      "rises from 0 to 1. The project it was copied from is untouched. The copy opens without a remark, under the name of its folder, with the same "
+                      "library, surface and render, each rendered note still knowing its block");
+    }
+
+    // --- Two projects from then on ---
+    {
+        juce::StringArray said, remarks;
+        Project there;
+        maket::Roll roll;
+        bool ok = built && Project::open (copy, there, remarks).wasOk() && there.loadRoll (t.fig, roll, said).wasOk();
+        const auto sourceBefore = listing (source), copyBefore = listing (copy);
+        // A change in the copy: a note, and a snippet removed there.
+        if (ok) { add (roll, 0, 9000.0, 6000.0, 500.0); ok = there.saveRoll (t.fig, roll).wasOk() && there.remove (t.ans).wasOk(); }
+        ok = ok && listing (source) == sourceBefore && listing (copy) != copyBefore && copy.getChildFile ("Trash").getNumberOfChildFiles (juce::File::findFiles) > 0
+                && made.find (t.ans) != nullptr;
+        // A change in the first one leaves the copy alone.
+        const auto copyNow = listing (copy);
+        maket::Roll first;
+        ok = ok && made.loadRoll (t.fig, first, said).wasOk();
+        if (ok) { add (first, 1, 9500.0, 4000.0, 500.0); ok = made.saveRoll (t.fig, first).wasOk(); }
+        ok = ok && listing (copy) == copyNow && listing (source) != sourceBefore;
+        // A copy of the copy, beside it.
+        Project::CopyCount again;
+        const auto third = copy.getSiblingFile (Project::freeNameIn (copy.getParentDirectory(), copy.getFileName()));
+        ok = ok && third.getFileName() == "piece, second version 2" && Project::copyProject (copy, third, &again).wasOk() && Project::isProject (third)
+                && ! third.getChildFile ("Trash").exists();
+        checkRow (ok, "Two projects from then on. A note added and a snippet removed in the copy change nothing in the project it came from, and the removed snippet "
+                      "lies in the copy's own Trash folder; a note added in the first project changes nothing in the copy. The copy is copied again, beside itself, "
+                      "under the name that is offered (\"piece, second version 2\"), again without the Trash");
+    }
+
+    // --- What is refused, and a copy that is broken off ---
+    {
+        const auto sourceBefore = listing (source);
+        juce::File none;
+        bool ok = built;
+        // Into itself, onto a project, onto a folder that holds something, from a folder that is no project.
+        ok = ok && Project::copyProject (source, source.getChildFile ("inside"), nullptr).failed() && ! source.getChildFile ("inside").exists()
+                && Project::copyProject (source, source, nullptr).failed()
+                && Project::copyProject (source, copy, nullptr).failed()
+                && Project::copyProject (source, elsewhere.getChildFile ("full"), nullptr).failed() && elsewhere.getChildFile ("full").getNumberOfChildFiles (juce::File::findFiles) == 1
+                && Project::copyProject (elsewhere.getChildFile ("full"), elsewhere.getChildFile ("from nothing"), nullptr).failed() && ! elsewhere.getChildFile ("from nothing").exists();
+        // Broken off after three files, into a folder that was there (empty): what was copied is no project, the folder is left
+        // alone, and the words say where it is. (A folder made by the copy itself goes to the system's trash; that is tried by hand,
+        // so that these checks put nothing there.)
+        const auto halfway = elsewhere.getChildFile ("broken off");
+        int calls = 0;
+        const auto broken = halfway.createDirectory().wasOk() ? Project::copyProject (source, halfway, nullptr, [&calls] (double) { return ++calls <= 3; })
+                                                              : juce::Result::fail ("not tried");
+        ok = ok && broken.failed() && broken.getErrorMessage().contains ("broken off") && broken.getErrorMessage().contains (halfway.getFullPathName())
+                && halfway.isDirectory() && ! Project::isProject (halfway) && ! halfway.getChildFile ("project.json").exists()
+                && halfway.getNumberOfChildFiles (juce::File::findFiles) + halfway.getChildFile ("Snippets").getNumberOfChildFiles (juce::File::findFiles) >= 1;
+        ok = ok && listing (source) == sourceBefore;
+        checkRow (ok, "What is refused, and a copy that is broken off. A project is not copied into itself or onto itself, not onto another project, not onto a folder "
+                      "that holds something, and a folder that is no project is not copied; in each case nothing is made. A copy that is broken off after three files, "
+                      "into an empty folder that was there before, leaves that folder without a project.json, so that it is no project, and says where it is. The "
+                      "project it was copied from is untouched every time");
+    }
+}

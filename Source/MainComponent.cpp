@@ -204,6 +204,7 @@ MainComponent::MainComponent()
                 if (utilities != nullptr) utilities->projectChanged();      // stage 7b: the list of instruments follows the rolls
             };
             library->onWillPlay = [this] { refreshMidiPorts(); pluginHost.saveSettings(); if (surface != nullptr) surface->stopPlaying(); };
+            library->onBeforeProjectCopy = [this] { pluginHost.saveSettings (true); };      // stage 15b: the copy holds the plugins' settings as they are now
             library->onShowBlock = [this] (const juce::StringArray& containers, const juce::String& blockId)      // stage 14b: the block a rendered note came from
             {
                 if (surface == nullptr) return;
@@ -663,6 +664,8 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     for (auto id : { cmdKeepInLibrary, cmdMakeUnique }) c.add (id);                                 // stage 13e
     c.add (cmdRender);                  // stage 14a
     c.add (cmdRenderAgain);             // stage 14b
+    c.add (cmdSaveProjectAs);           // stage 15b
+    c.add (cmdSaveProjectCopy);
     for (int i = 0; i < (int) maket::edition::commands().size(); ++i)
         c.add (cmdEdition + i);
 }
@@ -879,6 +882,16 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case cmdCloseProject:
             info.setInfo ("Close the project", "Close the project; Maket shows the start panel again", "File", 0);
             info.setActive (project);
+            return;
+        case cmdSaveProjectAs:          // stage 15b
+            info.setInfo (juce::String::fromUTF8 ("Save As\xe2\x80\xa6"), "Copy the whole project folder under a new name and go on in the copy", "File", 0);
+            info.setActive (project);
+            addKey (info, "file.saveAs");
+            return;
+        case cmdSaveProjectCopy:
+            info.setInfo (juce::String::fromUTF8 ("Save a Copy\xe2\x80\xa6"), "Copy the whole project folder under a new name and stay in this project", "File", 0);
+            info.setActive (project);
+            addKey (info, "file.saveCopy");
             return;
         case cmdImportRolls:
             info.setInfo (juce::String::fromUTF8 ("Import\xe2\x80\xa6"), "Bring bach.roll text files and sound files into the project's library", "File", 0);
@@ -1367,6 +1380,8 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdNewProject:     showTab (Tabs::library); library->newProject();             return true;
             case cmdOpenProject:    showTab (Tabs::library); library->chooseProject();          return true;
             case cmdCloseProject:   library->closeProject();                                    return true;
+            case cmdSaveProjectAs:   showTab (Tabs::library); library->saveProjectAs (true);    return true;      // stage 15b
+            case cmdSaveProjectCopy: showTab (Tabs::library); library->saveProjectAs (false);   return true;
             case cmdImportRolls:    showTab (Tabs::library); library->chooseRollsToImport();    return true;
             case cmdExportShelf:    showTab (Tabs::library); library->exportShelf();            return true;
             case cmdNewSnippet:     showTab (Tabs::library); library->newSnippet();             return true;
@@ -1575,7 +1590,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
     juce::PopupMenu m;
     if (menuIndex == 0)
     {
-        for (auto id : { cmdNewProject, cmdOpenProject, cmdCloseProject })
+        for (auto id : { cmdNewProject, cmdOpenProject, cmdSaveProjectAs, cmdSaveProjectCopy, cmdCloseProject })       // (stage 15b: the two in the middle)
             m.addCommandItem (&commandManager, id);
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdNewSnippet);

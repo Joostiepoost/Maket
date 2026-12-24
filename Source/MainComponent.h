@@ -71,6 +71,7 @@ public:
         cmdKeepInLibrary, cmdMakeUnique,                                    // stage 13e: a container kept in the library, and broken off again
         cmdRender,                                                          // stage 14a: the surface written out as a snippet of notes
         cmdRenderAgain,                                                     // stage 14b: a part of a render made anew from the surface
+        cmdSaveProjectAs, cmdSaveProjectCopy,                               // stage 15b: the project copied under a new name
                                        // stage 3d
         cmdExportRoll = 0x3070, cmdSelectAll, cmdSelectRight, cmdSelectLeft, cmdSelectUp, cmdSelectDown,                                               // stage 4a
         cmdLock, cmdMute, cmdSolo, cmdSoundSelection, cmdPlaySelection, cmdInspect,

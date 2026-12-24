@@ -37,7 +37,14 @@ public:
     void instrumentRenamed (const juce::String& was, maket::playing::VoiceEngine, const juce::String& now);
     const maket::Project& getProject() const { return project; }
     maket::Project& getProject()             { return project; }      // (stage 7a: the page "Instruments" changes its list)
-    void newProject();                      // asks for a name and a sample rate
+    void newProject();                      // asks for a name, a sample rate and (stage 15b) the place
+    /** Stage 15b: copies the whole project folder under a new name in a place of choice. `goOnInCopy`: "Save As"
+        (the copy is opened, with the tabs that were open); else "Save a Copy" (the project in front stays). */
+    void saveProjectAs (bool goOnInCopy);
+    /** Called before a project is copied: whatever keeps something of the project in memory writes it now. */
+    std::function<void()> onBeforeProjectCopy;
+    /** A path as it is shown: the home folder as "~". */
+    static juce::String shownPath (const juce::File&);
     void chooseProject();                   // the folder dialog
     bool openProject (const juce::File& folder);
     void closeProject();
@@ -170,6 +177,14 @@ private:
     class List;
     class Tabs;
     class Start;
+    class CopyJob;                          // stage 15b: the copy of a project on a thread of its own, with its window
+
+    /** Stage 15b: the places a project may go that need no dialog, with what the list calls them. `beside`: the
+        folder beside the open project comes first. The entry after the last is "Another place". */
+    std::vector<juce::File> projectPlaces (juce::StringArray& labels, bool beside) const;
+    void makeProjectIn (const juce::File& place, const juce::String& name, double sampleRate);
+    void copyProjectTo (const juce::File& place, const juce::String& name, bool goOnInCopy);
+    void copyFinished();
 
     void openSnippet (const juce::String& id);
     Open& addEditor();
@@ -242,6 +257,7 @@ private:
     juce::String notice;
     bool noticeIsProblem = false;
     std::unique_ptr<juce::FileChooser> chooser;
+    std::unique_ptr<CopyJob> copyJob;
     /** Stage 10e: File > Open of a SPEAR analysis asks how its partials become notes, then opens it. */
     void askSpearThenOpen (const juce::File&);
     bool openLooseRollWith (const juce::File&, const maket::transfer::ImportPlan* choices);

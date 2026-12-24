@@ -33,7 +33,8 @@ namespace
 //==============================================================================
 // The library's list.
 
-class LibraryPage::List : public juce::Component
+class LibraryPage::List : public juce::Component,
+                          public juce::TooltipClient
 {
 public:
     explicit List (LibraryPage& o) : owner (o), rows (*this)
@@ -122,6 +123,13 @@ public:
     juce::StringArray movedWith (const juce::String& id) const
     {
         return picked.size() > 1 && picked.contains (id) ? picked : juce::StringArray (id);
+    }
+
+    /** Over the heading: the project's whole name, which the heading may have to cut short, and where its folder is (stage 15b). */
+    juce::String getTooltip() override
+    {
+        if (! owner.project.isOpen() || getMouseXYRelative().y >= headHeight) return {};
+        return owner.project.getName() + "\nin " + LibraryPage::shownPath (owner.project.getFolder().getParentDirectory());
     }
 
     void paint (juce::Graphics& g) override
@@ -541,7 +549,8 @@ public:
                 auto* b = recent.add (new juce::TextButton());
                 const juce::File folder (path);
                 const bool there = maket::Project::isProject (folder);
-                b->setButtonText (folder.getFileName() + (there ? juce::String() : juce::String ("  (not found)")));
+                // Stage 15b: projects lie where one wants them, so the list says where each is.
+                b->setButtonText (folder.getFileName() + "   in " + shownPath (folder.getParentDirectory()) + (there ? juce::String() : juce::String ("  (not found)")));
                 b->setTooltip (path);
                 b->setEnabled (there);
                 // Opening the project rebuilds this very list of buttons. That must not happen while the click on one
@@ -605,7 +614,7 @@ public:
         column.removeFromTop (14);
         recentHeading = column.removeFromTop (24);
         column.removeFromTop (4);
-        for (auto* b : recent) { b->setBounds (column.removeFromTop (28).withWidth (juce::jmin (360, column.getWidth()))); column.removeFromTop (4); }
+        for (auto* b : recent) { b->setBounds (column.removeFromTop (28).withWidth (juce::jmin (520, column.getWidth()))); column.removeFromTop (4); }
     }
 
 private:
@@ -619,6 +628,76 @@ private:
     juce::TextButton newButton, openButton, rollButton, importButton;
     juce::OwnedArray<juce::TextButton> recent;
     juce::Rectangle<int> recentHeading, noticeArea;
+};
+
+//==============================================================================
+// Stage 15b: the copy of a project.
+
+/** The copy runs on a thread of its own, so that a project with much sound does not freeze the window; a small
+    window shows how far it is and can break it off. */
+class LibraryPage::CopyJob : private juce::Thread, private juce::Timer
+{
+public:
+    CopyJob (LibraryPage& o, const juce::File& source, const juce::File& target, bool goOnInCopy)
+        : juce::Thread ("Maket project copy"), from (source), to (target), goOn (goOnInCopy), owner (o)
+    {
+        window = std::make_unique<juce::AlertWindow> (goOn ? "Save As" : "Save a Copy",
+                                                      "Copying \"" + from.getFileName() + "\" to " + shownPath (to) + juce::String::fromUTF8 ("\xe2\x80\xa6"),
+                                                      juce::MessageBoxIconType::NoIcon);
+        window->addProgressBarComponent (shown);
+        for (auto* child : window->getChildren())
+            if (auto* bar = dynamic_cast<juce::ProgressBar*> (child))
+            {
+                bar->setColour (juce::ProgressBar::backgroundColourId, Theme::line);
+                bar->setColour (juce::ProgressBar::foregroundColourId, Theme::accent.withAlpha (0.75f));
+            }
+        window->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        // The window's answer may come after this job is gone (the window is closed when the job ends, and its answer is
+        // given a moment later), so the answer is written into a flag that both hold, never into the job itself.
+        window->enterModalState (true, juce::ModalCallbackFunction::create ([flag = brokenOff] (int) { flag->store (true); }), false);
+        startThread();
+        startTimerHz (20);
+    }
+
+    ~CopyJob() override
+    {
+        stopTimer();
+        brokenOff->store (true);
+        stopThread (-1);        // it ends after the file it is copying; a thread is never cut off in the middle of one
+        if (window != nullptr && window->isCurrentlyModal()) window->exitModalState (0);
+    }
+
+    const juce::File from, to;
+    const bool goOn;
+    juce::Result result { juce::Result::ok() };
+    maket::Project::CopyCount count;
+
+private:
+    void run() override
+    {
+        result = maket::Project::copyProject (from, to, &count, [this, flag = brokenOff] (double done)
+        {
+            fraction = done;
+            return ! flag->load() && ! threadShouldExit();
+        });
+        finished = true;
+    }
+
+    void timerCallback() override
+    {
+        shown = fraction.load();
+        if (! finished.load()) return;
+        stopTimer();
+        // The owner takes the job away, so nothing of it is touched after this call.
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<LibraryPage> (&owner)] { if (safe != nullptr) safe->copyFinished(); });
+    }
+
+    LibraryPage& owner;
+    std::unique_ptr<juce::AlertWindow> window;
+    std::atomic<double> fraction { 0.0 };
+    const std::shared_ptr<std::atomic<bool>> brokenOff { std::make_shared<std::atomic<bool>> (false) };
+    std::atomic<bool> finished { false };
+    double shown = 0.0;
 };
 
 //==============================================================================
@@ -637,6 +716,7 @@ LibraryPage::LibraryPage (maket::Settings& s, maket::Bindings& b, maket::WindowS
 
 LibraryPage::~LibraryPage()
 {
+    copyJob.reset();            // (stage 15b: a copy that still runs is broken off)
     // Changes that still wait are written while the project and the list are still here; then the editors go.
     flushChanges();
     for (auto& o : open)
@@ -796,28 +876,168 @@ void LibraryPage::setNotice (const juce::String& text, bool isProblem)
 //==============================================================================
 // The project.
 
+juce::String LibraryPage::shownPath (const juce::File& file)
+{
+    const auto home = juce::File::getSpecialLocation (juce::File::userHomeDirectory);
+    if (file == home) return "~";
+    if (file.isAChildOf (home)) return "~/" + file.getRelativePathFrom (home).replaceCharacter ('\\', '/');
+    return file.getFullPathName();
+}
+
+std::vector<juce::File> LibraryPage::projectPlaces (juce::StringArray& labels, bool beside) const
+{
+    std::vector<juce::File> places;
+    const auto add = [&places, &labels] (const juce::File& place, const juce::String& label)
+    {
+        if (place == juce::File() || std::find (places.begin(), places.end(), place) != places.end()) return;
+        places.push_back (place);
+        labels.add (label);
+    };
+    const auto standard = settings.getFolder ("projectsFolder");
+    if (beside && project.isOpen())
+        add (project.getFolder().getParentDirectory(), "Beside this project: " + shownPath (project.getFolder().getParentDirectory()));
+    add (standard, "The projects folder: " + shownPath (standard));
+    // The places of the projects opened last, three at most: where one works is where the next one goes.
+    int others = 0;
+    for (const auto& path : windowState.recentProjects())
+    {
+        const auto place = juce::File (path).getParentDirectory();
+        if (others >= 3 || ! place.isDirectory() || maket::Project::projectAround (place) != juce::File()) continue;
+        const auto before = places.size();
+        add (place, shownPath (place));
+        if (places.size() > before) ++others;
+    }
+    labels.add (juce::String::fromUTF8 ("Another place\xe2\x80\xa6"));
+    return places;
+}
+
 void LibraryPage::newProject()
 {
-    auto* w = new juce::AlertWindow ("New project", "A project is a folder. It is made in the projects folder of the preferences:\n"
-                                                    + settings.getFolder ("projectsFolder").getFullPathName(), juce::MessageBoxIconType::NoIcon);
+    juce::StringArray labels;
+    const auto places = projectPlaces (labels, false);
+    auto* w = new juce::AlertWindow ("New project", "A project is a folder that carries the project's name. It is made in the place chosen under Where; "
+                                                    "the projects folder of the preferences is the first offer.", juce::MessageBoxIconType::NoIcon);
     w->addTextEditor ("name", "", "Name");
     w->addComboBox ("rate", { "48 kHz", "96 kHz" }, "Sample rate");
+    w->addComboBox ("where", labels, "Where");
     w->addButton ("Make", 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w] (int result)
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w, places] (int result)
     {
         if (result != 1) return;
-        const auto name = juce::File::createLegalFileName (w->getTextEditorContents ("name").trim());
+        const auto name = w->getTextEditorContents ("name").trim();
         const double rate = w->getComboBoxComponent ("rate")->getSelectedItemIndex() == 1 ? 96000.0 : 48000.0;
+        const int where = w->getComboBoxComponent ("where")->getSelectedItemIndex();
         if (name.isEmpty()) { setNotice ("A project needs a name.", true); return; }
-
-        maket::Project made;
-        const auto folder = settings.getFolder ("projectsFolder").getChildFile (name);
-        const auto result2 = maket::Project::create (folder, rate, settings.getDouble ("standardPitch"), made);
-        if (result2.failed()) { setNotice (result2.getErrorMessage(), true); return; }
-        openProject (folder);
+        if (where >= 0 && where < (int) places.size()) { makeProjectIn (places[(size_t) where], name, rate); return; }
+        // Another place: the folder that will hold the project's folder.
+        chooser = std::make_unique<juce::FileChooser> ("The folder in which the project \"" + name + "\" is made", settings.getFolder ("projectsFolder"));
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                              [this, name, rate] (const juce::FileChooser& fc)
+                              {
+                                  if (fc.getResult() != juce::File()) makeProjectIn (fc.getResult(), name, rate);
+                              });
     }), true);
     if (auto* field = w->getTextEditor ("name")) field->grabKeyboardFocus();
+}
+
+void LibraryPage::makeProjectIn (const juce::File& place, const juce::String& name, double sampleRate)
+{
+    juce::File folder;
+    if (const auto can = maket::Project::placeFor (place, name, folder); can.failed()) { setNotice (can.getErrorMessage(), true); return; }
+    maket::Project made;
+    if (const auto result = maket::Project::create (folder, sampleRate, settings.getDouble ("standardPitch"), made); result.failed())
+    {
+        setNotice (result.getErrorMessage(), true);
+        return;
+    }
+    openProject (folder);
+}
+
+// --- Stage 15b: Save As and Save a Copy ------------------------------------------------------
+
+void LibraryPage::saveProjectAs (bool goOnInCopy)
+{
+    if (! project.isOpen()) { setNotice ("Open a project first.", true); return; }
+    if (copyJob != nullptr) return;
+    juce::StringArray labels;
+    const auto places = projectPlaces (labels, true);
+    const auto count = maket::Project::countForCopy (project.getFolder());
+    const auto name = project.getName();
+    const auto offered = maket::Project::freeNameIn (project.getFolder().getParentDirectory(), goOnInCopy ? name : name + " copy");
+    auto* w = new juce::AlertWindow (goOnInCopy ? "Save As" : "Save a Copy",
+                                     "The whole project folder is copied under a new name: its library, sounds, soundfonts, surfaces and settings, "
+                                     + juce::String (count.files) + (count.files == 1 ? " file, " : " files, ") + juce::File::descriptionOfSizeInBytes (count.bytes)
+                                     + ". The project's Trash folder is left behind. "
+                                     + (goOnInCopy ? "Maket goes on in the copy, and \"" + name + "\" stays as it is now."
+                                                   : "You stay in \"" + name + "\"; the copy is a project of its own."),
+                                     juce::MessageBoxIconType::NoIcon);
+    w->addTextEditor ("name", offered, "Name of the copy");
+    w->addComboBox ("where", labels, "Where");
+    w->addButton (goOnInCopy ? "Save As" : "Save a Copy", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w, places, goOnInCopy] (int result)
+    {
+        if (result != 1 || ! project.isOpen()) return;
+        const auto typed = w->getTextEditorContents ("name").trim();
+        const int where = w->getComboBoxComponent ("where")->getSelectedItemIndex();
+        if (typed.isEmpty()) { setNotice ("The copy needs a name.", true); return; }
+        w->setVisible (false);
+        if (where >= 0 && where < (int) places.size()) { copyProjectTo (places[(size_t) where], typed, goOnInCopy); return; }
+        chooser = std::make_unique<juce::FileChooser> ("The folder in which the copy \"" + typed + "\" is made", project.getFolder().getParentDirectory());
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                              [this, typed, goOnInCopy] (const juce::FileChooser& fc)
+                              {
+                                  if (fc.getResult() != juce::File()) copyProjectTo (fc.getResult(), typed, goOnInCopy);
+                              });
+    }), true);
+    if (auto* field = w->getTextEditor ("name")) { field->grabKeyboardFocus(); field->selectAll(); }
+}
+
+void LibraryPage::copyProjectTo (const juce::File& place, const juce::String& name, bool goOnInCopy)
+{
+    if (! project.isOpen() || copyJob != nullptr) return;
+    juce::File target;
+    if (const auto can = maket::Project::placeFor (place, name, target); can.failed()) { setNotice (can.getErrorMessage(), true); return; }
+    // What is still in memory goes to disk first: the notes of the open rolls, and what others keep (the plugins' settings).
+    flushChanges();
+    if (onBeforeProjectCopy) onBeforeProjectCopy();
+    copyJob = std::make_unique<CopyJob> (*this, project.getFolder(), target, goOnInCopy);
+}
+
+void LibraryPage::copyFinished()
+{
+    const auto job = std::move (copyJob);
+    if (job == nullptr) return;
+    if (job->result.failed()) { setNotice (job->result.getErrorMessage(), true); return; }
+    const auto size = juce::String (job->count.files) + (job->count.files == 1 ? " file, " : " files, ") + juce::File::descriptionOfSizeInBytes (job->count.bytes);
+    const auto place = shownPath (job->to.getParentDirectory());
+
+    if (! job->goOn)
+    {
+        // The copy is among the projects opened last, under the one in front.
+        if (project.isOpen())
+        {
+            windowState.addRecentProject (job->to.getFullPathName());
+            windowState.addRecentProject (project.getFolder().getFullPathName());
+            windowState.save();
+        }
+        setNotice ("A copy was made: \"" + job->to.getFileName() + "\" in " + place + " (" + size + "). You are still in \"" + job->from.getFileName() + "\".");
+        return;
+    }
+
+    // Save As: on in the copy, with the tabs that were open (the snippets have the same ids there).
+    juce::StringArray ids;
+    juce::String frontId;
+    for (const auto& o : open) if (o.id.isNotEmpty()) ids.add (o.id);
+    if (frontIndex >= 0 && frontIndex < (int) open.size()) frontId = open[(size_t) frontIndex].id;
+    if (! openProject (job->to)) return;
+    const auto said = noticeIsProblem ? notice : juce::String();
+    for (const auto& id : ids)
+        if (const auto* info = project.find (id); info != nullptr && ! info->isContainer()) openSnippet (id);
+    if (const int front = frontId.isNotEmpty() ? indexOfSnippet (frontId) : -1; front >= 0) bringToFront (front);
+    setNotice ("Saved as \"" + job->to.getFileName() + "\" in " + place + " (" + size + "). You work in the copy now; \"" + job->from.getFileName() + "\" stays as it was."
+               + (said.isEmpty() ? juce::String() : " " + said), said.isNotEmpty());
 }
 
 void LibraryPage::chooseProject()

@@ -196,3 +196,4 @@ void testLinks (const juce::File& workFolder, const juce::File& tempFolder);
 /** Stage 14a: the render (Tests/RenderTests.cpp). Writes a project to try it on to `Temp/written by Maket`. */
 void testRender (const juce::File& workFolder, const juce::File& tempFolder);
 void testRenderAgain (const juce::File& workFolder, const juce::File& tempFolder);      // stage 14b
+void testProjectCopy (const juce::File& workFolder, const juce::File& tempFolder);      // stage 15b
