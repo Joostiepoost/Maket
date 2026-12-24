@@ -495,6 +495,11 @@ Llll bachRollAsList (const Roll& roll)
     return file;
 }
 
+Llll bachNoteAsList (const Note& note)
+{
+    return noteAsList (note);
+}
+
 juce::String writeBachRollText (const Roll& roll)
 {
     return writeLlllText (bachRollAsList (roll));

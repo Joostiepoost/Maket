@@ -60,13 +60,29 @@ void Inspector::release (const void* goingOwner)
 
 void Inspector::layoutFields()
 {
+    // Stage 14b: the fields are laid out at their full height (not squeezed into the panel) and moved up by what the wheel asked.
+    int height = 0;
+    for (size_t i = 0; i < fields.size(); ++i) height += labelHeight + valueHeight + fieldGap + ((int) i == problemField ? 30 : 0);
+    int noteHeight = 0;
+    if (fieldsNote.isNotEmpty() && getWidth() > 40)
+    {
+        juce::AttributedString text;
+        text.setLineSpacing (3.0f);
+        text.append (fieldsNote, Theme::font (12.0f), Theme::textMuted);
+        juce::TextLayout layout;
+        layout.createLayout (text, (float) (getWidth() - 32));
+        noteHeight = juce::roundToInt (layout.getHeight()) + 6;
+    }
+    fieldsBottom = fieldsTop + height + noteHeight + 14;
+    scrolled = juce::jlimit (0, juce::jmax (0, fieldsBottom - getHeight()), scrolled);
+
     valueBounds.clear();
-    auto area = getLocalBounds().reduced (16, 0).withTrimmedTop (fieldsTop);
+    int y = fieldsTop - scrolled;
     for (size_t i = 0; i < fields.size(); ++i)
     {
-        area.removeFromTop (labelHeight);
-        valueBounds.push_back (area.removeFromTop (valueHeight));
-        area.removeFromTop (fieldGap + ((int) i == problemField ? 30 : 0));
+        y += labelHeight;
+        valueBounds.push_back ({ 16, y, juce::jmax (0, getWidth() - 32), valueHeight });
+        y += valueHeight + fieldGap + ((int) i == problemField ? 30 : 0);
     }
     if (editing >= 0 && editing < (int) valueBounds.size()) editor.setBounds (valueBounds[(size_t) editing]);
 }
@@ -74,6 +90,25 @@ void Inspector::layoutFields()
 void Inspector::resized()
 {
     layoutFields();
+}
+
+void Inspector::showField (int field)
+{
+    if (field < 0 || field >= (int) valueBounds.size()) return;
+    const auto box = valueBounds[(size_t) field];
+    if (box.getY() - labelHeight < fieldsTop)       scrolled -= fieldsTop - (box.getY() - labelHeight);
+    else if (box.getBottom() + 8 > getHeight())     scrolled += box.getBottom() + 8 - getHeight();
+    else return;
+    layoutFields();
+}
+
+void Inspector::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    if (! hasFields || fieldsBottom <= getHeight()) { juce::Component::mouseWheelMove (e, wheel); return; }
+    if (editing >= 0) endEditing (true);            // what is being typed is taken over first: its box would move away under it
+    scrolled -= juce::roundToInt (wheel.deltaY * 240.0f);
+    layoutFields();
+    repaint();
 }
 
 void Inspector::takeKeys()
@@ -91,6 +126,7 @@ void Inspector::beginEditing (int field)
     problemField = -1;
     problem.clear();
     layoutFields();
+    showField (field);
     editor.setText (fields[(size_t) field].value, juce::dontSendNotification);
     editor.setVisible (true);
     editor.grabKeyboardFocus();
@@ -132,7 +168,7 @@ void Inspector::mouseDown (const juce::MouseEvent& e)
 {
     if (hasFields)
         for (size_t i = 0; i < valueBounds.size(); ++i)
-            if (valueBounds[i].contains (e.getPosition()) && fields[i].commit)
+            if (valueBounds[i].contains (e.getPosition()) && e.y >= fieldsTop && fields[i].commit)
             {
                 if (fields[i].choices.isEmpty()) { beginEditing ((int) i); return; }
                 // Stage 4g.1: a list under the field.
@@ -249,7 +285,10 @@ void Inspector::paint (juce::Graphics& g)
         g.setFont (Theme::font (15.0f, true));
         g.drawText (detailName, area.removeFromTop (24), juce::Justification::centredLeft, true);
 
-        int bottom = fieldsTop;
+        // Stage 14b: the fields may be moved up by the wheel; they stay under the heading.
+        g.saveState();
+        g.reduceClipRegion (0, fieldsTop, getWidth(), juce::jmax (0, getHeight() - fieldsTop));
+        int bottom = fieldsTop - scrolled;
         for (size_t i = 0; i < fields.size() && i < valueBounds.size(); ++i)
         {
             const auto box = valueBounds[i];
@@ -277,8 +316,24 @@ void Inspector::paint (juce::Graphics& g)
                 bottom += 30;
             }
         }
-        area = getLocalBounds().reduced (16, 14).withTop (bottom + 6);
-        if (fieldsNote.isNotEmpty()) body.append (fieldsNote, Theme::font (12.0f), Theme::textMuted);
+        if (fieldsNote.isNotEmpty())
+        {
+            body.append (fieldsNote, Theme::font (12.0f), Theme::textMuted);
+            juce::TextLayout noteLayout;
+            noteLayout.createLayout (body, (float) (getWidth() - 32));
+            noteLayout.draw (g, juce::Rectangle<float> (16.0f, (float) (bottom + 6), (float) (getWidth() - 32), noteLayout.getHeight() + 4.0f));
+        }
+        g.restoreState();
+        if (fieldsBottom > getHeight())
+        {
+            // Where one is among the fields.
+            const float room = (float) (getHeight() - fieldsTop), all = (float) (fieldsBottom - fieldsTop);
+            const float length = juce::jmax (24.0f, room * room / all);
+            const float at = (float) fieldsTop + (room - length) * (float) scrolled / juce::jmax (1.0f, all - room);
+            g.setColour (Theme::textMuted.withAlpha (0.45f));
+            g.fillRoundedRectangle ((float) getWidth() - 6.0f, at, 3.0f, length, 1.5f);
+        }
+        return;
     }
     else if (hasDetail)
     {

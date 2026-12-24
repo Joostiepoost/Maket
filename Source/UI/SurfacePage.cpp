@@ -688,11 +688,12 @@ void SurfacePage::showRenderWindow()
     auto* w = new juce::AlertWindow ("Render",
                                      "Writes what the blocks hold out as one snippet of notes, in the folder \"" + maket::Project::rendersFolderName() + "\" of the library: "
                                      "a new starting point, to work on here or to export. The notes stand where they sound, one voice for every voice name; every sound "
-                                     "becomes a placeholder note with its name in slot 1; what is muted is left out. The surface stays as it is.",
+                                     "becomes a placeholder note with its name in slot 1; what is muted is left out. The surface stays as it is, unless the last choice says otherwise.",
                                      juce::MessageBoxIconType::NoIcon);
     w->addComboBox ("what", labels, "What");
     w->addTextEditor ("name", "", "Name (left empty: named after what is rendered)");
     w->addComboBox ("markers", { "A marker with the name of each block, where it begins", "No markers for the blocks" }, "Markers");
+    w->addComboBox ("place", { "The surface stays as it is", "One block of the render takes the place of the blocks of notes" }, "And then");      // stage 14b
     if (auto* box = w->getComboBoxComponent ("what")) box->setSelectedItemIndex (likeliest, juce::dontSendNotification);
     w->addButton ("Render", 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
@@ -700,12 +701,13 @@ void SurfacePage::showRenderWindow()
     {
         if (result != 1 || safe == nullptr) return;
         const int picked = juce::jlimit (0, (int) whats->size() - 1, w->getComboBoxComponent ("what")->getSelectedItemIndex());
-        safe->renderNow ((*whats)[(size_t) picked], w->getTextEditorContents ("name"), w->getComboBoxComponent ("markers")->getSelectedItemIndex() == 0);
+        safe->renderNow ((*whats)[(size_t) picked], w->getTextEditorContents ("name"), w->getComboBoxComponent ("markers")->getSelectedItemIndex() == 0,
+                         w->getComboBoxComponent ("place")->getSelectedItemIndex() == 1);
     }), true);
     if (auto* name = w->getTextEditor ("name")) name->grabKeyboardFocus();
 }
 
-void SurfacePage::renderNow (RenderWhat what, const juce::String& typedName, bool blockMarkers)
+void SurfacePage::renderNow (RenderWhat what, const juce::String& typedName, bool blockMarkers, bool inPlace)
 {
     if (! project.isOpen() || ! onRender) return;
     endGesture();
@@ -746,9 +748,61 @@ void SurfacePage::renderNow (RenderWhat what, const juce::String& typedName, boo
     else named = project.getName();
     if (name.isEmpty()) name = (named.isNotEmpty() ? named + " " : juce::String()) + "render";
 
-    const auto rendered = maket::render::render (*level, request, project.renderSources());
+    // Stage 14b, "and put it in their place": the blocks of notes that are heard give way to one block of the render.
+    // A stretch of time cuts through blocks, so nothing can stand for them; a container with sound in it stays.
+    juce::StringArray replaced, leftOut;
+    juce::String notPlaced;
+    if (inPlace && what == RenderWhat::loop) notPlaced = "Not put in their place: a stretch of time cuts through blocks.";
+    else if (inPlace)
+    {
+        const auto asPlaced = maket::render::forPlacing (*level, request, [this] (const juce::String& id) { return isNotes (id); }, replaced, leftOut);
+        if (replaced.isEmpty()) notPlaced = "Not put in their place: no block of notes that is heard is among them.";
+        else request = asPlaced;
+    }
+
+    auto rendered = maket::render::render (*level, request, project.renderSources());
     if (rendered.isEmpty()) { setNotice ("Nothing to render there: no notes, no sound", true); return; }
-    if (onRender (name, rendered).isNotEmpty()) shelf->refresh();
+    if (! leftOut.isEmpty() && ! replaced.isEmpty())
+        rendered.remarks.add ((leftOut.size() == 1 ? "The container \"" + leftOut[0] + "\" holds sound: it" : "These containers hold sound: " + leftOut.joinIntoString (", ") + ". They")
+                              + " stayed as " + (leftOut.size() == 1 ? "it is" : "they are") + " and out of the render.");
+    if (notPlaced.isNotEmpty()) rendered.remarks.add (notPlaced);
+    maket::render::Order order;
+    order.known = true;
+    order.level = what == RenderWhat::surface ? juce::StringArray() : path;
+    order.request = request;
+    order.origin = rendered.origin;
+    const auto id = onRender (name, rendered, order, ! replaced.isEmpty());
+    if (id.isEmpty()) return;
+    shelf->refresh();
+    if (replaced.isEmpty()) return;
+
+    // The render's block, on the level it was rendered from. (The whole surface rendered from inside a container:
+    // the block goes onto the surface itself, so the surface is shown first.)
+    if (what == RenderWhat::surface && ! path.isEmpty()) goUp (0);
+    const auto* info = project.find (id);
+    const double length = info != nullptr ? info->length : rendered.length;
+    juce::String made;
+    edit ([&] { made = maket::render::putInPlace (surface, replaced, id, rendered.origin, length); selection.clear(); if (made.isNotEmpty()) selection.add (made); });
+    setNotice (juce::String (replaced.size()) + (replaced.size() == 1 ? " block gave way" : " blocks gave way") + " to one block of the render", false);
+}
+
+void SurfacePage::showBlock (const juce::StringArray& containers, const juce::String& blockId)
+{
+    if (! project.isOpen()) return;
+    if (! path.isEmpty()) goUp (0);
+    for (const auto& id : containers)
+    {
+        const auto* c = surface.find (id);
+        if (c == nullptr || ! c->isContainer()) { setNotice ("A container on the way to that block is no longer there", true); return; }
+        goInside (id);
+    }
+    const auto* p = surface.find (blockId);
+    if (p == nullptr) { setNotice ("That block is no longer on the build surface", true); return; }
+    select (blockId);
+    playhead = p->start;                // (the place is easy to find: the playhead stands where the block begins)
+    zoomToFit();
+    const auto* info = p->isContainer() ? nullptr : project.find (p->snippetId);
+    setNotice ("The block \"" + (p->isContainer() ? p->name : info != nullptr ? info->name : juce::String()) + "\" is selected", false);
 }
 
 void SurfacePage::showContainerSnippet (const juce::String& snippetId)

@@ -70,6 +70,7 @@ public:
         cmdGoInside = 0x30D0,           // (0x30D0 to 0x30FF are free)
         cmdKeepInLibrary, cmdMakeUnique,                                    // stage 13e: a container kept in the library, and broken off again
         cmdRender,                                                          // stage 14a: the surface written out as a snippet of notes
+        cmdRenderAgain,                                                     // stage 14b: a part of a render made anew from the surface
                                        // stage 3d
         cmdExportRoll = 0x3070, cmdSelectAll, cmdSelectRight, cmdSelectLeft, cmdSelectUp, cmdSelectDown,                                               // stage 4a
         cmdLock, cmdMute, cmdSolo, cmdSoundSelection, cmdPlaySelection, cmdInspect,

@@ -4597,10 +4597,12 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
     enum { inspect = 1, lock, unlock, mute, unmute, solo, unsolo, noSolos, noMutes, sound, tillHere, fromHere, deleteThem, sliceNote,
            snapToGrid, retranscribe, rippleDeleteThem, copyThem, pasteReplace, alignThem, distributeThem, legatoThem, pasteHere, pasteOriginal,
            alignMergeThem, groupThem, copyLineOfIt, pasteLineToThem, addMarkerHere, addBarLineHere,
+           notesOfBlock, showBlock, renderAgainHere,
            spellingFirst = 100, slotFirst = 300, copySlotFirst = 400, pasteSlotFirst = 500 };
     const auto clickedPlace = view.mousePlace();        // the menu opens under the mouse: the voice a "Paste" on empty paper goes to
     const bool onNote = where != 0;
     juce::PopupMenu menu;
+    juce::String clickedSource;         // stage 14b: where the clicked note came from, when it was rendered
     std::vector<maket::notation::Spelling> spellings;
     if (onNote)
     {
@@ -4696,6 +4698,19 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
         menu.addItem (addBarLineHere, "Add Bar Line");   // stage 11a
         menu.addSeparator();
         menu.addItem (sound, "Dump Selection: let it sound at once");
+        // Stage 14b: a rendered note knows its block.
+        if (const auto* note = maket::edit::noteAt (*document, clicked); note != nullptr && note->source.isNotEmpty())
+        {
+            clickedSource = note->source;
+            menu.addSeparator();
+            menu.addItem (notesOfBlock, "Select the Notes of This Block");
+            menu.addItem (showBlock, "Show Its Block on the Build Surface", (bool) onShowSourceBlock);
+        }
+        if (canRenderAgain && canRenderAgain())
+        {
+            if (clickedSource.isEmpty()) menu.addSeparator();
+            menu.addItem (renderAgainHere, juce::String::fromUTF8 ("Render Again\xe2\x80\xa6"));
+        }
     }
     else
     {
@@ -4709,10 +4724,15 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
         menu.addSeparator();
         menu.addItem (pasteHere, "Paste", canPaste() && clickedPlace.voice >= 0);
         menu.addItem (pasteOriginal, "Paste At Original Position", canPaste());
+        if (canRenderAgain && canRenderAgain())         // stage 14b
+        {
+            menu.addSeparator();
+            menu.addItem (renderAgainHere, juce::String::fromUTF8 ("Render Again\xe2\x80\xa6"));
+        }
     }
 
     juce::Component::SafePointer<EditionPage> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options(), [safe, ms, clicked, spellings, clickedPlace] (int chosen)
+    menu.showMenuAsync (juce::PopupMenu::Options(), [safe, ms, clicked, spellings, clickedPlace, clickedSource] (int chosen)
     {
         if (safe == nullptr || chosen == 0) return;
         auto& page = *safe;
@@ -4773,6 +4793,9 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
                 break;
             case addMarkerHere: page.addMarker (ms); break;
             case addBarLineHere: page.addBarLine (ms); break;
+            case notesOfBlock:      page.selectNotesOfBlock (maket::render::NoteSource::fromText (clickedSource).block); break;      // stage 14b
+            case showBlock:         if (page.onShowSourceBlock) page.onShowSourceBlock (clickedSource); break;
+            case renderAgainHere:   if (page.onRenderAgain) page.onRenderAgain(); break;
             case tillHere:
             case fromHere:
                 page.selection = chosen == tillHere ? maket::edit::until (*page.document, ms) : maket::edit::from (*page.document, ms);
@@ -4781,6 +4804,51 @@ void EditionPage::showMenu (int where, const maket::NoteRef& clicked, double ms)
                 break;
             default: break;
         }
+    });
+}
+
+// --- Stage 14b: a render ----------------------------------------------------------
+
+void EditionPage::selectNotesOfBlock (const juce::String& block)
+{
+    if (block.isEmpty()) return;
+    maket::RollSelection found;
+    const auto& roll = *document;
+    for (size_t v = 0; v < roll.voices.size(); ++v)
+        for (size_t c = 0; c < roll.voices[v].chords.size(); ++c)
+        {
+            const auto& notes = roll.voices[v].chords[c].notes;
+            for (size_t n = 0; n < notes.size(); ++n)
+                if (notes[n].source.isNotEmpty() && maket::render::NoteSource::fromText (notes[n].source).block == block)
+                    found.notes.insert ({ (int) v, (int) c, (int) n });
+        }
+    if (found.notes.empty()) return;
+    selection = found;
+    view.setSelection (selection);
+    selectionChanged();
+    setNotice (juce::String ((int) found.notes.size()) + (found.notes.size() == 1 ? " note" : " notes") + " of that block selected");
+}
+
+bool EditionPage::selectedStretch (double& from, double& to, juce::StringArray& voices) const
+{
+    if (selection.notes.empty()) return false;
+    const auto sum = maket::edit::summary (*document, selection);
+    from = sum.firstOnset;
+    to = sum.lastEnd;
+    voices.clear();
+    for (const auto& ref : selection.notes)
+        if (ref.voice >= 0 && ref.voice < (int) document->voices.size())
+            voices.addIfNotAlreadyThere (document->voices[(size_t) ref.voice].name.trim());
+    return to > from;
+}
+
+bool EditionPage::renderAgain (const maket::render::Rendered& fresh, double origin, const maket::render::Part& part, maket::render::Again& done)
+{
+    return change ("Render Again", [&] (maket::Roll& roll, maket::RollSelection& chosen)
+    {
+        done = maket::render::renderAgain (roll, fresh, origin, part);
+        chosen = {};                    // (what was selected may be gone)
+        return done.removed + done.added > 0 || ! done.newVoices.isEmpty();
     });
 }
 
@@ -5291,6 +5359,41 @@ void EditionPage::refreshInspector()
         fields.push_back (velocityField (shared ([] (const maket::Note& each) { return juce::String (each.velocity); })));
         fields.push_back ({ "Each velocity", eachVelocity(), nullptr });
         note = "A typed duration or velocity goes to every selected note. " + markKeys;
+    }
+
+    // Stage 14b: where the selected notes were rendered from, and whether a hand has changed them since.
+    if (! selection.notes.empty() && selection.points.empty())
+    {
+        juce::StringArray blocks;
+        juce::String oneSource;
+        int rendered = 0, changed = 0, marked = 0;
+        for (const auto& ref : selection.notes)
+        {
+            const auto* each = maket::edit::noteAt (roll, ref);
+            const auto* chord = maket::edit::chordAt (roll, ref.voice, ref.chord);
+            if (each == nullptr || chord == nullptr || each->source.isEmpty()) continue;
+            const auto source = maket::render::NoteSource::fromText (each->source);
+            if (! source.isSet()) continue;
+            ++rendered;
+            if (blocks.isEmpty()) oneSource = each->source;
+            blocks.addIfNotAlreadyThere (source.block);
+            if (source.mark.isNotEmpty()) { ++marked; if (maket::render::changedByHand (chord->onset, *each)) ++changed; }
+        }
+        const int all = (int) selection.notes.size();
+        const bool aRender = rendered > 0 || (canRenderAgain && canRenderAgain());
+        if (aRender)
+        {
+            juce::String from;
+            if (rendered == 0)                  from = all == 1 ? "no block: added by hand" : "no block: added by hand";
+            else if (blocks.size() == 1)        from = describeSource ? describeSource (oneSource) : juce::String ("a block of the build surface");
+            else                                from = juce::String (blocks.size()) + " blocks";
+            if (rendered > 0 && rendered < all) from << "; " << (all - rendered) << (all - rendered == 1 ? " note added by hand" : " notes added by hand");
+            fields.push_back ({ "Rendered from", from, nullptr });
+            if (marked > 0)
+                fields.push_back ({ "Since then", changed == 0 ? juce::String (marked == 1 ? "as it was rendered" : "as they were rendered")
+                                                               : marked == 1 ? juce::String ("changed by hand")
+                                                                             : juce::String (changed) + " of " + juce::String (marked) + " changed by hand", nullptr });
+        }
     }
 
     // Stage 13a.2: where the selected notes lie in the frame of the proportion strip.

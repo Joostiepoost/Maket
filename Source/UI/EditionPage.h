@@ -23,6 +23,7 @@
 #include "../Audio/AudioOutput.h"
 #include "../Engine/Transport.h"
 #include "../Model/Project.h"
+#include "../Model/Render.h"
 #include "../Model/SlotPlan.h"
 #include "../Model/SlotEdit.h"
 #include "../Model/DynamicsApply.h"
@@ -114,6 +115,26 @@ public:
     juce::String redoName() const       { return history.redoName(); }
     void undo();
     void redo();
+
+    // --- Stage 14b: a render, whose notes know the block they came from ---
+    /** Where a rendered note came from, in words, for the inspector; given the note's source (`maket::Note::source`).
+        Not set for a roll outside a project. */
+    std::function<juce::String (const juce::String& source)> describeSource;
+    /** "Show Its Block on the Build Surface", from a note's menu. */
+    std::function<void (const juce::String& source)> onShowSourceBlock;
+    /** True when the roll is a render that knows what it was made of; and "Render Again", from the paper's menu. */
+    std::function<bool()> canRenderAgain;
+    std::function<void()> onRenderAgain;
+    /** Every note that came from that block (`render::NoteSource::block`) is selected. */
+    void selectNotesOfBlock (const juce::String& block);
+    bool hasLoopStretch() const         { return transport.hasLoop(); }
+    double loopStretchStart() const     { return transport.loopStart(); }
+    double loopStretchEnd() const       { return transport.loopEnd(); }
+    /** The selected notes: from where the first begins to where the last ends, and the names of their voices.
+        False when no note is selected. */
+    bool selectedStretch (double& from, double& to, juce::StringArray& voices) const;
+    /** "Render Again": a part of this render gives way to the same part of a fresh one, as one step for undo. */
+    bool renderAgain (const maket::render::Rendered& fresh, double origin, const maket::render::Part&, maket::render::Again& done);
 
     bool hasSelection() const           { return ! selection.isEmpty(); }
     void selectAll();

@@ -1896,6 +1896,7 @@ juce::Result Project::writeSources (const juce::String& id, const Roll& roll) co
                 }
                 juce::Array<juce::var> line;
                 for (const int value : { (int) v, (int) c, (int) n, at, source.voice, source.chord, source.note }) line.add (value);
+                if (source.mark.isNotEmpty()) line.add (source.mark);       // stage 14b: the note as it was rendered
                 notes.add (juce::var (line));
             }
         }
@@ -1907,6 +1908,10 @@ juce::Result Project::writeSources (const juce::String& id, const Roll& roll) co
     object->setProperty ("notes", roll.numNotes());
     object->setProperty ("blocks", blocks);
     object->setProperty ("from", notes);
+    // Stage 14b: what the render was made of stays in the file through every later save of the roll.
+    if (file.existsAsFile())
+        if (const auto order = juce::JSON::parse (file.loadFileAsString()).getProperty ("render", {}); order.getDynamicObject() != nullptr)
+            object->setProperty ("render", order);
     if (! file.replaceWithText (juce::JSON::toString (root, true), false, false, "\n"))
         return juce::Result::fail ("Where the notes came from could not be written into the project's folder: " + file.getFileName());
     return juce::Result::ok();
@@ -1936,8 +1941,32 @@ void Project::readSources (const juce::String& id, Roll& roll) const
         source.block = (*pair)[0].toString();
         source.snippet = (*pair)[1].toString();
         source.voice = (int) (*values)[4]; source.chord = (int) (*values)[5]; source.note = (int) (*values)[6];
+        if (values->size() >= 8) source.mark = (*values)[7].toString();
         chords[(size_t) c].notes[(size_t) n].source = source.toText();
     }
+}
+
+render::Order Project::renderOrder (const juce::String& id) const
+{
+    const auto file = sourcesFile (id);
+    if (find (id) == nullptr || ! file.existsAsFile()) return {};
+    return render::Order::fromVar (juce::JSON::parse (file.loadFileAsString()).getProperty ("render", {}));
+}
+
+juce::Result Project::setRenderOrder (const juce::String& id, const render::Order& order) const
+{
+    if (find (id) == nullptr) return juce::Result::fail ("That snippet is not in the library.");
+    const auto file = sourcesFile (id);
+    auto root = file.existsAsFile() ? juce::JSON::parse (file.loadFileAsString()) : juce::var();
+    if (root.getDynamicObject() == nullptr)
+    {
+        root = juce::var (new juce::DynamicObject());
+        root.getDynamicObject()->setProperty ("maket-sources", 1);
+    }
+    root.getDynamicObject()->setProperty ("render", order.toVar());
+    if (! file.replaceWithText (juce::JSON::toString (root, true), false, false, "\n"))
+        return juce::Result::fail ("What the render was made of could not be written into the project's folder: " + file.getFileName());
+    return juce::Result::ok();
 }
 
 juce::String Project::soundReference (const juce::String& id) const
@@ -1975,7 +2004,7 @@ render::Sources Project::renderSources() const
     return sources;
 }
 
-juce::Result Project::addRender (const juce::String& wantedName, const Roll& roll, const juce::var& strip, juce::String& idOut)
+juce::Result Project::addRender (const juce::String& wantedName, const Roll& roll, const juce::var& strip, juce::String& idOut, const render::Order* order)
 {
     if (! isOpen()) return juce::Result::fail ("No project is open.");
     auto base = cleanName (wantedName);
@@ -1994,6 +2023,8 @@ juce::Result Project::addRender (const juce::String& wantedName, const Roll& rol
     if (const auto added = addRoll (name, withHeader, idOut); added.failed()) return added;
     if (! strip.isVoid())
         if (const auto stripKept = setProportions (idOut, strip); stripKept.failed()) return stripKept;
+    if (order != nullptr)               // stage 14b
+        if (const auto orderKept = setRenderOrder (idOut, *order); orderKept.failed()) return orderKept;
     // Into the folder of the renders, at the top of the list.
     juce::String folderId;
     for (const auto& f : folders.all())

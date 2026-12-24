@@ -2,7 +2,10 @@
 
 #include "Render.h"
 #include "Edition.h"
+#include "Project.h"
 #include "../Engine/Playing.h"
+#include "../Formats/BachRoll.h"
+#include "../Formats/LlllText.h"
 
 #include <algorithm>
 #include <cmath>
@@ -16,6 +19,8 @@ juce::String NoteSource::toText() const
     if (! isSet()) return {};
     juce::String text = block + "|" + snippet;
     if (voice >= 0) text << "|" << voice << "." << chord << "." << note;
+    else if (mark.isNotEmpty()) text << "|-";
+    if (mark.isNotEmpty()) text << "|" << mark;
     return text;
 }
 
@@ -31,7 +36,230 @@ NoteSource NoteSource::fromText (const juce::String& text)
         const auto place = juce::StringArray::fromTokens (parts[2], ".", "");
         if (place.size() == 3) { s.voice = place[0].getIntValue(); s.chord = place[1].getIntValue(); s.note = place[2].getIntValue(); }
     }
+    if (parts.size() >= 4) s.mark = parts[3];
     return s;
+}
+
+//==============================================================================
+// Stage 14b.
+
+juce::String fingerprint (double onset, const Note& note)
+{
+    // The onset and the note as a roll file holds them: what the file's six decimals do not tell apart is the same
+    // here, so a note has the fingerprint it will have once it was written and read again.
+    Llll line;
+    line.items.push_back (Llll::makeReal (onset));
+    line.items.push_back (bachNoteAsList (note));
+    return juce::String::toHexString (writeLlllText (line).hashCode64());
+}
+
+bool changedByHand (double onset, const Note& note)
+{
+    if (note.source.isEmpty()) return false;
+    const auto source = NoteSource::fromText (note.source);
+    return source.isSet() && source.mark.isNotEmpty() && source.mark != fingerprint (onset, note);
+}
+
+juce::var Order::toVar() const
+{
+    auto* object = new juce::DynamicObject();
+    const juce::var result (object);
+    juce::Array<juce::var> path, blocks;
+    for (const auto& id : level) path.add (id);
+    for (const auto& id : request.blocks) blocks.add (id);
+    object->setProperty ("level", path);
+    object->setProperty ("blocks", blocks);
+    if (request.hasRange)
+    {
+        juce::Array<juce::var> range;
+        range.add (request.from);
+        range.add (request.to);
+        object->setProperty ("range", range);
+    }
+    object->setProperty ("blockMarkers", request.blockMarkers);
+    object->setProperty ("origin", origin);
+    return result;
+}
+
+Order Order::fromVar (const juce::var& kept)
+{
+    Order order;
+    if (kept.getDynamicObject() == nullptr) return order;
+    order.known = true;
+    const auto path = kept.getProperty ("level", {}), blocks = kept.getProperty ("blocks", {}), range = kept.getProperty ("range", {});
+    if (const auto* list = path.getArray())   for (const auto& id : *list) order.level.add (id.toString());
+    if (const auto* list = blocks.getArray()) for (const auto& id : *list) order.request.blocks.add (id.toString());
+    if (const auto* pair = range.getArray(); pair != nullptr && pair->size() == 2)
+    {
+        order.request.hasRange = true;
+        order.request.from = (double) (*pair)[0];
+        order.request.to = (double) (*pair)[1];
+    }
+    order.request.blockMarkers = (bool) kept.getProperty ("blockMarkers", true);
+    order.origin = (double) kept.getProperty ("origin", 0.0);
+    return order;
+}
+
+ByHand byHand (const Roll& render, const Part& part)
+{
+    ByHand found;
+    for (const auto& voice : render.voices)
+    {
+        if (! part.takesVoice (voice.name)) continue;
+        for (const auto& chord : voice.chords)
+        {
+            if (! part.takes (chord.onset)) continue;
+            for (const auto& note : chord.notes)
+            {
+                ++found.notes;
+                if (note.source.isEmpty() || ! NoteSource::fromText (note.source).isSet()) ++found.added;
+                else if (changedByHand (chord.onset, note)) ++found.changed;
+            }
+        }
+    }
+    return found;
+}
+
+Again renderAgain (Roll& render, const Rendered& fresh, double origin, const Part& part)
+{
+    Again done;
+    const double shift = fresh.origin - origin;         // from the fresh render's time to this render's
+    const auto sameChord = [] (const Chord& x, const Chord& y) { return x.onset < y.onset; };
+
+    // What was there gives way: in every voice that is taken, the chords that begin in the stretch.
+    for (auto& voice : render.voices)
+    {
+        if (! part.takesVoice (voice.name)) continue;
+        auto& chords = voice.chords;
+        chords.erase (std::remove_if (chords.begin(), chords.end(), [&] (const Chord& chord)
+        {
+            if (! part.takes (chord.onset)) return false;
+            done.removed += (int) chord.notes.size();
+            return true;
+        }), chords.end());
+    }
+    // What the surface holds now comes in, voice by voice, by name.
+    for (const auto& from : fresh.roll.voices)
+    {
+        if (! part.takesVoice (from.name)) continue;
+        Voice* into = nullptr;
+        for (auto& voice : render.voices)
+            if (voice.name.trim() == from.name.trim()) { into = &voice; break; }
+        std::vector<Chord> coming;
+        for (const auto& chord : from.chords)
+        {
+            const double onset = chord.onset + shift;
+            if (onset < -1.0e-6) { if (! part.hasRange) done.early += (int) chord.notes.size(); continue; }
+            if (! part.takes (onset)) continue;
+            auto copy = chord;
+            copy.onset = std::max (0.0, onset);
+            // (The notes carry the mark of what they are now, at this onset.)
+            for (auto& note : copy.notes)
+            {
+                auto source = NoteSource::fromText (note.source);
+                if (source.isSet()) { source.mark = fingerprint (copy.onset, note); note.source = source.toText(); }
+            }
+            done.added += (int) copy.notes.size();
+            coming.push_back (std::move (copy));
+        }
+        if (coming.empty()) continue;
+        if (into == nullptr)
+        {
+            // A voice the render did not have: a sound's voice goes to the end, a voice of notes before the sounds.
+            auto made = from.withoutChords();
+            const bool ofSound = from.midiChannel == soundChannel && from.engine == slots::engineId (playing::VoiceEngine::silent);
+            auto at = render.voices.end();
+            if (! ofSound)
+                at = std::find_if (render.voices.begin(), render.voices.end(), [] (const Voice& v)
+                                   { return v.midiChannel == soundChannel && v.engine == slots::engineId (playing::VoiceEngine::silent); });
+            into = &*render.voices.insert (at, std::move (made));
+            done.newVoices.add (from.name.trim());
+        }
+        auto& chords = into->chords;
+        chords.insert (chords.end(), std::make_move_iterator (coming.begin()), std::make_move_iterator (coming.end()));
+        std::stable_sort (chords.begin(), chords.end(), sameChord);
+    }
+    if (! done.newVoices.isEmpty()) writeVoiceEntries (render);
+
+    // With every voice taken the markers of the stretch are the surface's again.
+    if (part.voices.isEmpty())
+    {
+        auto& markers = render.markers;
+        markers.erase (std::remove_if (markers.begin(), markers.end(), [&] (const Marker& m)
+                                       { return (m.role.isEmpty() || m.role == "none") && part.takes (m.position); }),
+                       markers.end());
+        for (const auto& m : fresh.roll.markers)
+        {
+            const double at = m.position + shift;
+            if (at < -1.0e-6 || ! part.takes (at)) continue;
+            auto moved = m;
+            moved.position = std::max (0.0, at);
+            markers.push_back (std::move (moved));
+        }
+        std::stable_sort (markers.begin(), markers.end(), [] (const Marker& x, const Marker& y) { return x.position < y.position; });
+    }
+    if (done.early > 0)
+        done.remarks.add (juce::String (done.early) + (done.early == 1 ? " note begins" : " notes begin") + " before the render does and "
+                          + (done.early == 1 ? "was" : "were") + " left out.");
+    for (const auto& remark : fresh.remarks) done.remarks.addIfNotAlreadyThere (remark);
+    return done;
+}
+
+namespace
+{
+    bool holdsSound (const Surface& level, const std::function<bool (const juce::String&)>& isNotes)
+    {
+        for (const auto& p : level.placements)
+        {
+            if (p.isContainer()) { if (holdsSound (*p.inside, isNotes)) return true; }
+            else if (! (isNotes && isNotes (p.snippetId))) return true;
+        }
+        return false;
+    }
+}
+
+Request forPlacing (const Surface& level, const Request& asked, const std::function<bool (const juce::String& snippetId)>& isNotes,
+                    juce::StringArray& replaced, juce::StringArray& leftOut)
+{
+    bool anySolo = false;
+    for (const auto& t : level.tracks) anySolo = anySolo || t.solo;
+    for (const auto& p : level.placements)
+    {
+        if (! asked.blocks.isEmpty() && ! asked.blocks.contains (p.id)) continue;
+        const int track = level.trackIndex (p.trackId);
+        const bool heard = ! p.mute && track >= 0 && ! level.tracks[(size_t) track].mute && (! anySolo || level.tracks[(size_t) track].solo);
+        if (! heard) continue;
+        if (p.isContainer())
+        {
+            if (holdsSound (*p.inside, isNotes)) leftOut.add (p.name.trim());
+            else replaced.add (p.id);
+        }
+        else if (isNotes && isNotes (p.snippetId)) replaced.add (p.id);
+    }
+    // The render holds what its block stands for, and nothing else: the sounds stay on the surface as they are.
+    Request request = asked;
+    request.blocks = replaced;
+    return request;
+}
+
+juce::String putInPlace (Surface& level, const juce::StringArray& replaced, const juce::String& snippetId, double start, double length)
+{
+    juce::String trackId;
+    int uppermost = std::numeric_limits<int>::max();
+    for (const auto& id : replaced)
+        if (const auto* p = level.find (id))
+            if (const int track = level.trackIndex (p->trackId); track >= 0 && track < uppermost) { uppermost = track; trackId = p->trackId; }
+    if (trackId.isEmpty()) return {};
+    for (const auto& id : replaced) level.removePlacement (id);
+    return level.addPlacement (snippetId, trackId, start, length).id;
+}
+
+juce::StringArray blocksGone (const Surface& level, const Request& request)
+{
+    juce::StringArray gone;
+    for (const auto& id : request.blocks)
+        if (level.find (id) == nullptr) gone.add (id);
+    return gone;
 }
 
 const std::vector<double>& placeholderPitches()
@@ -226,11 +454,23 @@ Rendered render (const Surface& level, const Request& request, const Sources& so
             staff.busy.push_back ({ note.cents, b });
             SlotValue name;
             name.number = 1;
-            name.content.items.push_back (Llll::makeSymbol (sources.soundText ? sources.soundText (p.snippetId) : p.snippetId));
+            // Its name and file, then how the block plays it (stage 14b, Joost's word on call 338): where in the sound
+            // what is heard begins, the block's gain and its fades.
+            const auto number = [] (double x, int decimals)
+            {
+                auto text = juce::String (x, decimals);
+                if (text.containsChar ('.')) { text = text.trimCharactersAtEnd ("0"); if (text.endsWithChar ('.')) text = text.dropLastCharacters (1); }
+                return text == "-0" ? juce::String ("0") : text;
+            };
+            juce::String text = sources.soundText ? sources.soundText (p.snippetId) : p.snippetId;
+            text << " - from " << number ((p.offset + (a - p.start)) / 1000.0, 3) << " s - gain " << number (p.gainDb, 1) << " dB - fade in "
+                 << number (p.fadeIn, 1) << " ms - fade out " << number (p.fadeOut, 1) << " ms";
+            name.content.items.push_back (Llll::makeSymbol (text));
             note.slots.push_back (std::move (name));
             NoteSource s;
             s.block = p.id;
             s.snippet = p.snippetId;
+            s.mark = fingerprint (a - origin, note);
             note.source = s.toText();
             Chord chord;
             chord.onset = a - origin;
@@ -300,6 +540,12 @@ Rendered render (const Surface& level, const Request& request, const Sources& so
                 if (! any) continue;
                 copy.onset = std::max (chord.onset, r0) + shift;
                 copy.flags &= clearMask;
+                for (auto& piece : copy.notes)          // stage 14b: each note as it is now, to tell a later change by hand
+                {
+                    auto s = NoteSource::fromText (piece.source);
+                    s.mark = fingerprint (copy.onset, piece);
+                    piece.source = s.toText();
+                }
                 if (staff == nullptr) staff = &staffFor (voice, made->engines[v]);
                 given += (int) copy.notes.size();
                 staff->voice.chords.push_back (std::move (copy));

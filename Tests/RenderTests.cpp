@@ -174,6 +174,75 @@ namespace
     {
         for (int i = 0; i < 3; ++i) add (roll, voice, i * 500.0, cents + 200.0 * i, 400.0);
     }
+
+    /** The trial project of step 14: what it holds is told in the row that writes it. */
+    struct Trial
+    {
+        juce::String fig, ans, tone, low, cell;
+        double figLength = 0.0, ansLength = 0.0;
+        Surface surface;
+    };
+
+    bool makeTrial (const juce::File& trial, const juce::File& work, maket::Project& made, Trial& t)
+    {
+        juce::StringArray said;
+        auto& fig = t.fig; auto& ans = t.ans; auto& tone = t.tone; auto& low = t.low; auto& cell = t.cell;
+        bool ok = maket::Project::create (trial, rate, 442.0, made).wasOk()
+                  && made.newRoll ("figure", { { "flute", "G" }, { "cello", "F" } }, maket::playing::VoiceEngine::synth, fig).wasOk()
+                  && made.newRoll ("answer", { { "flute", "G" }, { "viola", "Alto" } }, maket::playing::VoiceEngine::synth, ans).wasOk();
+        maket::Roll figure, answer;
+        ok = ok && made.loadRoll (fig, figure, said).wasOk() && made.loadRoll (ans, answer, said).wasOk();
+        if (ok)
+        {
+            // The figure: a rising line in the flute with a glide on its last note, a long cello note with a swell under it.
+            for (int i = 0; i < 6; ++i) add (figure, 0, i * 500.0, 7200.0 + 200.0 * ((i * 2) % 5), 400.0, 70 + 5 * i);
+            auto& last = add (figure, 0, 3000.0, 7900.0, 1500.0);
+            last.breakpoints = { maket::Breakpoint(), maket::Breakpoint() };
+            last.breakpoints[1].position = 1.0;
+            last.breakpoints[1].cents = -300.0;
+            auto& pedal = add (figure, 1, 0.0, 4800.0, 4500.0, 60);
+            maket::curves::setPoints (pedal, 2, { { 0.0, 0.2, 0.0 }, { 2500.0, 0.9, 0.0 }, { 4500.0, 0.1, 0.0 } });
+            figure.markers = { marker (1500.0, "peak") };
+            // The answer: the flute comes down, the viola holds two notes.
+            for (int i = 0; i < 5; ++i) add (answer, 0, i * 600.0, 8000.0 - 150.0 * i, 500.0, 85 - 5 * i);
+            add (answer, 1, 0.0, 6000.0, 1400.0, 64);
+            add (answer, 1, 1500.0, 5800.0, 1500.0, 64);
+            ok = made.saveRoll (fig, figure).wasOk() && made.saveRoll (ans, answer).wasOk();
+        }
+        const auto wav = work.getChildFile ("tone.wav"), wav2 = work.getChildFile ("low tone.wav");
+        ok = ok && writeTone (wav, 330.0, 144000) && made.importSound (wav, tone, said).wasOk() && writeTone (wav2, 110.0, 192000) && made.importSound (wav2, low, said).wasOk();
+        const double figLength = ok ? made.find (fig)->length : 0.0, ansLength = ok ? made.find (ans)->length : 0.0;
+
+        // "cell": the figure with the tone under it, kept in the library.
+        Surface inCell;
+        { const auto a = inCell.addTrack().id, b = inCell.addTrack().id; inCell.tracks[0].name = "Notes"; inCell.tracks[1].name = "Sound";
+          inCell.addPlacement (fig, a, 0.0, figLength); inCell.addPlacement (tone, b, 500.0, 3000.0, true); }
+        ok = ok && made.keepContainer ("cell", inCell, cell).wasOk();
+
+        auto& surface = t.surface;
+        surface = {};
+        const auto winds = surface.addTrack().id, strings = surface.addTrack().id, tape = surface.addTrack().id, room = surface.addTrack().id;
+        surface.tracks[0].name = "Lines"; surface.tracks[1].name = "Answers"; surface.tracks[2].name = "Tape"; surface.tracks[3].name = "Room";
+        surface.strip.surfaceLength = 40000.0;
+        surface.strip.shown = true;
+        if (auto* mark = surface.addMark ("turn", 0.5)) ok = ok && surface.setMark (mark->id, "golden").wasOk();
+        // The figure, and the answer over its end; two sounds that cross on one track and one on another; the cell at x1.50;
+        // the answer as a window; a muted block; the figure once more at the end.
+        surface.addPlacement (fig, winds, 0.0, figLength);
+        surface.addPlacement (ans, strings, 3000.0, ansLength);
+        surface.addPlacement (low, tape, 1000.0, 4000.0, true);
+        surface.addPlacement (tone, tape, 4000.0, 3000.0, true);
+        surface.addPlacement (tone, room, 8000.0, 2000.0, true);
+        const auto slowCell = surface.addLinked (cell, made.keptLookup() (cell), winds, 12000.0).id;
+        ok = ok && surface.setScale (slowCell, 1.5).isEmpty();
+        auto& window = surface.addPlacement (ans, strings, 22000.0, 1500.0);
+        window.offset = 800.0;
+        surface.addPlacement (fig, strings, 26000.0, figLength).mute = true;
+        surface.addPlacement (fig, winds, 32000.0, figLength);
+        t.figLength = figLength;
+        t.ansLength = ansLength;
+        return ok && surface.placements.size() == 9 && made.saveSurface (surface).wasOk();
+    }
 }
 
 void testRender (const juce::File& work, const juce::File& temp)
@@ -435,8 +504,8 @@ void testRender (const juce::File& work, const juce::File& temp)
             ok = tape.engine == "silent" && tape.midiChannel == 4 && tape.clef == "Percussion" && onsets (&tape) == "0 2000 6000" && onsets (&room) == "1000"
                  && near (tape.chords[0].notes[0].duration, 3000.0) && near (tape.chords[1].notes[0].duration, 3000.0) && near (tape.chords[2].notes[0].duration, 1000.0)
                  && near (room.chords[0].notes[0].duration, 500.0)
-                 && textOf (tape.chords[0].notes[0], 1) == "rain - Sounds/rain.flac" && textOf (tape.chords[1].notes[0], 1) == "wind - Sounds/wind.flac"
-                 && textOf (room.chords[0].notes[0], 1) == "bell - Sounds/bell.flac"
+                 && textOf (tape.chords[0].notes[0], 1).startsWith ("rain - Sounds/rain.flac - from 0 s") && textOf (tape.chords[1].notes[0], 1).startsWith ("wind - Sounds/wind.flac - ")
+                 && textOf (room.chords[0].notes[0], 1).startsWith ("bell - Sounds/bell.flac - ")
                  && near (tape.chords[0].notes[0].cents, pitches[0]) && near (tape.chords[1].notes[0].cents, pitches[1]) && near (tape.chords[2].notes[0].cents, pitches[0])
                  && from.block == s2 && from.snippet == "wind" && from.voice < 0 && render::NoteSource::fromText (tape.chords[0].notes[0].source).block == s1;
         }
@@ -603,7 +672,7 @@ void testRender (const juce::File& work, const juce::File& temp)
                 && back.voices.size() == 4 && back.voices[3].engine == "silent" && back.voices[3].clef == "Percussion" && back.voices[3].midiChannel == render::soundChannel
                 && back.voices[3].name == surface.tracks[1].name + " (sound)" && back.voices[0].name == "cello" && back.voices[0].clef == "F" && back.voices[1].name == "flute"
                 && back.voices[2].name == "line"
-                && textOf (back.voices[3].chords[0].notes[0], 1) == "a tone for 14a - Sounds/" + tone + ".flac"
+                && textOf (back.voices[3].chords[0].notes[0], 1).startsWith ("a tone for 14a - Sounds/" + tone + ".flac - from 0 s")
                 && project.soundReference (tone) == "a tone for 14a - Sounds/" + tone + ".flac" && project.sourcesFile (id).existsAsFile();
 
         // An edit: the first flute note goes; the others keep what they said.
@@ -650,60 +719,8 @@ void testRender (const juce::File& work, const juce::File& temp)
         const auto trial = temp.getChildFile ("written by Maket").getChildFile ("Step 14 by Maket");
         trial.deleteRecursively();
         maket::Project made;
-        juce::StringArray said;
-        juce::String fig, ans, tone, low, cell;
-        bool ok = maket::Project::create (trial, rate, 442.0, made).wasOk()
-                  && made.newRoll ("figure", { { "flute", "G" }, { "cello", "F" } }, maket::playing::VoiceEngine::synth, fig).wasOk()
-                  && made.newRoll ("answer", { { "flute", "G" }, { "viola", "Alto" } }, maket::playing::VoiceEngine::synth, ans).wasOk();
-        maket::Roll figure, answer;
-        ok = ok && made.loadRoll (fig, figure, said).wasOk() && made.loadRoll (ans, answer, said).wasOk();
-        if (ok)
-        {
-            // The figure: a rising line in the flute with a glide on its last note, a long cello note with a swell under it.
-            for (int i = 0; i < 6; ++i) add (figure, 0, i * 500.0, 7200.0 + 200.0 * ((i * 2) % 5), 400.0, 70 + 5 * i);
-            auto& last = add (figure, 0, 3000.0, 7900.0, 1500.0);
-            last.breakpoints = { maket::Breakpoint(), maket::Breakpoint() };
-            last.breakpoints[1].position = 1.0;
-            last.breakpoints[1].cents = -300.0;
-            auto& pedal = add (figure, 1, 0.0, 4800.0, 4500.0, 60);
-            maket::curves::setPoints (pedal, 2, { { 0.0, 0.2, 0.0 }, { 2500.0, 0.9, 0.0 }, { 4500.0, 0.1, 0.0 } });
-            figure.markers = { marker (1500.0, "peak") };
-            // The answer: the flute comes down, the viola holds two notes.
-            for (int i = 0; i < 5; ++i) add (answer, 0, i * 600.0, 8000.0 - 150.0 * i, 500.0, 85 - 5 * i);
-            add (answer, 1, 0.0, 6000.0, 1400.0, 64);
-            add (answer, 1, 1500.0, 5800.0, 1500.0, 64);
-            ok = made.saveRoll (fig, figure).wasOk() && made.saveRoll (ans, answer).wasOk();
-        }
-        const auto wav = work.getChildFile ("tone.wav"), wav2 = work.getChildFile ("low tone.wav");
-        ok = ok && writeTone (wav, 330.0, 144000) && made.importSound (wav, tone, said).wasOk() && writeTone (wav2, 110.0, 192000) && made.importSound (wav2, low, said).wasOk();
-        const double figLength = ok ? made.find (fig)->length : 0.0, ansLength = ok ? made.find (ans)->length : 0.0;
-
-        // "cell": the figure with the tone under it, kept in the library.
-        Surface inCell;
-        { const auto a = inCell.addTrack().id, b = inCell.addTrack().id; inCell.tracks[0].name = "Notes"; inCell.tracks[1].name = "Sound";
-          inCell.addPlacement (fig, a, 0.0, figLength); inCell.addPlacement (tone, b, 500.0, 3000.0, true); }
-        ok = ok && made.keepContainer ("cell", inCell, cell).wasOk();
-
-        Surface surface;
-        const auto winds = surface.addTrack().id, strings = surface.addTrack().id, tape = surface.addTrack().id, room = surface.addTrack().id;
-        surface.tracks[0].name = "Lines"; surface.tracks[1].name = "Answers"; surface.tracks[2].name = "Tape"; surface.tracks[3].name = "Room";
-        surface.strip.surfaceLength = 40000.0;
-        surface.strip.shown = true;
-        if (auto* mark = surface.addMark ("turn", 0.5)) ok = ok && surface.setMark (mark->id, "golden").wasOk();
-        // The figure, and the answer over its end; two sounds that cross on one track and one on another; the cell at x1.50;
-        // the answer as a window; a muted block; the figure once more at the end.
-        surface.addPlacement (fig, winds, 0.0, figLength);
-        surface.addPlacement (ans, strings, 3000.0, ansLength);
-        surface.addPlacement (low, tape, 1000.0, 4000.0, true);
-        surface.addPlacement (tone, tape, 4000.0, 3000.0, true);
-        surface.addPlacement (tone, room, 8000.0, 2000.0, true);
-        const auto slowCell = surface.addLinked (cell, made.keptLookup() (cell), winds, 12000.0).id;
-        ok = ok && surface.setScale (slowCell, 1.5).isEmpty();
-        auto& window = surface.addPlacement (ans, strings, 22000.0, 1500.0);
-        window.offset = 800.0;
-        surface.addPlacement (fig, strings, 26000.0, figLength).mute = true;
-        surface.addPlacement (fig, winds, 32000.0, figLength);
-        ok = ok && surface.placements.size() == 9 && made.saveSurface (surface).wasOk();
+        Trial t;
+        bool ok = makeTrial (trial, work, made, t);
 
         maket::Project opened;
         Surface back;
@@ -720,5 +737,671 @@ void testRender (const juce::File& work, const juce::File& temp)
                       "on the track \"Tape\" and one on \"Room\", the container \"cell\" of the library (the figure with a sound under it) at x1.50, the answer as a "
                       "window, a muted block, and the figure once more. Rendered whole it gives " + juce::String (out.notes) + " notes in the voices cello, flute and viola, " + juce::String (out.sounds)
                       + " placeholders in three voices of sound, " + juce::String ((int) out.roll.markers.size()) + " markers, and the strip of 40 s with its mark");
+    }
+}
+
+//==============================================================================
+// Stage 14b: where a note comes from, Render Again, and a render put in the place of its blocks.
+
+namespace
+{
+    /** The notes of a voice as "onset:cents:duration" in the order of their times, rounded to a hundredth. */
+    juce::String notesOfVoice (const maket::Roll& roll, const juce::String& name)
+    {
+        juce::StringArray all;
+        for (const auto& v : roll.voices)
+        {
+            if (v.name != name) continue;
+            for (const auto& c : v.chords)
+                for (const auto& n : c.notes)
+                    all.add (juce::String (c.onset, 2).paddedLeft ('0', 12) + ":" + juce::String (n.cents, 2) + ":" + juce::String (n.duration, 2));
+        }
+        all.sort (false);
+        return all.joinIntoString (" ");
+    }
+
+    bool sameNotes (const maket::Roll& a, const maket::Roll& b, const juce::StringArray& voices)
+    {
+        for (const auto& name : voices)
+            if (notesOfVoice (a, name) != notesOfVoice (b, name)) return false;
+        return true;
+    }
+
+    bool everyNoteMarked (const maket::Roll& roll)
+    {
+        for (const auto& v : roll.voices)
+            for (const auto& c : v.chords)
+                for (const auto& n : c.notes)
+                    if (render::NoteSource::fromText (n.source).mark.isEmpty()) return false;
+        return roll.numNotes() > 0;
+    }
+
+    /** As `phrase` in the checks of 13e: a line of that many notes. */
+    maket::Roll line14 (int notes, double every, double lasting)
+    {
+        maket::Roll roll;
+        roll.voices.emplace_back();
+        roll.voices[0].name = "line";
+        for (int i = 0; i < notes; ++i) add (roll, 0, i * every, 6000.0 + 200.0 * (double) ((i * 3) % 7), lasting);
+        maket::writeVoiceEntries (roll);
+        return roll;
+    }
+}
+
+void testRenderAgain (const juce::File& work, const juce::File& temp)
+{
+    line();
+    line ("## 69. Where a note comes from, and Render Again (stage 14b)");
+    line();
+    line ("A render remembers what it was made of, and each of its notes what it was when it was rendered. So Maket can tell which notes a hand has changed since, "
+          "render a stretch of the render or some of its voices again from the build surface as it is now, and put one block of a render in the place of the blocks "
+          "of notes it was made from. The placeholder of a sound now also says where in the sound the block begins, its gain and its fades (Joost, 24 Dec 2026). "
+          "These rows are about that; the windows and the menus are tried by hand.");
+    line();
+    line ("| Check | Passed |");
+    line ("|---|---|");
+
+    // --- The placeholder of a sound says how the block plays it ---
+    {
+        Shelf shelf;
+        Surface surface;
+        const auto t1 = surface.addTrack().id;
+        surface.tracks[0].name = "Tape";
+        auto& block = surface.addPlacement ("rain", t1, 1000.0, 4000.0, true);
+        block.offset = 500.0;
+        block.gainDb = -3.0;
+        block.fadeIn = 20.0;
+        block.fadeOut = 250.5;
+        surface.addPlacement ("bell", t1, 6000.0, 1000.0, true);
+        const auto out = render::render (surface, {}, shelf.sources());
+        bool ok = out.sounds == 2 && out.roll.voices.size() == 1
+                  && textOf (out.roll.voices[0].chords[0].notes[0], 1) == "rain - Sounds/rain.flac - from 0.5 s - gain -3 dB - fade in 20 ms - fade out 250.5 ms"
+                  && textOf (out.roll.voices[0].chords[1].notes[0], 1) == "bell - Sounds/bell.flac - from 0 s - gain 0 dB - fade in 0 ms - fade out 5 ms";
+        // A stretch that begins inside the block: the placeholder begins there, and says where in the sound that is.
+        render::Request part;
+        part.hasRange = true;
+        part.from = 2000.0;
+        part.to = 3000.0;
+        const auto cut = render::render (surface, part, shelf.sources());
+        ok = ok && cut.sounds == 1 && near (cut.roll.voices[0].chords[0].notes[0].duration, 1000.0)
+                && textOf (cut.roll.voices[0].chords[0].notes[0], 1).startsWith ("rain - Sounds/rain.flac - from 1.5 s - gain -3 dB");
+        // The text survives a roll file as one word of slot 1.
+        const auto file = work.getChildFile ("placeholder text.txt");
+        maket::Roll back;
+        juce::StringArray said;
+        auto withHeader = out.roll;
+        maket::writeVoiceEntries (withHeader);
+        ok = ok && maket::writeBachRollFile (file, withHeader).wasOk() && maket::readBachRollFile (file, back, said).wasOk()
+                && textOf (back.voices[0].chords[0].notes[0], 1) == textOf (out.roll.voices[0].chords[0].notes[0], 1);
+        checkRow (ok, "The placeholder of a sound says in slot 1, after the sound's name and file, how the block plays it: \"rain - Sounds/rain.flac - from 0.5 s - gain -3 dB - "
+                      "fade in 20 ms - fade out 250.5 ms\" for a block that begins half a second into the sound. A new block of sound reads \"from 0 s - gain 0 dB - fade in 0 ms - "
+                      "fade out 5 ms\". In a render of a stretch that begins inside the block, the placeholder says where in the sound the stretch begins (1.5 s). The text comes "
+                      "back from a bach.roll file as it was written");
+    }
+
+    // --- A note as it was rendered, and what a hand changed since ---
+    {
+        Shelf shelf;
+        auto roll = shelf.empty ({ "flute", "cello" });
+        threeNotes (roll);
+        auto& held = add (roll, 1, 0.0, 4800.0, 1400.0, 60);
+        maket::curves::setPoints (held, 2, { { 0.0, 0.2, 0.0 }, { 700.0, 0.9, 0.3 }, { 1400.0, 0.1, 0.0 } });
+        auto& glide = add (roll, 0, 1500.0, 7000.0, 777.7);
+        glide.breakpoints = { maket::Breakpoint(), maket::Breakpoint() };
+        glide.breakpoints[1].position = 1.0;
+        glide.breakpoints[1].cents = 133.3;
+        setText (roll.voices[0].chords[0].notes[0], 1, "fl.ord");
+        shelf.put ("A", roll);
+        Surface surface;
+        const auto t1 = surface.addTrack().id, t2 = surface.addTrack().id;
+        surface.addPlacement ("A", t1, 1000.0, 2400.0);
+        // (Numbers that are not round: a block at x1.37 that shows its roll from 0.3 s, so that notes are cut and stretched.)
+        auto& slow = surface.addPlacement ("A", t1, 5000.0, 2000.0);
+        slow.offset = 300.0;
+        slow.scale = 1.37;
+        surface.addPlacement ("rain", t2, 333.3, 2222.2, true);
+        const auto out = render::render (surface, {}, shelf.sources());
+        const auto all = render::byHand (out.roll, {});
+        bool ok = out.cut > 0 && everyNoteMarked (out.roll) && all.notes == out.roll.numNotes() && all.total() == 0;
+
+        // Through a roll file and back: every number as the file's six decimals give it, and still no note counts as changed.
+        const auto file = work.getChildFile ("marks of 14b.txt");
+        maket::Roll back;
+        juce::StringArray said;
+        auto withHeader = out.roll;
+        maket::writeVoiceEntries (withHeader);
+        ok = ok && maket::writeBachRollFile (file, withHeader).wasOk() && maket::readBachRollFile (file, back, said).wasOk() && back.numNotes() == out.roll.numNotes();
+        if (ok)
+            for (size_t v = 0; v < back.voices.size(); ++v)
+                for (size_t c = 0; c < back.voices[v].chords.size(); ++c)
+                    for (size_t n = 0; n < back.voices[v].chords[c].notes.size(); ++n)
+                        back.voices[v].chords[c].notes[n].source = out.roll.voices[v].chords[c].notes[n].source;
+        ok = ok && render::byHand (back, {}).total() == 0;
+        // ... and once more, as a roll is kept again and again while it is worked on.
+        maket::Roll twice;
+        ok = ok && maket::writeBachRollFile (file, back).wasOk() && maket::readBachRollFile (file, twice, said).wasOk();
+        if (ok)
+            for (size_t v = 0; v < twice.voices.size(); ++v)
+                for (size_t c = 0; c < twice.voices[v].chords.size(); ++c)
+                    for (size_t n = 0; n < twice.voices[v].chords[c].notes.size(); ++n)
+                        twice.voices[v].chords[c].notes[n].source = back.voices[v].chords[c].notes[n].source;
+        ok = ok && render::byHand (twice, {}).total() == 0;
+
+        // The work of a hand, one change at a time; each is seen, and only it.
+        const auto changedAfter = [&] (const std::function<void (maket::Roll&)>& change)
+        {
+            auto edited = back;
+            change (edited);
+            return render::byHand (edited, {});
+        };
+        // (No instruments are known here, so the voices stand as they first appeared: flute, cello, the sound.)
+        const size_t fl = 0, vc = 1, snd = 2;
+        const auto fluteAt = [] (maket::Roll& r, size_t chord) -> maket::Note& { return r.voices[fl].chords[chord].notes[0]; };
+        ok = ok && back.voices.size() == 3 && back.voices[fl].name == "flute" && back.voices[vc].name == "cello" && back.voices[fl].chords.size() >= 4
+                && ! back.voices[fl].chords[3].notes[0].breakpoints.empty()
+                && changedAfter ([&] (maket::Roll& r) { fluteAt (r, 0).cents += 50.0; }).changed == 1
+                && changedAfter ([&] (maket::Roll& r) { fluteAt (r, 1).duration += 1.0; }).changed == 1
+                && changedAfter ([&] (maket::Roll& r) { fluteAt (r, 1).velocity = 33; }).changed == 1
+                && changedAfter ([&] (maket::Roll& r) { r.voices[fl].chords[2].onset += 0.01; }).changed == 1
+                && changedAfter ([&] (maket::Roll& r) { fluteAt (r, 0).slots.clear(); }).changed == 1
+                && changedAfter ([&] (maket::Roll& r) { fluteAt (r, 3).breakpoints[1].cents = 0.0; }).changed == 1
+                && changedAfter ([&] (maket::Roll& r) { maket::curves::setPoints (r.voices[vc].chords[0].notes[0], 2, { { 0.0, 0.5, 0.0 }, { 1400.0, 0.5, 0.0 } }); }).changed == 1
+                && changedAfter ([&] (maket::Roll& r) { fluteAt (r, 0).flags |= maket::flagMuted; }).changed == 1
+                && changedAfter ([&] (maket::Roll& r) { r.voices[snd].chords[0].notes[0].duration = 500.0; }).changed == 1;      // a placeholder
+        const auto added = changedAfter ([&] (maket::Roll& r) { add (r, (int) fl, 9000.0, 7200.0, 300.0); });
+        ok = ok && added.added == 1 && added.changed == 0 && added.notes == back.numNotes() + 1;
+        // A copy of a note at another time is the same note no longer; a note whose mark is not known says nothing.
+        const auto copied = changedAfter ([&] (maket::Roll& r) { auto chord = r.voices[fl].chords[0]; chord.onset = 8000.0; r.voices[fl].chords.push_back (chord); });
+        const auto unknown = changedAfter ([&] (maket::Roll& r)
+        {
+            auto s = render::NoteSource::fromText (fluteAt (r, 0).source);
+            s.mark.clear();
+            fluteAt (r, 0).source = s.toText();
+            fluteAt (r, 0).cents += 100.0;
+        });
+        ok = ok && copied.changed == 1 && copied.added == 0 && unknown.total() == 0;
+        // A part of the render: a stretch of time, some of the voices.
+        auto edited = back;
+        if (ok)
+        {
+            fluteAt (edited, 0).cents += 50.0;                      // begins at 1000
+            edited.voices[vc].chords[0].notes[0].velocity = 12;     // the cello, at 1000
+            fluteAt (edited, 3).cents += 50.0;                      // begins at 2500
+        }
+        render::Part early, flutes;
+        early.hasRange = true;
+        early.from = 0.0;
+        early.to = 2000.0;
+        flutes.voices.add ("flute");
+        auto both = early;
+        both.voices.add ("flute");
+        ok = ok && render::byHand (edited, {}).changed == 3 && render::byHand (edited, early).changed == 2 && render::byHand (edited, flutes).changed == 2
+                && render::byHand (edited, both).changed == 1;
+        checkRow (ok, "Every rendered note carries a mark of what it was when it was rendered: its onset, pitch, length, velocity, glide, the content of its slots and its "
+                      "flags, as a roll file holds them. In a fresh render no note counts as changed, and none does after the roll went through its file twice, with notes "
+                      "cut at an edge and stretched at x1.37 among them. Then one change at a time is seen, and only it: a pitch, a length, a velocity, an onset moved by "
+                      "a hundredth of a millisecond, a slot emptied, a glide flattened, a curve redrawn, a note muted, a placeholder shortened. A note that was not "
+                      "rendered counts as added; a copy of a rendered note at another time counts as changed. Counted in a stretch of time or in some voices, only the "
+                      "notes that begin there count");
+    }
+
+    // --- Render Again: all of it, a stretch, some voices ---
+    {
+        Shelf shelf;
+        auto a = shelf.empty ({ "flute", "cello" });
+        threeNotes (a);                                     // flute at 0, 500, 1000
+        add (a, 1, 0.0, 4800.0, 1400.0);
+        a.markers = { marker (500.0, "peak") };
+        shelf.put ("A", a, "figure");
+        auto b = shelf.empty ({ "flute" });
+        threeNotes (b, 0, 7000.0);
+        shelf.put ("B", b, "answer");
+        auto c = shelf.empty ({ "viola" });
+        threeNotes (c, 0, 5500.0);
+        shelf.put ("C", c, "third");
+
+        Surface surface;
+        const auto t1 = surface.addTrack().id, t2 = surface.addTrack().id;
+        surface.tracks[1].name = "Tape";
+        surface.addPlacement ("A", t1, 0.0, 1400.0);
+        const juce::String bId = surface.addPlacement ("B", t1, 4000.0, 1400.0).id;
+        surface.addPlacement ("rain", t2, 1000.0, 2000.0, true);
+        const auto first = render::render (surface, {}, shelf.sources());
+        bool ok = voiceNames (first.roll) == juce::StringArray ({ "flute", "cello", "Tape (sound)" }) && first.notes == 7 && first.sounds == 1
+                  && markerNames (first.roll) == juce::StringArray ({ "figure@0", "peak@500", "rain@1000", "answer@4000" });
+
+        // The work of a hand in the render; then the surface moves on.
+        auto kept = first.roll;
+        kept.voices[0].chords[1].notes[0].cents += 100.0;       // the flute's note at 500
+        kept.voices[0].chords[4].notes[0].cents += 100.0;       // the answer's note at 4500
+        add (kept, 0, 2500.0, 7700.0, 200.0);                   // a note of the hand's own
+        std::stable_sort (kept.voices[0].chords.begin(), kept.voices[0].chords.end(), [] (const maket::Chord& x, const maket::Chord& y) { return x.onset < y.onset; });
+        kept.markers.push_back (marker (300.0, "mine"));
+        const auto asKept = kept;
+
+        auto later = surface;
+        later.find (bId)->start = 6000.0;                       // the answer two seconds later
+        auto a2 = a;
+        a2.voices[0].chords[2].notes[0].cents = 6600.0;         // the figure's third flute note
+        a2.voices[1].chords[0].notes[0].cents = 4700.0;         // and its cello note
+        shelf.put ("A", a2, "figure");
+        later.addPlacement ("C", t1, 8000.0, 1400.0);           // a new block, with a voice the render does not have
+        const auto fresh = render::render (later, {}, shelf.sources());
+
+        // All of it: the render is the surface again.
+        const auto hand = render::byHand (kept, {});
+        const auto done = render::renderAgain (kept, fresh, first.origin, {});
+        ok = ok && hand.changed == 2 && hand.added == 1 && hand.notes == 9
+                && done.removed == 9 && done.added == fresh.notes + fresh.sounds && done.newVoices == juce::StringArray { juce::String ("viola") } && done.early == 0
+                && voiceNames (kept) == juce::StringArray ({ "flute", "cello", "viola", "Tape (sound)" })
+                && sameNotes (kept, fresh.roll, { "flute", "cello", "viola", "Tape (sound)" }) && markerNames (kept) == markerNames (fresh.roll)
+                && render::byHand (kept, {}).total() == 0 && everyNoteMarked (kept) && onsets (voiceNamed (kept, "flute")) == "0 500 1000 6000 6500 7000";
+        {
+            // (The new voice is in the header as well: its name and clef are written with the roll.)
+            const auto file = work.getChildFile ("render again of 14b.txt");
+            maket::Roll back;
+            juce::StringArray said;
+            ok = ok && maket::writeBachRollFile (file, kept).wasOk() && maket::readBachRollFile (file, back, said).wasOk() && voiceNames (back) == voiceNames (kept);
+        }
+
+        // A stretch, 4 to 5.5 s: the answer's notes there go (the answer lies at 6 s now, outside it), the rest stays as the hand left it.
+        auto stretch = asKept;
+        render::Part part;
+        part.hasRange = true;
+        part.from = 4000.0;
+        part.to = 5500.0;
+        const auto handThere = render::byHand (stretch, part);
+        const auto there = render::renderAgain (stretch, fresh, first.origin, part);
+        ok = ok && handThere.notes == 3 && handThere.changed == 1 && handThere.added == 0 && there.removed == 3 && there.added == 0
+                && onsets (voiceNamed (stretch, "flute")) == "0 500 1000 2500" && near (stretch.voices[0].chords[1].notes[0].cents, asKept.voices[0].chords[1].notes[0].cents)
+                && markerNames (stretch) == juce::StringArray ({ "figure@0", "mine@300", "peak@500", "rain@1000" }) && voiceNames (stretch) == voiceNames (asKept);
+        // The stretch where the answer lies now, 6 to 7.5 s: it comes in there.
+        render::Part where;
+        where.hasRange = true;
+        where.from = 6000.0;
+        where.to = 7500.0;
+        const auto came = render::renderAgain (stretch, fresh, first.origin, where);
+        ok = ok && came.removed == 0 && came.added == 3 && onsets (voiceNamed (stretch, "flute")) == "0 500 1000 2500 6000 6500 7000"
+                && markerNames (stretch) == juce::StringArray ({ "figure@0", "mine@300", "peak@500", "rain@1000", "answer@6000" });
+
+        // Some voices: the cello alone. The flute keeps the hand's work, and no marker is touched.
+        auto voices = asKept;
+        render::Part cellos;
+        cellos.voices.add ("cello");
+        const auto celloOnly = render::renderAgain (voices, fresh, first.origin, cellos);
+        ok = ok && celloOnly.removed == 1 && celloOnly.added == 1 && near (voiceNamed (voices, "cello")->chords[0].notes[0].cents, 4700.0)
+                && notesOfVoice (voices, "flute") == notesOfVoice (asKept, "flute") && markerNames (voices) == markerNames (asKept) && celloOnly.newVoices.isEmpty();
+        checkRow (ok, "Render Again. A render of a figure, an answer and a sound is worked on by hand (two notes changed, one added, a marker added); then the surface moves on: "
+                      "the answer lies two seconds later, two notes of the figure have other pitches, and a new block with a viola is there. Counted first: 2 notes changed "
+                      "and 1 added by hand among the 9 that give way. Rendered again as a whole, the render holds what the surface holds now, note for note, with the viola "
+                      "as a new voice before the voice of the sound and the markers of the surface; no note counts as changed then. Rendered again from 4 to 5.5 s only, the "
+                      "three notes of the answer that began there go and nothing comes (the answer lies outside the stretch now), while the notes before it stay as the "
+                      "hand left them, with the hand's marker; from 6 to 7.5 s the answer comes in. Rendered again for the cello alone, the cello takes its new pitch, the "
+                      "flute keeps the hand's work and no marker is touched");
+    }
+
+    // --- A render of some blocks, when they have moved ---
+    {
+        Shelf shelf;
+        auto a = shelf.empty ({ "flute" });
+        threeNotes (a);
+        shelf.put ("A", a, "figure");
+        auto b = shelf.empty ({ "flute" });
+        threeNotes (b, 0, 7000.0);
+        shelf.put ("B", b, "answer");
+        Surface surface;
+        const auto t1 = surface.addTrack().id;
+        surface.addPlacement ("A", t1, 0.0, 1400.0);            // (not rendered)
+        const juce::String aId = surface.addPlacement ("A", t1, 2000.0, 1400.0).id, bId = surface.addPlacement ("B", t1, 4000.0, 1400.0).id;
+        render::Order order;
+        order.known = true;
+        order.request.blocks = juce::StringArray { juce::String (aId), juce::String (bId) };
+        const auto first = render::render (surface, order.request, shelf.sources());
+        order.origin = first.origin;
+        bool ok = near (first.origin, 2000.0) && first.notes == 6 && onsets (voiceNamed (first.roll, "flute")) == "0 500 1000 2000 2500 3000";
+
+        // The first block a second later: the render keeps its own time, so the figure's notes stand a second later in it.
+        auto later = surface;
+        later.find (aId)->start = 3000.0;
+        auto kept = first.roll;
+        auto fresh = render::render (later, order.request, shelf.sources());
+        auto done = render::renderAgain (kept, fresh, order.origin, {});
+        ok = ok && near (fresh.origin, 3000.0) && done.early == 0 && onsets (voiceNamed (kept, "flute")) == "1000 1500 2000 2000 2500 3000" && render::byHand (kept, {}).total() == 0;
+        // The first block a second earlier: two of its notes begin before the render does, and are left out with a line that says so.
+        auto earlier = surface;
+        earlier.find (aId)->start = 1000.0;
+        kept = first.roll;
+        fresh = render::render (earlier, order.request, shelf.sources());
+        done = render::renderAgain (kept, fresh, order.origin, {});
+        ok = ok && near (fresh.origin, 1000.0) && done.early == 2 && done.remarks.size() == 1 && done.remarks[0].contains ("2 notes begin before the render does")
+                && onsets (voiceNamed (kept, "flute")) == "0 2000 2500 3000";
+        // A block that is gone gives nothing any more; the other stays where it was.
+        auto without = surface;
+        without.removePlacement (aId);
+        kept = first.roll;
+        fresh = render::render (without, order.request, shelf.sources());
+        done = render::renderAgain (kept, fresh, order.origin, {});
+        ok = ok && near (fresh.origin, 4000.0) && onsets (voiceNamed (kept, "flute")) == "2000 2500 3000" && done.removed == 6 && done.added == 3;
+        // What a render was made of, as it is kept and read.
+        order.level = juce::StringArray { juce::String ("c1"), juce::String ("c2") };
+        order.request.hasRange = true;
+        order.request.from = 2300.5;
+        order.request.to = 12000.0;
+        order.request.blockMarkers = false;
+        const auto read = render::Order::fromVar (juce::JSON::parse (juce::JSON::toString (order.toVar())));
+        ok = ok && read.known && read.level == order.level && read.request.blocks == order.request.blocks && read.request.hasRange && near (read.request.from, 2300.5)
+                && near (read.request.to, 12000.0) && ! read.request.blockMarkers && near (read.origin, order.origin) && ! render::Order::fromVar ({}).known;
+        checkRow (ok, "A render of two blocks begins where the first of them begins, and keeps that time when it is rendered again. The first block moved a second later: its "
+                      "notes stand a second later in the render. Moved a second earlier: two of its notes would begin before the render does and are left out, with a line "
+                      "that says so. Taken from the surface: its notes go, and the other block's notes stay where they were. What a render was made of (the containers "
+                      "gone into, the blocks, the stretch, the markers, the time it begins at) is the same after it was written and read");
+    }
+
+    // --- "and put it in their place" ---
+    {
+        Shelf shelf;
+        auto a = shelf.empty ({ "flute", "cello" });
+        threeNotes (a);
+        add (a, 1, 0.0, 4800.0, 1400.0);
+        shelf.put ("A", a, "figure");
+        auto b = shelf.empty ({ "flute" });
+        threeNotes (b, 0, 7000.0);
+        shelf.put ("B", b, "answer");
+        Surface surface;
+        const auto t1 = surface.addTrack().id, t2 = surface.addTrack().id, t3 = surface.addTrack().id;
+        surface.tracks[2].name = "Tape";
+        const juce::String n1 = surface.addPlacement ("A", t2, 500.0, 1400.0).id, n2 = surface.addPlacement ("B", t1, 2000.0, 1400.0).id;
+        const juce::String snd = surface.addPlacement ("rain", t3, 500.0, 3000.0, true).id;
+        const juce::String p1 = surface.addPlacement ("A", t2, 5000.0, 1400.0).id, p2 = surface.addPlacement ("B", t2, 5700.0, 1400.0).id;
+        const juce::String pair = surface.group (juce::StringArray { juce::String (p1), juce::String (p2) }, "pair");
+        const juce::String m1 = surface.addPlacement ("A", t1, 9000.0, 1400.0).id, m2 = surface.addPlacement ("rain", t3, 9200.0, 1000.0, true).id;
+        const juce::String mixed = surface.group (juce::StringArray { juce::String (m1), juce::String (m2) }, "mixed");
+        const juce::String silent = surface.addPlacement ("A", t1, 12000.0, 1400.0).id;
+        surface.find (silent)->mute = true;
+        const auto isNotes = shelf.sources().isNotes;
+
+        juce::StringArray replaced, leftOut;
+        const auto request = render::forPlacing (surface, {}, isNotes, replaced, leftOut);
+        bool ok = pair.isNotEmpty() && mixed.isNotEmpty() && replaced == juce::StringArray { juce::String (n1), juce::String (n2), juce::String (pair) } && leftOut == juce::StringArray { juce::String ("mixed") }
+                  && request.blocks == replaced;
+        const auto before = render::render (surface, {}, shelf.sources());
+        const auto out = render::render (surface, request, shelf.sources());
+        // The render holds the notes of those blocks alone: no placeholder, nothing of the container that stayed.
+        ok = ok && near (out.origin, 500.0) && out.sounds == 0 && out.notes == 4 + 3 + 7 && voiceNames (out.roll) == juce::StringArray ({ "flute", "cello" });
+        shelf.put ("R", out.roll, "render");
+        auto after = surface;
+        const auto made = render::putInPlace (after, replaced, "R", out.origin, out.length);
+        const auto* block = after.find (made);
+        ok = ok && block != nullptr && block->trackId == t1 && near (block->start, 500.0) && near (block->length, out.length) && block->snippetId == "R"
+                && after.placements.size() == 4 && after.find (n1) == nullptr && after.find (n2) == nullptr && after.find (pair) == nullptr
+                && after.find (snd) != nullptr && after.find (mixed) != nullptr && after.find (silent) != nullptr && after.find (silent)->mute;
+        // Of the blocks the render was made of none is left: there is nothing to render it again from.
+        ok = ok && render::blocksGone (surface, request).isEmpty() && render::blocksGone (after, request) == replaced && render::blocksGone (after, {}).isEmpty();
+        // The surface holds the same notes as before, and the same sounds.
+        const auto again = render::render (after, {}, shelf.sources());
+        ok = ok && sameNotes (again.roll, before.roll, { "flute", "cello", "Track 1 (sound)", "Tape (sound)" }) && again.notes == before.notes && again.sounds == before.sounds
+                && voiceNames (again.roll) == voiceNames (before.roll);
+        // Some blocks asked for; a solo; and nothing that can give way.
+        juce::StringArray some, none, soloed, left;
+        render::Request asked;
+        asked.blocks = juce::StringArray { juce::String (n1), juce::String (snd), juce::String (mixed) };
+        ok = ok && render::forPlacing (surface, asked, isNotes, some, left).blocks == juce::StringArray { juce::String (n1) } && some == juce::StringArray { juce::String (n1) } && left.size() == 1;
+        asked.blocks = juce::StringArray { juce::String (snd), juce::String (mixed), juce::String (silent) };
+        left.clear();
+        ok = ok && render::forPlacing (surface, asked, isNotes, none, left).blocks.isEmpty() && none.isEmpty() && render::putInPlace (after, none, "R", 0.0, 1000.0).isEmpty();
+        auto solo = surface;
+        solo.tracks[0].solo = true;
+        left.clear();
+        render::forPlacing (solo, {}, isNotes, soloed, left);
+        ok = ok && soloed == juce::StringArray { juce::String (n2) };
+        checkRow (ok, "A render put in the place of its blocks. On a surface with two blocks of notes, a sound, a container of two blocks of notes, a container that holds notes "
+                      "and a sound, and a muted block, three can give way: the two blocks and the container without sound. The container with the sound is named as left "
+                      "out, the sound and the muted block stay. The render made for it holds the notes of those three alone, without placeholders, and begins where the "
+                      "first of them begins. One block of it then lies on the uppermost of their tracks, from that moment, as long as the render; the three are gone and "
+                      "everything else is where it was; of the blocks the render was made of none is left, which is how Render Again knows that it has nothing to "
+                      "render that one from. Rendered as a whole, the surface gives the same notes and the same sounds as before. Asked for some blocks, only "
+                      "the blocks of notes among them give way; with a solo on a track only that track's; and where none can, nothing is changed");
+    }
+
+    // --- Through the project ---
+    juce::String trialRemarks;
+    {
+        const auto folder = work.getChildFile ("render again of 14b");
+        folder.deleteRecursively();
+        maket::Project project;
+        Trial t;
+        juce::StringArray said;
+        bool ok = makeTrial (folder, work, project, t);
+        Surface surface;
+        ok = ok && project.loadSurface (surface).wasOk();
+        render::Order order;
+        order.known = true;
+        const auto first = ok ? render::render (surface, order.request, project.renderSources()) : render::Rendered();
+        order.origin = first.origin;
+        juce::String id, plainId;
+        ok = ok && project.addRender ("first render", first.roll, first.strip.toVar(), id, &order).wasOk()
+                && project.addRender ("as in 14a", first.roll, first.strip.toVar(), plainId).wasOk();
+        const auto kept = project.renderOrder (id);
+        ok = ok && kept.known && kept.level.isEmpty() && kept.request.blocks.isEmpty() && ! kept.request.hasRange && kept.request.blockMarkers && near (kept.origin, 0.0)
+                && ! project.renderOrder (plainId).known && ! project.renderOrder (t.fig).known;
+
+        // Read from the project's folder: no note counts as changed, with the glide, the swell, the stretch and the cut notes of the trial project.
+        maket::Roll roll;
+        ok = ok && project.loadRoll (id, roll, said).wasOk() && roll.numNotes() == first.notes + first.sounds && everyNoteMarked (roll) && render::byHand (roll, {}).total() == 0;
+        // Kept again, read again, in a project opened again: the same.
+        ok = ok && project.saveRoll (id, roll).wasOk() && project.renderOrder (id).known;
+        maket::Project opened;
+        juce::StringArray remarks;
+        maket::Roll reread;
+        ok = ok && maket::Project::open (folder, opened, remarks).wasOk() && remarks.isEmpty() && opened.loadRoll (id, reread, said).wasOk()
+                && render::byHand (reread, {}).total() == 0 && everyNoteMarked (reread) && opened.renderOrder (id).known;
+        // A copy of the render knows what it was made of as well.
+        juce::String copy;
+        ok = ok && project.duplicate (id, copy).wasOk() && project.renderOrder (copy).known;
+
+        // The hand: the flute's first note a tone higher, kept. Then the surface: the answer two seconds later.
+        const auto* flute = voiceNamed (roll, "flute");
+        const int fluteAt = flute != nullptr ? (int) (flute - &roll.voices[0]) : -1;
+        if (ok && fluteAt >= 0)
+        {
+            roll.voices[(size_t) fluteAt].chords[0].notes[0].cents += 200.0;
+            ok = project.saveRoll (id, roll).wasOk();
+        }
+        maket::Roll edited;
+        ok = ok && fluteAt >= 0 && project.loadRoll (id, edited, said).wasOk() && render::byHand (edited, {}).changed == 1 && render::byHand (edited, {}).added == 0;
+        Surface later = surface;
+        if (ok) later.placements[1].start = 5000.0;
+        ok = ok && project.saveSurface (later).wasOk();
+        Surface now;
+        ok = ok && project.loadSurface (now).wasOk();
+        const auto fresh = ok ? render::render (*now.levelAt (kept.level), kept.request, project.renderSources()) : render::Rendered();
+        // Rendered again from 2.9 to 12 s: the answer's notes move, the hand's note at the start stays.
+        render::Part part;
+        part.hasRange = true;
+        part.from = 2900.0;
+        part.to = 12000.0;
+        const auto done = ok ? render::renderAgain (edited, fresh, kept.origin, part) : render::Again();
+        maket::Roll after;
+        ok = ok && done.removed > 0 && done.added == done.removed && project.saveRoll (id, edited).wasOk() && project.loadRoll (id, after, said).wasOk()
+                && render::byHand (after, part).total() == 0 && render::byHand (after, {}).changed == 1 && everyNoteMarked (after)
+                && sameNotes (after, fresh.roll, { "viola", "cello" }) && project.renderOrder (id).known;
+
+        // The inside of a container as what is rendered: the order names the container, and the level is found again by it.
+        const juce::String cellBlock = ok ? surface.placements[5].id : juce::String();
+        render::Order inside;
+        inside.known = true;
+        inside.level = juce::StringArray { juce::String (cellBlock) };
+        Surface forLevel = now;
+        const auto* level = ok ? forLevel.levelAt (inside.level) : nullptr;
+        const auto cellRender = level != nullptr ? render::render (*level, inside.request, project.renderSources()) : render::Rendered();
+        juce::String cellId;
+        ok = ok && level != nullptr && cellRender.notes == 8 && cellRender.sounds == 1 && project.addRender ("cell render", cellRender.roll, cellRender.strip.toVar(), cellId, &inside).wasOk()
+                && project.renderOrder (cellId).level == inside.level;
+        Surface gone = now;
+        gone.removePlacement (cellBlock);
+        ok = ok && gone.levelAt (inside.level) == nullptr;
+
+        // Put in their place, in the project: the four blocks of notes that are heard give way; the cell holds a sound and stays.
+        const auto isNotes = project.renderSources().isNotes;
+        juce::StringArray replaced, leftOut;
+        const auto request = render::forPlacing (now, {}, isNotes, replaced, leftOut);
+        const auto before = ok ? render::render (now, {}, project.renderSources()) : render::Rendered();
+        const auto placed = ok ? render::render (now, request, project.renderSources()) : render::Rendered();
+        juce::String placedId;
+        render::Order placedOrder;
+        placedOrder.known = true;
+        placedOrder.request = request;
+        placedOrder.origin = placed.origin;
+        ok = ok && replaced.size() == 4 && leftOut == juce::StringArray { juce::String ("cell") } && placed.sounds == 0
+                && project.addRender ("lines", placed.roll, placed.strip.toVar(), placedId, &placedOrder).wasOk();
+        Surface withBlock = now;
+        const auto blockId = ok ? render::putInPlace (withBlock, replaced, placedId, placed.origin, project.find (placedId)->length) : juce::String();
+        ok = ok && blockId.isNotEmpty() && withBlock.placements.size() == 9 - 4 + 1 && project.saveSurface (withBlock).wasOk();
+        maket::Project last;
+        Surface read;
+        ok = ok && maket::Project::open (folder, last, remarks).wasOk() && remarks.isEmpty() && last.loadSurface (read).wasOk() && read.find (blockId) != nullptr;
+        const auto again = ok ? render::render (read, {}, last.renderSources()) : render::Rendered();
+        ok = ok && sameNotes (again.roll, before.roll, { "cello", "flute", "viola", "Lines (sound)", "Tape (sound)", "Room (sound)" })
+                && voiceNames (again.roll) == voiceNames (before.roll) && again.notes == before.notes && again.sounds == before.sounds;
+        if (! ok) trialRemarks = again.remarks.joinIntoString (" | ") + " voices: " + voiceNames (again.roll).joinIntoString (", ");
+        checkRow (ok, "In a project (the surface of step 14's trial project). A render is kept with what it was made of, in the file beside its roll that says where its notes "
+                      "came from; a render kept without it, as stage 14a did, and a snippet that is no render say that they do not know. Read from the project's folder, "
+                      "kept again and read in the project opened again, no note of the render counts as changed, with its glide, its swell, its stretched and its cut notes. "
+                      "A copy of the render knows what it was made of too. One note changed by hand and kept: one note counts. The answer moved two seconds later on the "
+                      "surface and the render rendered again from 2.9 to 12 s: as many notes come as go, the viola and the cello are the surface's again, the hand's note "
+                      "at the start is still the hand's, and all of it is so after keeping and reading. The inside of the container \"cell\" rendered: the render names "
+                      "the container, the level is found by it, and it is no longer found once the container is taken away. Put in their place: the four blocks of notes "
+                      "that are heard give way to one block of the render \"lines\", the cell (which holds a sound) stays; the project opens without a remark, and its "
+                      "surface rendered as a whole gives the same notes and sounds as before" + (trialRemarks.isNotEmpty() ? " [" + trialRemarks + "]" : juce::String()));
+    }
+
+    // --- The speed, on the large nested surface of 13e ---
+    {
+        const auto speedFolder = work.getChildFile ("speed of 14b");
+        speedFolder.deleteRecursively();
+        maket::Project large;
+        juce::String roll, cell, group, section;
+        bool ok = maket::Project::create (speedFolder, rate, 442.0, large).wasOk() && large.addRoll ("figure", line14 (8, 500.0, 400.0), roll).wasOk();
+        const double rollLength = ok ? large.find (roll)->length : 0.0;
+        Surface inCell;
+        { const auto a = inCell.addTrack().id, b = inCell.addTrack().id; for (int i = 0; i < 8; ++i) inCell.addPlacement (roll, i % 2 == 0 ? a : b, (i / 2) * rollLength, rollLength); }
+        ok = ok && large.keepContainer ("cell", inCell, cell).wasOk();
+        Surface inGroup;
+        {
+            const auto a = inGroup.addTrack().id, b = inGroup.addTrack().id;
+            const double each = inCell.length();
+            for (int i = 0; i < 6; ++i) inGroup.addLinked (cell, large.keptLookup() (cell), i % 2 == 0 ? a : b, (i / 2) * each);
+            inGroup.addPlacement (roll, a, 3.0 * each, rollLength);
+            inGroup.addPlacement (roll, b, 3.0 * each, rollLength);
+        }
+        ok = ok && large.keepContainer ("group", inGroup, group).wasOk();
+        Surface inSection;
+        {
+            const auto a = inSection.addTrack().id, b = inSection.addTrack().id, c = inSection.addTrack().id;
+            const double each = inGroup.length();
+            for (int i = 0; i < 6; ++i) inSection.addLinked (group, large.keptLookup() (group), i % 3 == 0 ? a : i % 3 == 1 ? b : c, (i / 3) * each);
+        }
+        ok = ok && large.keepContainer ("section", inSection, section).wasOk();
+        Surface big;
+        for (int i = 0; i < 8; ++i)
+        {
+            const auto track = big.addTrack().id;
+            const auto id = big.addLinked (section, large.keptLookup() (section), track, i * 5000.0).id;
+            if (i % 3 == 1) big.setScale (id, 1.25);
+        }
+        ok = ok && large.saveSurface (big).wasOk();
+
+        const double t0 = juce::Time::getMillisecondCounterHiRes();
+        const auto out = render::render (big, {}, large.renderSources());
+        const double t1 = juce::Time::getMillisecondCounterHiRes();
+        render::Order order;
+        order.known = true;
+        juce::String id;
+        ok = ok && large.addRender ("large", out.roll, out.strip.toVar(), id, &order).wasOk();
+        const double t2 = juce::Time::getMillisecondCounterHiRes();
+        maket::Roll read;
+        juce::StringArray said;
+        ok = ok && large.loadRoll (id, read, said).wasOk();
+        const double t3 = juce::Time::getMillisecondCounterHiRes();
+        const auto hand = render::byHand (read, {});
+        const double t4 = juce::Time::getMillisecondCounterHiRes();
+        const auto fresh = render::render (big, {}, large.renderSources());
+        const auto done = render::renderAgain (read, fresh, 0.0, {});
+        const double t5 = juce::Time::getMillisecondCounterHiRes();
+
+        const int blocks = 8 * 6 * (6 * 8 + 2), notes = blocks * 8;
+        const double renderMs = t1 - t0, keepMs = t2 - t1, readMs = t3 - t2, countMs = t4 - t3, againMs = t5 - t4;
+        const auto bytes = large.sourcesFile (id).getSize();
+        ok = ok && out.notes == notes && out.noteBlocks == blocks && out.roll.voices.size() == 1 && hand.notes == notes && hand.total() == 0
+                && done.removed == notes && done.added == notes && render::byHand (read, {}).total() == 0
+                && renderMs < 3000.0 && keepMs < 6000.0 && readMs < 3000.0 && countMs < 2000.0 && againMs < 6000.0;
+        checkRow (ok, "The speed, on the large nested surface of stage 13e (eight sections three containers deep, " + juce::String (blocks) + " blocks that play): rendering it gives "
+                      + juce::String (out.notes) + " notes in one voice and takes " + juce::String (juce::roundToInt (renderMs)) + " ms. Keeping the render in the project (its roll, and the file of "
+                      + juce::String ((double) bytes / 1.0e6, 1) + " MB that says where every note came from and what it was) takes " + juce::String (juce::roundToInt (keepMs)) + " ms, reading it back "
+                      + juce::String (juce::roundToInt (readMs)) + " ms. Counting what a hand changed in all of it takes " + juce::String (juce::roundToInt (countMs)) + " ms (nothing was), and rendering all of it "
+                      "again, with the fresh render that needs, " + juce::String (juce::roundToInt (againMs)) + " ms (the render has to stay under 3 s, keeping and rendering again under 6 s each)");
+    }
+
+    // --- A project to try the whole step on ---
+    {
+        const auto trial = temp.getChildFile ("written by Maket").getChildFile ("Step 14b by Maket");
+        trial.deleteRecursively();
+        maket::Project made;
+        Trial t;
+        juce::StringArray said;
+        bool ok = makeTrial (trial, work, made, t);
+        Surface surface;
+        ok = ok && made.loadSurface (surface).wasOk();
+        // "first render": the whole surface, as it was. "two blocks": the figure and the answer at the start.
+        render::Order whole, two;
+        whole.known = two.known = true;
+        const auto first = ok ? render::render (surface, whole.request, made.renderSources()) : render::Rendered();
+        if (ok) two.request.blocks = juce::StringArray { juce::String (surface.placements[0].id), juce::String (surface.placements[1].id) };
+        const auto pair = ok ? render::render (surface, two.request, made.renderSources()) : render::Rendered();
+        two.origin = pair.origin;
+        juce::String firstId, pairId;
+        ok = ok && made.addRender ("first render", first.roll, first.strip.toVar(), firstId, &whole).wasOk()
+                && made.addRender ("two blocks", pair.roll, pair.strip.toVar(), pairId, &two).wasOk();
+        // The hand in "first render": the flute's first note a tone higher, and a note of its own at 10 s.
+        maket::Roll roll;
+        ok = ok && made.loadRoll (firstId, roll, said).wasOk();
+        const auto* flute = voiceNamed (roll, "flute");
+        if (ok && flute != nullptr)
+        {
+            auto& voice = roll.voices[(size_t) (flute - &roll.voices[0])];
+            voice.chords[0].notes[0].cents += 200.0;
+            maket::Chord own;
+            own.onset = 10000.0;
+            maket::Note note;
+            note.cents = 8400.0;
+            note.duration = 1000.0;
+            note.velocity = 100;
+            own.notes.push_back (note);
+            voice.chords.push_back (own);
+            std::stable_sort (voice.chords.begin(), voice.chords.end(), [] (const maket::Chord& x, const maket::Chord& y) { return x.onset < y.onset; });
+            ok = made.saveRoll (firstId, roll).wasOk();
+        }
+        // Then the surface moved on: the answer lies two seconds later, and the figure at the end is an answer now.
+        if (ok)
+        {
+            surface.placements[1].start = 5000.0;
+            surface.placements[8].snippetId = t.ans;
+            surface.placements[8].length = t.ansLength;
+            ok = made.saveSurface (surface).wasOk();
+        }
+        maket::Project opened;
+        juce::StringArray remarks;
+        maket::Roll back;
+        Surface now;
+        ok = ok && flute != nullptr && maket::Project::open (trial, opened, remarks).wasOk() && remarks.isEmpty() && opened.loadRoll (firstId, back, said).wasOk()
+                && opened.loadSurface (now).wasOk() && opened.renderOrder (firstId).known && opened.renderOrder (pairId).request.blocks.size() == 2;
+        const auto hand = render::byHand (back, {});
+        const auto fresh = ok ? render::render (now, opened.renderOrder (firstId).request, opened.renderSources()) : render::Rendered();
+        ok = ok && hand.changed == 1 && hand.added == 1 && ! sameNotes (back, fresh.roll, { "flute", "viola" }) && fresh.notes == first.notes - 8 + 7;
+        checkRow (ok, "A project to try the whole step on is written to `Temp/written by Maket/Step 14b by Maket`: the surface of step 14's trial project, with two renders in "
+                      "the folder \"Renders\" that were made before the surface moved on. \"first render\" is the whole surface, with one flute note changed by hand and one "
+                      "added at 10 s (" + juce::String (hand.changed) + " changed and " + juce::String (hand.added) + " added are counted); \"two blocks\" is the figure and the answer at the start. Since "
+                      "then the answer lies two seconds later and the figure at the end has become an answer, so that Render Again has something to bring: rendered now, the "
+                      "surface gives " + juce::String (fresh.notes) + " notes where it gave " + juce::String (first.notes) + ". The project opens without a remark");
     }
 }

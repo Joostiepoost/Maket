@@ -41,6 +41,9 @@ juce::Result readBachRollFile (const juce::File& file, Roll& roll, juce::StringA
 /** The roll as the list bach saves: `roll`, the header entries, the voices. */
 Llll bachRollAsList (const Roll& roll);
 
+/** One note as the list bach saves for it (stage 14b: what a note's fingerprint is made of). */
+Llll bachNoteAsList (const Note& note);
+
 /** The roll as the text of a bach.roll file. */
 juce::String writeBachRollText (const Roll& roll);
 

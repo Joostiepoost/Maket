@@ -109,8 +109,12 @@ public:
     /** What is rendered: the whole surface, the selected blocks of the level that is shown, the loop's stretch of
         that level, or all of that level (the container that is shown). */
     enum class RenderWhat { surface = 0, blocks, loop, level };
-    /** Renders and hands the render to the library. An empty name: named after what was rendered. */
-    void renderNow (RenderWhat, const juce::String& name, bool blockMarkers);
+    /** Renders and hands the render to the library. An empty name: named after what was rendered. Stage 14b,
+        `inPlace`: one block of the render then takes the place of the blocks of notes it was made from. */
+    void renderNow (RenderWhat, const juce::String& name, bool blockMarkers, bool inPlace = false);
+    /** Stage 14b. Shows a block: goes to the level it lies on (`containers`, from the surface down) and selects it.
+        Says so when a container on the way or the block itself is no longer there. */
+    void showBlock (const juce::StringArray& containers, const juce::String& blockId);
     /** A container snippet was clicked in the library: the surface goes inside the first block of it that lies on
         the surface itself; when none does, it says how one gets there. */
     void showContainerSnippet (const juce::String& snippetId);
@@ -138,7 +142,7 @@ public:
     std::function<juce::String (const juce::String& snippetId, const maket::Surface& inside)> onContainerEdited;
     /** Stage 14a. A render is to join the library under that name (the library gives it a free one): gives the new
         snippet's id, or nothing when it could not be kept. */
-    std::function<juce::String (const juce::String& name, const maket::render::Rendered&)> onRender;
+    std::function<juce::String (const juce::String& name, const maket::render::Rendered&, const maket::render::Order&, bool staysOnSurface)> onRender;
     /** A notes snippet's small picture (the library has them). */
     std::function<const std::vector<maket::notation::MiniLine>* (const juce::String& id)> miniatureOf;
     void audioChanged (bool isOn);

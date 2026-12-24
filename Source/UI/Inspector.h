@@ -9,6 +9,10 @@
 // the inspector the keys; the keys it does not use itself (the arrows,
 // Return, Esc) are offered to whoever filled it, so that they can go from
 // element to element as in bach's inspector.
+//
+// Stage 14b: when the fields are more than the panel is high, the wheel
+// moves them (a thin bar on the right says where one is), and a field that
+// is opened for typing comes into sight.
 
 #pragma once
 
@@ -66,6 +70,8 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
+    /** Stage 14b: fields that do not fit in the panel's height are reached with the wheel. */
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     bool keyPressed (const juce::KeyPress&) override;
     void focusGained (FocusChangeType) override     { repaint(); }
     void focusLost (FocusChangeType) override       { repaint(); }
@@ -84,6 +90,8 @@ private:
     std::vector<juce::Rectangle<int>> valueBounds;
     juce::String fieldsNote, problem;
     int problemField = -1, editing = -1;
+    int scrolled = 0, fieldsBottom = 0;         // stage 14b: how far the fields are moved up, and where they end when they are not
+    void showField (int field);
     juce::TextEditor editor;
     // Tab in a value being typed takes it over and opens the next one. The toolkit would otherwise move the
     // keyboard to another component before the inspector hears of the key, so it is caught at the field itself.

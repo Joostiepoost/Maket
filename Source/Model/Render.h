@@ -32,7 +32,13 @@
 // What is rendered: a level of the surface (the surface itself, or the inside
 // of a container), all of it, some of its blocks, or a stretch of its time.
 // A render of blocks begins where the first of them begins, a render of a
-// stretch where the stretch begins. No interface code.
+// stretch where the stretch begins.
+//
+// Stage 14b: a render remembers what it was made of (`Order`) and each of its
+// notes what it was when it was rendered (`NoteSource::mark`). So a part of
+// it can be rendered again from the surface as it is now, after counting
+// what a hand changed there, and a block of the render can take the place of
+// the blocks it was made from. No interface code.
 
 #pragma once
 
@@ -55,9 +61,10 @@ struct NoteSource
     juce::String block;         // the block on the rendered level; for a block inside containers their ids and its own, with "/" between
     juce::String snippet;       // the snippet of that block
     int voice = -1, chord = -1, note = -1;      // the note in the snippet's roll as it was then, each counted from 0; -1 for a sound
+    juce::String mark;          // stage 14b: the note as it was rendered (`fingerprint`); empty when that is not known
 
     bool isSet() const          { return block.isNotEmpty(); }
-    /** As it is kept in `Note::source`: "block|snippet|voice.chord.note". */
+    /** As it is kept in `Note::source`: "block|snippet|voice.chord.note|mark" ("-" for the place of a sound). */
     juce::String toText() const;
     static NoteSource fromText (const juce::String&);
 };
@@ -105,6 +112,78 @@ struct Rendered
 };
 
 Rendered render (const Surface& level, const Request&, const Sources&);
+
+//==============================================================================
+// Stage 14b: what follows from a note knowing where it came from.
+
+/** A note as it stands, in a few letters: its onset, and everything of it a roll file keeps (pitch, length, velocity,
+    glide, slots, marks), written as the file writes it. Two notes with the same fingerprint are the same note. A
+    rendered note carries the one it had when it was rendered (`NoteSource::mark`), so that a change by hand shows. */
+juce::String fingerprint (double onset, const Note&);
+
+/** True when the note was rendered and is no longer what it was then; false also when that is not known. */
+bool changedByHand (double onset, const Note&);
+
+/** What a render was made of. It is kept with the render, so that a part of it can be rendered again. */
+struct Order
+{
+    bool known = false;
+    juce::StringArray level;        // the containers gone into, from the surface down; empty: the surface itself
+    Request request;
+    double origin = 0.0;            // the time of that level that is 0 in the render
+
+    juce::var toVar() const;
+    static Order fromVar (const juce::var&);
+};
+
+/** A part of a render: a stretch of its time (all of it without a range) and some of its voices (all when none
+    is named). A note belongs to the part when it begins in the stretch. */
+struct Part
+{
+    bool hasRange = false;
+    double from = 0.0, to = 0.0;        // ms of the render
+    juce::StringArray voices;           // by name
+
+    bool takes (double onset) const             { return ! hasRange || (onset >= from - 1.0e-6 && onset < to - 1.0e-6); }
+    bool takesVoice (const juce::String& name) const    { return voices.isEmpty() || voices.contains (name.trim()); }
+};
+
+/** What of a part of a render is the work of a hand. */
+struct ByHand
+{
+    int notes = 0;          // the notes of the part
+    int changed = 0;        // rendered notes that are no longer what they were
+    int added = 0;          // notes that were not rendered
+    int total() const       { return changed + added; }
+};
+ByHand byHand (const Roll& render, const Part&);
+
+struct Again
+{
+    int removed = 0, added = 0;     // notes
+    int early = 0;                  // notes of the surface that begin before the render does, and were left out
+    juce::StringArray newVoices;    // voices the render did not have
+    juce::StringArray remarks;
+};
+/** "Render Again": the notes of a part of `render` give way to those of `fresh`, a new render of the same order,
+    where they begin in the same part. `origin` is the level's time that is 0 in `render`. With all voices taken,
+    the markers of the stretch are renewed as well. */
+Again renderAgain (Roll& render, const Rendered& fresh, double origin, const Part&);
+
+/** "and put it in their place". Of the blocks an order names (all of the level's when it names none), those a block
+    of the render can stand for (`replaced`): the blocks of notes and the containers without sound in them that are
+    heard. A container that holds sound stays as it is; they are named in `leftOut`. Gives the order as it is
+    rendered then: those blocks alone, so that the render holds what its block stands for and nothing else (the
+    sounds stay on the surface, and need no placeholder in it). */
+Request forPlacing (const Surface& level, const Request& asked, const std::function<bool (const juce::String& snippetId)>& isNotes,
+                    juce::StringArray& replaced, juce::StringArray& leftOut);
+/** Takes the `replaced` blocks from the level and puts one block of the snippet (a render of `length` ms that
+    begins at `start`) on the uppermost of their tracks. Gives the new block's id; nothing when no block was named. */
+juce::String putInPlace (Surface& level, const juce::StringArray& replaced, const juce::String& snippetId, double start, double length);
+
+/** The blocks a request names that the level no longer holds (none for a request of everything): a render put in
+    the place of its blocks has none of them left to be rendered again from. */
+juce::StringArray blocksGone (const Surface& level, const Request& request);
 
 /** The pitches a placeholder note of a sound can have: the first one that is free in its voice at that time. */
 const std::vector<double>& placeholderPitches();

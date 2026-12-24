@@ -847,6 +847,7 @@ bool LibraryPage::openProject (const juce::File& folder)
     closeProject();
     project = std::move (opened);
     miniatures.clear();
+    renderOrders.clear();           // stage 14b
     for (const auto& s : project.getSnippets()) if (s.isNotes()) refreshMiniature (s.id);
     windowState.addRecentProject (folder.getFullPathName());
     windowState.save();
@@ -890,6 +891,7 @@ void LibraryPage::closeProject()
     project = maket::Project();
     if (auto* fonts = synth.soundfonts()) fonts->clear();          // the soundfonts were the project's
     miniatures.clear();
+    renderOrders.clear();           // stage 14b
     notice.clear();
     changed();
 }
@@ -1253,6 +1255,11 @@ void LibraryPage::openSnippet (const juce::String& id)
         return project.isOpen() ? project.instrumentAfterRename (playedOn, engine, newName) : juce::String();
     };
     o.page->onRollChanged = [this, id] (const maket::Roll& changedRoll) { keepRoll (id, changedRoll); };
+    // Stage 14b: a render's notes know their blocks.
+    o.page->describeSource = [this, id] (const juce::String& source) { return describeSource (id, source); };
+    o.page->onShowSourceBlock = [this, id] (const juce::String& source) { showSourceBlock (id, source); };
+    o.page->canRenderAgain = [this, id] { return renderOrderOf (id).known; };
+    o.page->onRenderAgain = [this] { renderAgain(); };
     o.page->projectPlan = [this] { return project.getPlan(); };
     o.page->projectLevels = [this] { return project.getLevels(); };
     o.page->projectExportPlan = [this] { return project.getExportPlan(); };
@@ -1890,10 +1897,10 @@ juce::String LibraryPage::keepContainer (const juce::String& name, const maket::
     return id;
 }
 
-juce::String LibraryPage::keepRender (const juce::String& name, const maket::render::Rendered& rendered)
+juce::String LibraryPage::keepRender (const juce::String& name, const maket::render::Rendered& rendered, const maket::render::Order& madeOf)
 {
     juce::String id;
-    const auto kept = project.addRender (name, rendered.roll, rendered.strip.toVar(), id);
+    const auto kept = project.addRender (name, rendered.roll, rendered.strip.toVar(), id, madeOf.known ? &madeOf : nullptr);
     if (kept.failed()) { setNotice (kept.getErrorMessage(), true); return {}; }
     refreshMiniature (id);
     changed();
@@ -1909,6 +1916,173 @@ juce::String LibraryPage::keepRender (const juce::String& name, const maket::ren
     for (const auto& remark : rendered.remarks) said << " " << remark;
     setNotice (said);
     return id;
+}
+
+//==============================================================================
+// Stage 14b: where a rendered note came from, and Render Again.
+
+const maket::render::Order& LibraryPage::renderOrderOf (const juce::String& id) const
+{
+    const auto found = renderOrders.find (id);
+    if (found != renderOrders.end()) return found->second;
+    return renderOrders[id] = project.renderOrder (id);
+}
+
+maket::Surface& LibraryPage::surfaceNow() const
+{
+    const auto file = project.surfaceFile();
+    const auto at = file.getLastModificationTime();
+    if (file != surfaceKeptOf || at != surfaceKeptAt)
+    {
+        surfaceKept = {};
+        project.loadSurface (surfaceKept);
+        surfaceKeptOf = file;
+        surfaceKeptAt = at;
+    }
+    return surfaceKept;
+}
+
+bool LibraryPage::canRenderAgain() const
+{
+    return front() != nullptr && frontIndex >= 0 && open[(size_t) frontIndex].id.isNotEmpty() && renderOrderOf (open[(size_t) frontIndex].id).known;
+}
+
+juce::String LibraryPage::describeSource (const juce::String& renderId, const juce::String& sourceText) const
+{
+    const auto source = maket::render::NoteSource::fromText (sourceText);
+    if (! source.isSet()) return {};
+    const auto* snippet = project.find (source.snippet);
+    juce::String said = snippet != nullptr ? "the block \"" + snippet->name + "\"" : juce::String ("a block whose snippet is gone");
+    if (snippet != nullptr && snippet->isAudio()) said = "the block of the sound \"" + snippet->name + "\"";
+    // The containers it lay in, and whether it is on the surface still.
+    auto& level = surfaceNow();
+    const auto& order = renderOrderOf (renderId);
+    const maket::Surface* at = level.levelAt (order.level);
+    const auto way = juce::StringArray::fromTokens (source.block, "/", "");
+    juce::StringArray inside;
+    for (int i = 0; at != nullptr && i < way.size() - 1; ++i)
+    {
+        const auto* c = at->find (way[i]);
+        if (c == nullptr || ! c->isContainer()) { at = nullptr; break; }
+        inside.add ("\"" + c->name + "\"");
+        at = &*c->inside;
+    }
+    if (! inside.isEmpty()) said << ", inside " << inside.joinIntoString (" in ");
+    if (at == nullptr || at->find (way[way.size() - 1]) == nullptr) said << " (no longer on the build surface)";
+    else if (const auto* p = at->find (way[way.size() - 1])) said << ", at " << juce::String (p->start / 1000.0, 2) << " s";
+    return said;
+}
+
+void LibraryPage::showSourceBlock (const juce::String& renderId, const juce::String& sourceText)
+{
+    const auto source = maket::render::NoteSource::fromText (sourceText);
+    if (! source.isSet() || ! onShowBlock) return;
+    auto containers = renderOrderOf (renderId).level;
+    const auto way = juce::StringArray::fromTokens (source.block, "/", "");
+    for (int i = 0; i < way.size() - 1; ++i) containers.add (way[i]);
+    flushChanges();
+    onShowBlock (containers, way[way.size() - 1]);
+}
+
+void LibraryPage::renderAgain()
+{
+    auto* page = front();
+    if (page == nullptr || frontIndex < 0) return;
+    const auto id = open[(size_t) frontIndex].id;
+    if (! renderOrderOf (id).known)
+    {
+        setNotice ("Render Again is for a render that knows what it was made of: this snippet is no render, or it was rendered before that was kept.", true);
+        return;
+    }
+    // Where, and which voices: what fits now.
+    juce::StringArray wheres, whiches, voices;
+    wheres.add ("The whole render");
+    double from = 0.0, to = 0.0;
+    const bool anySelected = page->selectedStretch (from, to, voices);
+    const auto seconds = [] (double ms) { return juce::String (ms / 1000.0, 2) + " s"; };
+    if (page->hasLoopStretch()) wheres.add ("The loop's stretch of time, " + seconds (page->loopStretchStart()) + " to " + seconds (page->loopStretchEnd()));
+    if (anySelected) wheres.add ("The stretch of the selected notes, " + seconds (from) + " to " + seconds (to));
+    whiches.add ("All voices");
+    if (anySelected) whiches.add ((voices.size() == 1 ? "The voice of the selected notes: " : "The voices of the selected notes: ") + voices.joinIntoString (", "));
+
+    auto* w = new juce::AlertWindow ("Render Again",
+                                     "The notes that begin in the stretch give way to a fresh copy from the build surface as it is now: what the same blocks, or the same "
+                                     "stretch of the surface, hold today. With all voices taken the markers of the stretch are renewed as well. Notes outside the stretch, "
+                                     "and voices that are not taken, stay as they are. Undo brings back what was there.",
+                                     juce::MessageBoxIconType::NoIcon);
+    w->addComboBox ("where", wheres, "Where");
+    w->addComboBox ("which", whiches, "Voices");
+    // The likeliest: the loop when there is one, else the selection, else all of it.
+    if (auto* box = w->getComboBoxComponent ("where")) box->setSelectedItemIndex (page->hasLoopStretch() ? 1 : anySelected ? 1 : 0, juce::dontSendNotification);
+    w->addButton ("Render Again", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    const bool loopThere = page->hasLoopStretch();
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<LibraryPage> (this), w, id, loopThere] (int result)
+    {
+        if (result != 1 || safe == nullptr) return;
+        // 0: all of it; 1: the loop; 2: the selection.
+        int where = w->getComboBoxComponent ("where")->getSelectedItemIndex();
+        if (where == 1 && ! loopThere) where = 2;
+        w->setVisible (false);              // the warning that may follow is not shown over this window
+        safe->renderAgainWith (id, where, w->getComboBoxComponent ("which")->getSelectedItemIndex());
+    }), true);
+}
+
+void LibraryPage::renderAgainWith (const juce::String& id, int where, int which)
+{
+    auto* page = front();
+    if (page == nullptr || frontIndex < 0 || open[(size_t) frontIndex].id != id) return;
+    const auto order = renderOrderOf (id);
+    maket::render::Part part;
+    double from = 0.0, to = 0.0;
+    juce::StringArray voices;
+    const bool anySelected = page->selectedStretch (from, to, voices);
+    if (where == 1 && page->hasLoopStretch()) { part.hasRange = true; part.from = page->loopStretchStart(); part.to = page->loopStretchEnd(); }
+    else if (where == 2 && anySelected)       { part.hasRange = true; part.from = from; part.to = to; }
+    if (which == 1 && anySelected) part.voices = voices;
+
+    // The surface as the project keeps it now, and on it the level the render was made from.
+    flushChanges();
+    maket::Surface root;
+    if (const auto read = project.loadSurface (root); read.failed()) { setNotice (read.getErrorMessage(), true); return; }
+    const auto* level = root.levelAt (order.level);
+    if (level == nullptr) { setNotice ("The container this render was made from is no longer on the build surface.", true); return; }
+    // The blocks it was made of: when none is left (a render put in their place took them away) there is nothing to render again from.
+    const int gone = maket::render::blocksGone (*level, order.request).size();
+    if (gone > 0 && gone == order.request.blocks.size())
+    {
+        setNotice (gone == 1 ? "The block this render was made of is no longer on the build surface. Nothing was changed."
+                             : "The blocks this render was made of are no longer on the build surface. Nothing was changed.", true);
+        return;
+    }
+    const auto fresh = std::make_shared<maket::render::Rendered> (maket::render::render (*level, order.request, project.renderSources()));
+
+    const auto go = [safe = juce::Component::SafePointer<LibraryPage> (this), id, part, fresh, origin = order.origin, gone]
+    {
+        if (safe == nullptr) return;
+        auto* editor = safe->front();
+        if (editor == nullptr || safe->frontIndex < 0 || safe->open[(size_t) safe->frontIndex].id != id) return;
+        maket::render::Again done;
+        if (! editor->renderAgain (*fresh, origin, part, done)) { safe->setNotice ("Rendered again: nothing lies there, now or before."); return; }
+        const auto count = [] (int n, const char* one, const char* many) { return juce::String (n) + " " + (n == 1 ? one : many); };
+        juce::String said = "Rendered again: " + count (done.removed, "note", "notes") + " gave way to " + count (done.added, "note", "notes") + " from the build surface.";
+        if (! done.newVoices.isEmpty()) said << " New in the render: " << done.newVoices.joinIntoString (", ") << ".";
+        for (const auto& remark : done.remarks) said << " " << remark;
+        if (gone > 0) said << " " << gone << (gone == 1 ? " block it was made of is" : " blocks it was made of are") << " no longer on the build surface.";
+        safe->setNotice (said);
+    };
+
+    // A warning first, when the work of a hand lies there.
+    const auto hand = maket::render::byHand (page->getRoll(), part);
+    if (hand.total() == 0) { go(); return; }
+    juce::String what;
+    if (hand.changed > 0) what << hand.changed << (hand.changed == 1 ? " note was changed by hand" : " notes were changed by hand");
+    if (hand.added > 0) what << (what.isEmpty() ? "" : " and ") << hand.added << (hand.added == 1 ? " note was added by hand" : " notes were added by hand");
+    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::WarningIcon, "Render Again",
+                                        "Of the " + juce::String (hand.notes) + " notes that give way, " + what + " since the render was made. "
+                                        "They are replaced by what the build surface holds now. Undo brings them back.",
+                                        "Render Again", "Cancel", this,
+                                        juce::ModalCallbackFunction::create ([go] (int result) { if (result == 1) go(); }));
 }
 
 juce::String LibraryPage::containerEdited (const juce::String& id, const maket::Surface& inside)

@@ -204,6 +204,13 @@ MainComponent::MainComponent()
                 if (utilities != nullptr) utilities->projectChanged();      // stage 7b: the list of instruments follows the rolls
             };
             library->onWillPlay = [this] { refreshMidiPorts(); pluginHost.saveSettings(); if (surface != nullptr) surface->stopPlaying(); };
+            library->onShowBlock = [this] (const juce::StringArray& containers, const juce::String& blockId)      // stage 14b: the block a rendered note came from
+            {
+                if (surface == nullptr) return;
+                showTab (Tabs::buildSurface);
+                surface->showBlock (containers, blockId);
+                commandManager.commandStatusChanged();
+            };
             library->onShowContainer = [this] (const juce::String& id)      // stage 13e: a container snippet is looked into on the build surface
             {
                 if (surface == nullptr) return;
@@ -245,11 +252,12 @@ MainComponent::MainComponent()
                 return library != nullptr ? library->containerEdited (id, inside) : juce::String();
             };
             // Stage 14a: a render joins the library and is shown there, in the edition view.
-            surface->onRender = [this] (const juce::String& name, const maket::render::Rendered& rendered)
+            // Stage 14b: a render whose block takes the place of its blocks is looked at where it lies, on the surface.
+            surface->onRender = [this] (const juce::String& name, const maket::render::Rendered& rendered, const maket::render::Order& order, bool staysOnSurface)
             {
                 if (library == nullptr) return juce::String();
-                const auto id = library->keepRender (name, rendered);
-                if (id.isEmpty()) return id;
+                const auto id = library->keepRender (name, rendered, order);
+                if (id.isEmpty() || staysOnSurface) return id;
                 showTab (Tabs::library);
                 cameFromSurface = true;         // (after the change of tab, which forgets it)
                 commandManager.commandStatusChanged();
@@ -654,6 +662,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     for (auto id : { cmdGroupBlocks, cmdUngroupBlocks, cmdGoInside, cmdLevelUp }) c.add (id);      // stage 13d
     for (auto id : { cmdKeepInLibrary, cmdMakeUnique }) c.add (id);                                 // stage 13e
     c.add (cmdRender);                  // stage 14a
+    c.add (cmdRenderAgain);             // stage 14b
     for (int i = 0; i < (int) maket::edition::commands().size(); ++i)
         c.add (cmdEdition + i);
 }
@@ -1168,6 +1177,11 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             addKey (info, "surface.render");
             info.setActive (onSurface && surface->canRender());
             return;
+        case cmdRenderAgain:            // stage 14b
+            info.setInfo (juce::String::fromUTF8 ("Render Again\xe2\x80\xa6"), "A stretch of the render in front, or some voices in it, replaced by a fresh copy from the build surface as it is now", "Edit", 0);
+            addKey (info, "roll.renderAgain");
+            info.setActive (tabBar.getCurrent() == Tabs::library && library != nullptr && library->canRenderAgain());
+            return;
         case cmdAddTrack:
             info.setInfo ("Add a track", "Add a track at the bottom of the build surface", "Edit", 0);
             addKey (info, "surface.addTrack");
@@ -1440,6 +1454,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             case cmdMarkAtPlayhead:     edition->markAtPlayhead();      commandManager.commandStatusChanged(); return true;
             case cmdStripNotes:         edition->frameSelection();      commandManager.commandStatusChanged(); return true;
             case cmdRebar:              edition->rebar();               return true;
+            case cmdRenderAgain:        library->renderAgain();         return true;      // stage 14b
             case cmdSnapToBeats:        edition->snapToBeatGrid();      return true;
             case cmdLinearOriginal:     if (edition->openLinearOriginal) edition->openLinearOriginal(); return true;
             case cmdSelectAll:          edition->selectAll();           return true;
@@ -1610,6 +1625,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addCommandItem (&commandManager, cmdDeleteBlock);
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdRender);
+        m.addCommandItem (&commandManager, cmdRenderAgain);      // stage 14b
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdAddTrack);
         m.addSeparator();

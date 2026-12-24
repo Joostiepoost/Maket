@@ -375,7 +375,11 @@ public:
     /** A render joins the library as a snippet of notes, with its proportion strip (`ProportionStrip::toVar`; void:
         none), in the folder "Renders" at the top of the list, which is made when it is not there. A name that is
         taken gets a number ("name 2"). */
-    juce::Result addRender (const juce::String& name, const Roll&, const juce::var& strip, juce::String& newId);
+    juce::Result addRender (const juce::String& name, const Roll&, const juce::var& strip, juce::String& newId, const render::Order* madeOf = nullptr);
+    /** Stage 14b. What a render was made of, kept in the same file as where its notes came from; not `known` for a
+        snippet that is no render, or a render of before this stage. */
+    render::Order renderOrder (const juce::String& id) const;
+    juce::Result setRenderOrder (const juce::String& id, const render::Order&) const;
     /** What `render::render` needs of this project: its snippets' rolls (read from the project's folder, each once),
         their names, the order of its instruments and its slot table. Valid as long as the project is. */
     render::Sources renderSources() const;

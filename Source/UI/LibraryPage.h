@@ -108,7 +108,16 @@ public:
     juce::String containerEdited (const juce::String& id, const maket::Surface& inside);
     /** Stage 14a. A render of the build surface joins the library as a snippet of notes, in the folder "Renders",
         and is opened. Gives its id, or nothing when it could not be kept (the notice says why). */
-    juce::String keepRender (const juce::String& name, const maket::render::Rendered&);
+    juce::String keepRender (const juce::String& name, const maket::render::Rendered&, const maket::render::Order& madeOf);
+    // Stage 14b.
+    /** True when the roll in front is a render that knows what it was made of. */
+    bool canRenderAgain() const;
+    /** "Render Again": asks which stretch and which voices of the render in front, warns when notes changed by hand
+        lie there, and replaces them by a fresh copy from the build surface as it is now. */
+    void renderAgain();
+    /** The block a rendered note came from is to be shown on the build surface: the containers on the way to it,
+        from the surface down, and its id. */
+    std::function<void (const juce::StringArray& containers, const juce::String& blockId)> onShowBlock;
     /** Stage 13e. A container snippet was clicked in the list: it is to be shown on the build surface. */
     std::function<void (const juce::String& id)> onShowContainer;
     /** Stage 3e: the project's voices for the ePlayer, one line each, in a small window. */
@@ -210,6 +219,17 @@ private:
     std::map<juce::String, juce::StringArray> programs;
     juce::File programsOfFolder;
     std::map<juce::String, std::vector<maket::notation::MiniLine>> miniatures;
+    // Stage 14b: what the open renders were made of (read once each), and the build surface as the project keeps it
+    // now (read again when its file changed), to say where a rendered note came from.
+    mutable std::map<juce::String, maket::render::Order> renderOrders;
+    const maket::render::Order& renderOrderOf (const juce::String& id) const;
+    mutable maket::Surface surfaceKept;
+    mutable juce::Time surfaceKeptAt;
+    mutable juce::File surfaceKeptOf;
+    maket::Surface& surfaceNow() const;
+    juce::String describeSource (const juce::String& renderId, const juce::String& source) const;
+    void showSourceBlock (const juce::String& renderId, const juce::String& source);
+    void renderAgainWith (const juce::String& id, int where, int which);
     std::vector<Open> open;
     int frontIndex = -1;
     EditionPage* asking = nullptr;          // the editor that is asking for audio right now
