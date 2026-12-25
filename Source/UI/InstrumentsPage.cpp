@@ -1218,12 +1218,12 @@ void InstrumentsPage::askOpenAddress (int row)
         safe->done (set, "The notes of \"" + r.name + "\" go to " + to.host + ", port " + port + ", from the next Play.");
         if (result == 3 && set.wasOk())
         {
-            const auto name = r.name;
-            juce::MessageManager::callAsync ([safe, name]
+            const auto instrument = r.name;
+            juce::MessageManager::callAsync ([safe, instrument]
             {
                 if (safe == nullptr) return;
                 for (int i = 0; i < (int) safe->rows.size(); ++i)
-                    if (safe->rows[(size_t) i].name == name && safe->rows[(size_t) i].engine == VoiceEngine::open) { safe->askOpenRest (i); return; }
+                    if (safe->rows[(size_t) i].name == instrument && safe->rows[(size_t) i].engine == VoiceEngine::open) { safe->askOpenRest (i); return; }
             });
         }
     }), true);
