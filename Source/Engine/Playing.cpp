@@ -281,6 +281,14 @@ void toEngineUnits (Roll& roll, const std::vector<VoiceEngine>& engines)
              [&engines] (size_t v) { return v >= engines.size() || engines[v] != VoiceEngine::open; });
 }
 
+bool curveValueAt (const Llll& content, double ms, double& value)
+{
+    const auto points = pointsOf (content);
+    if (points.empty() || points.size() != content.items.size()) return false;
+    value = valueAt (points, ms);
+    return true;
+}
+
 void markOpenCurves (Roll& roll, const std::vector<VoiceEngine>& engines)
 {
     juce::uint32 mask = 1u;
@@ -671,6 +679,8 @@ Prepared prepare (const Roll& roll, const std::vector<VoiceEngine>& engines, dou
     if (anyMidi) prepared.midi = forEngine (playing, engines, VoiceEngine::midi);                    // stage 8d
     bool anyOpen = false;
     for (size_t v = 0; v < playing.voices.size() && v < engines.size(); ++v) anyOpen = anyOpen || (engines[v] == VoiceEngine::open && ! playing.voices[v].chords.empty());
+    prepared.markers = playing.markers;                                     // stage 15d
+    std::stable_sort (prepared.markers.begin(), prepared.markers.end(), [] (const Marker& a, const Marker& b) { return a.position < b.position; });
     if (anyOpen)                                                            // stage 15c: as the roll keeps them, no engine's units
     {
         prepared.open.header = playing.header;

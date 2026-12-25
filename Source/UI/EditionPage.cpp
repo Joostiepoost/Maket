@@ -1729,6 +1729,7 @@ void EditionPage::startPlaying (double from, bool follow, const maket::Roll* onl
     transport.setPlugins (plugins ? plugins() : nullptr);                                                              // stage 8a
     transport.setMidiDestinations (projectMidiDestinations ? projectMidiDestinations() : maket::midi::Destinations());
     transport.setOpenDestinations (projectOpenDestinations ? projectOpenDestinations() : maket::openEngine::Destinations());       // stage 15c
+    transport.setOpenFollowers (projectOpenDestinations ? projectOpenDestinations() : maket::openEngine::Destinations());          // stage 15d
     openAudioIfNeeded();
     const auto audioProblem = notice;
 
@@ -1754,6 +1755,9 @@ void EditionPage::startPlaying (double from, bool follow, const maket::Roll* onl
     if (transport.numNotesTooLarge() > 0)
         silent.add (juce::String (transport.numNotesTooLarge()) + (transport.numNotesTooLarge() == 1 ? " note of the open engine holds" : " notes of the open engine hold")
                     + " too much for one message (9000 bytes)");
+    if (transport.streamsWidenedBy() > 1.0)                  // stage 15d
+        silent.add ("The streams of the open engine have a value " + juce::String (juce::roundToInt (transport.streamsWidenedBy()))
+                    + " times less often than asked (more than " + juce::String (maket::openEngine::mostValuesInAPass) + " values in one play)");
     if (transport.numMidiMessages() > 0 && projectMidiDestinations)
     {
         juce::StringArray closed, notLoaded;

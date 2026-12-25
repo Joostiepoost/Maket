@@ -127,8 +127,13 @@ struct Prepared
     Roll soundfont;                                         // audible, the soundfont voices only (stage 4g.2)
     Roll midi;                                              // audible, the VSTi/MIDI voices only (stage 8d); read by midi::notesOf
     Roll open;                                              // audible, the voices on the open engine only (stage 15c), as the roll keeps them; read by openEngine::notesForPass
+    std::vector<Marker> markers;                            // stage 15d: the markers of the roll, in order of time (for the patches that follow the transport)
     std::vector<contimbre::TimedMessage> programsAndGains;  // of a run from the start, in order: what `stateBefore` reads
 };
+
+/** Stage 15d: the value at `ms` of a curve slot whose points stand in ms (place, value, slope), along bach's curve
+    between its points; before the first point its value, after the last the last. False when `content` holds no points. */
+bool curveValueAt (const Llll& content, double ms, double& value);
 
 /** `gainStep`: the conTimbre voices get their gain in steps (`gainInSteps`). */
 Prepared prepare (const Roll&, const std::vector<VoiceEngine>& engines, double gainStep = 0.0);

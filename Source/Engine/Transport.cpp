@@ -57,6 +57,7 @@ Transport::Pass Transport::nextPass (const Pass* previous, double from, double c
     Pass pass;
     pass.clockStart = clockStart;
     pass.firstNumber = previous != nullptr ? previous->firstNumber + previous->numbers : 1;
+    pass.first = previous == nullptr;
 
     const bool round = loopOn && hasLoop() && (previous != nullptr || from < loopTo);
     if (previous == nullptr)
@@ -110,7 +111,17 @@ Transport::Pass Transport::nextPass (const Pass* previous, double from, double c
         auto notes = midi::messagesForPass (midiNotes, pass.rollFrom, pass.rollTo, controllerStep);
         pass.midi.insert (pass.midi.end(), std::make_move_iterator (notes.begin()), std::make_move_iterator (notes.end()));
     }
-    if (! prepared.open.voices.empty()) pass.open = openEngine::notesForPass (prepared.open, pass.rollFrom, pass.rollTo, &pass.tooLarge);      // stage 15c
+    if (! prepared.open.voices.empty())         // stage 15c; 15d: with the streams
+    {
+        auto made = openEngine::passOfNotes (prepared.open, pass.rollFrom, pass.rollTo);
+        pass.open = std::move (made.notes);
+        pass.openValues = std::move (made.values);
+        pass.tooLarge = made.tooLarge;
+        pass.widenedBy = made.widenedBy;
+    }
+    if (! followers.empty())                    // stage 15d
+        for (const auto& m : prepared.markers)
+            if (m.position >= pass.rollFrom && m.position < pass.rollTo) pass.markers.push_back (m);
     return pass;
 }
 
@@ -146,8 +157,39 @@ void Transport::schedule (const Pass& pass)
         if (plugins != nullptr && ! toPlugins.empty())  { plugins->addMidi (toPlugins, tag); midiMessages += (int) toPlugins.size(); }
     }
 
+    // Stage 15d: what the patches that follow hear of the transport, at its moments (no instrument's delay is in
+    // them). Before the notes, so that a patch hears of the play before the first note of the same moment.
+    if (! followers.empty())
+    {
+        const bool round = pass.rollTo < std::numeric_limits<double>::max();
+        const double passEnd = round ? pass.rollTo : pass.rollFrom + std::max (0.0, endClock - pass.clockStart);
+        const auto at = [&pass] (double place) { return pass.clockStart + (place - pass.rollFrom); };
+        std::vector<OscScheduler::Addressed> toPlaces;
+        for (const auto& f : followers)
+        {
+            if (round)      toPlaces.push_back ({ pass.clockStart, f.host, f.port, openEngine::loopMessage (loopFrom, loopTo) });
+            if (pass.first) toPlaces.push_back ({ pass.clockStart, f.host, f.port, openEngine::playMessage (pass.rollFrom) });
+            if (f.playheadEvery > 0.0)
+            {
+                const double every = juce::jlimit (openEngine::leastPlayheadEvery, openEngine::mostPlayheadEvery, f.playheadEvery);
+                // (Up to the end of what is played: a last note that leaves late, by its instrument's delay, keeps the
+                // play going that much longer, but the playhead has no place beyond the end.)
+                const double lastPlace = round ? passEnd : std::min (passEnd, wholeLength());
+                for (int k = 1; pass.rollFrom + k * every < lastPlace - 1.0e-6; ++k)
+                    toPlaces.push_back ({ at (pass.rollFrom + k * every), f.host, f.port, openEngine::playheadMessage (pass.rollFrom + k * every) });
+            }
+            // (A marker on the very end of the play is still told, before the end itself.)
+            for (const auto& m : pass.markers)
+                if (round ? m.position < passEnd : m.position <= passEnd + 1.0e-6)
+                    toPlaces.push_back ({ at (m.position), f.host, f.port, openEngine::markerMessage (m, m.position) });
+        }
+        scheduler.sendAt (toPlaces, tag);
+        followMessages += (int) toPlaces.size();
+    }
+
     // Stage 15c: the notes of the open engine, each to the address of its instrument, at its moment and its
     // instrument's delay after it. By the scheduler that serves the ePlayer, so that Stop forgets them with the rest.
+    // Stage 15d: the values of the streams after them, so that a note leaves before its first value.
     if (! pass.open.empty())
     {
         std::vector<OscScheduler::Addressed> toPlaces;
@@ -157,7 +199,29 @@ void Transport::schedule (const Pass& pass)
         scheduler.sendAt (toPlaces, tag);
         openNotes += (int) pass.open.size();
     }
+    if (! pass.openValues.empty())
+    {
+        std::vector<OscScheduler::Addressed> toPlaces;
+        toPlaces.reserve (pass.openValues.size());
+        for (const auto& v : pass.openValues)
+            toPlaces.push_back ({ pass.clockStart + (v.time - pass.rollFrom) + v.delay, v.host, v.port, v.message });
+        scheduler.sendAt (toPlaces, tag);
+        streamValues += (int) pass.openValues.size();
+    }
     notesTooLarge += pass.tooLarge;
+    widenedBy = std::max (widenedBy, pass.widenedBy);
+
+    // The end, when the play is not round a loop: after the notes and the values, so that what falls on the very
+    // end (the last value of a stream) leaves before it.
+    if (! followers.empty() && pass.rollTo >= std::numeric_limits<double>::max())
+    {
+        const double passEnd = pass.rollFrom + std::max (0.0, endClock - pass.clockStart);
+        std::vector<OscScheduler::Addressed> toPlaces;
+        for (const auto& f : followers)
+            toPlaces.push_back ({ pass.clockStart + (passEnd - pass.rollFrom), f.host, f.port, openEngine::endMessage (std::min (wholeLength(), passEnd)) });
+        scheduler.sendAt (toPlaces, tag);
+        followMessages += (int) toPlaces.size();
+    }
 
     // In order of time and a few thousand at once: the send thread has the first commands while the later ones
     // of a very large roll are still being handed over.
@@ -179,11 +243,13 @@ bool Transport::play (double from, double standardPitch, juce::String& problem)
     if (playing) stop();
 
     from = std::max (0.0, from);
-    if (from >= length)     { problem = "The roll ends at " + juce::String (length / 1000.0, 1) + " seconds."; return false; }
+    if (from >= wholeLength())  { problem = "The roll ends at " + juce::String (wholeLength() / 1000.0, 1) + " seconds."; return false; }
 
     looping = loopOn && hasLoop() && from < loopTo;
     auto first = nextPass (nullptr, from, 0.0);
-    if (first.messages.empty() && first.synthNotes.empty() && first.midi.empty() && first.open.empty() && ! looping)
+    // (Stage 15d: when something else plays along and a patch follows, the transport runs without notes of its own.)
+    const bool alongOnly = runsTo > from && ! followers.empty();
+    if (first.messages.empty() && first.synthNotes.empty() && first.midi.empty() && first.open.empty() && ! looping && ! alongOnly)
     {
         problem = "Nothing plays from there: no note that is not muted, in a voice that plays.";
         return false;
@@ -193,6 +259,9 @@ bool Transport::play (double from, double standardPitch, juce::String& problem)
     midiMessages = 0;
     openNotes = 0;
     notesTooLarge = 0;
+    followMessages = 0;
+    streamValues = 0;
+    widenedBy = 1.0;
     passes.clear();
     started = from;
     playing = true;
@@ -208,7 +277,9 @@ bool Transport::play (double from, double standardPitch, juce::String& problem)
     for (const auto& m : first.messages) endClock = std::max (endClock, first.clockStart + (m.time - first.rollFrom));
     for (const auto& n : first.synthNotes) endClock = std::max (endClock, first.clockStart + (n.end - first.rollFrom));
     for (const auto& m : first.midi) endClock = std::max (endClock, first.clockStart + (m.time - first.rollFrom) + (midi::isPluginPort (m.port) ? std::max (0.0, synthOffset) : 0.0));
-    for (const auto& n : first.open) endClock = std::max (endClock, first.clockStart + (n.time - first.rollFrom) + std::max (0.0, n.delay));     // stage 15c
+    // Stage 15c; 15d: to the end of the note (a snippet with open voices alone ended at the beginning of its last note).
+    for (const auto& n : first.open) endClock = std::max (endClock, first.clockStart + (n.end - first.rollFrom) + std::max (0.0, n.delay));
+    if (runsTo > from) endClock = std::max (endClock, first.clockStart + (runsTo - from));      // stage 15d: what plays along
     schedule (first);
     passes.push_back (std::move (first));
     service();
@@ -225,7 +296,7 @@ void Transport::service()
         if (now > endClock + 50.0)
         {
             playing = false;
-            stopped = length;
+            stopped = wholeLength();
             passes.clear();
         }
         return;
@@ -260,7 +331,7 @@ double Transport::positionAt (const std::deque<Pass>& passes, double clock)
 double Transport::position() const
 {
     if (! playing) return started;
-    return std::min (length, positionAt (passes, OscScheduler::now()));
+    return std::min (wholeLength(), positionAt (passes, OscScheduler::now()));
 }
 
 void Transport::sendMidiNow (const midi::TimedMidi& message)
@@ -273,12 +344,27 @@ void Transport::stop()
 {
     if (! playing) return;
     const double now = OscScheduler::now();
-    stopped = std::min (length, positionAt (passes, now));
+    stopped = std::min (wholeLength(), positionAt (passes, now));
+    // Stage 15d: a stop after the end has been told (the play ran out and nobody has looked yet) is no Stop to a patch.
+    const bool ranOut = ! looping && now >= endClock;
 
     scheduler.clear (tag);
     if (midiOut != nullptr) midiOut->clear (tag);
     if (plugins != nullptr) plugins->clearWaiting (tag);
 
+    // Stage 15d: the patches that follow hear of the Stop, and every open instrument is told to end what it was sent.
+    // From this thread, at once, as the ePlayer's last words below: they must leave even when Maket quits.
+    if (! ranOut)
+    {
+        for (const auto& f : followers)
+            scheduler.sendImmediately (OscScheduler::Addressed { now, f.host, f.port, openEngine::stopMessage (stopped) }, tag);
+        if (openNotes > 0)
+            for (const auto& [name, to] : openAll)
+            {
+                juce::ignoreUnused (name);
+                if (to.isSet()) scheduler.sendImmediately (OscScheduler::Addressed { now, to.host, to.port, openEngine::allOffMessage (to.voice, to.channel) }, tag);
+            }
+    }
 
     // Every note that sounds is ended by its number; `all_notes_off` after them for whatever else rings.
     for (const auto& pass : passes)

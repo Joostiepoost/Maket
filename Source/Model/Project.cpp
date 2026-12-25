@@ -338,6 +338,18 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
                     one.open.delay = juce::jlimit (-100.0, 5000.0, (double) osc.getProperty ("delay", 0.0));
                     one.open.voice = juce::jlimit (0, 999, (int) osc.getProperty ("voice", 0));
                     one.open.channel = juce::jlimit (1, 16, (int) osc.getProperty ("channel", 7));
+                    // Stage 15d: what else its patch hears. (A project from before says nothing: the transport, the
+                    // playhead every 100 ms, no streams.)
+                    one.open.transport = (bool) osc.getProperty ("transport", true);
+                    const double playhead = (double) osc.getProperty ("playhead", 100.0);
+                    one.open.playheadEvery = playhead <= 0.0 ? 0.0 : juce::jlimit (10.0, 10000.0, playhead);
+                    one.open.streamSlots = 0;
+                    if (const auto* stream = osc.getProperty ("stream", juce::var()).getArray())
+                        for (const auto& number : *stream)
+                            if ((int) number >= 1 && (int) number <= slots::Plan::lastSlot) one.open.streamSlots |= 1u << (int) number;
+                    one.open.streamEvery = juce::jlimit (5.0, 1000.0, (double) osc.getProperty ("streamEvery", 10.0));
+                    const auto streamAddress = osc.getProperty ("streamAddress", "").toString().trim();
+                    if (streamAddress.isNotEmpty() && ! streamAddress.containsAnyOf (" \t\r\n")) one.open.streamAddress = streamAddress;
                 }
             if (one.name.isNotEmpty() && one.engine != slots::VoiceEngine::conTimbre && result.ownInstrument (one.name, one.engine) == nullptr)
                 result.ownInstruments.push_back (one);
@@ -862,6 +874,21 @@ juce::Result Project::setInstrumentOpen (const juce::String& name, const PlayOpe
     if (to.voice < 1 || to.voice > 999) return juce::Result::fail ("The voice number is a number from 1 to 999.");
     if (to.channel < 1 || to.channel > 16) return juce::Result::fail ("The channel is a number from 1 to 16.");
     if (! (to.delay >= -100.0 && to.delay <= 5000.0)) return juce::Result::fail ("The delay is a number of milliseconds from -100 to 5000.");
+    // Stage 15d.
+    to.streamAddress = to.streamAddress.trim();
+    if (to.streamAddress.isEmpty()) to.streamAddress = PlayOpen().streamAddress;
+    if (to.streamAddress.containsAnyOf (" \t\r\n")) return juce::Result::fail ("The address of a stream's values is one word without spaces, such as /maket/slot.");
+    if (to.streamAddress == to.address) return juce::Result::fail ("The values of a stream need an address other than the notes' (" + to.address + ").");
+    if (! (juce::approximatelyEqual (to.playheadEvery, 0.0) || (to.playheadEvery >= 10.0 && to.playheadEvery <= 10000.0)))
+        return juce::Result::fail ("The playhead's place is sent every 10 to 10000 ms, or not at all (0).");
+    if (! (to.streamEvery >= 5.0 && to.streamEvery <= 1000.0)) return juce::Result::fail ("A stream has a value every 5 to 1000 ms.");
+    for (int number = 0; number < 32; ++number)
+    {
+        if ((to.streamSlots & (1u << number)) == 0) continue;
+        const auto* planned = plan.slot (number);
+        if (planned == nullptr) return juce::Result::fail ("There is no slot " + juce::String (number) + ": the slots have the numbers 1 to " + juce::String (slots::Plan::lastSlot) + ".");
+        if (planned->kind != "function") return juce::Result::fail ("Slot " + juce::String (number) + " (" + planned->name + ") holds no curve: only a curve can go as a stream of values.");
+    }
     one->open = to;
     markByHand (name, slots::VoiceEngine::open);
     return writeProjectFile();
@@ -1223,6 +1250,15 @@ juce::Result Project::writeProjectFile() const
             osc->setProperty ("delay", one.open.delay);
             if (one.open.voice > 0) osc->setProperty ("voice", one.open.voice);
             osc->setProperty ("channel", one.open.channel);
+            // Stage 15d.
+            osc->setProperty ("transport", one.open.transport);
+            osc->setProperty ("playhead", one.open.playheadEvery);
+            juce::Array<juce::var> stream;
+            for (int number = 1; number <= slots::Plan::lastSlot; ++number)
+                if (one.open.streams (number)) stream.add (number);
+            osc->setProperty ("stream", stream);
+            osc->setProperty ("streamEvery", one.open.streamEvery);
+            osc->setProperty ("streamAddress", one.open.streamAddress);
             kept->setProperty ("osc", juce::var (osc));
         }
         if (one.engine == slots::VoiceEngine::midi && one.port.isNotEmpty())       // stage 8d

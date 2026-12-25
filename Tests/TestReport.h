@@ -200,3 +200,5 @@ void testProjectCopy (const juce::File& workFolder, const juce::File& tempFolder
 
 /** Stage 15c: the open engine, every note as one OSC message (Tests/OpenEngineTests.cpp). */
 void testOpenEngine (const juce::File& workFolder, const juce::File& tempFolder);
+/** Stage 15d: the open engine tells of the transport and the markers, a curve as a stream of values, all notes off on Stop. */
+void testOpenFollow (const juce::File& workFolder, const juce::File& tempFolder);

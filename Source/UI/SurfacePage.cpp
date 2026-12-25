@@ -1938,7 +1938,11 @@ void SurfacePage::playOrStop()
     // The note blocks, as one roll on the transport (stage 3e).
     bool notesPlay = false;
     const auto blocks = noteBlocks();
-    if (! blocks.empty())
+    // Stage 15d: the patches that follow the transport hear of the surface's play too, also where only sounds play.
+    const auto openInstruments = project.openDestinations();
+    transport.setOpenFollowers (openInstruments);
+    transport.setRunsTo (maket::openEngine::followersOf (openInstruments).empty() ? 0.0 : surface.length());
+    if (! blocks.empty() || ! maket::openEngine::followersOf (openInstruments).empty())
     {
         const auto made = maket::rollOfNoteBlocks (blocks, project.getVoices(), project.instrumentLevels(), project.voicesByPitch(), project.midiDestinations(),
                                                    project.openDestinations());
@@ -1974,6 +1978,9 @@ void SurfacePage::playOrStop()
         if (transport.numNotesTooLarge() > 0)       // stage 15c
             setNotice (juce::String (transport.numNotesTooLarge()) + (transport.numNotesTooLarge() == 1 ? " note of the open engine was" : " notes of the open engine were")
                        + " not sent: what one holds is too much for one message (9000 bytes).", true);
+        if (transport.streamsWidenedBy() > 1.0)     // stage 15d
+            setNotice ("The streams of the open engine have a value " + juce::String (juce::roundToInt (transport.streamsWidenedBy()))
+                       + " times less often than asked (more than " + juce::String (maket::openEngine::mostValuesInAPass) + " values in one play).", true);
     }
     // The sound begins for the moment the notes begin: the ePlayer's commands are due at the transport's moment and are
     // heard the ePlayer's delay later (the setting "synth timing"), as the synth's notes are.

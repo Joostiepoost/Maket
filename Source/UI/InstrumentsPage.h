@@ -82,6 +82,7 @@ private:
     void askMidiPort (int row);         // stage 8d; with the plugins of stage 8a
     void askPitch (int row);            // stage 8b.1: how an instrument on VSTi/MIDI gets its exact pitch
     void askOpenAddress (int row);      // stage 15c: where the notes of an instrument on the open engine go, and what they carry
+    void askOpenRest (int row);         // stage 15d: what else its patch hears: the transport, curves as streams
 
     // Stage 8c.1: the routing table of the instrument that is chosen, in a panel under the list.
     juce::String shownInstrument;                               // its name; empty: none

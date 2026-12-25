@@ -83,6 +83,16 @@ void OscScheduler::sendImmediately (const OscMessage& message, int targets, int 
     sendNow (now(), Event { message, targets, tag, nullptr });
 }
 
+void OscScheduler::sendImmediately (const Addressed& message, int tag)
+{
+    Event event { message.message, toPlace, tag, nullptr };
+    {
+        const juce::ScopedLock sl (lock);
+        event.place = placeFor (message.host, message.port);
+    }
+    sendNow (now(), event);
+}
+
 int OscScheduler::numWaiting() const
 {
     const juce::ScopedLock sl (lock);

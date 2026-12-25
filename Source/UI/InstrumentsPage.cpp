@@ -256,7 +256,7 @@ void InstrumentsPage::paint (juce::Graphics& g)
                                   "(the older way, in which two sounding notes of one pitch on one voice are one note to the ePlayer). "
                                   "An instrument on the synth or on a soundfont can have a level of its own; without one "
                                   "it plays at the level of the preferences. An instrument on VSTi/MIDI goes to a MIDI port on a channel: one of Maket's own ports "
-                                  "(Maket 1 to 4, which other programs find among their MIDI inputs) or a port of this computer; or it plays through a plugin that runs inside Maket, with a level of its own, on a channel you choose; several instruments can play through one plugin, each on its channel. \"Exact pitch\" says how its quarter tones and glides are made: click it. Without a port or a plugin it is silent. An instrument on the open engine sends every note as one OSC message to a patch of your own: click its \"Plays on\" for the computer and the port the patch listens on, and for what the message carries; without an address it is silent. The list looks after itself: a voice with a new name gets an instrument when its snippet is kept, "
+                                  "(Maket 1 to 4, which other programs find among their MIDI inputs) or a port of this computer; or it plays through a plugin that runs inside Maket, with a level of its own, on a channel you choose; several instruments can play through one plugin, each on its channel. \"Exact pitch\" says how its quarter tones and glides are made: click it. Without a port or a plugin it is silent. An instrument on the open engine sends every note as one OSC message to a patch of your own: click its \"Plays on\" for the computer and the port the patch listens on, for what the message carries, and for what else the patch hears (the transport, a curve as a stream of values); without an address it is silent. The list looks after itself: a voice with a new name gets an instrument when its snippet is kept, "
                                   "and an instrument that Maket made goes when no voice plays on it any more. What is added or changed here stays until it is taken away. "
                                   "Click a name, a number, \"by number\" or a level to change it (the voices follow a new name); the cross takes an instrument away.")
         : juce::String ("Open a project: its instruments are listed here.");
@@ -333,9 +333,14 @@ void InstrumentsPage::paint (juce::Graphics& g)
             // What its messages carry, over the two columns to the right of it.
             const auto delay = std::abs (r.open.delay) < 0.05 ? juce::String()
                              : ", " + juce::String (std::abs (r.open.delay), std::abs (r.open.delay - std::round (r.open.delay)) < 0.05 ? 0 : 1) + (r.open.delay > 0.0 ? " ms later" : " ms earlier");
+            // Stage 15d: what else its patch hears, said only where it is not the usual (the transport, no streams).
+            juce::StringArray streamed;
+            for (int n = 1; n <= maket::slots::Plan::lastSlot; ++n) if (r.open.streams (n)) streamed.add (juce::String (n));
+            const auto more = juce::String (r.open.transport ? "" : ", notes only")
+                            + (streamed.isEmpty() ? juce::String() : juce::String (streamed.size() == 1 ? ", slot " : ", slots ") + streamed.joinIntoString (" ") + " as a stream");
             g.setColour (r.open.isSet() ? Theme::text : Theme::textMuted);
-            g.drawText (r.open.address + ", voice " + juce::String (r.open.voice) + ", channel " + juce::String (r.open.channel) + delay,
-                        cell (row, level).withRight (cell (row, pitch).getRight()).reduced (8, 0), juce::Justification::centredLeft);
+            g.drawText (r.open.address + ", voice " + juce::String (r.open.voice) + ", channel " + juce::String (r.open.channel) + delay + more,
+                        cell (row, level).withRight (cell (row, pitch).getRight()).reduced (8, 0), juce::Justification::centredLeft, true);
         }
         else                                                text (playsOn, juce::String ("a later step"), Theme::textMuted);
         if (r.engine == VoiceEngine::midi)                  // stage 8b.1
@@ -1172,11 +1177,11 @@ void InstrumentsPage::askOpenAddress (int row)
     if (p == nullptr || row < 0 || row >= (int) rows.size()) return;
     const auto r = rows[(size_t) row];
     auto* w = new juce::AlertWindow ("Where the notes of \"" + r.name + "\" go",
-                                     "Every note of its voices is sent at its moment as one OSC message, with all the note has, in the form bach.roll gives a note when it plays: "
-                                     "note, the voice number, the channel, then the onset, the pitch in cents, the duration, the velocity, the glide, the slots. "
-                                     "Host and port: the computer (127.0.0.1 is this one) and the port your patch listens on with udpreceive. "
-                                     "The patch \"Maket open engine\" in the folder Max of the repository listens on " + juce::String (maket::openEngine::standardPort) + ". "
-                                     "The delay is in ms after the note's moment, to bring your patch in step with the other engines (from -100 to 5000).",
+                                     "Every note is sent at its moment as one OSC message in the form bach.roll gives a note when it plays. "
+                                     "Host and port: the computer (127.0.0.1 is this one) and the port your patch listens on "
+                                     "(the patch \"Maket open engine\" in the folder Max: " + juce::String (maket::openEngine::standardPort) + "). "
+                                     "The delay, in ms after the note's moment, brings your patch in step with the other engines (-100 to 5000). "
+                                     "What else the patch hears (the transport, a curve as a stream of values): the button Transport and Streams.",
                                      juce::MessageBoxIconType::NoIcon);
     const auto number = [] (double x) { return std::abs (x - std::round (x)) < 0.0005 ? juce::String (juce::roundToInt (x)) : juce::String (x, 3).trimCharactersAtEnd ("0"); };
     w->addTextEditor ("host", r.open.host.isNotEmpty() ? r.open.host : juce::String ("127.0.0.1"), "Host");
@@ -1186,6 +1191,7 @@ void InstrumentsPage::askOpenAddress (int row)
     w->addTextEditor ("channel", juce::String (r.open.channel), "Channel it carries");
     w->addTextEditor ("delay", number (r.open.delay), "Delay (ms)");
     w->addButton ("Set", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton (juce::String::fromUTF8 ("Transport and Streams\xe2\x80\xa6"), 3);       // stage 15d: sets what stands here, then asks the rest
     if (r.open.isSet()) w->addButton ("No Address (silent)", 2);
     w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
     juce::Component::SafePointer<InstrumentsPage> safe (this);
@@ -1201,16 +1207,82 @@ void InstrumentsPage::askOpenAddress (int row)
         if (! whole (channel) || channel.length() > 2)  { safe->done (juce::Result::fail ("The channel is a number from 1 to 16."), {}); return; }
         if (delay.isNotEmpty() && (! delay.containsOnly ("+-0123456789.") || delay.retainCharacters ("0123456789").isEmpty()))
             { safe->done (juce::Result::fail ("The delay is a number of milliseconds from -100 to 5000."), {}); return; }
-        maket::PlayOpen to;
+        auto to = r.open;       // (what the other window holds stays as it is)
         to.host = w->getTextEditorContents ("host").trim();
         to.port = port.getIntValue();
         to.address = w->getTextEditorContents ("address").trim();
         to.voice = voice.getIntValue();
         to.channel = channel.getIntValue();
         to.delay = delay.getDoubleValue();
-        safe->done (p->setInstrumentOpen (r.name, to), "The notes of \"" + r.name + "\" go to " + to.host + ", port " + port + ", from the next Play.");
+        const auto set = p->setInstrumentOpen (r.name, to);
+        safe->done (set, "The notes of \"" + r.name + "\" go to " + to.host + ", port " + port + ", from the next Play.");
+        if (result == 3 && set.wasOk())
+        {
+            const auto name = r.name;
+            juce::MessageManager::callAsync ([safe, name]
+            {
+                if (safe == nullptr) return;
+                for (int i = 0; i < (int) safe->rows.size(); ++i)
+                    if (safe->rows[(size_t) i].name == name && safe->rows[(size_t) i].engine == VoiceEngine::open) { safe->askOpenRest (i); return; }
+            });
+        }
     }), true);
     if (auto* field = w->getTextEditor ("port")) { field->grabKeyboardFocus(); field->selectAll(); }
+}
+
+void InstrumentsPage::askOpenRest (int row)
+{
+    // Stage 15d: what else the patch of an instrument on the open engine hears: the transport, and curves as streams.
+    auto* p = project ? project() : nullptr;
+    if (p == nullptr || row < 0 || row >= (int) rows.size()) return;
+    const auto r = rows[(size_t) row];
+    auto* w = new juce::AlertWindow ("What else the patch of \"" + r.name + "\" hears",
+                                     "The transport: when play begins and where, the loop, the place of the playhead, each marker at its moment, the end, Stop, "
+                                     "and all notes off after Stop; they go to the instrument's computer and port. "
+                                     "A stream: a curve in a slot named here is not sent whole with its note; its values are sent one by one while the note sounds.",
+                                     juce::MessageBoxIconType::NoIcon);
+    const auto number = [] (double x) { return std::abs (x - std::round (x)) < 0.0005 ? juce::String (juce::roundToInt (x)) : juce::String (x, 3).trimCharactersAtEnd ("0"); };
+    juce::StringArray streamedNow;
+    for (int n = 1; n <= maket::slots::Plan::lastSlot; ++n) if (r.open.streams (n)) streamedNow.add (juce::String (n));
+    w->addComboBox ("transport", { "Play, Stop, the loop, the playhead and the markers are sent to this place too", "Only the notes" }, "The transport");
+    if (auto* box = w->getComboBoxComponent ("transport")) box->setSelectedItemIndex (r.open.transport ? 0 : 1, juce::dontSendNotification);
+    w->addTextEditor ("playhead", number (r.open.playheadEvery), "The playhead's place every (ms; 0: not sent)");
+    w->addTextEditor ("stream", streamedNow.joinIntoString (" "), "Curve slots sent as a stream (their numbers; empty: none)");
+    w->addTextEditor ("streamEvery", number (r.open.streamEvery), "A value of a stream every (ms)");
+    w->addTextEditor ("streamAddress", r.open.streamAddress, "Address of a stream's values");
+    w->addButton ("Set", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<InstrumentsPage> safe (this);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, p, r] (int result)
+    {
+        if (result == 0 || safe == nullptr) return;
+        const auto ms = [w] (const char* field) { return w->getTextEditorContents (field).upToFirstOccurrenceOf ("ms", false, true).trim().replaceCharacter (',', '.'); };
+        const auto isNumber = [] (const juce::String& typed) { return typed.isNotEmpty() && typed.containsOnly ("0123456789.") && typed.retainCharacters ("0123456789").isNotEmpty(); };
+        const auto playhead = ms ("playhead"), streamEvery = ms ("streamEvery");
+        if (! isNumber (playhead))      { safe->done (juce::Result::fail ("The playhead's place is sent every 10 to 10000 ms, or not at all (0)."), {}); return; }
+        if (! isNumber (streamEvery))   { safe->done (juce::Result::fail ("A stream has a value every 5 to 1000 ms."), {}); return; }
+        // The instrument as the project has it now (the other window may have set its address a moment ago).
+        auto to = r.open;
+        for (const auto& i : p->getInstruments()) if (i.name == r.name && i.engine == VoiceEngine::open) to = i.open;
+        if (auto* box = w->getComboBoxComponent ("transport")) to.transport = box->getSelectedItemIndex() != 1;
+        to.playheadEvery = playhead.getDoubleValue();
+        to.streamEvery = streamEvery.getDoubleValue();
+        to.streamAddress = w->getTextEditorContents ("streamAddress").trim();
+        to.streamSlots = 0;
+        juce::StringArray numbers;
+        numbers.addTokens (w->getTextEditorContents ("stream").replaceCharacters (",;", "  "), " \t", {});
+        numbers.removeEmptyStrings();
+        for (const auto& typed : numbers)
+        {
+            if (! typed.containsOnly ("0123456789") || typed.length() > 2 || typed.getIntValue() < 1 || typed.getIntValue() > maket::slots::Plan::lastSlot)
+                { safe->done (juce::Result::fail ("\"" + typed + "\" is no slot: the slots sent as a stream are given by their numbers, such as 2 7."), {}); return; }
+            to.streamSlots |= 1u << typed.getIntValue();
+        }
+        juce::String said = to.transport ? "The patch of \"" + r.name + "\" hears of the transport" : "The patch of \"" + r.name + "\" gets only the notes";
+        if (to.streamSlots != 0) said << ", and " << (numbers.size() == 1 ? "slot " : "slots ") << numbers.joinIntoString (", ") << " as a stream";
+        safe->done (p->setInstrumentOpen (r.name, to), said + ", from the next Play.");
+    }), true);
+    if (auto* field = w->getTextEditor ("playhead")) { field->grabKeyboardFocus(); field->selectAll(); }
 }
 
 void InstrumentsPage::addInstrument()

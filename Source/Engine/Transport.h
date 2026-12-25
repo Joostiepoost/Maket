@@ -26,6 +26,10 @@
 // thread as the ePlayer's commands, for the note's moment and the delay of
 // its instrument after it. Stop forgets the ones that wait.
 //
+// Since 15d the places of the open instruments that ask for it are told of the transport (play, the loop, the
+// place of the playhead, the markers, the end, Stop), a curve an instrument names goes as a stream of values, and
+// Stop tells every open instrument to end what it was sent (OpenEngine.h has the messages).
+//
 // No interface code.
 
 #pragma once
@@ -114,6 +118,19 @@ public:
         openDestinations = destinations;
         preparedValid = false;
     }
+    /** Stage 15d. The project's instruments on the open engine, whatever plays: the places of those that follow the
+        transport are told of play, the loop, the playhead, the markers, the end and Stop, and on Stop every one of
+        them is told to end its notes. (The build surface, whose roll carries its addresses, gives them here too.) */
+    void setOpenFollowers (const openEngine::Destinations& all)     { openAll = all; followers = openEngine::followersOf (all); }
+    /** Stage 15d. Something else plays along up to this place in ms (the sounds of the build surface): a play is not
+        refused for want of notes when a patch follows, the playhead's place is told up to there, and the end comes
+        there. 0: nothing. */
+    void setRunsTo (double ms)              { runsTo = std::max (0.0, ms); }
+    /** How many messages about the transport and how many values of streams the last play has handed over so far, and
+        how many times further apart than asked the values of a stream lie (1: as asked). */
+    int numFollowMessages() const           { return followMessages; }
+    int numStreamValues() const             { return streamValues; }
+    double streamsWidenedBy() const         { return widenedBy; }
     /** After a play: the voices on the open engine that did not play because their instrument has no address. */
     const juce::StringArray& voicesWithoutAddress() const   { return withoutAddress; }
     /** How many notes the last play has handed over for the open engine so far, and how many it left out because
@@ -182,6 +199,10 @@ public:
         std::vector<midi::TimedMidi> midi;                  // stage 8d, for the MIDI ports; times of the roll
         std::vector<openEngine::TimedNote> open;            // stage 15c, for the open engine; times of the roll
         int tooLarge = 0;                                   //            notes left out: their message would not fit in one packet
+        std::vector<openEngine::TimedNote> openValues;      // stage 15d: the values of the streams; times of the roll
+        double widenedBy = 1.0;                             //            how many times further apart than asked they lie
+        std::vector<Marker> markers;                        //            the markers that lie in the pass
+        bool first = true;                                  //            the pass a play begins with
         int firstNumber = 1, numbers = 0;
     };
 
@@ -218,6 +239,12 @@ private:
     openEngine::Destinations openDestinations;          // stage 15c
     mutable juce::StringArray withoutAddress;
     int openNotes = 0, notesTooLarge = 0;
+    openEngine::Destinations openAll;                   // stage 15d
+    std::vector<openEngine::Follower> followers;
+    double runsTo = 0.0;
+    int followMessages = 0, streamValues = 0;
+    double widenedBy = 1.0;
+    double wholeLength() const                          { return std::max (length, runsTo); }
     double controllerStep = 10.0;
     int midiMessages = 0;
     NoteSink* synth = nullptr;

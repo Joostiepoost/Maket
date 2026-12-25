@@ -85,6 +85,9 @@ public:
         the send thread. For the last word when Maket quits. */
     void sendImmediately (const OscMessage& message, int targets, int tag = 0);
 
+    /** Stage 15d: the same to a place of its own (`time` is not looked at). */
+    void sendImmediately (const Addressed& message, int tag = 0);
+
     /** How many messages are still waiting for their time. */
     int numWaiting() const;
 

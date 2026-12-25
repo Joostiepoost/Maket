@@ -11,6 +11,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <cmath>
 #include <vector>
 
 #include "Llll.h"
@@ -159,9 +160,19 @@ struct PlayOpen
     int voice = 1;                              // the voice number the message carries
     int channel = 7;                            // the MIDI channel the message carries (7: the code a roll file has for this engine)
 
+    // Stage 15d: what else its patch hears.
+    bool transport = true;                      // its place is told of play, stop, the end, the loop, the playhead and the markers
+    double playheadEvery = 100.0;               // ms between two places of the playhead; 0: none are sent
+    juce::uint32 streamSlots = 0;               // bit n set: a curve in slot n goes as a stream of values while its note sounds, not whole with the note
+    double streamEvery = 10.0;                  // ms between two values of a stream
+    juce::String streamAddress { "/maket/slot" };   // the OSC address of a stream's values
+
     bool isSet() const                              { return host.isNotEmpty() && port >= 1 && port <= 65535; }
+    bool streams (int slot) const                   { return slot >= 1 && slot <= 31 && (streamSlots & (1u << slot)) != 0; }
     bool operator== (const PlayOpen& o) const       { return host == o.host && port == o.port && address == o.address && delay - o.delay < 1.0e-9 && o.delay - delay < 1.0e-9
-                                                             && voice == o.voice && channel == o.channel; }
+                                                             && voice == o.voice && channel == o.channel
+                                                             && transport == o.transport && std::abs (playheadEvery - o.playheadEvery) < 1.0e-9
+                                                             && streamSlots == o.streamSlots && std::abs (streamEvery - o.streamEvery) < 1.0e-9 && streamAddress == o.streamAddress; }
     bool operator!= (const PlayOpen& o) const       { return ! (*this == o); }
 };
 
