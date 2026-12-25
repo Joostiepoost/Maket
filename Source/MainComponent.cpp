@@ -35,6 +35,7 @@ MainComponent::MainComponent()
 
     // Read the settings before anything uses them. A problem with the file
     // is shown on the preferences page; Maket starts all the same.
+    newOnThisMac = ! settings.getFile().existsAsFile();        // stage 15f
     const auto settingsRead = settings.load();
     const auto keysRead = bindings.load();          // stage 4a; what could not be used is told on the page "Keys and mouse"
 
@@ -204,6 +205,8 @@ MainComponent::MainComponent()
                 if (utilities != nullptr) utilities->projectChanged();      // stage 7b: the list of instruments follows the rolls
             };
             library->onWillPlay = [this] { refreshMidiPorts(); pluginHost.saveSettings(); if (surface != nullptr) surface->stopPlaying(); };
+            library->onHelp = [this] { showHelp(); };       // stage 15f
+            library->onAbout = [this] { showAbout(); };
             library->onBeforeProjectCopy = [this] { pluginHost.saveSettings (true); };      // stage 15b: the copy holds the plugins' settings as they are now
             library->onShowBlock = [this] (const juce::StringArray& containers, const juce::String& blockId)      // stage 14b: the block a rendered note came from
             {
@@ -321,13 +324,29 @@ MainComponent::MainComponent()
     addKeyListener (&keyLogger);        // added last, so asked first: it only writes the key down
     setApplicationCommandManagerToWatch (&commandManager);
    #if JUCE_MAC
-    juce::MenuBarModel::setMacMainMenu (this);
+    appleMenuExtra.addCommandItem (&commandManager, cmdAbout);      // stage 15f: "About Maket" where a Mac has it
+    juce::MenuBarModel::setMacMainMenu (this, &appleMenuExtra);
    #endif
 
     tabBar.setCurrent (Tabs::library);          // stage 3b: Maket opens on the start panel, in the first tab
     pages[(size_t) tabBar.getCurrent()]->setVisible (true);
     inspector.setTab (tabBar.getCurrent());
     updatePanelButtons();
+
+    // Stage 15f: on a Mac that never ran Maket nothing is set yet. Maket opens all the same, says so on its start
+    // panel, and puts the Help's first topic beside it. The settings are written now, so that this happens once.
+    if (newOnThisMac)
+    {
+        settings.save();
+        if (library != nullptr)
+            library->sayOnStartPanel ("Maket is new on this Mac, and nothing needs setting to look around. What there is to set (where the conTimbre ePlayer "
+                                "listens, the audio output, the folders for projects and scripts) is on Utilities > Preferences, and Help > Getting started "
+                                "goes through it.");
+        juce::Timer::callAfterDelay (900, [safe = juce::Component::SafePointer<MainComponent> (this)]
+        {
+            if (safe != nullptr) safe->showHelp ("getting-started");
+        });
+    }
 
     setWantsKeyboardFocus (true);
     setSize (1400, 860);
@@ -421,6 +440,8 @@ MainComponent::~MainComponent()
     // then is this run marked as ended in the ordinary way.
     scriptdesk::desk().show = nullptr;      // stage 9f.1
     scriptWindow.reset();
+    helpWindow.reset();
+    aboutWindow.reset();
     pluginCatalogue.stopLooking();
     pluginHost.onChanged = nullptr;
     pluginCatalogue.onChanged = nullptr;
@@ -666,6 +687,9 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     c.add (cmdRenderAgain);             // stage 14b
     c.add (cmdSaveProjectAs);           // stage 15b
     c.add (cmdSaveProjectCopy);
+    c.add (cmdSearchList);              // stage 15f
+    c.add (cmdHelp);
+    c.add (cmdAbout);
     for (int i = 0; i < (int) maket::edition::commands().size(); ++i)
         c.add (cmdEdition + i);
 }
@@ -686,9 +710,9 @@ void MainComponent::showScriptWindow()
         scriptWindow = std::make_unique<ScriptWindow>();
         auto& board = scriptWindow->board;
         board.scriptsFolder = [this] { return settings.getFolder ("scriptsFolder"); };
-        board.onRun = [this] (const juce::String& name, const juce::String& source, bool withNewSeed)
+        board.onRun = [this] (const juce::String& name, const juce::String& source, const scriptdesk::How& how)
         {
-            if (auto* edition = editor(); edition != nullptr && edition->hasRoll()) edition->runScript (name, source, withNewSeed);
+            if (auto* edition = editor(); edition != nullptr && edition->hasRoll()) edition->runScript (name, source, how);
             else scriptdesk::desk().say ("Open a snippet first: a script acts on the selected notes of the snippet in front.", scriptdesk::Line::problem);
             commandManager.commandStatusChanged();
         };
@@ -752,6 +776,25 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         info.setInfo (inspectorShown ? "Hide the inspector" : "Show the inspector",
                       "Hide or show the inspector on the right", "View", 0);
         addKey (info, "view.inspector");
+        return;
+    }
+    if (id == cmdHelp)              // stage 15f
+    {
+        info.setInfo ("Maket Help", "Open the Help window: the topics, and every key, preference and Edition command", "Help", 0);
+        addKey (info, "help.show");
+        return;
+    }
+    if (id == cmdAbout)
+    {
+        info.setInfo ("About Maket", "The version, the credits and the licence", "Help", 0);
+        return;
+    }
+    if (id == cmdSearchList)        // stage 15f
+    {
+        info.setInfo ("Search in the List of Snippets", "Put the keys in the search field of the list of snippets", "View", 0);
+        addKey (info, "view.search");
+        info.setActive ((tabBar.getCurrent() == Tabs::library && library != nullptr && library->hasList())
+                        || (tabBar.getCurrent() == Tabs::buildSurface && surface != nullptr && surface->hasList()));
         return;
     }
 
@@ -1356,6 +1399,15 @@ bool MainComponent::perform (const InvocationInfo& info)
     }
     if (info.commandID == cmdToggleList)      { setListShown (! listShown); return true; }
     if (info.commandID == cmdToggleInspector) { setInspectorShown (! inspectorShown); return true; }
+    if (info.commandID == cmdHelp)      { showHelp(); return true; }        // stage 15f
+    if (info.commandID == cmdAbout)     { showAbout(); return true; }
+    if (info.commandID == cmdSearchList)        // stage 15f
+    {
+        if (! listShown) setListShown (true);
+        if (tabBar.getCurrent() == Tabs::library && library != nullptr) library->searchList();
+        else if (tabBar.getCurrent() == Tabs::buildSurface && surface != nullptr) surface->searchList();
+        return true;
+    }
     if (info.commandID == cmdEditionPanel)      // stage 9a
     {
         if (library != nullptr) library->setEditionPanelShown (! library->editionPanelShown());
@@ -1544,7 +1596,7 @@ bool MainComponent::perform (const InvocationInfo& info)
 
 juce::StringArray MainComponent::getMenuBarNames()
 {
-    return { "File", "Edit", "Notes", "Edition", "View", "Transport" };
+    return { "File", "Edit", "Notes", "Edition", "View", "Transport", "Help" };
 }
 
 bool MainComponent::KeyLogger::keyPressed (const juce::KeyPress& key, juce::Component* from)
@@ -1758,6 +1810,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdToggleList);
         m.addCommandItem (&commandManager, cmdToggleInspector);
+        m.addCommandItem (&commandManager, cmdSearchList);
     }
     else if (menuIndex == 5)
     {
@@ -1769,5 +1822,51 @@ juce::PopupMenu MainComponent::getMenuForIndex (int menuIndex, const juce::Strin
         m.addSeparator();
         m.addCommandItem (&commandManager, cmdToggleAudio);
     }
+    else if (menuIndex == 6)        // stage 15f
+    {
+        m.addCommandItem (&commandManager, cmdHelp);
+        m.addSeparator();
+        int item = helpTopicItem;
+        for (const auto& topic : HelpBoard::writtenTopics()) m.addItem (item++, topic.first);
+        m.addSeparator();
+        m.addItem (helpTopicItem + 100, "Keys and mouse, as they are set now");
+        m.addItem (helpTopicItem + 101, "The preferences, one by one");
+        m.addItem (helpTopicItem + 102, "The Edition commands, one by one");
+        m.addSeparator();
+        m.addCommandItem (&commandManager, cmdAbout);
+    }
     return m;
+}
+
+void MainComponent::menuItemSelected (int menuItemID, int)
+{
+    // Stage 15f: the topics of the Help menu are plain items.
+    if (menuItemID >= helpTopicItem + 100 && menuItemID <= helpTopicItem + 102)
+    {
+        static const char* const made[] = { "keys", "preferences", "edition" };
+        showHelp (made[menuItemID - helpTopicItem - 100]);
+        return;
+    }
+    const auto topics = HelpBoard::writtenTopics();
+    const int index = menuItemID - helpTopicItem;
+    if (index >= 0 && index < (int) topics.size()) showHelp (topics[(size_t) index].second);
+}
+
+void MainComponent::showHelp (const juce::String& topicId)
+{
+    if (helpWindow == nullptr) helpWindow = std::make_unique<HelpWindow> (bindings);
+    helpWindow->board.show (topicId);
+    helpWindow->setVisible (true);
+    helpWindow->toFront (true);
+}
+
+void MainComponent::showAbout()
+{
+    if (aboutWindow == nullptr)
+    {
+        aboutWindow = std::make_unique<AboutWindow>();
+        aboutWindow->onNotices = [this] { showHelp ("about"); };
+    }
+    aboutWindow->setVisible (true);
+    aboutWindow->toFront (true);
 }

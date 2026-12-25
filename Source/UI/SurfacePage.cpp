@@ -3,6 +3,7 @@
 #include "../Engine/Soundfont.h"
 #include "SurfacePage.h"
 #include "ContainerPicture.h"
+#include "SearchField.h"
 #include "Keys.h"
 #include "LoopHandles.h"
 #include "Theme.h"
@@ -180,6 +181,12 @@ class SurfacePage::Shelf : public juce::Component
 public:
     explicit Shelf (SurfacePage& p) : page (p), rows (*this)
     {
+        // Stage 15f: the list searched by name, as in the Library.
+        search.setTooltip ("Shows the snippets whose name holds what is typed here (every word of it, capitals and accents of no account), "
+                           "each under its folders; a folder's name shows all that is in it. Escape empties the field.");
+        search.onTyped = [this] { viewport.setViewPosition (0, 0); refresh(); };
+        search.onDone = [this] { page.grabKeyboardFocus(); };
+        addAndMakeVisible (search);
         viewport.setViewedComponent (&rows, false);
         viewport.setScrollBarsShown (true, false);
         viewport.setScrollBarThickness (10);
@@ -188,10 +195,15 @@ public:
 
     void refresh()
     {
+        search.setVisible (! sounds().empty());
         rows.layout (juce::jmax (1, viewport.getMaximumVisibleWidth()));
         rows.repaint();
         repaint();
     }
+
+    /** Stage 15f: what is typed in the search field; empty: the whole list shows. */
+    juce::String searched() const       { return search.typed(); }
+    void startSearch()                  { search.grabKeyboardFocus(); }
 
     std::vector<const maket::SnippetInfo*> sounds() const
     {
@@ -212,6 +224,7 @@ public:
     void resized() override
     {
         viewport.setBounds (getLocalBounds().withTrimmedTop (headHeight).withTrimmedRight (1));
+        search.setBounds (getLocalBounds().removeFromTop (headHeight).removeFromBottom (searchHeight).withTrimmedBottom (7).withTrimmedLeft (10).withTrimmedRight (10 + foundWidth));
         refresh();
     }
 
@@ -229,9 +242,16 @@ public:
         g.setFont (Theme::font (12.0f));
         g.drawText (sounds().empty() ? juce::String::fromUTF8 ("none yet: File > Import\xe2\x80\xa6") : juce::String ("drag one onto a track"),
                     head.removeFromTop (28), juce::Justification::topLeft, true);
+        if (searched().isNotEmpty() && search.isVisible())
+        {
+            g.setColour (foundCount == 0 ? Theme::warning : Theme::textMuted);
+            g.setFont (Theme::font (11.5f));
+            g.drawText (foundCount == 0 ? juce::String ("none found") : juce::String (foundCount) + " found",
+                        juce::Rectangle<int> (search.getRight() + 6, search.getY(), foundWidth - 6, search.getHeight()), juce::Justification::centredLeft, false);
+        }
     }
 
-    static constexpr int headHeight = 80, captionHeight = 20;
+    static constexpr int searchHeight = 31, headHeight = 72 + searchHeight, captionHeight = 20, foundWidth = 74;
 
 private:
     struct Rows : public juce::Component, public juce::SettableTooltipClient
@@ -249,15 +269,22 @@ private:
             {
                 const auto& folders = shelf.page.project.getFolders();
                 const auto ids = shelf.page.project.snippetIds();
+                // Stage 15f: with something typed in the search field, only what was found, its folders all open.
+                const auto& library = shelf.page.project;
+                const auto typed = shelf.searched();
+                shelf.foundCount = 0;
+                const auto shown = typed.isEmpty() ? folders.rows (ids, true)
+                                                   : folders.rowsFound (ids, [&library] (const juce::String& id) { const auto* one = library.find (id); return one != nullptr ? one->name : juce::String(); },
+                                                                        typed, &shelf.foundCount);
                 // Every row, also of closed folders; then what lies in a folder that is closed here is left out.
                 juce::StringArray hiddenUnder;
-                for (const auto& row : folders.rows (ids, true))
+                for (const auto& row : shown)
                 {
                     bool hidden = false;
                     const auto inFolder = row.isFolder ? (folders.find (row.id) != nullptr ? folders.find (row.id)->parent : juce::String()) : folders.folderOf (row.id);
                     for (const auto& closed : hiddenUnder) hidden = hidden || folders.isInside (inFolder, closed);
                     if (row.isFolder && ! hidden)
-                        if (const auto* folder = folders.find (row.id); folder != nullptr && ! shelf.isOpen (*folder)) hiddenUnder.add (row.id);
+                        if (const auto* folder = folders.find (row.id); folder != nullptr && typed.isEmpty() && ! shelf.isOpen (*folder)) hiddenUnder.add (row.id);
                     if (hidden) continue;
                     const int height = row.isFolder ? folderHeight : shelf.rowHeight();
                     placed.push_back ({ row.isFolder, row.id, row.depth, y, height });
@@ -289,9 +316,17 @@ private:
                     if (folder == nullptr) continue;
                     g.setColour (Theme::header.withAlpha (0.55f));
                     g.fillRect (row);
+                    // Stage 15f: the folder's colour, as in the Library's list.
+                    if (const auto value = maket::SnippetFolders::colourValue (library.getFolders().colourOfFolder (folder->id)); value != 0)
+                    {
+                        g.setColour (juce::Colour (value).withAlpha (0.22f));
+                        g.fillRect (row);
+                        g.setColour (juce::Colour (value));
+                        g.fillRect (x, p.y, 4, height - 1);
+                    }
                     juce::Path triangle;
                     const float cx = (float) x + 13.0f, cy = (float) p.y + (float) height * 0.5f;
-                    if (shelf.isOpen (*folder)) triangle.addTriangle (cx - 4.5f, cy - 2.5f, cx + 4.5f, cy - 2.5f, cx, cy + 3.5f);
+                    if (shelf.isOpen (*folder) || shelf.searched().isNotEmpty()) triangle.addTriangle (cx - 4.5f, cy - 2.5f, cx + 4.5f, cy - 2.5f, cx, cy + 3.5f);
                     else                        triangle.addTriangle (cx - 2.5f, cy - 4.5f, cx - 2.5f, cy + 4.5f, cx + 3.5f, cy);
                     g.setColour (Theme::textMuted);
                     g.fillPath (triangle);
@@ -309,6 +344,11 @@ private:
                 if (found == nullptr) continue;
                 const auto& info = *found;
                 if (info.id == pressed) { g.setColour (Theme::accent.withAlpha (0.16f)); g.fillRect (row); }
+                if (const auto value = maket::SnippetFolders::colourValue (library.getFolders().colourOfSnippet (info.id)); value != 0)
+                {
+                    g.setColour (juce::Colour (value));
+                    g.fillRect (x, p.y, 4, height - 1);
+                }
 
                 // The small picture: from the lowest to the highest value, column by column (as in the library's list).
                 const juce::Rectangle<float> mini ((float) x + 10.0f, (float) row.getY() + 7.0f, (float) width - 20.0f, (float) (height - captionHeight - 10));
@@ -371,6 +411,7 @@ private:
         {
             const auto* p = at (y);
             if (p == nullptr || ! p->isFolder) return false;
+            if (shelf.searched().isNotEmpty()) return true;        // (while a search shows, folders are open as they are)
             const auto id = p->id;
             if (shelf.flipped.count (id) > 0) shelf.flipped.erase (id); else shelf.flipped.insert (id);
             shelf.refresh();
@@ -415,7 +456,9 @@ private:
     SurfacePage& page;
     juce::Viewport viewport;
     std::set<juce::String> flipped;
+    int foundCount = 0;             // stage 15f: how many snippets the search shows
     Rows rows;
+    SearchField search;
 };
 
 //==============================================================================
@@ -2881,6 +2924,7 @@ void SurfacePage::paintBlock (juce::Graphics& g, const maket::Placement& p, juce
         }
     }
 
+    paintFolderBand (g, p, b);
     g.setColour (ink);
     g.setFont (Theme::font (11.5f, true));
     g.drawText (info != nullptr ? info->name : juce::String ("snippet not in the library"), b.getX() + 6, b.getY() + 2, juce::jmax (0, b.getWidth() - 10), 15,
@@ -2907,6 +2951,22 @@ void SurfacePage::paintBlock (juce::Graphics& g, const maket::Placement& p, juce
     g.drawRect (b, 1);
 }
 
+void SurfacePage::searchList()
+{
+    if (shelf != nullptr && shelf->isShowing()) shelf->startSearch();
+}
+
+void SurfacePage::paintFolderBand (juce::Graphics& g, const maket::Placement& p, juce::Rectangle<int> b) const
+{
+    // Stage 15f: the colour of the folder its snippet lies in, as a band along the upper edge (a preference).
+    const auto id = p.isLinked() ? p.link : p.snippetId;       // (a container kept in the library: its snippet there)
+    if (id.isEmpty() || ! settings.isOn ("folderColoursOnBlocks")) return;
+    const auto value = maket::SnippetFolders::colourValue (project.getFolders().colourOfSnippet (id));
+    if (value == 0) return;
+    g.setColour (juce::Colour (value));
+    g.fillRect (b.withHeight (juce::jmin (4, b.getHeight())));
+}
+
 void SurfacePage::paintContainer (juce::Graphics& g, const maket::Placement& p, juce::Rectangle<int> b, juce::Rectangle<int> shown, bool picked) const
 {
     g.saveState();
@@ -2914,6 +2974,7 @@ void SurfacePage::paintContainer (juce::Graphics& g, const maket::Placement& p, 
     const auto colour = picked ? cardSelected : p.isLinked() ? linkedCard : containerCard;
     g.setColour (colour);
     g.fillRect (b);
+    if (p.isLinked()) paintFolderBand (g, p, b);
 
     // The miniature of its inside: a row for every track, a bar for every block, as the container shows them; a
     // container inside it with its own inside in its bar, three levels deep.

@@ -6,17 +6,21 @@ Maket grows out of the Max/bach patch ScAst beta 4. It takes code and working me
 
 macOS, Apple Silicon only. Built with [JUCE](https://juce.com) 9 and CMake. The full design is in the Maket proposal doc.
 
-**Where the build stands: stage 0c.** The window with its four tabs and the inspector exists, the console test program that checks every later step exists, and Maket keeps its settings. See *Status* below.
+**Where the build stands: stage 15f, the last stage of the first full version.** Projects with a library of snippets in folders, the roll with all of bach.roll's editing and its slots, six engines (conTimbre, synth, soundfonts, plugins and MIDI ports, an open engine over OSC), the Edition commands and scripts with a debugger, the build surface with containers, render, quantising with MusicXML, and a Help menu. See *Status* below; **if you are a colleague who wants to build and try Maket, read *Building* and *A first run* and then use Help inside the app**: the long sections further down are the record of how each stage was built and tested.
 
 ## Building
 
-Requirements: Xcode (opened once, licence accepted), Homebrew, CMake (`brew install cmake`) — the same as for Projet, Trajet and Effet.
+Requirements: a Mac with an Apple processor, Xcode (opened once, licence accepted), Homebrew, CMake (`brew install cmake`) — the same as for Projet, Trajet and Effet.
 
-In Terminal, from this folder:
+In Terminal:
 
 ```
+git clone https://github.com/Joostiepoost/Maket.git
+cd Maket
 ./build.sh
 ```
+
+(With the repository already on the Mac: `git pull` in its folder, then `./build.sh`.)
 
 The first build downloads JUCE and takes a few minutes; later builds are much faster. The app opens when the build finishes, and lives at `build/Maket_artefacts/Release/Maket.app`.
 
@@ -38,6 +42,19 @@ Other options:
 - `./build.sh debug` — Debug build (slower, more checks)
 - `./build.sh xcode` — generate and open an Xcode project, for debugging
 - `./build.sh tests` — build and run the console test program (see *Using stage 0b* below)
+
+## A first run
+
+For a colleague who built Maket from a clone, on a Mac that never ran it:
+
+- **Maket opens without anything being set.** There is no ePlayer address to give, no folder to make and no project needed first. It says on its start panel that it is new on this Mac, and the Help window opens beside it on *Getting started*, which goes through what there is to set: the audio output, where the conTimbre ePlayer listens (only when you use conTimbre), the folders, the standard pitch. All of it is on *Utilities > Preferences*.
+- **Without conTimbre everything else works.** Maket's own synth, soundfonts (.sf2 files you bring into a project), plugins (Audio Units and VST3 instruments the Mac has) and sound files play by themselves. Nothing of conTimbre is in Maket: voices on conTimbre need your own conTimbre with its ePlayer for Max, listening for OSC on port 46001.
+- **Help is in the app**: the *Help* menu, or the *Help* button on the start panel. Fifteen topics follow the order of the work, and three pages list every key and mouse gesture as it is set on your Mac, every preference and every Edition command. Its search field searches all of it.
+- **A project is a folder.** To open one that was sent to you, unzip it anywhere and choose *Open project…* (or drop the folder on the window). To try Maket without one, run `./build.sh tests` once: it writes trial projects into `Temp/written by Maket/` (the last one is *Last stage of 15f by Maket*), and ends with `All 945 checks passed.` when everything on your Mac is as it is here.
+- **The app** lies at `build/Maket_artefacts/Release/Maket.app` and can be dragged to *Applications*. Built on your own Mac it starts without any approval; a copy taken from another Mac is stopped by macOS the first time (System Settings > Privacy & Security > *Open Anyway*), because Maket is not signed with a Developer ID.
+- **To get a newer Maket**: `git pull`, `./build.sh`.
+- **Where Maket keeps things on the Mac**: `~/Library/Application Support/Maket` (preferences, keys, presets, the plugins it found) and, when you make them, `~/Documents/Maket` (projects, scripts, exports). Deleting the first makes Maket new on the Mac again; no project is touched.
+- Maket is free software under the GNU AGPL, version 3 (*Help > About Maket*, and *Licence* below). It comes without any warranty.
 
 ## Status
 
@@ -134,8 +151,9 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 14 | Render, in two stages (14a, 14b), without a closing-test stage. By Joost's word of 23 Dec a render is not made for playing: it is a new starting point, to work on in Maket or to export, so it is a snippet of the library and has no tab, no list and no kind of file of its own; sounds are placeholder notes, not lanes; freeze is no separate command. 14b: where a note came from in the inspector, the notes of a block selected, a stretch rendered again, a render put in the place of the blocks it was made from, the speed at scale and a project that uses the whole step | closed on 24 Dec by Joost's test of 14b |
 | 15b | A project where you want it; the first stage of step 15. **New project…** has a third field, *Where*: the projects folder of the preferences is the first offer, then the folders your last projects lie in, then *Another place…*, which opens a folder dialog. **Save As…** (File menu, ⇧⌘S) copies the whole project folder under a new name, in a place you choose, and goes on in the copy, with the tabs that were open; **Save a Copy…** does the same and stays where you are. The copy holds everything in the folder, sounds and soundfonts too, but not the project's Trash folder; the project it was made from stays as it was. A window shows how far the copy is and can break it off. The list of projects opened last says where each project lies. A project is never made inside another project | built, 24 Dec; tested by Joost on 25 Dec, every row and call OK |
 | 15c | The open engine, notes out. A voice on the engine **open** is played by a patch of your own. Each instrument on that engine has an address of its own in the project (Utilities > Instruments, click its *Plays on*): the computer and the port your patch listens on, the address of the OSC message (`/maket/note` unless you name another), the voice number and the channel a note carries, and a delay in ms. Every note of its voices goes out at its moment as **one OSC message** that holds all the note has, in the form bach.roll gives a note when it plays: `note <voice> <channel> [ <onset> [ <cents> <duration> <velocity> [breakpoints …] [slots …] <flags> ] <chord flags> ]`. Its arguments are the words of that list, every bracket a word of its own, so that Max hands bach's objects the list as they read it (`bach.playkeys`, `bach.keys`). From a snippet and from the build surface; Play from the middle sends a note that sounds there with what is left of it, its curves going on from where they were; Stop forgets the notes that wait. `Max/Maket open engine.maxpat` receives the notes and shows them | tested by Joost, 25 Dec |
-| 15d | The open engine, the rest. **The transport**: the place of every open instrument is told when play begins and where (`/maket/play`), when a loop is played and each time it goes round (`/maket/loop`), where the playhead is (`/maket/playhead`, every 100 ms unless you set another time), each marker at its moment in the form bach.roll gives one (`/maket/marker`), the end (`/maket/end`) or Stop (`/maket/stop`); after Stop every open instrument gets **all notes off** (`/maket/alloff` with its voice number and channel). From a snippet and from the build surface, also when only sounds play there. **A curve as a stream**: a curve in a slot the instrument names is left out of its note and sent value by value while the note sounds (`/maket/slot` with the voice, the channel, the slot, the value, and the onset and pitch of its note), one every 10 ms unless you set another time; every other curve goes whole with its note, as bach does. The settings are with the instrument (Utilities > Instruments, *Plays on*, the button *Transport and Streams…*) and kept in the project. A fault of 15c is repaired: a snippet of open voices alone stopped where its last note began. The patch in the folder Max shows all of it | built, 25 Dec |
-| 15 | The final step, for now. Its first two stages were added by Joost on 22 Dec after his test of 13b: 15a folders in the list of snippets (pulled forward and built as stage 13d.1 on 23 Dec), 15b a project made where he wants it and "Save as" (the whole project folder copied under a new name). Then the custom engine (playout over OSC, no live input) and sharing (a build for colleagues, when the whole first version stands). Put together by Joost on 22 Dec from what was left of steps 15 and 17. By his words of 23 Dec: *New Project* lets him choose the place (15b); capture is not built (he records with Loopback); plugins apart from Maket are not needed for now; search in the list of snippets and colours for folders (15g) and a debugger for scripts (15h) are built before sharing, which gets an extensive Help menu and stays last. By his words of 24 Dec: no Windows build; a build for Linux (15i) comes before sharing, and search and folder colours go into the sharing stage (15f), which is the very last. The order was 15b, 15c, 15d, 15h, 15i, 15f. By his word of 25 Dec the Linux build leaves the step: it is a step of its own after sharing, built apart from this one, and adds its part to this README then. Step 15 is now 15b, 15c, 15d, 15h, 15f | under way: 15b and 15c tested on 25 Dec, 15d built on 25 Dec |
+| 15d | The open engine, the rest. **The transport**: the place of every open instrument is told when play begins and where (`/maket/play`), when a loop is played and each time it goes round (`/maket/loop`), where the playhead is (`/maket/playhead`, every 100 ms unless you set another time), each marker at its moment in the form bach.roll gives one (`/maket/marker`), the end (`/maket/end`) or Stop (`/maket/stop`); after Stop every open instrument gets **all notes off** (`/maket/alloff` with its voice number and channel). From a snippet and from the build surface, also when only sounds play there. **A curve as a stream**: a curve in a slot the instrument names is left out of its note and sent value by value while the note sounds (`/maket/slot` with the voice, the channel, the slot, the value, and the onset and pitch of its note), one every 10 ms unless you set another time; every other curve goes whole with its note, as bach does. The settings are with the instrument (Utilities > Instruments, *Plays on*, the button *Transport and Streams…*) and kept in the project. A fault of 15c is repaired: a snippet of open voices alone stopped where its last note began. The patch in the folder Max shows all of it | tested by Joost, 25 Dec: 912 checks, every row and call OK |
+| 15f | The last stage: by Joost's word of 25 Dec the two stages that were left (15h and 15f) built as one. **A debugger for scripts**: a line of the script window is marked, a run stands still there with the values of the script's names, goes on to the next mark or line by line, or is stopped; *Try* runs a script without changing anything and lists what it would change. **The list of snippets searched** by name as he types, in the Library and beside the build surface, with the folders that hold a find opened. **A colour for a folder**, on its row, on the rows of its snippets and as a band on their blocks. **A Help menu**: fifteen topics, pages made of Maket's own tables (every key as set now, every preference, every Edition command), About with the credits, the statement on bach, the licence and the notices. **A first start** on a Mac that never ran Maket says what to set. The test pages of the first steps are put away under one preference, and the greyed-out entries Plugins, Orchestra and Quantize are gone from Utilities. The part *A first run* of this README is for colleagues | built, 25 Dec |
+| 15 | The final step, for now. Its first two stages were added by Joost on 22 Dec after his test of 13b: 15a folders in the list of snippets (pulled forward and built as stage 13d.1 on 23 Dec), 15b a project made where he wants it and "Save as" (the whole project folder copied under a new name). Then the custom engine (playout over OSC, no live input) and sharing (a build for colleagues, when the whole first version stands). Put together by Joost on 22 Dec from what was left of steps 15 and 17. By his words of 23 Dec: *New Project* lets him choose the place (15b); capture is not built (he records with Loopback); plugins apart from Maket are not needed for now; search in the list of snippets and colours for folders (15g) and a debugger for scripts (15h) are built before sharing, which gets an extensive Help menu and stays last. By his words of 24 Dec: no Windows build; a build for Linux (15i) comes before sharing, and search and folder colours go into the sharing stage (15f), which is the very last. The order was 15b, 15c, 15d, 15h, 15i, 15f. By his word of 25 Dec the Linux build leaves the step: it is a step of its own after sharing, built apart from this one, and adds its part to this README then. Step 15 was then 15b, 15c, 15d, 15h, 15f; by his word of 25 Dec (evening) the last two are built as one stage, 15f, the last of the first full version | under way: 15b, 15c and 15d tested on 25 Dec, 15f built on 25 Dec |
 | 16 | Orchestra generator for conTimbre | set aside on 22 Dec by Joost's word |
 | 17 | Sharing | now part of step 15, by Joost's word of 22 Dec |
 
@@ -4505,6 +4523,7 @@ Source/             the application
   Audio/              the audio output: the device, and the call in which the synth fills each block
   Notation/           no interface code: which note and accidental a pitch is drawn as, the staves of each clef, how voices are stacked, the heads and accidentals of a chord, glides, the lines of marker names
 Resources/Fonts/    the Bravura music font (Steinberg, SIL Open Font License), built into the app
+Help/               what the Help window shows: a text file per topic (help-NN-name.md, in a small part of Markdown) and credits.txt; built into the app
 ThirdParty/         code of others that is built into the app: TinySoundFont (Bernhard Schelling, MIT licence), which plays the soundfonts
 Max/                patches for Max that belong to Maket (the OSC logging patch, the bach.roll reference)
 Tests/              the console test program
@@ -4527,7 +4546,11 @@ The engraved preview is drawn by Verovio 6.4.1 (RISM Digital Center, GNU Lesser 
 
 `ThirdParty/TinySoundFont/tsf.h` is TinySoundFont by Bernhard Schelling, based on SFZero by Steve Folta, under the MIT licence (the text is beside it). It is built into the app and plays the soundfonts.
 
+Scripts are run by the JavaScript engine JUCE brings, QuickJS by Fabrice Bellard and Charlie Gordon (MIT licence).
+
 Nothing of conTimbre is in this repository or in the app. Each user needs their own conTimbre and points Maket at it.
+
+bach (bach.roll, bach.score and the libraries around them) is the work of Andrea Agostini and Daniele Ghisi. Nothing of bach's code is in Maket, and Maket is no product of its makers. The same statement, the credits (`Help/credits.txt`) and these notices are in the app under *Help > About Maket*.
 
 ### After the test of 14b (24 Dec): step 14 is closed
 
@@ -4745,3 +4768,92 @@ Gone through once more, as the plan asks, and **left as they are**: slot 1 *soun
 9. **The settings**: Utilities > Instruments, *Plays on* of *grains*, **Transport and Streams…**: put `2 7` under the curve slots and 20 under *A value of a stream every*; Play: slot 7 arrives as a stream too, both with a value every 20 ms, and the long note shows neither curve. Try `4` there: refused, slot 4 holds no curve. Set *The playhead's place every* to 0 for both instruments: no playhead messages. Set both to *Only the notes*: the lower part of the patch stays still.
 10. **Build surface**, Play: the patch is told of the play, the playhead runs with the surface's time, the notes and the stream of the two blocks arrive (the second block begins in the middle of the long note: its stream starts at about 0.5), and `/maket/end` comes at the end of the surface.
 11. **Your own patch**: a `r maket_transport` in a patch of yours, `route play stop end playhead marker loop alloff`, and what you want it to do with them; a `r maket_slot` for a curve you want as a stream.
+
+### After the test of 15d (25 Dec), and the plan for the end
+
+Joost tested 15d on 25 Dec: all 912 checks passed on his Mac, and every row (450 to 468) and every call (469 to 483) of the checklist is OK. Two things he asked for the same evening:
+
+- **The last two stages as one.** The debugger for scripts (15h) and the stage of search, folder colours, Help and sharing (15f) are built in one go, as stage 15f, so that the first full version stands.
+- **Utilities tidied.** The greyed-out entries *Plugins*, *Orchestra* and *Quantize* in the list of Utilities are gone: plugins are on the page Instruments, quantising is in the Edition menu, and the orchestra generator was set aside.
+
+After 15f comes, on his word only: a long round of his own testing with real projects; then the build for Linux, as a step of its own in a thread of its own.
+
+## Using stage 15f: a debugger for scripts, the list searched, colours for folders, Help
+
+The last stage of the first full version. Everything below is also in the app's Help, in the topics *Scripts*, *Projects and the library* and *Maket on another Mac*.
+
+### A debugger for scripts
+
+The engine that runs scripts (QuickJS, through JUCE) has no debugger to ask, so Maket prepares a run that is to stop: at the beginning of every line on which a statement begins it writes a question, *does the run stop here?* The lines keep their numbers, and a script that is run without marks is run as it is written.
+
+- **Mark a line**: click left of its number in the script window, or press **⌘B** on the line of the caret. A red dot shows the mark; a second click takes it away. Marks follow their lines while you type. A new or another script starts without marks.
+- **Run** (⌘↩) with marked lines **stands still at the first marked line it reaches, before that line is done**. The line gets a band, and a panel beside the console lists **the script's names with their values at that moment**: the names declared last come first, functions are left out, and a long value is cut short (160 characters; a text at 200).
+- While the run stands still, Run reads **Continue** (⌘↩): on to the next marked line. **Step** (⌥⌘↩) goes one line on, into called functions too. **Stop** ends the run; nothing is changed, and the console says the run was stopped.
+- **Step with no run going** begins one that stands still at its first line.
+- **The time a run stands still does not count** for *How long a script may run*.
+- **Where a run can stop.** Only where a statement begins. A mark on another line (the middle of a list, a line that begins with `else`, a closing brace) moves to the next line that can stop, and the console says so. **The line after an `if (...)` or an `else` without braces cannot stop**: the question would take the place of what the `if` governs. Give it braces.
+- **Try** runs the script and **changes nothing**: the console lists what a run would change, note by note (`the note at 500 ms, voice 0, mc 6200: vel 64 → 127`; a new note, a note taken out; at most forty lines), and what it would give (*12 notes changed*, a new snippet, and so on).
+- **Values while it runs**: `post(...)` writes to the console without stopping, as before.
+- **A fault** names its line in the console, and the line is selected in the editor, as before. The examples have a ninth, **a fault to find**, to try all of this on: line 14 adds where it should multiply.
+- Marks belong to the script window. A script applied from the Edition panel, the menu or a key **does not stop**.
+
+### The list of snippets, searched
+
+- A field **Search by name** stands above the list in the Library and above the list beside the build surface. **⌥⌘F** (View > *Search in the List of Snippets*) puts the keys in the one of the tab in front, and shows the list when it was hidden. (⌘F is *Distribute evenly in time*, bach's key.)
+- **A snippet is found when its name holds every word typed**, in any order; capitals and accents are of no account: `flute long` finds *Long tone, Flûte*.
+- While something is typed the list shows **the snippets found, under their folders, with every folder that holds one opened**; folders without a find are left out, and a click on a folder does nothing. Beside the field stands how many were found, or *none found*.
+- **Escape** empties the field: the list is as it was, with the folders open that were open. Escape again, or Return, gives the keys back.
+- Dragging a found snippet onto a track, a click to open it, and its menu work as always.
+
+### A colour for a folder
+
+- A folder's menu (right-click) has **Colour**: red, orange, yellow, green, teal, blue, purple, pink, grey, or none. The colour is kept with the project.
+- The folder's row gets a wash of the colour and a bar at its left; **the rows of its snippets get the bar**, in both lists. A folder inside it without a colour of its own takes it over; a folder with its own colour keeps its own.
+- **On the build surface a block shows the colour of its snippet's folder** as a band along its upper edge, a linked container too. *Utilities > Preferences > Build surface > Blocks show the colour of their snippet's folder* switches the bands off.
+
+### Help
+
+- **The Help menu**: *Maket Help*, the fifteen topics, the three pages Maket makes itself, and *About Maket*. On the start panel there are buttons *Help* and *About Maket*. *Maket Help* has no key until you give it one (Utilities > Keys and mouse, *View*).
+- **The window**: the topics at the left, the chosen one at the right. The field above the list **searches all of Help**: the list shows the topics that hold every word typed, and the page goes to the first place of the first word.
+- **The topics**: Getting started; Projects and the library; The roll: looking and playing; Editing notes; Slots; Instruments and engines; Edition; Scripts; The build surface; Render; Bars, quantising and musical time; Import and export; Preferences, keys and what Maket remembers; When something goes wrong; Maket on another Mac.
+- **Three pages are made by Maket of its own tables**, each time the window opens, so they cannot fall behind: *Keys and mouse, as they are set now* (all 246 keys and gestures, with the key each has on this Mac), *The preferences, one by one* (47) and *The Edition commands, one by one* (40).
+- **About Maket**: the version and the stage, the credits, the statement that bach is the work of its makers and that nothing of its code is in Maket, the licence (AGPL, version 3) and what Maket is built on (JUCE with QuickJS, Verovio, Bravura, TinySoundFont). The licence in full is the last topic. The start panel carries the same in three lines at its foot.
+- **The texts are files**: `Help/help-NN-name.md` in the repository, in a small part of Markdown (`#`, `##`, `###`, paragraphs, `- ` items, lines of code indented by four spaces), built into the app. To change a topic, change its file and build. A new file `help-16-something.md` is a new topic.
+- **The credits are `Help/credits.txt`.** What stands there now is a placeholder of three lines: the words that belong there are Joost's.
+- The two lines kept *for the manual, when it is written* are in it: voices are counted from 0 in a script (*Scripts*), and to drag a note between the lines of the time grid you begin the drag first and then hold ⌃ (*Editing notes*).
+
+### A Mac that never ran Maket
+
+Maket knows by the missing settings file that it is new on a Mac. It opens all the same, with the standards (the ePlayer at 127.0.0.1, port 46001; the Mac's own audio output; folders under `~/Documents/Maket`, made when they are first needed), says in a line on the start panel what there is to set, and opens Help on *Getting started*. The settings are written then, so this happens once. The part *A first run* at the top of this README is for the colleague who builds from a clone.
+
+### Utilities
+
+- The list is *Instruments*, *Preferences*, *Keys and mouse*, *Slots*. The greyed-out *Plugins*, *Orchestra* and *Quantize* are gone.
+- **The test pages of the first steps are put away** (*OSC test*, *Timing test*, *conTimbre test*, *ePlayer study*). *Preferences > Tests > Show the test pages in Utilities* brings them back at once, at the end of the list.
+
+### Limits, known (stage 15f)
+
+- **A run that stands still holds the script, not Maket**: the roll can be scrolled and looked at, but a second script cannot be run until the first has ended or is stopped, and closing the snippet ends the run.
+- **Values are shown, not changed**: there is no way to set a name to another value while a run stands still, and no stop on a condition (write the condition as an `if` with braces and mark the line inside).
+- The names shown are those the script declares itself (`const`, `let`, `var`, parameters). A name that is not within reach at the line of the stop (the names inside another function) is left out.
+- A script that cannot be prepared at some line (rare forms of JavaScript) leaves that line without a stop; a script that does not parse at all is run as written, and its fault is told as always.
+- Search goes by a snippet's **name**, not by what it holds, and not by a folder's name.
+- Help's pages are plain text: no pictures, no links between topics. The search finds whole topics and shows the first place only.
+- Not tried on the cloud machine: the Help menu itself and *About Maket* in the apple menu (the virtual screen has no menu bar), ⌥⌘F and ⌘B as real keys of a Mac, and the first start on a real Mac.
+
+## Testing stage 15f
+
+1. `git pull`, then `./build.sh tests`. Expected last line: **All 945 checks passed.** Push `Measurements/report.md`. Section 73 is new, 33 rows (Test material is now section 74).
+2. `./build.sh`. **Utilities**: the list has four entries; *Preferences > Tests > Show the test pages in Utilities* on: four more; off again.
+3. Open `Temp/written by Maket/Last stage of 15f by Maket`. **Library**: type `pizz` in *Search by name*: four snippets, their folders opened, *4 found*. `long tone`: three. Escape: the list as it was (*Percussion* closed). ⌥⌘F puts the keys in the field.
+4. **Colours**: *Strings* is blue and *Low strings* inside it too, *Winds* green, *Flutes* orange. Right-click *Percussion*, *Colour*, choose one; then *None*.
+5. **Build surface**: the blocks carry the band of their folder's colour; the list there has the same field and colours. The preference *Blocks show the colour of their snippet's folder* off: no bands.
+6. **Script window** (⌥⌘E) with a snippet open and some notes selected. Choose the example **a fault to find**. *Try*: the console lists what would change, and nothing changes in the roll.
+7. Click left of **line 15**: a red dot. *Run*: it stands still at line 15, the panel shows `louder`, `i`, `n`, `step` and the others. *Continue* a few times; *Step* a few times (it goes to 14, then 15); *Stop*.
+8. Read the values of `louder` at the stops: the fault is on line 14 (`+` where `*` belongs). Mend it, take the mark away, *Run*.
+9. **A script of your own with a fault in it**: mark a line before the fault, and step.
+10. **Help menu**: *Maket Help*; read *Getting started* and one topic of a part you know well, and say what is wrong or missing. Search `soundfont`, `glide`, a word of your own.
+11. *Keys and mouse, as they are set now*: give *Maket Help* a key on Utilities > Keys and mouse, open Help again: the page tells the new key.
+12. *About Maket* (the Maket menu, the Help menu, the start panel): the credits are my placeholder. Your words go into `Help/credits.txt`, or send them and I put them there.
+13. **A first start**: quit Maket, move `~/Library/Application Support/Maket` aside (rename it), start Maket: the line on the start panel, Help on *Getting started*. Quit, put your folder back.
+14. **A colleague**: the part *A first run* of this README is what they read. When one of them has built Maket and opened a project you sent, say what they stumbled on.

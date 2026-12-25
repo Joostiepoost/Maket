@@ -74,6 +74,7 @@
 
 #include <JuceHeader.h>
 #include <atomic>
+#include <condition_variable>
 #include <functional>
 #include <map>
 #include <mutex>
@@ -183,8 +184,42 @@ struct Run
     juce::String parts;                 // stage 9f.2, JSON: the voices it returned them in ([ { name, clef, instrument } ]; "" for plain notes)
     juce::String value;                 // for an expression: its value as text
     juce::StringArray posted;
-    double seconds = 0.0;               // how long it ran
+    double seconds = 0.0;               // how long it ran (stage 15f: the time it stood still at a stop not counted)
+
+    // Stage 15f, the debugger: lines (from 1) at which the run stops and waits; `stopAtFirst` stops it at the first
+    // line on which a statement begins. With neither, the script is run exactly as written.
+    std::set<int> stopLines;
+    bool stopAtFirst = false;
+    int stops = 0;                      // how many times it stopped
+    juce::StringArray stopsMoved;       // remarks: a marked line on which no statement begins, and where its stop went
 };
+
+// --- Stage 15f: the debugger ---
+//
+// QuickJS has no debugger to ask, so a run that is to stop is prepared: at the beginning of every line on which a
+// statement begins, a call is written that asks whether the run stops there (the lines keep their numbers). At a
+// stop the run waits, on its own thread, with the values of the script's names told, until it is sent on.
+
+/** The lines of a script (from 1) on which a statement begins, so that a run can be stopped there. A line in the
+    middle of a statement, of a text or of a list is none; neither is the line after an `if (...)` or `else` without
+    braces (a call written there would take the place of what the `if` governs). */
+std::vector<int> stoppableLines (const juce::String& source);
+/** The names a script declares: after const, let and var, and the parameters of its functions; each once, in the
+    order they stand in the text. */
+juce::StringArray namesIn (const juce::String& source);
+/** The script with a stop made ready at the beginning of each of `lines`; every line keeps its number. */
+juce::String withStops (const juce::String& source, const std::vector<int>& lines, const juce::StringArray& names);
+
+/** Where a run stands still, and what the script's names hold there (those that have a value at that place, the
+    one declared last first; functions are left out; long values are cut short). */
+struct Stopped
+{
+    int line = 0;
+    std::vector<std::pair<juce::String, juce::String>> values;
+};
+
+/** How a stopped run goes on: to the next marked line, to the next line on which a statement begins, or not at all. */
+enum class Go { on, step, end };
 
 /** Runs scripts. run() does not come back before the script has ended; stop() may be called from another thread. */
 class Engine
@@ -196,6 +231,12 @@ public:
     /** Called for every posted line, on the thread run() is on. */
     std::function<void (const juce::String&)> onPost;
 
+    /** Stage 15f: called when the run stands still at a stop, on the thread run() is on; the run then waits until
+        `resume` (or `stop`) is called from another thread. */
+    std::function<void (const Stopped&)> onStopped;
+    void resume (Go);
+    bool isStopped() const              { return standing; }
+
     /** No more lines than this are kept of what one run posts. */
     static constexpr int mostPosted = 2000;
 
@@ -205,6 +246,11 @@ private:
     std::mutex guard;
     juce::JavascriptEngine* running = nullptr;
     std::atomic<bool> stopAsked { false };
+    // Stage 15f: a run that stands still at a stop waits here.
+    std::condition_variable wake;
+    std::atomic<bool> standing { false };
+    bool answered = false;
+    Go sentOn = Go::on;
 };
 
 /** What giving a script's result to the roll did. */
@@ -231,6 +277,12 @@ struct Outcome
 Outcome apply (Roll&, std::set<NoteRef>& notes, const juce::String& resultJson, const Reading&, const juce::String& partsJson = {});
 
 // --- Stage 9f.2 ---
+
+/** Stage 15f, for a run that is only tried: what the notes the script returned would change, note by note, against
+    the notes the script holds (call it before `productOf`, which puts them in the session's roll). A line for every
+    note that would be another, be new or be taken out; `most` lines at most, then how many more. Voices count from 0,
+    as a script sees them. Empty when the script returned nothing, or new material. */
+juce::StringArray wouldChange (const Session&, const Run&, int most = 40);
 
 /** What a run came to, ready for the page. */
 struct Product

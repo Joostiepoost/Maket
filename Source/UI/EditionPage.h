@@ -18,6 +18,7 @@
 #include <functional>
 #include <memory>
 
+#include "ScriptDesk.h"
 #include "Inspector.h"
 #include "RollView.h"
 #include "../Audio/AudioOutput.h"
@@ -363,6 +364,8 @@ public:
     /** From the script window: runs that text on what is selected. `name` is the script's name ("" for one that was
         never saved). What it posts and what came of it is told in the window's console and in the roll's bar. */
     void runScript (const juce::String& name, const juce::String& source, bool withNewSeed);
+    /** Stage 15f: the same, as the script window asks for it: tried only, or with lines at which the run stands still. */
+    void runScript (const juce::String& name, const juce::String& source, const scriptdesk::How&);
     /** One expression, answered in the console; nothing is changed. */
     void runExpression (const juce::String& expression);
     /** What a script would act on, in a few words (for the script window). */
@@ -527,7 +530,7 @@ private:
     maket::script::Reading scriptReading() const;
     /** Stage 9f.2: a script by its name: the text the script window holds of it, or else its file or the example. */
     juce::String scriptSource (const juce::String& name) const;
-    void startScript (const juce::String& name, const juce::String& source, bool expression);
+    void startScript (const juce::String& name, const juce::String& source, bool expression, const scriptdesk::How& how = {});
     void pollScript();
     void finishScript();
     juce::TextButton selectionButton;

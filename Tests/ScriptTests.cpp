@@ -667,7 +667,7 @@ void testEditionScripts (const juce::File& work, const juce::File& temp)
         const auto scripts = work.getChildFile ("Scripts of the test");
         scripts.deleteRecursively();
         const script::Shelf shelf (scripts);
-        bool ok = shelf.saved().isEmpty() && script::Shelf::examples().size() == 8 && script::Shelf::blank().contains ("mapNotes")
+        bool ok = shelf.saved().isEmpty() && script::Shelf::examples().size() == 9 && script::Shelf::blank().contains ("mapNotes")
                   && script::Shelf::isExample ("Example - a curve backwards in time") && shelf.sourceOf ("Example - a curve backwards in time").contains ("return mapNotes")
                   && shelf.sourceOf ("Nothing of that name").isEmpty();
         ok = ok && shelf.write ("Lower", "return mapNotes(n => { n.mc -= 100; });\n").wasOk() && shelf.write ("  An echo.js ", "// echo\n").wasOk() && shelf.write (" ", "x").failed()
@@ -688,7 +688,7 @@ void testEditionScripts (const juce::File& work, const juce::File& temp)
         }
         scripts.deleteRecursively();
         checkRow (ok, "A saved script is a plain text file `name.js` in the Scripts folder; the list is the folder's, in the order of the names. Maket brings examples that need no "
-                      "file (three with 9f.1: the two scripts of the slot editor, and \"every second note an octave lower\"; five more with 9f.2); a saved script of the same name "
+                      "file (three with 9f.1: the two scripts of the slot editor, and \"every second note an octave lower\"; five more with 9f.2; one with a fault in it, for the debugger, with 15f); a saved script of the same name "
                       "comes before the example");
     }
 
@@ -1433,7 +1433,7 @@ void testScriptMaterial (const juce::File& work, const juce::File& temp)
         }
         // The five scripts of this stage are examples in the script window; they are what was run above, letter for letter.
         const auto examples = script::Shelf::examples();
-        ok = ok && examples.size() == 8 && script::Shelf::exampleSource ("Example - Mikrolab: transform the current score") == juce::String::fromUTF8 (mikrolabMirror)
+        ok = ok && examples.size() == 9 && script::Shelf::exampleSource ("Example - Mikrolab: transform the current score") == juce::String::fromUTF8 (mikrolabMirror)
              && script::Shelf::exampleSource ("Example - Mikrolab: Markov melody") == juce::String::fromUTF8 (mikrolabMarkov)
              && script::Shelf::exampleSource ("Example - Edition commands: up and cut") == juce::String::fromUTF8 (tryUpAndCut)
              && script::Shelf::exampleSource ("Example - a script with settings") == juce::String::fromUTF8 (trySetting)

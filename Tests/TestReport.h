@@ -202,3 +202,6 @@ void testProjectCopy (const juce::File& workFolder, const juce::File& tempFolder
 void testOpenEngine (const juce::File& workFolder, const juce::File& tempFolder);
 /** Stage 15d: the open engine tells of the transport and the markers, a curve as a stream of values, all notes off on Stop. */
 void testOpenFollow (const juce::File& workFolder, const juce::File& tempFolder);
+/** Stage 15f, the last of the first build: the debugger for scripts, the list searched, colours for folders, Help
+    (Tests/LastStageTests.cpp). `sourceDir` is the repository, for the Help texts. */
+void testLastStage (const juce::File& workFolder, const juce::File& tempFolder, const juce::File& sourceDir);

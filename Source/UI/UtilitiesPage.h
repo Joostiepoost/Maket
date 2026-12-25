@@ -1,8 +1,7 @@
 // UtilitiesPage.h — the Utilities tab.
 //
-// A list on the left chooses the page; the page fills the rest. At stage 0c
-// there is one page, Preferences. The pages still to come are listed in
-// grey with the step that brings them.
+// A list on the left chooses the page; the page fills the rest. The test pages
+// of the first steps show only while their preference is on (stage 15f).
 
 #pragma once
 
@@ -19,10 +18,12 @@
 #include "PlayerStudyPage.h"
 #include "../Model/Settings.h"
 
-class UtilitiesPage : public juce::Component
+class UtilitiesPage : public juce::Component,
+                      private maket::Settings::Listener
 {
 public:
     UtilitiesPage (maket::Settings&, maket::Bindings&, maket::OscScheduler&);
+    ~UtilitiesPage() override;
 
     /** Stage 4a: a key or a mouse gesture was changed on the page "Keys and mouse". */
     std::function<void()> onKeysChanged;
@@ -59,10 +60,12 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
 
 private:
-
-
     void showPage (int index);
+    /** Whether a page is in the list: always, or (a test page) while the preference for them is on. */
+    bool shows (int index) const;
+    void settingsChanged() override;
 
+    maket::Settings& settings;
     bool listVisible = true;
     int currentPage = 0;            // an index into the list of pages
     PreferencesPage preferences;

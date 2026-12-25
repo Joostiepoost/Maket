@@ -56,6 +56,8 @@ public:
 
     /** The list on the left: the library's sounds, to be dragged onto the tracks (stage 3d.4). */
     bool hasList() const                    { return project.isOpen(); }
+    /** Stage 15f: puts the keys in the search field of the list of snippets (which must show). */
+    void searchList();
     void setListWidth (int width);
     int getListWidth() const                { return listWidth; }
     void setListVisible (bool shouldShow);
@@ -284,6 +286,7 @@ private:
     void showLevel();
     double wholeOf (const maket::Placement&) const;
     void paintContainer (juce::Graphics&, const maket::Placement&, juce::Rectangle<int> bounds, juce::Rectangle<int> shown, bool picked) const;
+    void paintFolderBand (juce::Graphics&, const maket::Placement&, juce::Rectangle<int> block) const;     // stage 15f
     std::map<juce::String, std::shared_ptr<const maket::Sound>> sounds;     // by snippet; null: could not be read
     std::map<juce::String, std::shared_ptr<const maket::Roll>> rolls;       // the same for notes snippets
     maket::Settings& settings;

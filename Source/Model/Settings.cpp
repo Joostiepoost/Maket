@@ -142,6 +142,15 @@ const std::vector<SettingInfo>& Settings::all()
         { "scriptSeconds", "Scripts", "How long a script may run", SettingKind::count, "20", false,
           "In seconds, from 1 to 100. A script that runs longer is stopped, and nothing is changed by it. Stop in the script window ends one sooner." },
 
+        // Stage 15f.
+        { "folderColoursOnBlocks", "Build surface", "Blocks show the colour of their snippet's folder", SettingKind::onOff, "on", false,
+          "A folder of the list of snippets can have a colour (the right button on the folder). With this on, a block on the build surface "
+          "carries the colour of the folder its snippet lies in, as a band along its upper edge." },
+
+        { "showTestPages", "Tests", "Show the test pages in Utilities", SettingKind::onOff, "off", false,
+          "The pages the first steps of the build were tested with: OSC test, Timing test, conTimbre test and ePlayer study. They measure the "
+          "way to the ePlayer on this computer and are of use when Maket is set up on another Mac or the timing is in doubt." },
+
         { "logPatchPort", "Tests", "Logging patch port", SettingKind::port, "46002", false,
           "The port of Maket's logging patch in Max (Max/Maket OSC log.maxpat), which notes when each message "
           "arrives. Used by the OSC test page. It must differ from the ePlayer's port." },

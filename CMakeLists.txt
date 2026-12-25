@@ -18,7 +18,7 @@ endif()
 
 # The build stage this source stands at; shown at the right of the tab row,
 # so that it is clear which build is being tested.
-set(MAKET_BUILD_STAGE "15d")
+set(MAKET_BUILD_STAGE "15f")
 
 # --- JUCE --------------------------------------------------------------------
 # By default JUCE is downloaded automatically (first build takes a few minutes).
@@ -111,6 +111,7 @@ set(MAKET_CORE_SOURCES
     Source/Model/Surface.cpp
     Source/Model/Render.cpp
     Source/Model/SnippetFolders.cpp
+    Source/Model/HelpText.cpp
     Source/Model/Bindings.cpp
     Source/Model/RollEdit.cpp
     Source/Model/SlotPlan.cpp
@@ -209,6 +210,7 @@ target_sources(Maket PRIVATE
     Source/UI/SlotWindow.cpp
     Source/UI/EditionPanel.cpp
     Source/UI/ScriptWindow.cpp
+    Source/UI/HelpWindow.cpp
     Source/UI/CurveGraph.cpp
     Source/UI/UtilitiesPage.cpp
     Source/UI/MusicFont.cpp
@@ -252,8 +254,15 @@ if(APPLE)
     target_link_libraries(Maket PRIVATE "-framework CoreAudioKit")
 endif()
 
-# Files built into the app: the Bravura music font (SIL Open Font License, see Resources/Fonts).
-juce_add_binary_data(MaketData SOURCES Resources/Fonts/Bravura.otf)
+# Files built into the app: the Bravura music font (SIL Open Font License, see Resources/Fonts), and what the
+# Help window shows: the topics of the folder Help (every help-*.md there, in the order of their names), the
+# credits, and the licence.
+file(GLOB MAKET_HELP_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Help/help-*.md")
+juce_add_binary_data(MaketData SOURCES
+    Resources/Fonts/Bravura.otf
+    ${MAKET_HELP_FILES}
+    Help/credits.txt
+    LICENSE.md)
 
 target_link_libraries(Maket
     PRIVATE
@@ -293,7 +302,7 @@ if(MAKET_BUILD_TESTS)
     juce_generate_juce_header(MaketTests)
     target_sources(MaketTests PRIVATE Tests/MaketTests.cpp Tests/BachTests.cpp Tests/BachWriteTests.cpp Tests/OscTests.cpp Tests/TimingTests.cpp Tests/MappingTests.cpp Tests/StudyTests.cpp Tests/NotationTests.cpp Tests/PlayingTests.cpp Tests/SynthTests.cpp Tests/SpeedTests.cpp Tests/StateTests.cpp Tests/ProjectTests.cpp Tests/SoundTests.cpp Tests/SurfaceTests.cpp Tests/EditTests.cpp Tests/MouseEditTests.cpp Tests/KeyEditTests.cpp Tests/LinearEditTests.cpp Tests/ClipTests.cpp Tests/SlotTests.cpp Tests/GlideTests.cpp Tests/SlotEditTests.cpp Tests/CurveTests.cpp Tests/SlotClipTests.cpp Tests/DynamicsTests.cpp Tests/DynamicsApplyTests.cpp Tests/RollExportTests.cpp Tests/RollImportTests.cpp Tests/VoiceEditTests.cpp Tests/MarkerEditTests.cpp Tests/SoundfontTests.cpp Tests/ClosingTests.cpp Tests/InstrumentTests.cpp Tests/ClosingStep7Tests.cpp Tests/MidiTests.cpp Tests/PluginTests.cpp Tests/PitchTests.cpp Tests/ClosingStep8Tests.cpp Tests/EditionTests.cpp Tests/ScriptTests.cpp Tests/MidiFileTests.cpp Tests/OpenMusicTests.cpp Tests/SpearTests.cpp Tests/ShelfTests.cpp Tests/BarTests.cpp Tests/ScoreTests.cpp Tests/QuantizeTests.cpp Tests/MusicXmlTests.cpp Tests/MusicalTimeTests.cpp Tests/ProportionTests.cpp Tests/RollStripTests.cpp Tests/ComfortTests.cpp
         Tests/StretchTests.cpp Tests/ContainerTests.cpp Tests/FolderTests.cpp Tests/LinkTests.cpp Tests/RenderTests.cpp Tests/OpenEngineTests.cpp
-    Tests/OpenFollowTests.cpp ${MAKET_CORE_SOURCES})
+    Tests/OpenFollowTests.cpp Tests/LastStageTests.cpp ${MAKET_CORE_SOURCES})
     target_compile_definitions(MaketTests PRIVATE
         ${MAKET_DEFINITIONS} JUCE_STANDALONE_APPLICATION=1
         MAKET_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")

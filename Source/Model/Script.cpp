@@ -379,6 +379,29 @@ function __failed(e, reading) {
   else { var p = __firstLine(stack, __probeRun.file); line = p.line > 0 && __probeRun.line > 0 ? p.line - (__probeRun.line - 1) : 0; }
   return JSON.stringify({ ok: false, error: String(e && e.message !== undefined ? e.message : e), name: String((e && e.name) || ""), line: line, reading: !!reading, stack: stack });
 }
+// Stage 15f: a run that stops. A prepared script asks at the beginning of a line whether it stops there; `get`
+// reads a name where the line stands.
+var __sa = false, __sp = {}, __names = [];
+function __brief(v) {
+  var t;
+  if (typeof v === "string") return JSON.stringify(v.length > 200 ? v.slice(0, 200) + "..." : v);
+  t = __fmt(v);
+  if (t.length > 160) t = t.slice(0, 160) + " ...";
+  return (Array.isArray(v) && v.length > 3 ? "(" + v.length + ") " : "") + t;
+}
+function __at(line, get) {
+  var vals = [], i, v, a;
+  // (The names declared last come first: they are the nearest to the line.)
+  for (i = __names.length - 1; i >= 0; i--) {
+    try { v = get(__names[i]); } catch (e) { continue; }
+    if (typeof v === "function") continue;
+    vals.push([__names[i], __brief(v)]);
+  }
+  a = __maket.stopped(line, JSON.stringify(vals));
+  __sa = (a === 1);
+  if (a === 2) throw new Error("The script was stopped.");
+}
+function __reads(source) { try { new Function(source); return ""; } catch (e) { return String(e && e.message !== undefined ? e.message : e); } }
 function __run(source, isExpression) {
   var f, r, n;
   try { f = new Function(source); } catch (e) { return __failed(e, true); }
@@ -719,8 +742,11 @@ function help() { __HELP.forEach(function (h) { __maket.post(h[0] + "    " + h[1
 void Engine::stop()
 {
     stopAsked = true;
-    const std::lock_guard<std::mutex> lock (guard);
-    if (running != nullptr) running->stop();
+    {
+        const std::lock_guard<std::mutex> lock (guard);
+        if (running != nullptr) running->stop();
+    }
+    wake.notify_all();      // (stage 15f: a run that stands still at a stop ends there)
 }
 
 void Engine::say (Run& run, const juce::String& line)
@@ -995,9 +1021,12 @@ void Engine::run (Run& run, Session* session)
     run.parts = {};
     run.value = {};
     run.posted.clear();
+    run.stops = 0;
+    run.stopsMoved.clear();
     if (session != nullptr) run.input = inputOf (session->roll, session->notes, session->reading);
     const double started = juce::Time::getMillisecondCounterHiRes();
     const double limit = juce::jlimit (0.05, 3600.0, run.limitSeconds);
+    double stoodStill = 0.0;        // stage 15f, ms: the time the run waited at its stops, which is not the script's
     auto sayStopped = [&]
     {
         run.stopped = true;
@@ -1026,6 +1055,37 @@ void Engine::run (Run& run, Session* session)
             if (session == nullptr) return juce::var (asError ("presets can be called by a script that runs on a snippet only"));
             if (text (args, 1).trim().isEmpty()) return juce::var (asError ("name the preset, as preset(\"Up a quarter tone\")"));
             return juce::var (command (*session, run, text (args, 0), text (args, 1), {}, text (args, 2)));
+        });
+        // Stage 15f: the run stands still at a stop until it is sent on.
+        native->setMethod ("stopped", [this, &run, &engine, &stoodStill, started, limit] (const juce::var::NativeFunctionArgs& args) -> juce::var
+        {
+            Stopped at;
+            at.line = args.numArguments > 0 ? (int) args.arguments[0] : 0;
+            juce::var told;
+            if (args.numArguments > 1 && juce::JSON::parse (args.arguments[1].toString(), told).wasOk() && told.isArray())
+                for (int i = 0; i < told.size(); ++i)
+                    if (told[i].isArray() && told[i].size() == 2) at.values.push_back ({ told[i][0].toString(), told[i][1].toString() });
+            ++run.stops;
+            const double from = juce::Time::getMillisecondCounterHiRes();
+            Go how = Go::end;
+            {
+                std::unique_lock<std::mutex> lock (guard);
+                answered = false;
+                standing = true;
+                lock.unlock();
+                if (onStopped) onStopped (at);
+                lock.lock();
+                wake.wait (lock, [this] { return answered || stopAsked.load(); });
+                standing = false;
+                if (answered && ! stopAsked) how = sentOn;
+            }
+            stoodStill += juce::Time::getMillisecondCounterHiRes() - from;
+            if (how == Go::end) { stopAsked = true; engine.stop(); return juce::var (2); }
+            // What is left of the script's time counts from now: the engine takes its limit anew when it is asked something.
+            const double left = limit - (juce::Time::getMillisecondCounterHiRes() - started - stoodStill) / 1000.0;
+            engine.maximumExecutionTime = juce::RelativeTime::seconds (juce::jmax (0.05, left));
+            engine.evaluate ("0");
+            return juce::var (how == Go::step ? 1 : 0);
         });
         engine.registerNativeObject ("__maket", native.get());
 
@@ -1080,17 +1140,61 @@ void Engine::run (Run& run, Session* session)
         else
         {
             // (An expression is one value: "notes().length" is run as "return (notes().length);".)
-            const auto source = run.expression ? "return (" + run.source.trim().trimCharactersAtEnd (";") + "\n);" : run.source;
+            auto source = run.expression ? "return (" + run.source.trim().trimCharactersAtEnd (";") + "\n);" : run.source;
+            // Stage 15f: a run that is to stop is prepared, when the script reads as it is (one that does not is run
+            // as written and tells its fault and line).
+            if (! run.expression && (run.stopAtFirst || ! run.stopLines.empty()))
+            {
+                auto reads = [&engine] (const juce::String& script)
+                {
+                    juce::Result asked = juce::Result::ok();
+                    const auto said = engine.evaluate ("__reads(" + juce::JSON::toString (juce::var (script), true) + ")", &asked);
+                    return asked.wasOk() && said.isString() && said.toString().isEmpty();
+                };
+                if (reads (run.source))
+                {
+                    auto lines = stoppableLines (run.source);
+                    const auto names = namesIn (run.source);
+                    if (! reads (withStops (run.source, lines, names)))
+                    {
+                        // A stop stands where the script does not take one: each line is tried by itself, and those that read stay.
+                        std::vector<int> good;
+                        for (const int line : lines)
+                            if (reads (withStops (run.source, { line }, names))) good.push_back (line);
+                        lines = reads (withStops (run.source, good, names)) ? good : std::vector<int>();
+                    }
+                    // A marked line on which no statement begins: its stop goes to the next line on which one does.
+                    juce::String marked ("{");
+                    for (const int wanted : run.stopLines)
+                    {
+                        const auto next = std::lower_bound (lines.begin(), lines.end(), wanted);
+                        if (next == lines.end()) { run.stopsMoved.add ("line " + juce::String (wanted) + ": no statement begins there or after it, so the run does not stop for it"); continue; }
+                        if (*next != wanted) run.stopsMoved.add ("line " + juce::String (wanted) + ": no statement begins there, so the run stops at line " + juce::String (*next));
+                        marked << (marked.length() > 1 ? "," : "") << *next << ":true";
+                    }
+                    marked << "}";
+                    juce::String named ("[");
+                    for (const auto& name : names) named << (named.length() > 1 ? "," : "") << juce::JSON::toString (juce::var (name), true);
+                    named << "]";
+                    if (! lines.empty() && engine.execute ("__sp = " + marked + "; __sa = " + (run.stopAtFirst ? "true" : "false") + "; __names = " + named + ";").wasOk())
+                        source = withStops (run.source, lines, names);
+                }
+            }
             const auto call = "__run(" + juce::JSON::toString (juce::var (source), true) + ", " + (run.expression ? "true" : "false") + ")";
             { const std::lock_guard<std::mutex> lock (guard); running = &engine; }
             if (stopAsked) engine.stop();
             juce::Result problem = juce::Result::ok();
             const auto answer = engine.evaluate (call, &problem);
             { const std::lock_guard<std::mutex> lock (guard); running = nullptr; }
-            run.seconds = (juce::Time::getMillisecondCounterHiRes() - started) / 1000.0;
+            run.seconds = (juce::Time::getMillisecondCounterHiRes() - started - stoodStill) / 1000.0;
 
             juce::var parsed;
-            if (problem.failed() || ! answer.isString() || juce::JSON::parse (answer.toString(), parsed).failed() || ! parsed.isObject())
+            if (run.stops > 0 && stopAsked)
+            {
+                // (Ended at a stop: whatever the few lines after it still came to is not used.)
+                sayStopped();
+            }
+            else if (problem.failed() || ! answer.isString() || juce::JSON::parse (answer.toString(), parsed).failed() || ! parsed.isObject())
             {
                 // The engine itself gave up: stopped by hand, or by the limit; or something it could not say otherwise.
                 if (stopAsked || run.seconds >= limit - 0.02 || problem.getErrorMessage().containsIgnoreCase ("interrupt")) sayStopped();
@@ -1116,7 +1220,17 @@ void Engine::run (Run& run, Session* session)
             }
         }
     }
-    run.seconds = (juce::Time::getMillisecondCounterHiRes() - started) / 1000.0;
+    run.seconds = (juce::Time::getMillisecondCounterHiRes() - started - stoodStill) / 1000.0;
+}
+
+void Engine::resume (Go how)
+{
+    {
+        const std::lock_guard<std::mutex> lock (guard);
+        sentOn = how;
+        answered = true;
+    }
+    wake.notify_all();
 }
 
 // --- What the script gave back -------------------------------------------------------------------
@@ -1878,6 +1992,25 @@ const bass = chordSeq({
 });
 return [line, bass];
 )JS" },
+            // Stage 15f: something to try the debugger on.
+            { "Example - a fault to find",
+R"JS(// Stage 15f: a script with a fault in it, to try the debugger on.
+// It should make the selected notes louder step by step, from 40 to 120.
+// It does not: every note after the first comes out as loud as can be.
+//
+// To find out why: click beside the number of the line that begins with
+// "n.vel" (a dot marks it) and press Run. The run stands still there, once
+// for every note, and the names are listed beside the console: look at
+// `louder` and at `step`. Continue goes on to the next note, Step line by
+// line, Stop ends the run. Try runs it without changing a note.
+const all = notes();
+const first = 40, last = 120;
+const step = (last - first) / Math.max(1, all.length - 1);
+return mapNotes((n, i) => {
+  const louder = first + last * i;      // the fault: `step` was meant, not `last`
+  n.vel = Math.min(127, louder);
+});
+)JS" },
         };
         return all;
     }
@@ -2053,6 +2186,458 @@ juce::Result Shelf::write (const juce::String& name, const juce::String& source)
     if (! folder.createDirectory().wasOk()) return juce::Result::fail ("The folder " + folder.getFullPathName() + " could not be made.");
     if (! fileOf (legal).replaceWithText (source, false, false, "\n")) return juce::Result::fail (fileOf (legal).getFileName() + " could not be written.");
     return juce::Result::ok();
+}
+
+// --- Stage 15f: the debugger ---------------------------------------------------------------------
+
+namespace
+{
+    /** A script read once, sign by sign: where its statements begin, and its text with everything that is not
+        code (comments, texts, regular expressions) blanked out, sign for sign. */
+    struct Scanned
+    {
+        std::vector<juce::juce_wchar> blanked;
+        std::vector<std::pair<int, int>> starts;        // line (from 1) and the place of its first sign, for a line on which a statement begins
+    };
+
+    bool isWordStart (juce::juce_wchar c)   { return juce::CharacterFunctions::isLetter (c) || c == '_' || c == '$'; }
+    bool isWordPart (juce::juce_wchar c)    { return juce::CharacterFunctions::isLetterOrDigit (c) || c == '_' || c == '$'; }
+
+    const juce::StringArray& languageWords()
+    {
+        static const juce::StringArray words { "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete", "do", "else", "export", "extends",
+                                               "finally", "for", "function", "if", "import", "in", "instanceof", "let", "new", "of", "return", "super", "switch", "this",
+                                               "throw", "try", "typeof", "var", "void", "while", "with", "yield", "await", "async", "static", "get", "set",
+                                               "true", "false", "null", "undefined", "NaN", "Infinity", "arguments" };
+        return words;
+    }
+
+    Scanned scan (const juce::String& source)
+    {
+        enum class Prev { none, semi, openBlock, closeBlock, closeLiteral, caseColon, word, keyword, number, text, closeRound, closeSquare, sign };
+        Scanned out;
+        std::vector<juce::juce_wchar> t;
+        for (auto p = source.getCharPointer(); ! p.isEmpty(); ++p) t.push_back (*p);
+        out.blanked = t;
+        const int n = (int) t.size();
+        auto blank = [&out] (int from, int to) { for (int k = from; k < to; ++k) if (out.blanked[(size_t) k] != '\n' && out.blanked[(size_t) k] != '\r') out.blanked[(size_t) k] = ' '; };
+
+        std::vector<char> open;         // 'B' a block, 'D' the block of a do, 'L' a list in braces, '(' and '[', 'T' a ${ of a text in backticks
+        Prev prev = Prev::none;
+        juce::String prevWord;
+        char lastClosed = 0;
+        int line = 1, caseDepth = -1;
+        bool lineHasSign = false;
+
+        static const juce::StringArray never { "else", "catch", "finally", "case", "default", "in", "of", "instanceof" };
+        static const juce::StringArray afterValue { "const", "let", "var", "if", "for", "return", "switch", "try", "throw", "break", "continue" };
+
+        /** The first sign of a line: does a statement begin with it? */
+        auto consider = [&] (int at, bool isWord, const juce::String& word, bool isNumber, const juce::String& sign)
+        {
+            if (lineHasSign) return;
+            lineHasSign = true;
+            if (! (open.empty() || open.back() == 'B' || open.back() == 'D')) return;
+            if (isWord && never.contains (word)) return;
+            if (isWord && word == "while" && prev == Prev::closeBlock && lastClosed == 'D') return;       // (the while of a do)
+            const bool opener = sign == "(" || sign == "[", unary = sign == "++" || sign == "--" || sign == "!", brace = sign == "{";
+            bool begins = false;
+            switch (prev)
+            {
+                case Prev::none: case Prev::semi: case Prev::openBlock: case Prev::caseColon:   begins = isWord || isNumber || opener || unary || brace; break;
+                case Prev::closeBlock:      begins = isWord || isNumber || unary || brace; break;
+                case Prev::closeLiteral:    begins = isWord; break;
+                case Prev::word: case Prev::number: case Prev::text: case Prev::closeSquare:    begins = isWord && afterValue.contains (word); break;
+                case Prev::keyword: case Prev::closeRound: case Prev::sign:                     break;      // (after `if (...)`, `else`, an operator: no place for a call)
+            }
+            if (begins) out.starts.push_back ({ line, at });
+        };
+
+        /** A text in backticks from `i` (after the backtick, or after the } that ends a ${ }) to its end or to its next ${. */
+        auto inBackticks = [&] (int& i)
+        {
+            const int from = i;
+            while (i < n)
+            {
+                const auto c = t[(size_t) i];
+                if (c == '\\') { i += 2; continue; }
+                if (c == '\n') { ++line; lineHasSign = true; }      // (a line that begins inside a text is no place for a stop)
+                if (c == '`') { blank (from, i); ++i; prev = Prev::text; return; }
+                if (c == '$' && i + 1 < n && t[(size_t) i + 1] == '{') { blank (from, i); i += 2; open.push_back ('T'); prev = Prev::sign; return; }
+                ++i;
+            }
+            blank (from, juce::jmin (i, n));
+            i = n;
+        };
+
+        int i = 0;
+        while (i < n)
+        {
+            const auto c = t[(size_t) i];
+            if (c == '\n') { ++line; lineHasSign = false; ++i; continue; }
+            if (c == ' ' || c == '\t' || c == '\r' || c == 0xfeff || juce::CharacterFunctions::isWhitespace (c)) { ++i; continue; }
+            const auto next = i + 1 < n ? t[(size_t) i + 1] : (juce::juce_wchar) 0;
+            if (c == '/' && next == '/') { const int from = i; while (i < n && t[(size_t) i] != '\n') ++i; blank (from, i); continue; }
+            if (c == '/' && next == '*')
+            {
+                const int from = i;
+                i += 2;
+                while (i < n && ! (t[(size_t) i] == '*' && i + 1 < n && t[(size_t) i + 1] == '/')) { if (t[(size_t) i] == '\n') { ++line; lineHasSign = false; } ++i; }
+                i = juce::jmin (n, i + 2);
+                blank (from, i);
+                continue;
+            }
+            if (c == '"' || c == '\'')
+            {
+                consider (i, false, {}, false, "text");
+                const int from = i++;
+                while (i < n && t[(size_t) i] != c && t[(size_t) i] != '\n') i += t[(size_t) i] == '\\' ? 2 : 1;
+                i = juce::jmin (n, i);
+                blank (from + 1, i);
+                if (i < n && t[(size_t) i] == c) ++i;
+                prev = Prev::text;
+                continue;
+            }
+            if (c == '`') { consider (i, false, {}, false, "text"); ++i; inBackticks (i); continue; }
+            const bool afterAValue = prev == Prev::word || prev == Prev::number || prev == Prev::text || prev == Prev::closeRound || prev == Prev::closeSquare
+                                     || prev == Prev::closeLiteral || prev == Prev::closeBlock;
+            if (c == '/' && ! afterAValue)
+            {
+                // A regular expression: to the / that ends it (one inside [ ] does not).
+                consider (i, false, {}, false, "text");
+                const int from = i++;
+                bool inClass = false;
+                while (i < n && t[(size_t) i] != '\n' && (inClass || t[(size_t) i] != '/'))
+                {
+                    if (t[(size_t) i] == '\\') { i += 2; continue; }
+                    if (t[(size_t) i] == '[') inClass = true; else if (t[(size_t) i] == ']') inClass = false;
+                    ++i;
+                }
+                i = juce::jmin (n, i);
+                if (i < n && t[(size_t) i] == '/') ++i;
+                while (i < n && isWordPart (t[(size_t) i])) ++i;
+                blank (from, i);
+                prev = Prev::text;
+                continue;
+            }
+            if (isWordStart (c))
+            {
+                const int from = i;
+                juce::String word;
+                while (i < n && isWordPart (t[(size_t) i])) word << juce::String::charToString (t[(size_t) i++]);
+                consider (from, true, word, false, {});
+                static const juce::StringArray values { "this", "true", "false", "null", "undefined", "NaN", "Infinity", "arguments", "super", "of", "get", "set", "static", "async" };
+                const bool isKeyword = languageWords().contains (word) && ! values.contains (word);
+                if ((word == "case" || word == "default") && (open.empty() || open.back() == 'B' || open.back() == 'D')) caseDepth = (int) open.size();
+                prev = isKeyword ? Prev::keyword : Prev::word;
+                prevWord = word;
+                continue;
+            }
+            if (juce::CharacterFunctions::isDigit (c) || (c == '.' && juce::CharacterFunctions::isDigit (next)))
+            {
+                consider (i, false, {}, true, {});
+                while (i < n && (isWordPart (t[(size_t) i]) || t[(size_t) i] == '.')) ++i;
+                prev = Prev::number;
+                continue;
+            }
+            // A sign.
+            if (c == '{')
+            {
+                consider (i, false, {}, false, "{");
+                char kind = 'L';
+                if (prev == Prev::none || prev == Prev::semi || prev == Prev::openBlock || prev == Prev::closeBlock || prev == Prev::caseColon || prev == Prev::closeRound) kind = 'B';
+                else if (prev == Prev::sign && prevWord == "=>") kind = 'B';
+                else if (prev == Prev::keyword && (prevWord == "else" || prevWord == "try" || prevWord == "finally" || prevWord == "catch")) kind = 'B';
+                else if (prev == Prev::keyword && prevWord == "do") kind = 'D';
+                open.push_back (kind);
+                prev = kind == 'L' ? Prev::sign : Prev::openBlock;
+                prevWord = {};
+                ++i;
+                continue;
+            }
+            if (c == '}')
+            {
+                consider (i, false, {}, false, "}");
+                const char kind = open.empty() ? 'B' : open.back();
+                if (! open.empty()) open.pop_back();
+                ++i;
+                if (kind == 'T') { inBackticks (i); continue; }
+                lastClosed = kind;
+                prev = kind == 'L' ? Prev::closeLiteral : Prev::closeBlock;
+                prevWord = {};
+                continue;
+            }
+            if (c == '(' || c == '[')
+            {
+                consider (i, false, {}, false, juce::String::charToString (c));
+                open.push_back ((char) c);
+                prev = Prev::sign;
+                prevWord = {};
+                ++i;
+                continue;
+            }
+            if (c == ')' || c == ']')
+            {
+                consider (i, false, {}, false, juce::String::charToString (c));
+                if (! open.empty()) open.pop_back();
+                prev = c == ')' ? Prev::closeRound : Prev::closeSquare;
+                prevWord = {};
+                ++i;
+                continue;
+            }
+            if (c == ';')
+            {
+                consider (i, false, {}, false, ";");
+                prev = Prev::semi;
+                prevWord = {};
+                ++i;
+                continue;
+            }
+            if (c == ':' && caseDepth == (int) open.size())
+            {
+                consider (i, false, {}, false, ":");
+                caseDepth = -1;
+                prev = Prev::caseColon;
+                prevWord = {};
+                ++i;
+                continue;
+            }
+            // Anything else: an operator, a comma, a point.
+            juce::String sign = juce::String::charToString (c);
+            if ((c == '+' && next == '+') || (c == '-' && next == '-') || (c == '=' && next == '>')) sign << juce::String::charToString (next);
+            consider (i, false, {}, false, sign);
+            i += sign.length();
+            // (After x++ a value stands; before it, an operator.)
+            if ((sign == "++" || sign == "--") && afterAValue) { prev = Prev::word; prevWord = {}; }
+            else { prev = Prev::sign; prevWord = sign; }
+        }
+        return out;
+    }
+
+    juce::String textOf (const std::vector<juce::juce_wchar>& signs, int from, int to)
+    {
+        juce::String text;
+        text.preallocateBytes ((size_t) juce::jmax (0, to - from) * 2);
+        for (int k = from; k < to; ++k) text << juce::String::charToString (signs[(size_t) k]);
+        return text;
+    }
+}
+
+std::vector<int> stoppableLines (const juce::String& source)
+{
+    std::vector<int> lines;
+    for (const auto& one : scan (source).starts) lines.push_back (one.first);
+    return lines;
+}
+
+juce::StringArray namesIn (const juce::String& source)
+{
+    const auto scanned = scan (source);
+    const auto& t = scanned.blanked;
+    const int n = (int) t.size();
+    juce::StringArray names;
+    auto add = [&names] (const juce::String& name)
+    {
+        if (name.isNotEmpty() && ! languageWords().contains (name) && ! name.startsWith ("__") && names.size() < 60) names.addIfNotAlreadyThere (name);
+    };
+    /** Every word between `from` and `to` (the names of a list of parameters, or of a pattern in braces or brackets). */
+    auto addWords = [&] (int from, int to)
+    {
+        for (int k = from; k < to;)
+        {
+            if (! isWordStart (t[(size_t) k])) { ++k; continue; }
+            const int start = k;
+            while (k < to && isWordPart (t[(size_t) k])) ++k;
+            if (start == 0 || t[(size_t) start - 1] != '.') add (textOf (t, start, k));
+        }
+    };
+    auto skipSpace = [&] (int k) { while (k < n && juce::CharacterFunctions::isWhitespace (t[(size_t) k])) ++k; return k; };
+    /** From an opening sign to the one that closes it. */
+    auto closing = [&] (int k)
+    {
+        int depth = 0;
+        for (; k < n; ++k)
+        {
+            const auto c = t[(size_t) k];
+            if (c == '(' || c == '[' || c == '{') ++depth;
+            else if (c == ')' || c == ']' || c == '}') { if (--depth == 0) return k; }
+        }
+        return n;
+    };
+
+    for (int i = 0; i < n;)
+    {
+        const auto c = t[(size_t) i];
+        if (isWordStart (c) && (i == 0 || ! isWordPart (t[(size_t) i - 1])))
+        {
+            const int start = i;
+            while (i < n && isWordPart (t[(size_t) i])) ++i;
+            const auto word = textOf (t, start, i);
+            if (start > 0 && t[(size_t) start - 1] == '.') continue;
+            if (word == "const" || word == "let" || word == "var")
+            {
+                // The names of one declaration: `let a = 1, b = [2, 3], c;`, or a pattern in braces or brackets.
+                int k = skipSpace (i);
+                for (;;)
+                {
+                    if (k < n && (t[(size_t) k] == '{' || t[(size_t) k] == '['))    { const int end = closing (k); addWords (k, end); k = end + 1; }
+                    else if (k < n && isWordStart (t[(size_t) k]))                   { const int from = k; while (k < n && isWordPart (t[(size_t) k])) ++k; add (textOf (t, from, k)); }
+                    else break;
+                    // On to the comma that begins the next name, over what this one is given.
+                    int depth = 0;
+                    bool more = false;
+                    for (; k < n; ++k)
+                    {
+                        const auto d = t[(size_t) k];
+                        if (d == '(' || d == '[' || d == '{') ++depth;
+                        else if (d == ')' || d == ']' || d == '}') { if (--depth < 0) break; }
+                        else if (depth == 0 && (d == ';' || d == '\n')) break;
+                        else if (depth == 0 && d == ',') { more = true; ++k; break; }
+                        else if (depth == 0 && isWordStart (d))
+                        {
+                            // (`for (const x of list)`, `for (const k in o)`: the declaration ends at the word)
+                            int e = k; while (e < n && isWordPart (t[(size_t) e])) ++e;
+                            const auto w = textOf (t, k, e);
+                            if ((w == "of" || w == "in") && (k == 0 || ! isWordPart (t[(size_t) k - 1]))) break;
+                            k = e - 1;
+                        }
+                    }
+                    if (! more) break;
+                    k = skipSpace (k);
+                }
+                continue;       // (what the names are given is read on from here: a function may stand in it)
+            }
+            if (word == "function")
+            {
+                int k = skipSpace (i);
+                if (k < n && t[(size_t) k] == '*') k = skipSpace (k + 1);
+                if (k < n && isWordStart (t[(size_t) k])) { while (k < n && isWordPart (t[(size_t) k])) ++k; k = skipSpace (k); }      // (its own name is a function: not shown)
+                if (k < n && t[(size_t) k] == '(') { const int end = closing (k); addWords (k + 1, end); i = juce::jmin (n, end + 1); }
+                continue;
+            }
+            if (word == "catch")
+            {
+                const int k = skipSpace (i);
+                if (k < n && t[(size_t) k] == '(') { const int end = closing (k); addWords (k + 1, end); i = juce::jmin (n, end + 1); }
+                continue;
+            }
+            // `x => ...`
+            const int k = skipSpace (i);
+            if (k + 1 < n && t[(size_t) k] == '=' && t[(size_t) k + 1] == '>') add (word);
+            continue;
+        }
+        if (c == '=' && i + 1 < n && t[(size_t) i + 1] == '>')
+        {
+            // `(a, b) => ...`: back from the ) to its (.
+            int k = i - 1;
+            while (k >= 0 && juce::CharacterFunctions::isWhitespace (t[(size_t) k])) --k;
+            if (k >= 0 && t[(size_t) k] == ')')
+            {
+                int depth = 0, from = k;
+                for (; from >= 0; --from)
+                {
+                    if (t[(size_t) from] == ')') ++depth;
+                    else if (t[(size_t) from] == '(' && --depth == 0) break;
+                }
+                if (from >= 0) addWords (from + 1, k);
+            }
+            i += 2;
+            continue;
+        }
+        ++i;
+    }
+    return names;
+}
+
+juce::String withStops (const juce::String& source, const std::vector<int>& lines, const juce::StringArray&)
+{
+    const auto scanned = scan (source);
+    std::vector<juce::juce_wchar> t;
+    for (auto p = source.getCharPointer(); ! p.isEmpty(); ++p) t.push_back (*p);
+    juce::String out;
+    out.preallocateBytes (t.size() * 2 + lines.size() * 80);
+    int from = 0;
+    for (const auto& start : scanned.starts)
+    {
+        if (! std::binary_search (lines.begin(), lines.end(), start.first)) continue;
+        out << textOf (t, from, start.second);
+        // (The names are read where the line stands: `eval` in a function written there sees what the line sees.)
+        // (It is written as an `if`, which cannot be read as going on from the line before, as a bracket could.)
+        out << "if(__sa||__sp[" << start.first << "])__at(" << start.first << ",function(__n){return eval(__n)});";
+        from = start.second;
+    }
+    out << textOf (t, from, (int) t.size());
+    return out;
+}
+
+juce::StringArray wouldChange (const Session& s, const Run& run, int most)
+{
+    juce::StringArray lines;
+    if (! run.ok || run.expression || run.result.trim().isEmpty() || run.parts.trim().isNotEmpty()) return lines;
+    juce::var before, after;
+    if (juce::JSON::parse (inputOf (s.roll, s.notes, s.reading), before).failed() || juce::JSON::parse (run.result, after).failed() || ! after.isArray()) return lines;
+    const auto was = before.getProperty ("notes", juce::var());
+    if (! was.isArray() || was.size() == 0) return lines;
+
+    const auto arrow = juce::String::fromUTF8 (" \xe2\x86\x92 ");
+    auto number = [] (const juce::var& v)
+    {
+        if (! isNumber (v)) return v.isVoid() || v.isUndefined() ? juce::String ("none") : v.toString();
+        const double x = (double) v;
+        return std::abs (x - std::round (x)) < 1.0e-6 ? juce::String ((juce::int64) std::llround (x)) : juce::String (x, 3).trimCharactersAtEnd ("0").trimCharactersAtEnd (".");
+    };
+    auto place = [&number] (const juce::var& note)
+    {
+        return "the note at " + number (note.getProperty ("onset", 0)) + " ms, voice " + number (note.getProperty ("voice", 0)) + ", mc " + number (note.getProperty ("mc", 0));
+    };
+    int more = 0;
+    auto say = [&] (const juce::String& line) { if (lines.size() < most) lines.add (line); else ++more; };
+
+    std::vector<int> timesBack ((size_t) was.size(), 0);
+    for (int i = 0; i < after.size(); ++i)
+    {
+        const auto& now = after[i];
+        if (now.getDynamicObject() == nullptr) continue;
+        const auto idGiven = now.getProperty ("id", juce::var());
+        const int id = isNumber (idGiven) && (int) idGiven >= 0 && (int) idGiven < was.size() ? (int) idGiven : -1;
+        if (id < 0 || timesBack[(size_t) id]++ > 0)
+        {
+            say ((id < 0 ? juce::String ("new: ") : "new, made of " + place (was[id]) + ": ")
+                 + "voice " + number (now.getProperty ("voice", id >= 0 ? was[id].getProperty ("voice", 0) : juce::var (0)))
+                 + ", onset " + number (now.getProperty ("onset", id >= 0 ? was[id].getProperty ("onset", 0) : juce::var (0))) + " ms"
+                 + ", mc " + number (now.getProperty ("mc", id >= 0 ? was[id].getProperty ("mc", 0) : juce::var()))
+                 + ", dur " + number (now.getProperty ("dur", id >= 0 ? was[id].getProperty ("dur", 0) : juce::var (1000))) + " ms"
+                 + ", vel " + number (now.getProperty ("vel", id >= 0 ? was[id].getProperty ("vel", 0) : juce::var (100))));
+            continue;
+        }
+        const auto& old = was[id];
+        juce::StringArray changes;
+        for (const char* name : { "voice", "onset", "mc", "dur", "vel" })
+            if (has (now, name) && ! near (now.getProperty (name, juce::var()), old.getProperty (name, juce::var())))
+                changes.add (juce::String (name) + " " + number (old.getProperty (name, juce::var())) + arrow + number (now.getProperty (name, juce::var())));
+        if (has (now, "sound") && now.getProperty ("sound", "").toString().trim() != old.getProperty ("sound", "").toString().trim())
+            changes.add ("sound \"" + old.getProperty ("sound", "").toString() + "\"" + arrow + "\"" + now.getProperty ("sound", "").toString() + "\"");
+        if (has (now, "glide") && ! near (now.getProperty ("glide", juce::var()), old.getProperty ("glide", juce::var()))) changes.add ("another glide");
+        if (has (now, "dyn")) changes.add ("dynamics " + now.getProperty ("dyn", "").toString());
+        if (has (now, "slots"))
+        {
+            const auto* held = now.getProperty ("slots", juce::var()).getDynamicObject();
+            const auto* wasHeld = old.getProperty ("slots", juce::var()).getDynamicObject();
+            juce::StringArray slotsNamed;
+            if (held != nullptr)
+                for (const auto& p : held->getProperties())
+                    if (wasHeld == nullptr || ! wasHeld->hasProperty (p.name) || ! near (p.value, wasHeld->getProperty (p.name))) slotsNamed.add (p.name.toString());
+            if (wasHeld != nullptr)
+                for (const auto& p : wasHeld->getProperties())
+                    if (held == nullptr || ! held->hasProperty (p.name)) slotsNamed.add (p.name.toString() + " (emptied)");
+            if (! slotsNamed.isEmpty()) changes.add ((slotsNamed.size() == 1 ? "slot " : "slots ") + slotsNamed.joinIntoString (", ") + " changed");
+        }
+        if (! changes.isEmpty()) say (place (old) + ": " + changes.joinIntoString ("; "));
+    }
+    for (int id = 0; id < was.size(); ++id)
+        if (timesBack[(size_t) id] == 0) say ("taken out: " + place (was[id]));
+    if (more > 0) lines.add ("and " + juce::String (more) + " more");
+    return lines;
 }
 
 } // namespace maket::script

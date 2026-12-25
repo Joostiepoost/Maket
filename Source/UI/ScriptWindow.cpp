@@ -90,6 +90,56 @@ namespace
     void quiet (juce::Button& b)       { b.setWantsKeyboardFocus (false); }
 }
 
+// --- Stage 15f: the marked lines and the line a run stands still at --------------------------
+
+/** Lies over the editor's line numbers: a dot for a marked line; a click marks or unmarks. (The line a run stands still at is shown by the band.) */
+class ScriptBoard::Marks : public juce::Component,
+                           public juce::SettableTooltipClient
+{
+public:
+    explicit Marks (ScriptBoard& b) : board (b)
+    {
+        setTooltip ("A click here marks the line (a dot): a run started in this window stands still there, and the values of the script's names are shown. Another click takes the mark away");
+        setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        const int tall = board.editor.getLineHeight(), first = board.editor.getFirstLineOnScreen();
+        if (tall <= 0) return;
+        for (const int line : board.markedLines())
+        {
+            const float y = (float) ((line - 1 - first) * tall);
+            if (y < -(float) tall || y > (float) getHeight()) continue;
+            const float d = juce::jmin (9.0f, (float) tall - 6.0f);
+            g.setColour (juce::Colour (0xffd9534f));
+            g.fillEllipse (3.0f, y + ((float) tall - d) * 0.5f, d, d);
+        }
+    }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        const int tall = board.editor.getLineHeight();
+        if (tall > 0) board.toggleMark (board.editor.getFirstLineOnScreen() + e.y / tall + 1);
+    }
+
+private:
+    ScriptBoard& board;
+};
+
+/** Lies over the line a run stands still at; the mouse goes through it. */
+class ScriptBoard::Band : public juce::Component
+{
+public:
+    Band()      { setInterceptsMouseClicks (false, false); }
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (Theme::accent.withAlpha (0.2f));
+        g.setColour (Theme::accent.withAlpha (0.7f));
+        g.drawRect (getLocalBounds(), 1);
+    }
+};
+
 // --- The board ------------------------------------------------------------------------------
 
 ScriptBoard::ScriptBoard()
@@ -140,7 +190,27 @@ ScriptBoard::ScriptBoard()
     expression.addKeyListener (this);
     addAndMakeVisible (expression);
 
-    for (auto* b : { &newButton, &saveButton, &saveAsButton, &folderButton, &runButton, &newSeedButton, &stopButton, &clearButton })
+    // Stage 15f: the marks beside the line numbers, the line a run stands still at, and the values of its names.
+    marksStrip = std::make_unique<Marks> (*this);
+    addAndMakeVisible (*marksStrip);
+    band = std::make_unique<Band>();
+    addChildComponent (*band);
+    editor.onScrolled = [this] { placeDebug(); };
+    values.setMultiLine (true);
+    values.setReadOnly (true);
+    values.setScrollbarsShown (true);
+    values.setCaretVisible (false);
+    values.setFont (Theme::mono (12.5f));
+    values.setColour (juce::TextEditor::backgroundColourId, Theme::panel);
+    values.setColour (juce::TextEditor::outlineColourId, Theme::line);
+    values.setColour (juce::TextEditor::focusedOutlineColourId, Theme::line);
+    values.setColour (juce::TextEditor::textColourId, Theme::text);
+    addChildComponent (values);
+    tryButton.setTooltip ("Runs the script and lists in the console what it would change, note by note. Nothing is changed");
+    tryButton.onClick = [this] { run (false, true); };
+    stepButton.onClick = [this] { if (standingLine > 0) sendOn (true); else run (false, false, true); };
+
+    for (auto* b : { &newButton, &saveButton, &saveAsButton, &folderButton, &runButton, &newSeedButton, &stopButton, &clearButton, &tryButton, &stepButton })
     {
         quiet (*b);
         addAndMakeVisible (*b);
@@ -169,7 +239,7 @@ ScriptBoard::ScriptBoard()
         folder.createDirectory();
         folder.revealToUser();
     };
-    runButton.onClick = [this] { run (false); };
+    runButton.onClick = [this] { if (standingLine > 0) sendOn (false); else run (false); };
     newSeedButton.setTooltip ("Takes a new seed and runs the script with it: another throw of the dice each time");
     newSeedButton.onClick = [this] { run (true); };
     stopButton.setTooltip ("Ends the script that runs. Nothing is changed by a script that was stopped");
@@ -190,10 +260,10 @@ ScriptBoard::ScriptBoard()
     desk.running = [this] (bool isRunning)
     {
         running = isRunning;
-        stopButton.setEnabled (running);
-        runButton.setEnabled (! running);
-        newSeedButton.setEnabled (! running && ! isLibrary);
+        if (! running && standingLine > 0) standAt (0, {});        // (the run ended where it stood)
+        showButtons();
     };
+    desk.stoppedAt = [this] (int line, const std::vector<std::pair<juce::String, juce::String>>& held) { standAt (line, held); };
     desk.errorAt = [this] (int line)
     {
         if (line < 1 || line > document.getNumLines()) return;
@@ -217,6 +287,7 @@ ScriptBoard::~ScriptBoard()
     desk.textOf = nullptr;
     desk.running = nullptr;
     desk.errorAt = nullptr;
+    desk.stoppedAt = nullptr;
     document.removeListener (this);
 }
 
@@ -319,6 +390,7 @@ void ScriptBoard::load (const juce::String& scriptName, bool asLibrary)
 {
     name = scriptName;
     isLibrary = asLibrary;
+    clearMarks();
     document.replaceAllContent (asLibrary ? shelf().librarySourceOf (scriptName) : shelf().sourceOf (scriptName));
     document.clearUndoHistory();
     document.setSavePoint();
@@ -347,6 +419,7 @@ void ScriptBoard::newScript()
     {
         name = {};
         isLibrary = false;
+        clearMarks();
         document.replaceAllContent (maket::script::Shelf::blank());
         document.clearUndoHistory();
         textAsSaved = document.getAllContent();
@@ -362,6 +435,7 @@ void ScriptBoard::newLibrary()
     {
         name = {};
         isLibrary = true;
+        clearMarks();
         document.replaceAllContent (juce::String::fromUTF8 ("// A library: every function written here at the left margin can be called by every script,\n"
                                                               "// once the library is saved. Maket's own functions (help() lists them) can be used inside.\n"
                                                               "\n"
@@ -475,12 +549,122 @@ void ScriptBoard::checkLibrary()
     if (trial.libraryLine > 0 && scriptdesk::desk().errorAt) scriptdesk::desk().errorAt (trial.libraryLine);
 }
 
-void ScriptBoard::run (bool withNewSeed)
+void ScriptBoard::run (bool withNewSeed, bool tryOnly, bool stepFromStart)
 {
-    if (running) return;
+    if (running || standingLine > 0) return;
     if (isLibrary) { checkLibrary(); return; }
-    if (onRun) onRun (name, document.getAllContent(), withNewSeed);
+    scriptdesk::How how;
+    how.newSeed = withNewSeed;
+    how.tryOnly = tryOnly;
+    how.stopLines = markedLines();
+    how.stopAtFirst = stepFromStart;
+    if (onRun) onRun (name, document.getAllContent(), how);
     repaint (actsOnArea);
+}
+
+// --- Stage 15f: marked lines, and a run that stands still ---
+
+std::set<int> ScriptBoard::markedLines() const
+{
+    std::set<int> lines;
+    for (const auto& mark : marks) lines.insert (mark->getLineNumber() + 1);
+    return lines;
+}
+
+void ScriptBoard::toggleMark (int line)
+{
+    if (isLibrary || line < 1 || line > document.getNumLines()) return;
+    const bool was = debugShown();
+    for (size_t i = 0; i < marks.size(); ++i)
+        if (marks[i]->getLineNumber() + 1 == line)
+        {
+            marks.erase (marks.begin() + (std::ptrdiff_t) i);
+            if (was != debugShown()) resized();
+            placeDebug();
+            return;
+        }
+    // A mark stands on a line on which a statement begins: one set elsewhere goes to the next such line.
+    const auto places = maket::script::stoppableLines (document.getAllContent());
+    const auto next = std::lower_bound (places.begin(), places.end(), line);
+    if (next == places.end()) { say ("No statement begins on line " + juce::String (line) + " or after it: a run cannot stand still there.", scriptdesk::Line::problem); return; }
+    if (*next != line) say ("No statement begins on line " + juce::String (line) + ": the mark went to line " + juce::String (*next) + ".", scriptdesk::Line::plain);
+    if (markedLines().count (*next) == 0)
+    {
+        marks.push_back (std::make_unique<juce::CodeDocument::Position> (document, *next - 1, 0));
+        marks.back()->setPositionMaintained (true);
+    }
+    if (was != debugShown()) resized();
+    placeDebug();
+}
+
+void ScriptBoard::clearMarks()
+{
+    if (marks.empty()) return;
+    marks.clear();
+    resized();
+    placeDebug();
+}
+
+void ScriptBoard::placeDebug()
+{
+    if (marksStrip == nullptr || band == nullptr) return;
+    const int tall = editor.getLineHeight();
+    marksStrip->setBounds (editor.getX(), editor.getY(), 35, juce::jmax (0, editor.getHeight() - 14));
+    marksStrip->setVisible (! isLibrary);
+    marksStrip->repaint();
+    const int row = standingLine - 1 - editor.getFirstLineOnScreen();
+    const bool shows = standingLine > 0 && tall > 0 && row >= 0 && (row + 1) * tall <= editor.getHeight() - 10;
+    band->setVisible (shows);
+    if (shows) band->setBounds (editor.getX() + 35, editor.getY() + row * tall, juce::jmax (0, editor.getWidth() - 35 - 16), tall);
+}
+
+void ScriptBoard::standAt (int line, const std::vector<std::pair<juce::String, juce::String>>& held)
+{
+    const bool was = debugShown();
+    standingLine = line >= 1 && line <= document.getNumLines() ? line : 0;
+    editor.setReadOnly (standingLine > 0);         // (the run was begun on the text as it stood)
+    if (standingLine > 0)
+    {
+        // The line is brought into view, with some lines around it.
+        const int first = editor.getFirstLineOnScreen(), shown = editor.getNumLinesOnScreen();
+        if (standingLine - 1 < first + 1 || standingLine - 1 > first + shown - 3) editor.scrollToLine (juce::jmax (0, standingLine - 1 - shown / 3));
+        juce::String text;
+        int widest = 0;
+        for (const auto& one : held) widest = juce::jmax (widest, one.first.length());
+        for (const auto& one : held) text << one.first.paddedRight (' ', juce::jmin (widest, 14)) << " = " << one.second << "\n";
+        values.setText (held.empty() ? juce::String ("None of the script's names has a value here yet.") : text, false);
+        say ("Stands still at line " + juce::String (standingLine) + ".", scriptdesk::Line::heading);
+    }
+    else values.clear();
+    if (was != debugShown()) resized();
+    placeDebug();
+    showButtons();
+    repaint();
+}
+
+void ScriptBoard::sendOn (bool step)
+{
+    if (standingLine <= 0) return;
+    const auto goOn = scriptdesk::desk().goOn;
+    standAt (0, {});
+    if (goOn) goOn (step);
+}
+
+void ScriptBoard::showButtons()
+{
+    const bool stands = standingLine > 0;
+    // (Stage 9f.2: a library is not run: it is checked.)
+    runButton.setButtonText (isLibrary ? "Check" : stands ? "Continue" : "Run");
+    runButton.setTooltip (isLibrary ? "Reads the library as a script would get it and tells what is wrong with it, if anything. A library is not run itself: its functions are there for every script once it is saved"
+                          : stands ? juce::String::fromUTF8 ("Sends the run on to the next marked line, or to its end  (\xe2\x8c\x98Return)")
+                                   : juce::String::fromUTF8 ("Runs the script on the selected notes  (\xe2\x8c\x98Return). With lines marked, the run stands still at each of them"));
+    runButton.setEnabled (stands || ! running);
+    stepButton.setTooltip (stands ? juce::String::fromUTF8 ("Sends the run one line on: to the next line on which a statement begins, also inside a function that is called  (\xe2\x8c\xa5\xe2\x8c\x98Return)")
+                                  : juce::String::fromUTF8 ("Begins a run that stands still at its first line; Step then goes on line by line  (\xe2\x8c\xa5\xe2\x8c\x98Return)"));
+    stepButton.setEnabled (! isLibrary && (stands || ! running));
+    tryButton.setEnabled (! isLibrary && ! running && ! stands);
+    newSeedButton.setEnabled (! isLibrary && ! running && ! stands);
+    stopButton.setEnabled (running || stands);
 }
 
 void ScriptBoard::say (const juce::String& text, scriptdesk::Line kind)
@@ -498,11 +682,8 @@ void ScriptBoard::showName()
 {
     saveButton.setEnabled (isChanged() || name.isEmpty() || isBuiltInUnsaved());
     saveButton.setTooltip (isChanged() ? "The text was changed since it was saved (the dot before its name)" : juce::String());
-    // (Stage 9f.2: a library is not run: it is checked.)
-    runButton.setButtonText (isLibrary ? "Check" : "Run");
-    runButton.setTooltip (isLibrary ? "Reads the library as a script would get it and tells what is wrong with it, if anything. A library is not run itself: its functions are there for every script once it is saved"
-                                    : juce::String());
-    newSeedButton.setEnabled (! isLibrary && ! running);
+    showButtons();
+    if (marksStrip != nullptr) marksStrip->repaint();      // (the marks go along with their lines)
     saveAsButton.setTooltip (isLibrary ? "Saves the library under another name" : "Saves the script under another name: a copy to change");
     folderButton.setTooltip (isLibrary ? "Shows the folder Libraries in the Finder: each library is a plain text file there"
                                        : "Shows the Scripts folder in the Finder: each script is a plain text file there");
@@ -513,7 +694,15 @@ bool ScriptBoard::keyPressed (const juce::KeyPress& key, juce::Component*)
 {
     const auto mods = key.getModifiers();
     if (! mods.isCommandDown()) return false;
-    if (key.isKeyCode (juce::KeyPress::returnKey)) { run (mods.isShiftDown()); return true; }
+    if (key.isKeyCode (juce::KeyPress::returnKey))
+    {
+        // Stage 15f: with a run standing still, Return sends it on (with alt: one line); alt begins a run that stands still at its first line.
+        if (standingLine > 0) sendOn (mods.isAltDown());
+        else if (mods.isAltDown()) run (false, false, true);
+        else run (mods.isShiftDown());
+        return true;
+    }
+    if (key.isKeyCode ('B') || key.isKeyCode ('b')) { toggleMark (editor.getCaretPos().getLineNumber() + 1); return true; }
     if (key.isKeyCode ('S') || key.isKeyCode ('s')) { if (mods.isShiftDown()) saveAs(); else if (saveButton.isEnabled()) save(); return true; }
     if (key.isKeyCode ('.')) { if (scriptdesk::desk().stop) scriptdesk::desk().stop(); return true; }
     return false;
@@ -541,7 +730,11 @@ void ScriptBoard::resized()
     top.removeFromRight (6);
     newSeedButton.setBounds (top.removeFromRight (138));
     top.removeFromRight (6);
-    runButton.setBounds (top.removeFromRight (60));
+    stepButton.setBounds (top.removeFromRight (50));
+    top.removeFromRight (6);
+    runButton.setBounds (top.removeFromRight (76));
+    top.removeFromRight (6);
+    tryButton.setBounds (top.removeFromRight (46));
     top.removeFromRight (14);
     saveAsButton.setBounds (top.removeFromRight (78));
     top.removeFromRight (6);
@@ -554,8 +747,20 @@ void ScriptBoard::resized()
     clearButton.setBounds (consoleHeadArea.withTrimmedLeft (consoleHeadArea.getWidth() - 62).reduced (4, 3));
     actsOnArea = consoleHeadArea.withTrimmedRight (66).withTrimmedLeft (78);
     expression.setBounds (bottom.removeFromBottom (30).reduced (6, 3));
+    // Stage 15f: with lines marked or a run standing still, the values of the script's names beside the console.
+    values.setVisible (debugShown());
+    valuesHeadArea = {};
+    if (debugShown())
+    {
+        auto right = bottom.removeFromRight (juce::jlimit (200, 420, bottom.getWidth() * 2 / 5));
+        valuesHeadArea = right.removeFromTop (0).withY (consoleHeadArea.getY()).withHeight (consoleHeadArea.getHeight());
+        values.setBounds (right.withTrimmedRight (6));
+        clearButton.setBounds (clearButton.getBounds().withX (right.getX() - 66));
+        actsOnArea = actsOnArea.withRight (right.getX() - 70);
+    }
     console.setBounds (bottom.reduced (6, 0));
     editor.setBounds (area);
+    placeDebug();
 }
 
 void ScriptBoard::paint (juce::Graphics& g)
@@ -579,7 +784,14 @@ void ScriptBoard::paint (juce::Graphics& g)
     g.setColour (Theme::textMuted);
     g.drawText ("CONSOLE", consoleHeadArea.withTrimmedLeft (10), juce::Justification::centredLeft, true);
     g.setFont (Theme::font (12.0f));
-    g.drawText (running ? juce::String::fromUTF8 ("A script runs\xe2\x80\xa6") : (actsOn ? actsOn() : juce::String()), actsOnArea, juce::Justification::centredLeft, true);
+    g.drawText (standingLine > 0 ? "The run stands still at line " + juce::String (standingLine)
+                                 : running ? juce::String::fromUTF8 ("A script runs\xe2\x80\xa6") : (actsOn ? actsOn() : juce::String()), actsOnArea, juce::Justification::centredLeft, true);
+    if (! valuesHeadArea.isEmpty())
+    {
+        g.setFont (Theme::font (12.0f, true));
+        g.drawText (standingLine > 0 ? "NAMES AT LINE " + juce::String (standingLine) : juce::String ("NAMES (when a run stands still at a marked line)"),
+                    valuesHeadArea.withTrimmedLeft (2), juce::Justification::centredLeft, true);
+    }
 }
 
 // --- The window -------------------------------------------------------------------------------
@@ -590,6 +802,6 @@ ScriptWindow::ScriptWindow()
     setUsingNativeTitleBar (true);
     setContentNonOwned (&board, false);
     setResizable (true, true);
-    setResizeLimits (640, 420, 4000, 3000);
-    centreWithSize (940, 660);
+    setResizeLimits (800, 420, 4000, 3000);       // (stage 15f: two more buttons in the row)
+    centreWithSize (1020, 680);
 }

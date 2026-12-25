@@ -15,6 +15,14 @@
 //
 // Keys in the window: Cmd-Return runs, Shift-Cmd-Return runs with a new
 // seed, Cmd-S saves, Cmd-. stops.
+//
+// Stage 15f, the debugger. A click beside a line number marks the line (a
+// dot; Cmd-B marks the line of the caret): a run started from this window
+// stands still there, the line is shown, and the values of the script's
+// names are listed beside the console. Run is then "Continue" (to the next
+// marked line), Step goes one line on (Alt-Cmd-Return), Stop ends the run.
+// Step with no run going begins one that stands still at its first line.
+// Try runs the script and lists what it would change, and changes nothing.
 
 #pragma once
 
@@ -35,8 +43,9 @@ public:
 
     /** Where the saved scripts are (asked each time, so that a change of the preferences is followed). */
     std::function<juce::File()> scriptsFolder;
-    /** Run was pressed: the script's name ("" for one that was never saved) and its text as it stands in the editor. */
-    std::function<void (const juce::String& name, const juce::String& source, bool withNewSeed)> onRun;
+    /** Run was pressed: the script's name ("" for one that was never saved), its text as it stands in the editor, and
+        how it is to be run (stage 15f: tried only, with the marked lines to stop at). */
+    std::function<void (const juce::String& name, const juce::String& source, const scriptdesk::How&)> onRun;
     /** One expression to answer. */
     std::function<void (const juce::String& expression)> onExpression;
     /** A script was saved, or the list read again: whoever lists the scripts shows them anew. */
@@ -90,8 +99,27 @@ private:
     void leaveThen (std::function<void()> then);
     void save (std::function<void()> then = {});
     void saveAs (std::function<void()> then = {});
-    void run (bool withNewSeed);
+    void run (bool withNewSeed, bool tryOnly = false, bool stepFromStart = false);
     void showName();
+
+    // Stage 15f: the marked lines, and a run that stands still.
+    class Marks;
+    class Band;
+    /** The editor, which tells when it was scrolled (the marks and the shown line go along). */
+    struct Editor : public juce::CodeEditorComponent
+    {
+        using juce::CodeEditorComponent::CodeEditorComponent;
+        void editorViewportPositionChanged() override       { juce::CodeEditorComponent::editorViewportPositionChanged(); if (onScrolled) onScrolled(); }
+        std::function<void()> onScrolled;
+    };
+    std::set<int> markedLines() const;
+    void toggleMark (int line);
+    void clearMarks();
+    void placeDebug();
+    void standAt (int line, const std::vector<std::pair<juce::String, juce::String>>& values);
+    void sendOn (bool step);
+    void showButtons();
+    bool debugShown() const             { return standingLine > 0 || ! marks.empty(); }
     void say (const juce::String& text, scriptdesk::Line kind);
 
     juce::StringArray saved, examples, libraries;
@@ -102,8 +130,14 @@ private:
     juce::ListBox list;
     juce::CodeDocument document;
     std::unique_ptr<juce::CodeTokeniser> tokeniser;
-    juce::CodeEditorComponent editor;
-    juce::TextEditor console, expression;
+    Editor editor;
+    juce::TextEditor console, expression, values;
+    std::vector<std::unique_ptr<juce::CodeDocument::Position>> marks;      // one for every marked line; each stays with its line while the text is edited
+    int standingLine = 0;               // the line a run stands still at; 0: none does
+    std::unique_ptr<Marks> marksStrip;
+    std::unique_ptr<Band> band;
+    juce::Rectangle<int> valuesHeadArea;
+    juce::TextButton tryButton { "Try" }, stepButton { "Step" };
     juce::TextButton newButton { "New" }, saveButton { "Save" }, saveAsButton { juce::String::fromUTF8 ("Save as\xe2\x80\xa6") }, folderButton { "Show folder" },
                      runButton { "Run" }, newSeedButton { "Run with new seed" }, stopButton { "Stop" }, clearButton { "Clear" };
     juce::Rectangle<int> nameArea, listHeadArea, consoleHeadArea, actsOnArea;

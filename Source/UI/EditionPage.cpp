@@ -347,6 +347,7 @@ EditionPage::~EditionPage()
     if (scriptJob != nullptr)
     {
         scriptdesk::desk().stop = nullptr;
+        scriptdesk::desk().goOn = nullptr;
         if (scriptdesk::desk().running) scriptdesk::desk().running (false);
         scriptJob.reset();
     }
@@ -3968,7 +3969,24 @@ struct EditionPage::ScriptJob : public juce::Thread
             const juce::ScopedLock lock (postedLock);
             fresh.add (line);
         };
+        // Stage 15f: the run stands still at a marked line; the page hears of it when it next looks.
+        engine.onStopped = [this] (const maket::script::Stopped& at)
+        {
+            const juce::ScopedLock lock (postedLock);
+            standsAt = at;
+            freshStop = true;
+        };
         engine.run (job, &session);
+    }
+
+    /** The stop the run came to since the last time this was asked, if it came to one. */
+    bool takeStop (maket::script::Stopped& at)
+    {
+        const juce::ScopedLock lock (postedLock);
+        if (! freshStop) return false;
+        freshStop = false;
+        at = standsAt;
+        return true;
     }
 
     /** What was posted since the last time this was asked. */
@@ -3985,6 +4003,9 @@ struct EditionPage::ScriptJob : public juce::Thread
     maket::script::Session session;                 // stage 9f.2: the script's own copy of the roll, and what it may read
     juce::CriticalSection postedLock;
     juce::StringArray fresh;
+    maket::script::Stopped standsAt;                // stage 15f
+    bool freshStop = false;
+    bool tryOnly = false;                           //            run to tell what it would change; nothing is changed
 
     juce::String name;                              // "" for a script that was never saved
     bool expression = false;
@@ -4060,12 +4081,27 @@ void EditionPage::runScript (const juce::String& name, const juce::String& sourc
     startScript (name, source, false);
 }
 
+void EditionPage::runScript (const juce::String& name, const juce::String& source, const scriptdesk::How& how)
+{
+    // (As above; a run that is only tried leaves the Edition panel's memory as it is, but for a new seed that was asked for.)
+    const auto* command = maket::edition::find (maket::edition::scriptCommand);
+    if (command == nullptr) return;
+    auto& memory = maket::edition::memory();
+    if (name.isNotEmpty() && memory.textsOf (*command).at ("script") != name) memory.setText (*command, "script", name);
+    if (how.newSeed) memory.newSeed (*command);
+    memory.save();
+    if (name.isNotEmpty()) editionPanel.choose (maket::edition::scriptCommand);
+    refreshEditionPanel();
+    if (onEditionChanged) onEditionChanged();
+    startScript (name, source, false, how);
+}
+
 void EditionPage::runExpression (const juce::String& expression)
 {
     startScript ({}, expression, true);
 }
 
-void EditionPage::startScript (const juce::String& name, const juce::String& source, bool expression)
+void EditionPage::startScript (const juce::String& name, const juce::String& source, bool expression, const scriptdesk::How& how)
 {
     using Line = scriptdesk::Line;
     auto& desk = scriptdesk::desk();
@@ -4099,6 +4135,13 @@ void EditionPage::startScript (const juce::String& name, const juce::String& sou
     job->job.seed = (juce::int64) juce::roundToInt (memory.valuesOf (*command).at ("seed"));
     job->job.limitSeconds = (double) juce::jlimit (1, 100, settings.getInt ("scriptSeconds"));
     job->job.libraries = maket::script::Shelf (settings.getFolder ("scriptsFolder")).libraries();
+    if (! expression)
+    {
+        // Stage 15f: tried only, and the lines at which the run stands still.
+        job->tryOnly = how.tryOnly;
+        job->job.stopLines = how.stopLines;
+        job->job.stopAtFirst = how.stopAtFirst;
+    }
     if (! expression && name.isNotEmpty())
         for (const auto& asked : maket::script::settingsIn (source))
         {
@@ -4111,7 +4154,7 @@ void EditionPage::startScript (const juce::String& name, const juce::String& sou
     {
         const int given = job->session.givenAtStart;
         desk.say ((name.isNotEmpty() ? "\"" + name + "\"" : juce::String ("The script")) + " on " + (given == 0 ? juce::String ("nothing") : juce::String (given) + (given == 1 ? " note" : " notes"))
-                  + " of \"" + title + "\", seed " + juce::String (job->job.seed) + ":", Line::heading);
+                  + " of \"" + title + "\", seed " + juce::String (job->job.seed) + (job->tryOnly ? ", tried only:" : ":"), Line::heading);
     }
 
     scriptJob = std::move (job);
@@ -4129,6 +4172,22 @@ void EditionPage::pollScript()
 {
     if (scriptJob == nullptr) return;
     for (const auto& line : scriptJob->takePosted()) { scriptdesk::desk().say (line, scriptdesk::Line::posted); ++scriptJob->posted; }
+    // Stage 15f: the run came to a stop: the script window shows the line and the values, and sends it on.
+    maket::script::Stopped at;
+    if (scriptJob->takeStop (at))
+    {
+        auto& desk = scriptdesk::desk();
+        desk.goOn = [this] (bool step)
+        {
+            scriptdesk::desk().goOn = nullptr;
+            if (scriptJob == nullptr) return;
+            setNotice (juce::String::fromUTF8 ("The script runs\xe2\x80\xa6 Stop in the script window ends it."));
+            scriptJob->engine.resume (step ? maket::script::Go::step : maket::script::Go::on);
+        };
+        if (desk.stoppedAt) desk.stoppedAt (at.line, at.values);
+        else scriptJob->engine.resume (maket::script::Go::on);         // (no window to show it: the run goes on)
+        setNotice ("The script stands still at line " + juce::String (at.line) + ": Continue, Step or Stop in the script window.");
+    }
     if (scriptJob->isThreadRunning()) { scriptPoll.startTimer (60); return; }
     finishScript();
 }
@@ -4142,6 +4201,7 @@ void EditionPage::finishScript()
     scriptJob->waitForThreadToExit (-1);
     auto job = std::move (scriptJob);
     desk.stop = nullptr;
+    desk.goOn = nullptr;
     if (desk.running) desk.running (false);
     for (const auto& line : job->takePosted()) { desk.say (line, Line::posted); ++job->posted; }
 
@@ -4169,6 +4229,27 @@ void EditionPage::finishScript()
     const juce::String took = run.seconds >= 1.0 ? " (it ran " + juce::String (run.seconds, 1) + " s)" : juce::String();
     const juce::String lines = job->posted > 0 ? "; " + juce::String (job->posted) + (job->posted == 1 ? " line" : " lines") + " in the console" : juce::String();
     const juce::String what = juce::String ("Run a Script") + (job->name.isNotEmpty() ? " (\"" + job->name + "\")" : juce::String());
+    // (Stage 15f: a marked line on which no statement begins any more.)
+    for (const auto& moved : run.stopsMoved) desk.say ("Marked " + moved + ".", Line::plain);
+
+    if (job->tryOnly)
+    {
+        // Stage 15f: what a run would change is told, note by note, and nothing is changed.
+        const auto listed = maket::script::wouldChange (job->session, run);
+        auto tried = maket::script::productOf (job->session, run, job->asNew);
+        const auto words = tried.outcome.inWords();
+        juce::String told = shown + ", tried only, so nothing was changed. ";
+        if (tried.what == maket::script::Product::nothing)
+            told << (run.result.isEmpty() && job->session.commandsRun.isEmpty() ? "It returned nothing: a run would change nothing either."
+                                                                                : "A run would change nothing" + (words.isNotEmpty() ? " (" + words + ")." : juce::String (".")));
+        else if (tried.what == maket::script::Product::newSnippet)
+            told << "A run would make a new snippet" + (words.isNotEmpty() ? ": " + words + "." : juce::String ("."));
+        else
+            told << "A run would give: " + words + ".";
+        for (const auto& one : listed) desk.say ("  " + one, Line::plain);
+        tell (told + took, tried.outcome.problem.isNotEmpty());
+        return;
+    }
 
     // Stage 9f.2: what the run came to: nothing, other notes in the place of the selected ones, or a new snippet.
     auto product = maket::script::productOf (job->session, run, job->asNew);

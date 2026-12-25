@@ -114,6 +114,8 @@ const std::vector<BindingInfo>& Bindings::all()
         { "view.tab3",          "View", "Tab: Utilities",                   K::key, P::everywhere, "", "cmd+3",        "",    "Brings the third tab in front. (Stage 14a: there are three tabs; a render is a snippet of the library.)" },
         { "view.list",          "View", "Hide or show the list",            K::key, P::everywhere, "", "alt+cmd+L",    "",    "The list on the left of the tab." },
         { "view.inspector",     "View", "Hide or show the inspector",       K::key, P::everywhere, "", "alt+cmd+I",    "",    "The panel on the right." },
+        { "view.search",        "View", "Search in the list of snippets",   K::key, P::everywhere, "", "alt+cmd+F",    "",    "Stage 15f: puts the keys in the search field of the list of snippets, in the Library and beside the build surface; the list is shown when it was hidden." },
+        { "help.show",          "View", "Maket Help",                       K::key, P::everywhere, "", "",             "",    "Stage 15f: opens the Help window (also Help > Maket Help). It has no key until one is set here." },
         { "view.zoomIn",        "View", "More time detail",                 K::key, P::everywhere, "", "cmd+=",        "",    "Zooms in along the time axis. With this key at its default, \xe2\x8c\x98+ does the same." },
         { "view.zoomOut",       "View", "Less time detail",                 K::key, P::everywhere, "", "cmd+-",        "",    "Zooms out along the time axis." },
         { "view.stavesLarger",  "View", "Larger staves",                    K::key, P::roll,       "", "alt+cmd+=",    "",    "Zooms in on the staves of a roll." },

@@ -1,0 +1,5 @@
+Maket is made by Joost, composer, as a tool for his own work and for the colleagues he shares it with. It is built stage by stage together with Claude (Anthropic), which writes the code; every stage is tested by him before the next begins.
+
+Maket grew out of ScAst, a patch in Max built on bach.roll, and takes working methods from Projet, Trajet and Effet and from Mikrolab.
+
+(These lines stand in for the credits: they are the file Help/credits.txt of the repository, and the words that belong here are his own.)

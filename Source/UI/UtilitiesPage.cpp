@@ -7,45 +7,57 @@
 
 namespace
 {
-    // The pages of the Utilities tab (proposal, section 14). `step` is empty
-    // for a page that exists. The OSC test page is a test bench for step 1.
-    struct PageEntry { const char* name; const char* step; };
+    // The pages of the Utilities tab. The last four are the test pages of the first steps of the build: they show
+    // only while the preference "Show the test pages in Utilities" is on (stage 15f). (Until then the list also
+    // named, in grey, pages that were planned: Plugins, Orchestra and Quantize. A plugin is chosen per instrument
+    // on Instruments, Quantize is a command of the Notes menu, and the orchestra generator left the plan.)
+    struct PageEntry { const char* name; bool test; };
 
     const PageEntry pageList[] =
     {
-        { "Instruments",  ""        },
-        { "Plugins",      "on Instruments" },      // (since stage 8a a plugin is chosen there, per instrument)
-        { "Orchestra",    "step 16" },              // (the numbers of Joost's order of 15 Dec 2026)
-        { "Quantize",     "step 11" },
-        { "Preferences",  ""        },
-        { "Keys and mouse", ""      },
-        { "Slots",        ""        },
-        { "OSC test",     ""        },
-        { "Timing test",  ""        },
-        { "conTimbre test", ""      },
-        { "ePlayer study", ""       }
+        { "Instruments",    false },
+        { "Preferences",    false },
+        { "Keys and mouse", false },
+        { "Slots",          false },
+        { "OSC test",       true  },
+        { "Timing test",    true  },
+        { "conTimbre test", true  },
+        { "ePlayer study",  true  }
     };
 
     constexpr int instrumentsIndex = 0;     // stage 7a
-    constexpr int preferencesIndex = 4;
-    constexpr int keysIndex = 5;
-    constexpr int slotsIndex = 6;           // stage 4e.1
-    constexpr int oscTestIndex = 7;
-    constexpr int timingTestIndex = 8;
-    constexpr int conTimbreTestIndex = 9;
-    constexpr int playerStudyIndex = 10;
+    constexpr int preferencesIndex = 1;
+    constexpr int keysIndex = 2;
+    constexpr int slotsIndex = 3;           // stage 4e.1
+    constexpr int oscTestIndex = 4;
+    constexpr int timingTestIndex = 5;
+    constexpr int conTimbreTestIndex = 6;
+    constexpr int playerStudyIndex = 7;
     constexpr int entryHeight = 30;
     constexpr int listTop = 14;
-
-    bool exists (int index)     { return juce::String (pageList[index].step).isEmpty(); }
 }
 
-UtilitiesPage::UtilitiesPage (maket::Settings& settings, maket::Bindings& bindings, maket::OscScheduler& scheduler)
-    : currentPage (preferencesIndex), preferences (settings), keysPage (bindings), oscTest (settings, scheduler), timingTest (settings, scheduler),
+bool UtilitiesPage::shows (int index) const
+{
+    return index >= 0 && index < (int) std::size (pageList) && (! pageList[index].test || settings.isOn ("showTestPages"));
+}
+
+void UtilitiesPage::settingsChanged()
+{
+    // The test pages were put away while one of them was in front: Preferences comes in its place.
+    if (! shows (currentPage)) showPage (preferencesIndex);
+    repaint();
+}
+
+UtilitiesPage::~UtilitiesPage()     { settings.removeListener (this); }
+
+UtilitiesPage::UtilitiesPage (maket::Settings& s, maket::Bindings& bindings, maket::OscScheduler& scheduler)
+    : settings (s), currentPage (preferencesIndex), preferences (settings), keysPage (bindings), oscTest (settings, scheduler), timingTest (settings, scheduler),
       conTimbreTest (settings, scheduler),
       playerStudy (settings, scheduler)
 {
     setOpaque (true);
+    settings.addListener (this);
 
     preferences.onSettingSelected = [this] (const maket::SettingInfo& info)
     {
@@ -61,7 +73,7 @@ UtilitiesPage::UtilitiesPage (maket::Settings& settings, maket::Bindings& bindin
 
 void UtilitiesPage::showPage (int index)
 {
-    if (index == currentPage || ! exists (index)) return;
+    if (index == currentPage || ! shows (index)) return;
 
     preferences.commitPendingEdits();       // a value still being typed is taken over before the page goes
     currentPage = index;
@@ -85,8 +97,10 @@ void UtilitiesPage::mouseDown (const juce::MouseEvent& e)
 {
     if (! listVisible || e.x >= listWidth || e.y < listTop) return;
 
-    const int index = (e.y - listTop) / entryHeight;
-    if (index >= 0 && index < (int) std::size (pageList)) showPage (index);
+    // (The rows are the pages that show, in their order.)
+    int row = (e.y - listTop) / entryHeight;
+    for (int i = 0; i < (int) std::size (pageList); ++i)
+        if (shows (i) && row-- == 0) { showPage (i); return; }
 }
 
 void UtilitiesPage::setListWidth (int width)
@@ -145,10 +159,8 @@ void UtilitiesPage::paint (juce::Graphics& g)
     int y = listTop;
     for (int i = 0; i < (int) std::size (pageList); ++i)
     {
-        const auto& entry = pageList[i];
+        if (! shows (i)) continue;
         const juce::Rectangle<int> r (0, y, listWidth - 1, entryHeight);
-        const bool there = exists (i);
-
         if (i == currentPage)       // the page in front
         {
             g.setColour (Theme::panel2);
@@ -156,17 +168,9 @@ void UtilitiesPage::paint (juce::Graphics& g)
             g.setColour (Theme::accent);
             g.fillRect (r.withWidth (3));
         }
-
-        g.setColour (there ? Theme::text : Theme::textMuted.withAlpha (0.6f));
+        g.setColour (Theme::text);
         g.setFont (Theme::font (14.0f, i == currentPage));
-        g.drawText (entry.name, r.withTrimmedLeft (16), juce::Justification::centredLeft, true);
-
-        if (! there)
-        {
-            g.setFont (Theme::font (11.5f));
-            g.drawText (entry.step, r.withTrimmedRight (12), juce::Justification::centredRight, true);
-        }
-
+        g.drawText (pageList[i].name, r.withTrimmedLeft (16), juce::Justification::centredLeft, true);
         y += entryHeight;
     }
 }

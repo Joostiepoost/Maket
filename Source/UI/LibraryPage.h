@@ -43,6 +43,12 @@ public:
     void saveProjectAs (bool goOnInCopy);
     /** Called before a project is copied: whatever keeps something of the project in memory writes it now. */
     std::function<void()> onBeforeProjectCopy;
+    /** Stage 15f: "Help" on the start panel was pressed. */
+    std::function<void()> onHelp;
+    /** Stage 15f: "About Maket" on the start panel was pressed. */
+    std::function<void()> onAbout;
+    /** Stage 15f: a line for the start panel (Maket says there that it is new on this Mac). */
+    void sayOnStartPanel (const juce::String& text)     { setNotice (text, false); }
     /** A path as it is shown: the home folder as "~". */
     static juce::String shownPath (const juce::File&);
     void chooseProject();                   // the folder dialog
@@ -81,6 +87,8 @@ public:
 
     // --- The list on the left ---
     bool hasList() const                    { return project.isOpen(); }
+    /** Stage 15f: puts the keys in the search field of the list of snippets (which must show). */
+    void searchList();
     void setListWidth (int);
     int getListWidth() const                { return listWidth; }
     void setListVisible (bool);

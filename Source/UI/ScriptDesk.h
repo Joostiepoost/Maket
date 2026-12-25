@@ -10,12 +10,22 @@
 
 #include <JuceHeader.h>
 #include <functional>
+#include <set>
 #include <vector>
 
 namespace scriptdesk
 {
 
 enum class Line { plain, heading, posted, value, problem };
+
+/** Stage 15f: how the script window asks for a run. */
+struct How
+{
+    bool newSeed = false;
+    bool tryOnly = false;               // run it, tell what it would change, change nothing
+    std::set<int> stopLines;            // the marked lines (from 1): the run stands still there
+    bool stopAtFirst = false;           // Step: it stands still at the first line on which a statement begins
+};
 
 struct Desk
 {
@@ -31,6 +41,11 @@ struct Desk
     std::function<void (int line)> errorAt;
     /** Stop the script that runs (set by the page that runs one, emptied when it ended). */
     std::function<void()> stop;
+    /** Stage 15f: the run stands still at that line, with what its names hold there (set by the window). */
+    std::function<void (int line, const std::vector<std::pair<juce::String, juce::String>>& values)> stoppedAt;
+    /** Sends a run that stands still on: to the next marked line, or (`step`) to the next line (set by the page while
+        a run of its stands still, emptied when it goes on). */
+    std::function<void (bool step)> goOn;
 
     /** The saved scripts by their names, as last read from the folder (the Edition panel lists them). */
     juce::StringArray saved;

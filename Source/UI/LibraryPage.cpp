@@ -3,6 +3,7 @@
 #include "../Engine/Soundfont.h"
 #include "LibraryPage.h"
 #include "ContainerPicture.h"
+#include "SearchField.h"
 #include "../Formats/MidiFile.h"
 #include "../Formats/BachShelf.h"
 #include "../Formats/RollFiles.h"
@@ -56,16 +57,29 @@ public:
         styleButton (folderButton);
         addAndMakeVisible (folderButton);
 
+        // Stage 15f: the list searched by name.
+        search.setTooltip ("Shows the snippets whose name holds what is typed here (every word of it, capitals and accents of no account), "
+                           "each under its folders; a folder's name shows all that is in it. Escape empties the field.");
+        search.onTyped = [this] { viewport.setViewPosition (0, 0); refresh(); };
+        search.onDone = [this] { if (auto* front = owner.front()) front->grabKeyboardFocus(); else owner.grabKeyboardFocus(); };
+        addAndMakeVisible (search);
+
         viewport.setViewedComponent (&rows, false);
         viewport.setScrollBarsShown (true, false);
         viewport.setScrollBarThickness (10);
         addAndMakeVisible (viewport);
     }
 
+    /** Stage 15f: what is typed in the search field; empty: the whole list shows. */
+    juce::String searched() const       { return search.typed(); }
+    /** Puts the keys in the search field. */
+    void startSearch()                  { search.grabKeyboardFocus(); }
+
     void refresh()
     {
         for (int i = picked.size(); --i >= 0;) if (owner.project.find (picked[i]) == nullptr) picked.remove (i);
         viewport.setVisible (! owner.project.getSnippets().empty() || ! owner.project.getFolders().isEmpty());
+        search.setVisible (viewport.isVisible());
         rows.layout (juce::jmax (1, viewport.getMaximumVisibleWidth()));
         rows.repaint();
         repaint();
@@ -156,6 +170,15 @@ public:
                               getLocalBounds().withTrimmedTop (headHeight + 14).reduced (14, 0).removeFromTop (70), juce::Justification::topLeft, 4);
         }
 
+        // Stage 15f: how many the search found, beside its field.
+        if (searched().isNotEmpty() && search.isVisible())
+        {
+            g.setColour (foundCount == 0 ? Theme::warning : Theme::textMuted);
+            g.setFont (Theme::font (11.5f));
+            g.drawText (foundCount == 0 ? juce::String ("none found") : juce::String (foundCount) + " found",
+                        juce::Rectangle<int> (search.getRight() + 6, search.getY(), foundWidth - 6, search.getHeight()), juce::Justification::centredLeft, false);
+        }
+
         if (owner.notice.isNotEmpty())
         {
             g.setColour (owner.noticeIsProblem ? Theme::warning : Theme::textMuted);
@@ -168,6 +191,7 @@ public:
     {
         auto area = getLocalBounds();
         auto head = area.removeFromTop (headHeight);
+        search.setBounds (head.removeFromBottom (searchHeight).withTrimmedBottom (6).withTrimmedLeft (10).withTrimmedRight (10 + foundWidth));
         folderButton.setBounds (head.withTrimmedTop (36).removeFromRight (84).withTrimmedRight (10).withSizeKeepingCentre (74, 20));
         importButton.setBounds (head.removeFromRight (84).withTrimmedRight (10).withSizeKeepingCentre (74, 26).translated (0, -8));
         newButton.setBounds (head.removeFromRight (62).withTrimmedRight (4).withSizeKeepingCentre (58, 26).translated (0, -8));
@@ -179,7 +203,8 @@ public:
         rows.layout (juce::jmax (1, viewport.getMaximumVisibleWidth()));
     }
 
-    static constexpr int captionHeight = 20, headHeight = 62, noticeHeight = 52, folderHeight = 26, indent = 14;
+    static constexpr int captionHeight = 20, searchHeight = 30, headHeight = 62 + searchHeight, noticeHeight = 52, folderHeight = 26, indent = 14;
+    static constexpr int foundWidth = 74;
 
 private:
     /** The rows: folders and snippets, as `SnippetFolders::rows` lists them (stage 13d.1). A click on a snippet opens
@@ -195,7 +220,15 @@ private:
         {
             placed.clear();
             int y = 0;
-            for (const auto& row : list.owner.project.getFolders().rows (list.owner.project.snippetIds()))
+            // Stage 15f: with something typed in the search field, only what was found, its folders all open.
+            const auto& library = list.owner.project;
+            const auto typed = list.searched();
+            list.foundCount = 0;
+            const auto shown = typed.isEmpty() ? library.getFolders().rows (library.snippetIds())
+                                               : library.getFolders().rowsFound (library.snippetIds(),
+                                                     [&library] (const juce::String& id) { const auto* one = library.find (id); return one != nullptr ? one->name : juce::String(); },
+                                                     typed, &list.foundCount);
+            for (const auto& row : shown)
             {
                 const int height = row.isFolder ? folderHeight : list.snippetHeight;
                 placed.push_back ({ row, y, height });
@@ -226,11 +259,19 @@ private:
                     const juce::Rectangle<int> row (0, p.y, getWidth(), p.height);
                     g.setColour (Theme::header.withAlpha (0.55f));
                     g.fillRect (row.withTrimmedLeft (x));
+                    // Stage 15f: the folder's colour (its own, or that of the folder it lies in), as a wash and a bar on the left.
+                    if (const auto value = maket::SnippetFolders::colourValue (library.getFolders().colourOfFolder (folder->id)); value != 0)
+                    {
+                        g.setColour (juce::Colour (value).withAlpha (0.22f));
+                        g.fillRect (row.withTrimmedLeft (x));
+                        g.setColour (juce::Colour (value));
+                        g.fillRect (x, p.y, 4, p.height - 1);
+                    }
                     if (dragging && target == p.row.id) { g.setColour (Theme::accent); g.drawRect (row.withTrimmedLeft (x).reduced (1), 2); }
-                    // The small triangle: to the right when closed, down when open.
+                    // The small triangle: to the right when closed, down when open (while a search shows, all are open).
                     juce::Path triangle;
                     const float cx = (float) x + 14.0f, cy = (float) p.y + (float) p.height * 0.5f;
-                    if (folder->open) triangle.addTriangle (cx - 4.5f, cy - 2.5f, cx + 4.5f, cy - 2.5f, cx, cy + 3.5f);
+                    if (folder->open || list.searched().isNotEmpty()) triangle.addTriangle (cx - 4.5f, cy - 2.5f, cx + 4.5f, cy - 2.5f, cx, cy + 3.5f);
                     else              triangle.addTriangle (cx - 2.5f, cy - 4.5f, cx - 2.5f, cy + 4.5f, cx + 3.5f, cy);
                     g.setColour (Theme::textMuted);
                     g.fillPath (triangle);
@@ -250,6 +291,12 @@ private:
                     g.setOrigin (x, p.y);
                     list.paintSnippet (g, *info, getWidth() - x, p.height, info->id == list.selected);
                     g.restoreState();
+                    // Stage 15f: the colour of its folder, as a bar down the left of its row.
+                    if (const auto value = maket::SnippetFolders::colourValue (library.getFolders().colourOfSnippet (info->id)); value != 0)
+                    {
+                        g.setColour (juce::Colour (value));
+                        g.fillRect (x + (info->id == list.selected ? 3 : 0), p.y, 4, p.height - 1);
+                    }
                     // Stage 13e: one of several that are picked.
                     if (list.picked.contains (p.row.id))
                     {
@@ -318,7 +365,7 @@ private:
             }
             const auto* p = at (e.y);
             if (p == nullptr || p->row.id != was.id) return;
-            if (was.isFolder) { list.owner.toggleFolder (was.id); return; }
+            if (was.isFolder) { if (list.searched().isEmpty()) list.owner.toggleFolder (was.id); return; }      // (while a search shows, folders are open as they are)
             // Stage 13e: with shift every snippet from the one clicked before up to this one is picked, with cmd
             // this one more (or one less); they are then moved together. A plain click opens, as before.
             if (pressedWithShift)        list.pickUpTo (was.id);
@@ -428,7 +475,9 @@ private:
     juce::StringArray picked;       // stage 13e: the snippets picked with shift or cmd, to be moved together
     juce::String anchor;            //            the snippet clicked last: where a shift click counts from
     int snippetHeight = 90;
+    int foundCount = 0;             // stage 15f: how many snippets the search shows
     juce::TextButton importButton, newButton, folderButton;
+    SearchField search;
 };
 
 //==============================================================================
@@ -536,7 +585,14 @@ public:
         openButton.onClick   = [this] { owner.chooseProject(); };
         rollButton.onClick   = [this] { owner.chooseRoll(); };
         importButton.onClick = [this] { owner.chooseRollsToImport(); };
-        for (auto* b : { &newButton, &openButton, &rollButton, &importButton }) { styleButton (*b); addAndMakeVisible (*b); }
+        // Stage 15f: Help is one click away from where Maket opens.
+        helpButton.setButtonText ("Help");
+        helpButton.setTooltip ("Opens Maket Help: getting started, every part of Maket, and every key, preference and Edition command.");
+        helpButton.onClick   = [this] { if (owner.onHelp) owner.onHelp(); };
+        aboutButton.setButtonText ("About Maket");
+        aboutButton.setTooltip ("The version, the credits, the statement on bach, the licence and what Maket is built on.");
+        aboutButton.onClick  = [this] { if (owner.onAbout) owner.onAbout(); };
+        for (auto* b : { &newButton, &openButton, &rollButton, &importButton, &helpButton, &aboutButton }) { styleButton (*b); addAndMakeVisible (*b); }
         refresh();
     }
 
@@ -566,6 +622,7 @@ public:
         newButton.setVisible (! inProject);
         openButton.setVisible (! inProject);
         importButton.setVisible (inProject);
+        aboutButton.setVisible (! inProject);
         resized();
         repaint();
     }
@@ -600,6 +657,16 @@ public:
             g.setFont (Theme::font (12.5f));
             g.drawFittedText (owner.notice, noticeArea, juce::Justification::topLeft, 3);
         }
+        // Stage 15f: whose work this stands on, and the licence, where Maket opens.
+        if (! owner.project.isOpen() && footArea.getHeight() > 30)
+        {
+            g.setColour (Theme::textMuted.withAlpha (0.85f));
+            g.setFont (Theme::font (12.0f));
+            g.drawFittedText ("Maket is free software under the GNU Affero General Public License, version 3, and comes without any warranty. "
+                              "bach, whose roll Maket follows and whose files it reads and writes, is the work of Andrea Agostini and Daniele Ghisi; "
+                              "nothing of its code is in Maket. Credits, licence and what Maket is built on: About Maket.",
+                              footArea, juce::Justification::bottomLeft, 4);
+        }
     }
 
     void resized() override
@@ -609,12 +676,18 @@ public:
         auto row = column.removeFromTop (30);
         for (auto* b : { &newButton, &openButton, &importButton, &rollButton })
             if (b->isVisible()) { b->setBounds (row.removeFromLeft (b == &rollButton ? 150 : 140)); row.removeFromLeft (8); }
+        helpButton.setBounds (row.removeFromLeft (juce::jmin (70, row.getWidth())));
+        row.removeFromLeft (8);
+        aboutButton.setBounds (row.removeFromLeft (juce::jmin (110, row.getWidth())));
         column.removeFromTop (10);
         noticeArea = column.removeFromTop (owner.notice.isNotEmpty() ? 44 : 0);
         column.removeFromTop (14);
         recentHeading = column.removeFromTop (24);
         column.removeFromTop (4);
         for (auto* b : recent) { b->setBounds (column.removeFromTop (28).withWidth (juce::jmin (520, column.getWidth()))); column.removeFromTop (4); }
+        // The lines at the foot stand at the bottom of the panel, when the list of projects leaves them room.
+        const int footTop = getHeight() - 26 - 64;
+        footArea = footTop > column.getY() + 12 ? juce::Rectangle<int> (column.getX(), footTop, juce::jmin (620, column.getWidth()), 64) : juce::Rectangle<int>();
     }
 
 private:
@@ -625,9 +698,9 @@ private:
     }
 
     LibraryPage& owner;
-    juce::TextButton newButton, openButton, rollButton, importButton;
+    juce::TextButton newButton, openButton, rollButton, importButton, helpButton, aboutButton;
     juce::OwnedArray<juce::TextButton> recent;
-    juce::Rectangle<int> recentHeading, noticeArea;
+    juce::Rectangle<int> recentHeading, noticeArea, footArea;
 };
 
 //==============================================================================
@@ -2064,6 +2137,11 @@ void LibraryPage::removeFolder (const juce::String& folderId)
     changed();
 }
 
+void LibraryPage::searchList()
+{
+    if (list != nullptr && list->isShowing()) list->startSearch();
+}
+
 void LibraryPage::toggleFolder (const juce::String& folderId)
 {
     const auto* folder = project.getFolders().find (folderId);
@@ -2343,10 +2421,36 @@ void LibraryPage::showFolderMenu (const juce::String& folderId)
             places.addItem (100 + i, folders.path (other->id),
                             other->id != folder->parent && ! folders.isInside (other->id, folderId), other->id == folder->parent);
     m.addSubMenu ("Move to", places);
+    // Stage 15f: a colour, for its row, the rows of what lies in it, and (a preference) the blocks of its snippets.
+    juce::PopupMenu colours;
+    const auto& names = maket::SnippetFolders::colourNames();
+    const auto shown = folders.colourOfFolder (folderId);
+    colours.addItem (50, folder->parent.isNotEmpty() && folders.colourOfFolder (folder->parent).isNotEmpty()
+                             ? "None of its own (that of the folder it lies in: " + folders.colourOfFolder (folder->parent) + ")" : juce::String ("None"),
+                     true, folder->colour.isEmpty());
+    colours.addSeparator();
+    for (int i = 0; i < names.size(); ++i)
+    {
+        juce::PopupMenu::Item item (names[i]);
+        item.itemID = 51 + i;
+        item.isTicked = folder->colour == names[i];
+        item.colour = juce::Colour (maket::SnippetFolders::colourValue (names[i]));
+        colours.addItem (item);
+    }
+    juce::ignoreUnused (shown);
+    m.addSubMenu ("Colour", colours);
     m.addSeparator();
     m.addItem (3, "Remove the folder (what is in it stays in the list)");
-    m.showMenuAsync (juce::PopupMenu::Options(), [this, folderId, rows] (int chosen)
+    m.showMenuAsync (juce::PopupMenu::Options(), [this, folderId, rows, names] (int chosen)
     {
+        if (chosen >= 50 && chosen <= 50 + names.size())
+        {
+            const auto name = chosen == 50 ? juce::String() : names[chosen - 51];
+            const auto set = project.changeFolders ([&] (maket::SnippetFolders& all) { return all.setColour (folderId, name); });
+            setNotice (set.wasOk() ? juce::String() : set.getErrorMessage(), set.failed());
+            changed();
+            return;
+        }
         if (chosen == 1) newFolder (folderId, {});
         else if (chosen == 2) renameFolder (folderId);
         else if (chosen == 3) removeFolder (folderId);

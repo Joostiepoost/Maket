@@ -23,6 +23,7 @@
 #include "UI/EditionPage.h"
 #include "UI/LibraryPage.h"
 #include "UI/ScriptWindow.h"
+#include "UI/HelpWindow.h"
 #include "UI/SurfacePage.h"
 #include "Engine/OscScheduler.h"
 #include "Engine/Synth.h"
@@ -72,6 +73,7 @@ public:
         cmdRender,                                                          // stage 14a: the surface written out as a snippet of notes
         cmdRenderAgain,                                                     // stage 14b: a part of a render made anew from the surface
         cmdSaveProjectAs, cmdSaveProjectCopy,                               // stage 15b: the project copied under a new name
+        cmdSearchList, cmdHelp, cmdAbout,                                   // stage 15f: the list searched, Help and About
                                        // stage 3d
         cmdExportRoll = 0x3070, cmdSelectAll, cmdSelectRight, cmdSelectLeft, cmdSelectUp, cmdSelectDown,                                               // stage 4a
         cmdLock, cmdMute, cmdSolo, cmdSoundSelection, cmdPlaySelection, cmdInspect,
@@ -133,7 +135,7 @@ public:
 
     juce::StringArray getMenuBarNames() override;
     juce::PopupMenu getMenuForIndex (int menuIndex, const juce::String& menuName) override;
-    void menuItemSelected (int, int) override   {}
+    void menuItemSelected (int menuItemID, int topLevelMenuIndex) override;
 
 private:
     /** True when the tab in front has a list on its left. */
@@ -195,6 +197,16 @@ private:
     // Stage 9f.1: the one script window of the app (made when it is first asked for).
     std::unique_ptr<ScriptWindow> scriptWindow;
     void showScriptWindow();
+    // Stage 15f: the Help window and the window About Maket (each made when it is first asked for). The menu's
+    // topics are plain items with these numbers, counted from the first written topic.
+    std::unique_ptr<HelpWindow> helpWindow;
+    std::unique_ptr<AboutWindow> aboutWindow;
+    juce::PopupMenu appleMenuExtra;
+    enum { helpTopicItem = 0x7e00 };
+    void showHelp (const juce::String& topicId = {});
+    void showAbout();
+    /** True when Maket found no settings on this Mac at its start: it then says what there is to set. */
+    bool newOnThisMac = false;
     bool scriptWindowHasKeys() const;
     KeepAwake keepAwake { oscScheduler, &midiScheduler };       // tells macOS not to slow Maket down while messages wait
     UtilitiesPage* utilities = nullptr;         // owned by `pages`

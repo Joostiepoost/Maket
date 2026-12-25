@@ -5,6 +5,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <functional>
 #include <map>
 #include <vector>
 
@@ -17,6 +18,7 @@ struct SnippetFolder
     juce::String name;
     juce::String parent;        // the folder it lies in; empty: at the top of the list
     bool open = true;           // shown with what is in it
+    juce::String colour;        // stage 15f: one of `SnippetFolders::colourNames`; empty: none of its own
 };
 
 class SnippetFolders
@@ -70,6 +72,29 @@ public:
         not there is refused, and then none is moved. `moved`: how many did not lie there already. */
     juce::Result putAll (const juce::StringArray& snippetIds, const juce::String& folderId, int* moved = nullptr);
 
+    // --- Stage 15f: a colour for a folder, and the list searched by name ---
+
+    /** The colours a folder can have, by their names (what the project's file keeps). */
+    static const juce::StringArray& colourNames();
+    /** A colour by its name, as 0xAARRGGBB; 0 for a name that is none. (A number, so that no interface code is needed here.) */
+    static juce::uint32 colourValue (const juce::String& name);
+    /** Gives a folder a colour (one of `colourNames`), or takes it away (empty). */
+    juce::Result setColour (const juce::String& folderId, const juce::String& colourName);
+    /** The colour a folder shows: its own, or else that of the nearest folder it lies in that has one; empty: none. */
+    juce::String colourOfFolder (const juce::String& folderId) const;
+    /** The colour a snippet shows: that of its folder; empty: none. */
+    juce::String colourOfSnippet (const juce::String& snippetId) const    { return colourOfFolder (folderOf (snippetId)); }
+
+    /** Whether a name holds what was typed: every word typed is somewhere in the name, capitals and accents of
+        no account. Nothing typed matches everything. */
+    static bool nameHolds (const juce::String& name, const juce::String& typed);
+    /** The list as it is shown while something is typed in the search field: the snippets whose name holds it
+        (`nameOf` gives a snippet's name), and every snippet of a folder whose own name holds it; each under the
+        folders it lies in, which are all shown open, whatever they are in the list. Folders that hold no match
+        are left out. `found` gets how many snippets are shown. */
+    std::vector<Row> rowsFound (const juce::StringArray& snippetIds, const std::function<juce::String (const juce::String&)>& nameOf,
+                                const juce::String& typed, int* found = nullptr) const;
+
     /** The folders as a list, for the project's file. */
     juce::var toVar() const;
     /** Reads what `toVar` wrote. What does not fit is put right: a folder without its parent comes to the top, a
@@ -79,6 +104,8 @@ public:
 private:
     SnippetFolder* findMutable (const juce::String& folderId);
     void collect (const juce::String& parent, int depth, const juce::StringArray& snippetIds, bool closedToo, std::vector<Row>& rows) const;
+    int collectFound (const juce::String& parent, int depth, const juce::StringArray& snippetIds, const std::function<juce::String (const juce::String&)>& nameOf,
+                      const juce::String& typed, bool allHere, std::vector<Row>& rows) const;
 
     std::vector<SnippetFolder> folders;
     std::map<juce::String, juce::String> where;         // snippet id -> folder id (only snippets that lie in a folder)
