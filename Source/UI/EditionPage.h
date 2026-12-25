@@ -76,6 +76,9 @@ public:
     /** Stage 8d: the port and channel of the project's instruments on VSTi/MIDI, and the thread that sends MIDI.
         Not set for a roll outside a project: its VSTi/MIDI voices are silent. */
     std::function<maket::midi::Destinations()> projectMidiDestinations;
+    /** Stage 15c: where the project's instruments on the open engine go. Not set for a roll outside a project: its
+        voices on the open engine are silent. */
+    std::function<maket::openEngine::Destinations()> projectOpenDestinations;
     std::function<maket::MidiScheduler*()> midiOut;
     /** Stage 8a: the rack of plugins inside Maket. */
     std::function<maket::PluginRack*()> plugins;

@@ -161,6 +161,7 @@ public:
         juce::String overlaps;              //                        another instrument whose channels on the same port or plugin it runs into
         std::vector<PlayRoute> routes;      // stage 8c.1, VSTi/MIDI: the curve slots that do not follow the rule (slot 2 to controller 1, slot 3 to 11)
         PlaySounds sounds;                  // stage 8c.2, VSTi/MIDI: what the names in slot 1 send, and how far ahead of the note
+        PlayOpen open;                      // stage 15c, open engine: where its notes go over OSC, and what they carry (as it is used)
     };
     static constexpr double noLevel = Note::noPlayLevel;
     /** Those on conTimbre by their number, then the others by name. */
@@ -175,6 +176,15 @@ public:
     juce::Result setInstrumentLevel (const juce::String& name, slots::VoiceEngine engine, double dB);
     /** For playing (SurfaceNotes.h): the levels that are set. */
     InstrumentLevels instrumentLevels() const;
+
+    /** Stage 15c. Where the notes of an instrument on the open engine go over OSC: a computer and a UDP port, the
+        address of the message (empty: "/maket/note"), the voice number and the channel a note's message carries, and
+        the delay in ms after the note's moment. Kept in project.json with the instrument ("osc"). */
+    juce::Result setInstrumentOpen (const juce::String& name, const PlayOpen& to);
+    /** Takes the address away: the instrument is silent; what else was set stays. */
+    juce::Result clearInstrumentOpen (const juce::String& name);
+    /** For playing: the instruments on the open engine that have an address, by name. */
+    std::map<juce::String, PlayOpen> openDestinations() const;
 
     /** Stage 8d. Where an instrument on VSTi/MIDI goes: a MIDI port by its name (one of Maket's own, "Maket 1" to
         "Maket 4", or a port of the Mac) and a channel from 1 to 16. An empty port: none, the instrument is silent.
@@ -457,7 +467,12 @@ private:
         bool leadByHand = false;
         std::vector<PlayRoute> routes;                              // stage 8c.1
         PlaySounds sounds;                                          // stage 8c.2
+        PlayOpen open = openNotSet();                               // stage 15c, open engine (`voice` 0: not given yet)
+        static PlayOpen openNotSet()                                { PlayOpen o; o.voice = 0; return o; }
     };
+    /** Stage 15c: the voice number an instrument on the open engine sends: its own, or until it has one the first
+        number no other has. */
+    int openVoiceOf (const OwnInstrument&) const;
     /** What an instrument on VSTi/MIDI plays through, as one name: its port, or the plugin port of the plugin's owner. Empty: nothing yet. */
     juce::String throughOf (const OwnInstrument&) const;
     /** The instruments that played through `owner`'s plugin have none any more (the owner's plugin went). */

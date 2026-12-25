@@ -104,6 +104,36 @@ namespace
             note.breakpoints = std::move (points);
         }
 
+        // Stage 15c: a note of a voice on the open engine. Every curve in ms goes on from the value it has at the
+        // new head and ends at the value it has at the new tail; nothing else of the note is touched.
+        if (note.playCurves != 0)
+        {
+            for (auto& slot : note.slots)
+            {
+                if (slot.number < 1 || slot.number > 31 || (note.playCurves & (1u << slot.number)) == 0) continue;
+                const auto points = pointsOf (slot.content);
+                if (points.empty() || points.size() != slot.content.items.size()) continue;     // (not a curve after all: left as it is)
+                std::vector<Point> cut;
+                if (cutStart && points.front().x < start) cut.push_back ({ 0.0, valueAt (points, start), 0.0 });
+                for (const auto& p : points)
+                {
+                    if (cutStart && p.x <= start && points.front().x < start) continue;
+                    if (cutEnd && p.x > end)
+                    {
+                        if (! cut.empty()) cut.push_back ({ newLength, valueAt (points, end), p.slope });
+                        break;
+                    }
+                    cut.push_back ({ p.x - start, p.y, p.slope });
+                }
+                slot.content = asContent (cut);     // (nothing of the curve lies in the part: the slot goes, below)
+            }
+            note.slots.erase (std::remove_if (note.slots.begin(), note.slots.end(), [&note] (const SlotValue& slot)
+                                              { return slot.number >= 1 && slot.number <= 31 && (note.playCurves & (1u << slot.number)) != 0 && slot.content.items.empty(); }),
+                              note.slots.end());
+            note.duration = newLength;
+            return;
+        }
+
         // Slot 2, the dynamics: from the new head on. The note is struck at its velocity as always, and reaches
         // the value the curve has at that moment in catchUpTime.
         if (auto* slot = slotOf (note, 2))
@@ -204,7 +234,7 @@ namespace
 {
     /** `gainFor`: whether a voice's slot 3 is a gain, to be brought to dB. The table forgets slot 3 only when
         every voice's was (`forgetGain`): what is left of it is read by the synth's range. */
-    void unitsOf (Roll& roll, const std::function<bool (size_t)>& gainFor, bool forgetGain)
+    void unitsOf (Roll& roll, const std::function<bool (size_t)>& gainFor, bool forgetGain, const std::function<bool (size_t)>& levelFor = {})
     {
         double low2 = 0.0, high2 = 127.0, low3 = 0.0, high3 = 0.0;
         const auto isCurve = [&roll] (int number) { const auto* info = roll.slot (number); return info != nullptr && info->type == "function"; };
@@ -214,12 +244,13 @@ namespace
             for (size_t v = 0; v < roll.voices.size(); ++v)
             {
                 const bool gainHere = gain && gainFor (v);
-                if (! level && ! gainHere) continue;
+                const bool levelHere = level && (! levelFor || levelFor (v));       // (stage 15c: not for a voice on the open engine)
+                if (! levelHere && ! gainHere) continue;
                 for (auto& chord : roll.voices[v].chords)
                     for (auto& note : chord.notes)
                         for (auto& slot : note.slots)
                         {
-                            if (! ((slot.number == 2 && level) || (slot.number == 3 && gainHere))) continue;
+                            if (! ((slot.number == 2 && levelHere) || (slot.number == 3 && gainHere))) continue;
                             for (auto& point : slot.content.items)
                             {
                                 if (! point.isList() || point.size() < 2 || ! point.items[1].isNumber()) continue;
@@ -242,10 +273,24 @@ void toEngineUnits (Roll& roll, const std::vector<VoiceEngine>& engines)
 {
     // Slot 3 is a gain in dB for conTimbre and a soundfont; on the synth it is the waveshape and on a VSTi/MIDI voice
     // (stage 8d) the curve of a controller: those two keep it as the roll has it.
-    const auto ownCurve = [] (VoiceEngine e) { return e == VoiceEngine::synth || e == VoiceEngine::midi; };
+    // Stage 15c: a voice on the open engine keeps slot 2 and slot 3 as the roll has them.
+    const auto ownCurve = [] (VoiceEngine e) { return e == VoiceEngine::synth || e == VoiceEngine::midi || e == VoiceEngine::open; };
     bool anyOwn = false;
     for (size_t v = 0; v < roll.voices.size() && v < engines.size(); ++v) anyOwn = anyOwn || (ownCurve (engines[v]) && ! roll.voices[v].chords.empty());
-    unitsOf (roll, [&engines, ownCurve] (size_t v) { return v >= engines.size() || ! ownCurve (engines[v]); }, ! anyOwn);
+    unitsOf (roll, [&engines, ownCurve] (size_t v) { return v >= engines.size() || ! ownCurve (engines[v]); }, ! anyOwn,
+             [&engines] (size_t v) { return v >= engines.size() || engines[v] != VoiceEngine::open; });
+}
+
+void markOpenCurves (Roll& roll, const std::vector<VoiceEngine>& engines)
+{
+    juce::uint32 mask = 1u;
+    for (const auto& info : roll.slotInfo)
+        if (info.number >= 1 && info.number <= 31 && info.type == "function" && info.temporalMode == "milliseconds") mask |= 1u << info.number;
+    for (size_t v = 0; v < roll.voices.size() && v < engines.size(); ++v)
+        if (engines[v] == VoiceEngine::open)
+            for (auto& chord : roll.voices[v].chords)
+                for (auto& note : chord.notes)
+                    if (note.playCurves == 0) note.playCurves = mask;
 }
 
 void carrySounds (Roll& roll, const std::vector<VoiceEngine>& engines, bool fillFirst)
@@ -624,6 +669,17 @@ Prepared prepare (const Roll& roll, const std::vector<VoiceEngine>& engines, dou
     bool anyMidi = false;
     for (size_t v = 0; v < playing.voices.size() && v < engines.size(); ++v) anyMidi = anyMidi || (engines[v] == VoiceEngine::midi && ! playing.voices[v].chords.empty());
     if (anyMidi) prepared.midi = forEngine (playing, engines, VoiceEngine::midi);                    // stage 8d
+    bool anyOpen = false;
+    for (size_t v = 0; v < playing.voices.size() && v < engines.size(); ++v) anyOpen = anyOpen || (engines[v] == VoiceEngine::open && ! playing.voices[v].chords.empty());
+    if (anyOpen)                                                            // stage 15c: as the roll keeps them, no engine's units
+    {
+        prepared.open.header = playing.header;
+        prepared.open.slotInfo = playing.slotInfo;
+        prepared.open.voices.reserve (playing.voices.size());
+        for (size_t v = 0; v < playing.voices.size(); ++v)
+            prepared.open.voices.push_back (v < engines.size() && engines[v] == VoiceEngine::open ? playing.voices[v] : playing.voices[v].withoutChords());
+        markOpenCurves (prepared.open, engines);
+    }
     for (size_t v = 0; v < playing.voices.size(); ++v)                      // what is left becomes the synth's roll, without another copy
         if ((v < engines.size() ? engines[v] : VoiceEngine::conTimbre) != VoiceEngine::synth)
             playing.voices[v].chords.clear();

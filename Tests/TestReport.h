@@ -197,3 +197,6 @@ void testLinks (const juce::File& workFolder, const juce::File& tempFolder);
 void testRender (const juce::File& workFolder, const juce::File& tempFolder);
 void testRenderAgain (const juce::File& workFolder, const juce::File& tempFolder);      // stage 14b
 void testProjectCopy (const juce::File& workFolder, const juce::File& tempFolder);      // stage 15b
+
+/** Stage 15c: the open engine, every note as one OSC message (Tests/OpenEngineTests.cpp). */
+void testOpenEngine (const juce::File& workFolder, const juce::File& tempFolder);

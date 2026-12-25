@@ -3,10 +3,11 @@
 #include "InstrumentsPage.h"
 #include <utility>
 #include "Theme.h"
+#include "../Engine/OpenEngine.h"
 
 namespace
 {
-    constexpr int margin = 28, rowHeight = 30, headHeight = 26, introHeight = 260, playerHeight = 30;
+    constexpr int margin = 28, rowHeight = 30, headHeight = 26, introHeight = 276, playerHeight = 30;
     const char* const heads[] = { "Name", "Engine", "Plays on", "Notes / level", "Exact pitch", "Used by", "" };      // (one column for both: an instrument has the one or the other)
 
     using maket::slots::VoiceEngine;
@@ -222,6 +223,7 @@ bool InstrumentsPage::canChange (int row, int column) const
     if (row < 0 || row >= (int) rows.size()) return false;
     const auto& r = rows[(size_t) row];
     return column == name || column == takeAway || (column == playsOn && (r.engine == VoiceEngine::conTimbre || r.engine == VoiceEngine::midi))
+           || (r.engine == VoiceEngine::open && (column == playsOn || column == level || column == pitch))       // stage 15c: one box for all of it
            || (column == level && (hasLevel (r.engine) || r.engine == VoiceEngine::conTimbre || (r.engine == VoiceEngine::midi && r.plugin.isNotEmpty())))
            || (column == pitch && r.engine == VoiceEngine::midi);
 }
@@ -254,11 +256,11 @@ void InstrumentsPage::paint (juce::Graphics& g)
                                   "(the older way, in which two sounding notes of one pitch on one voice are one note to the ePlayer). "
                                   "An instrument on the synth or on a soundfont can have a level of its own; without one "
                                   "it plays at the level of the preferences. An instrument on VSTi/MIDI goes to a MIDI port on a channel: one of Maket's own ports "
-                                  "(Maket 1 to 4, which other programs find among their MIDI inputs) or a port of this computer; or it plays through a plugin that runs inside Maket, with a level of its own, on a channel you choose; several instruments can play through one plugin, each on its channel. \"Exact pitch\" says how its quarter tones and glides are made: click it. Without a port or a plugin it is silent. The list looks after itself: a voice with a new name gets an instrument when its snippet is kept, "
+                                  "(Maket 1 to 4, which other programs find among their MIDI inputs) or a port of this computer; or it plays through a plugin that runs inside Maket, with a level of its own, on a channel you choose; several instruments can play through one plugin, each on its channel. \"Exact pitch\" says how its quarter tones and glides are made: click it. Without a port or a plugin it is silent. An instrument on the open engine sends every note as one OSC message to a patch of your own: click its \"Plays on\" for the computer and the port the patch listens on, and for what the message carries; without an address it is silent. The list looks after itself: a voice with a new name gets an instrument when its snippet is kept, "
                                   "and an instrument that Maket made goes when no voice plays on it any more. What is added or changed here stays until it is taken away. "
                                   "Click a name, a number, \"by number\" or a level to change it (the voices follow a new name); the cross takes an instrument away.")
         : juce::String ("Open a project: its instruments are listed here.");
-    g.drawFittedText (intro, area.withY (margin + 28).withHeight (introHeight - 36 - playerHeight - 6).withWidth (juce::jmin (area.getWidth(), 860)), juce::Justification::topLeft, 11, 1.0f);
+    g.drawFittedText (intro, area.withY (margin + 28).withHeight (introHeight - 36 - playerHeight - 6).withWidth (juce::jmin (area.getWidth(), 860)), juce::Justification::topLeft, 13, 1.0f);
     if (! inProject) return;
 
     // Stage 7e: the ePlayer of this project.
@@ -324,6 +326,16 @@ void InstrumentsPage::paint (juce::Graphics& g)
             const auto problem = r.port.isNotEmpty() && midiPortProblem ? midiPortProblem (r.port) : juce::String();
             text (playsOn, r.port.isEmpty() ? juce::String ("no port or plugin yet") : r.port + ", " + channelsOf (r), r.port.isEmpty() ? Theme::textMuted : Theme::text);
             if (problem.isNotEmpty()) text (level, problem, Theme::textMuted);
+        }
+        else if (r.engine == VoiceEngine::open)             // stage 15c
+        {
+            text (playsOn, maket::openEngine::placeInWords (r.open), r.open.isSet() ? Theme::text : Theme::textMuted);
+            // What its messages carry, over the two columns to the right of it.
+            const auto delay = std::abs (r.open.delay) < 0.05 ? juce::String()
+                             : ", " + juce::String (std::abs (r.open.delay), std::abs (r.open.delay - std::round (r.open.delay)) < 0.05 ? 0 : 1) + (r.open.delay > 0.0 ? " ms later" : " ms earlier");
+            g.setColour (r.open.isSet() ? Theme::text : Theme::textMuted);
+            g.drawText (r.open.address + ", voice " + juce::String (r.open.voice) + ", channel " + juce::String (r.open.channel) + delay,
+                        cell (row, level).withRight (cell (row, pitch).getRight()).reduced (8, 0), juce::Justification::centredLeft);
         }
         else                                                text (playsOn, juce::String ("a later step"), Theme::textMuted);
         if (r.engine == VoiceEngine::midi)                  // stage 8b.1
@@ -562,6 +574,8 @@ void InstrumentsPage::mouseDown (const juce::MouseEvent& e)
                          if (renamed.wasOk() && typed.trim() != r.name && onRenamed) onRenamed (r.name, r.engine, typed.trim());
                          return renamed;
                      });
+            else if (r.engine == VoiceEngine::open)
+                askOpenAddress (row);
             else if (c == playsOn && r.engine == VoiceEngine::midi)
                 askMidiPort (row);
             else if (c == pitch)
@@ -1147,6 +1161,54 @@ void InstrumentsPage::askPlayerAddress()
         const auto port = w->getTextEditorContents ("port").trim();
         if (port.isEmpty() || ! port.containsOnly ("0123456789")) { safe->done (juce::Result::fail ("The port is a number from 1 to 65535."), {}); return; }
         safe->done (p->setPlayerAddress (host, port.getIntValue()), "The ePlayer of this project: " + host + ", port " + port + ", from the next Play.");
+    }), true);
+    if (auto* field = w->getTextEditor ("port")) { field->grabKeyboardFocus(); field->selectAll(); }
+}
+
+void InstrumentsPage::askOpenAddress (int row)
+{
+    // Stage 15c: where the notes of an instrument on the open engine go, and what each message carries.
+    auto* p = project ? project() : nullptr;
+    if (p == nullptr || row < 0 || row >= (int) rows.size()) return;
+    const auto r = rows[(size_t) row];
+    auto* w = new juce::AlertWindow ("Where the notes of \"" + r.name + "\" go",
+                                     "Every note of its voices is sent at its moment as one OSC message, with all the note has, in the form bach.roll gives a note when it plays: "
+                                     "note, the voice number, the channel, then the onset, the pitch in cents, the duration, the velocity, the glide, the slots. "
+                                     "Host and port: the computer (127.0.0.1 is this one) and the port your patch listens on with udpreceive. "
+                                     "The patch \"Maket open engine\" in the folder Max of the repository listens on " + juce::String (maket::openEngine::standardPort) + ". "
+                                     "The delay is in ms after the note's moment, to bring your patch in step with the other engines (from -100 to 5000).",
+                                     juce::MessageBoxIconType::NoIcon);
+    const auto number = [] (double x) { return std::abs (x - std::round (x)) < 0.0005 ? juce::String (juce::roundToInt (x)) : juce::String (x, 3).trimCharactersAtEnd ("0"); };
+    w->addTextEditor ("host", r.open.host.isNotEmpty() ? r.open.host : juce::String ("127.0.0.1"), "Host");
+    w->addTextEditor ("port", r.open.port > 0 ? juce::String (r.open.port) : juce::String (maket::openEngine::standardPort), "Port");
+    w->addTextEditor ("address", r.open.address, "Address of the message");
+    w->addTextEditor ("voice", juce::String (r.open.voice), "Voice number it carries");
+    w->addTextEditor ("channel", juce::String (r.open.channel), "Channel it carries");
+    w->addTextEditor ("delay", number (r.open.delay), "Delay (ms)");
+    w->addButton ("Set", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    if (r.open.isSet()) w->addButton ("No Address (silent)", 2);
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<InstrumentsPage> safe (this);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, p, r] (int result)
+    {
+        if (result == 0 || safe == nullptr) return;
+        if (result == 2) { safe->done (p->clearInstrumentOpen (r.name), "\"" + r.name + "\" has no address any more and is silent."); return; }
+        const auto whole = [] (const juce::String& typed) { return typed.isNotEmpty() && typed.containsOnly ("0123456789"); };
+        const auto port = w->getTextEditorContents ("port").trim(), voice = w->getTextEditorContents ("voice").trim(), channel = w->getTextEditorContents ("channel").trim();
+        const auto delay = w->getTextEditorContents ("delay").upToFirstOccurrenceOf ("ms", false, true).trim().replaceCharacter (',', '.');
+        if (! whole (port) || port.length() > 5)        { safe->done (juce::Result::fail ("The port is a number from 1 to 65535."), {}); return; }
+        if (! whole (voice) || voice.length() > 3)      { safe->done (juce::Result::fail ("The voice number is a number from 1 to 999."), {}); return; }
+        if (! whole (channel) || channel.length() > 2)  { safe->done (juce::Result::fail ("The channel is a number from 1 to 16."), {}); return; }
+        if (delay.isNotEmpty() && (! delay.containsOnly ("+-0123456789.") || delay.retainCharacters ("0123456789").isEmpty()))
+            { safe->done (juce::Result::fail ("The delay is a number of milliseconds from -100 to 5000."), {}); return; }
+        maket::PlayOpen to;
+        to.host = w->getTextEditorContents ("host").trim();
+        to.port = port.getIntValue();
+        to.address = w->getTextEditorContents ("address").trim();
+        to.voice = voice.getIntValue();
+        to.channel = channel.getIntValue();
+        to.delay = delay.getDoubleValue();
+        safe->done (p->setInstrumentOpen (r.name, to), "The notes of \"" + r.name + "\" go to " + to.host + ", port " + port + ", from the next Play.");
     }), true);
     if (auto* field = w->getTextEditor ("port")) { field->grabKeyboardFocus(); field->selectAll(); }
 }

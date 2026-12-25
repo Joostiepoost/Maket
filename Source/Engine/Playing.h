@@ -34,8 +34,8 @@ namespace maket::playing
 constexpr double catchUpTime = 20.0;
 
 /** What sounds a voice. Stage 4e.1: every voice of a snippet has its engine, kept with the snippet. A voice on
-    VSTi/MIDI goes to a MIDI port from stage 8d (MidiMapping.h); plugins inside Maket (later in step 8) and the
-    custom engine (step 15) do not sound yet: their voices are kept and shown, and stay silent when played. */
+    VSTi/MIDI goes to a MIDI port from stage 8d (MidiMapping.h) or to a plugin inside Maket (stage 8a); a voice on
+    the open engine goes out over OSC, a message for every note, from stage 15c (OpenEngine.h). */
 enum class VoiceEngine { conTimbre, synth, silent, soundfont, midi, open };
 
 /** The engine each voice gets when nothing is chosen: a voice whose notes name a technique (slot 1) plays on
@@ -75,7 +75,9 @@ double glideCentsAt (const Note&, double position);
     that sound at `from`. Times stay those of the roll. A note cut at `from` begins there at the pitch its
     glide has reached; its glide and its dynamics (slot 2) go on from where they were, the dynamics reaching
     their value of that moment in `catchUpTime`; its gain (slot 3) starts at the last step before. A note
-    still sounding at `to` ends there. */
+    still sounding at `to` ends there.
+    Stage 15c: a note of a voice on the open engine (`Note::playCurves`) has every curve in ms cut the same way: it
+    goes on from the value it has at the new head, and ends at the value it has at the new tail. */
 Roll excerpt (const Roll&, double from, double to);
 
 /** Stage 13c: the whole roll `scale` times as slow, from 0: every onset, every duration, the places of the markers,
@@ -107,8 +109,14 @@ std::vector<SynthNote> synthNotesForPass (const Roll& roll, const std::vector<Vo
     the surface, where the notes of many snippets end up in one voice and must not take each other's sound. */
 void carrySounds (Roll&, const std::vector<VoiceEngine>& engines, bool fillFirst = false);
 
-/** `toEngineUnits` voice by voice: the level for all, the gain in dB for all but the synth's voices. */
+/** `toEngineUnits` voice by voice: the level for all, the gain in dB for all but the synth's voices.
+    Stage 15c: a voice on the open engine keeps both as the roll has them: its patch reads what the note holds. */
 void toEngineUnits (Roll&, const std::vector<VoiceEngine>& engines);
+
+/** Stage 15c: marks the notes of the voices on the open engine (`Note::playCurves`), with the slots that are curves
+    in ms by the roll's own table. To be called while the roll still has its table (before `toEngineUnits`). A note
+    that is marked already keeps its mark. */
+void markOpenCurves (Roll&, const std::vector<VoiceEngine>& engines);
 
 /** A roll made ready for playing: what is audible, split by engine. Made once when the roll or the engines
     change; every pass after that (a loop goes round many times) only looks at its own part of the roll. */
@@ -118,6 +126,7 @@ struct Prepared
     Roll synth;                                             // audible, the synth voices only
     Roll soundfont;                                         // audible, the soundfont voices only (stage 4g.2)
     Roll midi;                                              // audible, the VSTi/MIDI voices only (stage 8d); read by midi::notesOf
+    Roll open;                                              // audible, the voices on the open engine only (stage 15c), as the roll keeps them; read by openEngine::notesForPass
     std::vector<contimbre::TimedMessage> programsAndGains;  // of a run from the start, in order: what `stateBefore` reads
 };
 

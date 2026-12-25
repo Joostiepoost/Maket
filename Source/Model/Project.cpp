@@ -327,6 +327,18 @@ juce::Result Project::open (const juce::File& f, Project& result, juce::StringAr
                             one.routes.push_back (route);
                     }
             }
+            if (one.engine == slots::VoiceEngine::open)         // stage 15c
+                if (const auto osc = kept.getProperty ("osc", juce::var()); osc.getDynamicObject() != nullptr)
+                {
+                    one.open.host = osc.getProperty ("host", "").toString().trim();
+                    one.open.port = (int) osc.getProperty ("port", 0);
+                    if (one.open.host.isEmpty() || one.open.host.containsAnyOf (" \t/\\\"") || one.open.port < 1 || one.open.port > 65535) { one.open.host.clear(); one.open.port = 0; }
+                    const auto address = osc.getProperty ("address", "").toString().trim();
+                    if (address.isNotEmpty() && ! address.containsAnyOf (" \t\r\n")) one.open.address = address;
+                    one.open.delay = juce::jlimit (-100.0, 5000.0, (double) osc.getProperty ("delay", 0.0));
+                    one.open.voice = juce::jlimit (0, 999, (int) osc.getProperty ("voice", 0));
+                    one.open.channel = juce::jlimit (1, 16, (int) osc.getProperty ("channel", 7));
+                }
             if (one.name.isNotEmpty() && one.engine != slots::VoiceEngine::conTimbre && result.ownInstrument (one.name, one.engine) == nullptr)
                 result.ownInstruments.push_back (one);
         }
@@ -549,6 +561,8 @@ std::vector<Project::Instrument> Project::getInstruments() const
         listed.sounds = one.sounds;                 // stage 8c.2
         listed.pitch = one.pitch;                   // stage 8b.1
         listed.leadByHand = one.leadByHand;
+        listed.open = one.open;                     // stage 15c
+        listed.open.voice = openVoiceOf (one);
         if (one.engine == slots::VoiceEngine::midi)
         {
             const auto through = throughOf (one);
@@ -811,6 +825,69 @@ juce::String Project::instrumentAfterRename (const juce::String& playedOn, slots
     if (! hasInstrument (was, engine)) return {};
     if (isByHand (was, engine) || usesOf (was, engine) > 1) return was;      // shared, or set by hand: the voice keeps it
     return {};                                                      // its own, made by Maket: it takes the new name when the snippet is kept
+}
+
+int Project::openVoiceOf (const OwnInstrument& wanted) const
+{
+    if (wanted.open.voice > 0) return wanted.open.voice;
+    // Those without a number, in the order they came, get the numbers no instrument has.
+    int next = 0;
+    for (const auto& one : ownInstruments)
+    {
+        if (one.engine != slots::VoiceEngine::open || one.open.voice > 0) continue;
+        for (;;)
+        {
+            ++next;
+            bool taken = false;
+            for (const auto& other : ownInstruments) taken = taken || (other.engine == slots::VoiceEngine::open && other.open.voice == next);
+            if (! taken) break;
+        }
+        if (&one == &wanted || (one.name == wanted.name && one.engine == wanted.engine)) return next;
+    }
+    return juce::jmax (1, next);
+}
+
+juce::Result Project::setInstrumentOpen (const juce::String& name, const PlayOpen& given)
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    auto* one = ownInstrument (name, slots::VoiceEngine::open);
+    if (one == nullptr) return juce::Result::fail ("There is no such instrument on the open engine.");
+    auto to = given;
+    to.host = to.host.trim();
+    to.address = to.address.trim();
+    if (to.address.isEmpty()) to.address = PlayOpen().address;
+    if (to.host.isEmpty() || to.host.containsAnyOf (" \t/\\\"")) return juce::Result::fail ("The host is a name or an address without spaces, such as 127.0.0.1.");
+    if (to.port < 1 || to.port > 65535) return juce::Result::fail ("The port is a number from 1 to 65535.");
+    if (to.address.containsAnyOf (" \t\r\n")) return juce::Result::fail ("The address of the message is one word without spaces, such as /maket/note.");
+    if (to.voice < 1 || to.voice > 999) return juce::Result::fail ("The voice number is a number from 1 to 999.");
+    if (to.channel < 1 || to.channel > 16) return juce::Result::fail ("The channel is a number from 1 to 16.");
+    if (! (to.delay >= -100.0 && to.delay <= 5000.0)) return juce::Result::fail ("The delay is a number of milliseconds from -100 to 5000.");
+    one->open = to;
+    markByHand (name, slots::VoiceEngine::open);
+    return writeProjectFile();
+}
+
+juce::Result Project::clearInstrumentOpen (const juce::String& name)
+{
+    if (! isOpen()) return juce::Result::fail ("No project is open.");
+    auto* one = ownInstrument (name, slots::VoiceEngine::open);
+    if (one == nullptr) return juce::Result::fail ("There is no such instrument on the open engine.");
+    one->open.host.clear();
+    one->open.port = 0;
+    return writeProjectFile();
+}
+
+std::map<juce::String, PlayOpen> Project::openDestinations() const
+{
+    std::map<juce::String, PlayOpen> destinations;
+    for (const auto& one : ownInstruments)
+    {
+        if (one.engine != slots::VoiceEngine::open || ! one.open.isSet()) continue;
+        auto to = one.open;
+        to.voice = openVoiceOf (one);
+        destinations[one.name] = to;
+    }
+    return destinations;
 }
 
 juce::Result Project::setInstrumentPort (const juce::String& name, const juce::String& port, int channel)
@@ -1138,6 +1215,16 @@ juce::Result Project::writeProjectFile() const
         kept->setProperty ("name", one.name);
         kept->setProperty ("engine", slots::engineId (one.engine));
         if (one.level > noLevel + 1.0) kept->setProperty ("level", one.level);
+        if (one.engine == slots::VoiceEngine::open && one.open != OwnInstrument::openNotSet())     // stage 15c
+        {
+            auto* osc = new juce::DynamicObject();
+            if (one.open.isSet()) { osc->setProperty ("host", one.open.host); osc->setProperty ("port", one.open.port); }
+            osc->setProperty ("address", one.open.address);
+            osc->setProperty ("delay", one.open.delay);
+            if (one.open.voice > 0) osc->setProperty ("voice", one.open.voice);
+            osc->setProperty ("channel", one.open.channel);
+            kept->setProperty ("osc", juce::var (osc));
+        }
         if (one.engine == slots::VoiceEngine::midi && one.port.isNotEmpty())       // stage 8d
             kept->setProperty ("port", one.port);
         if (one.engine == slots::VoiceEngine::midi && one.pluginOf.isNotEmpty())   // stage 8a.1

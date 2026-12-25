@@ -13,7 +13,7 @@ juce::String levelKey (playing::VoiceEngine engine, const juce::String& voiceNam
 }
 
 SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::StringArray& voiceTable, const InstrumentLevels& levels,
-                              const juce::StringArray& byPitch, const midi::Destinations& midiOut)
+                              const juce::StringArray& byPitch, const midi::Destinations& midiOut, const openEngine::Destinations& openOut)
 {
     SurfaceRoll result;
     const int tableSize = voiceTable.size();
@@ -54,6 +54,21 @@ SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::
         return midiVoices.back().second;
     };
 
+    // Stage 15c: a voice for every address in use on the open engine (with its voice number, channel and delay).
+    std::vector<std::pair<PlayOpen, int>> openVoices;
+    const auto openVoiceFor = [&result, &openVoices] (const PlayOpen& to, const juce::String& instrument)
+    {
+        for (const auto& made : openVoices)
+            if (made.first == to) return made.second;
+        Voice v;
+        v.name = instrument;
+        v.playOpen = to;
+        result.roll.voices.push_back (std::move (v));
+        result.engines.push_back (playing::VoiceEngine::open);
+        openVoices.push_back ({ to, (int) result.roll.voices.size() - 1 });
+        return openVoices.back().second;
+    };
+
     const int clearMask = ~(flagMuted | flagSolo);
     for (const auto& block : blocks)
     {
@@ -69,6 +84,7 @@ SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::
         // (a note cut at the part's start catches up in its usual time, however slow the block).
         const double scale = block.scale > 0.0 ? block.scale : 1.0;
         playing::stretchTime (whole, scale);
+        playing::markOpenCurves (whole, engines);       // stage 15c: while the snippet's table is still whole
         playing::toEngineUnits (whole, engines);
         playing::carrySounds (whole, engines, true);
         const double from = block.offset * scale;
@@ -100,7 +116,23 @@ SurfaceRoll rollOfNoteBlocks (const std::vector<NoteBlock>& blocks, const juce::
                 }
                 continue;
             }
-            if (! slots::sounds (engines[v])) continue;     // (open: no engine yet)
+            if (engines[v] == playing::VoiceEngine::open)
+            {
+                // Stage 15c: to the address of its instrument, as the snippet keeps the note.
+                const auto to = openOut.find (voice.playsOn());
+                if (to == openOut.end() || ! to->second.isSet()) { result.withoutAddress.addIfNotAlreadyThere (voice.playsOn().isNotEmpty() ? voice.playsOn() : juce::String ("(a voice without a name)")); continue; }
+                const int at = openVoiceFor (to->second, to->first);
+                for (auto chord : voice.chords)
+                {
+                    chord.onset += shift;
+                    chord.flags &= clearMask;
+                    for (auto& note : chord.notes) note.flags &= clearMask;
+                    result.openNotes += (int) chord.notes.size();
+                    result.roll.voices[(size_t) at].chords.push_back (std::move (chord));
+                }
+                continue;
+            }
+            if (! slots::sounds (engines[v])) continue;     // (silent)
             int target = engines[v] == playing::VoiceEngine::soundfont ? tableSize + 1 : tableSize;     // the soundfont's voice, the synth's voice
             if (engines[v] == playing::VoiceEngine::conTimbre)
             {

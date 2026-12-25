@@ -37,7 +37,7 @@ void OscScheduler::sendAt (double time, const OscMessage& message, int targets, 
 {
     {
         const juce::ScopedLock sl (lock);
-        waiting.insert ({ time, Event { message, targets, tag } });
+        waiting.insert ({ time, Event { message, targets, tag, nullptr } });
     }
     wake.signal();
 }
@@ -47,14 +47,40 @@ void OscScheduler::sendAt (const std::vector<std::pair<double, OscMessage>>& mes
     {
         const juce::ScopedLock sl (lock);
         for (const auto& [time, message] : messages)
-            waiting.insert (waiting.end(), { time, Event { message, targets, tag } });     // the hint: most come in order of time
+            waiting.insert (waiting.end(), { time, Event { message, targets, tag, nullptr } });     // the hint: most come in order of time
+    }
+    wake.signal();
+}
+
+OscSender* OscScheduler::placeFor (const juce::String& host, int port)
+{
+    const auto key = host.trim() + ":" + juce::String (port);
+    auto& sender = places[key];
+    if (sender == nullptr)
+    {
+        sender = std::make_unique<OscSender>();
+        sender->setTarget (host, port);
+    }
+    return sender.get();
+}
+
+void OscScheduler::sendAt (const std::vector<Addressed>& messages, int tag)
+{
+    {
+        const juce::ScopedLock sl (lock);
+        for (const auto& m : messages)
+        {
+            Event event { m.message, toPlace, tag, nullptr };
+            event.place = placeFor (m.host, m.port);
+            waiting.insert ({ m.time, std::move (event) });
+        }
     }
     wake.signal();
 }
 
 void OscScheduler::sendImmediately (const OscMessage& message, int targets, int tag)
 {
-    sendNow (now(), Event { message, targets, tag });
+    sendNow (now(), Event { message, targets, tag, nullptr });
 }
 
 int OscScheduler::numWaiting() const
@@ -105,6 +131,11 @@ void OscScheduler::sendNow (double due, const Event& event)
 
     if ((event.targets & toPlayer) != 0) record.ok = player.send (event.message) && record.ok;
     if ((event.targets & toLog) != 0)    record.ok = log.send (event.message) && record.ok;
+    if (event.place != nullptr)                         // stage 15c
+    {
+        record.ok = event.place->send (event.message) && record.ok;
+        record.place = event.place->getHost() + ":" + juce::String (event.place->getPort());
+    }
 
     const juce::ScopedLock sl (lock);
     if (sentLog.size() < maxLogSize) sentLog.push_back (std::move (record));

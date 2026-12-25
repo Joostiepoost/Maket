@@ -1940,7 +1940,10 @@ void SurfacePage::playOrStop()
     const auto blocks = noteBlocks();
     if (! blocks.empty())
     {
-        const auto made = maket::rollOfNoteBlocks (blocks, project.getVoices(), project.instrumentLevels(), project.voicesByPitch(), project.midiDestinations());
+        const auto made = maket::rollOfNoteBlocks (blocks, project.getVoices(), project.instrumentLevels(), project.voicesByPitch(), project.midiDestinations(),
+                                                   project.openDestinations());
+        if (! made.withoutAddress.isEmpty())        // stage 15c
+            setNotice ("Silent. No address yet for the open engine: " + made.withoutAddress.joinIntoString (", ") + "  (Utilities > Instruments)", true);
         if (! made.withoutPort.isEmpty())           // stage 8d
             setNotice ("Silent. No port or plugin yet: " + made.withoutPort.joinIntoString (", ") + "  (Utilities > Instruments)", true);
         else if (made.midiNotes > 0 && midiPortProblem)
@@ -1968,6 +1971,9 @@ void SurfacePage::playOrStop()
         transport.setLoopOn (round);
         juce::String nothing;
         notesPlay = transport.play (from, project.getStandardPitch(), nothing);    // (false when no note lies ahead: the sound then plays alone)
+        if (transport.numNotesTooLarge() > 0)       // stage 15c
+            setNotice (juce::String (transport.numNotesTooLarge()) + (transport.numNotesTooLarge() == 1 ? " note of the open engine was" : " notes of the open engine were")
+                       + " not sent: what one holds is too much for one message (9000 bytes).", true);
     }
     // The sound begins for the moment the notes begin: the ePlayer's commands are due at the transport's moment and are
     // heard the ePlayer's delay later (the setting "synth timing"), as the synth's notes are.

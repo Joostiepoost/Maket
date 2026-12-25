@@ -55,6 +55,10 @@ struct Note
     double playElapsed = 0.0;               // for playing only, never written (stage 7f): how many ms of the note went
                                             // before the part that is played (a pass from the middle of a roll), so
                                             // that a sound that rings out goes on from there and is not struck again
+    juce::uint32 playCurves = 0;            // for playing only, never written (stage 15c): not 0 on a note of a voice on
+                                            // the open engine; bit n says slot n holds a curve whose times are ms from
+                                            // the note's start (bit 0 only marks the note). A note that is entered in
+                                            // its middle then has every such curve go on from where it was.
     juce::String source;                    // stage 14a: where a rendered note came from, the block of the build surface
                                             // and the note of its snippet (render::NoteSource as text). Empty for every
                                             // other note. It goes with the note through every edit and copy; bach's file
@@ -145,6 +149,22 @@ struct PlaySounds
     bool operator!= (const PlaySounds& o) const     { return ! (*this == o); }
 };
 
+/** Stage 15c, for playing only: where the notes of a voice on the open engine go. From the project's instrument. */
+struct PlayOpen
+{
+    juce::String host;                          // the computer; empty: none yet, the voice is silent
+    int port = 0;                               // its UDP port; 0: none yet
+    juce::String address { "/maket/note" };     // the OSC address of the message a note is sent as
+    double delay = 0.0;                         // ms that its notes leave after their moment (negative: before)
+    int voice = 1;                              // the voice number the message carries
+    int channel = 7;                            // the MIDI channel the message carries (7: the code a roll file has for this engine)
+
+    bool isSet() const                              { return host.isNotEmpty() && port >= 1 && port <= 65535; }
+    bool operator== (const PlayOpen& o) const       { return host == o.host && port == o.port && address == o.address && delay - o.delay < 1.0e-9 && o.delay - delay < 1.0e-9
+                                                             && voice == o.voice && channel == o.channel; }
+    bool operator!= (const PlayOpen& o) const       { return ! (*this == o); }
+};
+
 struct Voice
 {
     int flags = 0;
@@ -183,12 +203,16 @@ struct Voice
     std::vector<PlayRoute> playRoutes;      // stage 8c.1: only the slots that differ from the rule (see midi::routesWith)
     PlaySounds playSounds;                  // stage 8c.2
 
+    // Stage 15c, for playing only (never written): where the notes of this voice go over OSC, from the project's
+    // instrument on the open engine. Not set: the voice has no address and does not play.
+    PlayOpen playOpen;
+
 
     bool isMuted() const        { return (flags & flagMuted) != 0; }
     int numNotes() const;
 
     /** This voice without its chords. A field added to Voice must be added here too. */
-    Voice withoutChords() const { Voice v; v.flags = flags; v.name = name; v.clef = clef; v.midiChannel = midiChannel; v.engine = engine; v.instrument = instrument; v.playByPitch = playByPitch; v.playPort = playPort; v.playChannel = playChannel; v.playPitch = playPitch; v.playRoutes = playRoutes; v.playSounds = playSounds; return v; }
+    Voice withoutChords() const { Voice v; v.flags = flags; v.name = name; v.clef = clef; v.midiChannel = midiChannel; v.engine = engine; v.instrument = instrument; v.playByPitch = playByPitch; v.playPort = playPort; v.playChannel = playChannel; v.playPitch = playPitch; v.playRoutes = playRoutes; v.playSounds = playSounds; v.playOpen = playOpen; return v; }
 };
 
 struct Marker

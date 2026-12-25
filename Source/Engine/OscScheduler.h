@@ -18,6 +18,7 @@
 
 #include <JuceHeader.h>
 #include <map>
+#include <memory>
 #include <vector>
 
 #include "Osc.h"
@@ -33,7 +34,8 @@ public:
     enum Target
     {
         toPlayer = 1,       // the conTimbre ePlayer in Max
-        toLog    = 2        // Maket's logging patch in Max
+        toLog    = 2,       // Maket's logging patch in Max
+        toPlace  = 4        // stage 15c: a place of its own, named with the message (`Addressed`)
     };
 
     /** One message that left. */
@@ -45,6 +47,16 @@ public:
         int targets = 0;
         int tag = 0;            // who asked for it (see sendAt)
         bool ok = true;         // false when the system refused it
+        juce::String place;     // stage 15c, for `toPlace`: "host:port"
+    };
+
+    /** Stage 15c: a message with its time and the place it goes to (the open engine: every instrument has its own). */
+    struct Addressed
+    {
+        double time = 0.0;
+        juce::String host;
+        int port = 0;
+        OscMessage message;
     };
 
     OscScheduler();
@@ -65,6 +77,9 @@ public:
 
     /** Several at once, each with its time. */
     void sendAt (const std::vector<std::pair<double, OscMessage>>& messages, int targets, int tag = 0);
+
+    /** Stage 15c: several at once, each with its time and its own place. */
+    void sendAt (const std::vector<Addressed>& messages, int tag = 0);
 
     /** Sends a message now, from the thread that calls, without waiting for
         the send thread. For the last word when Maket quits. */
@@ -97,7 +112,11 @@ private:
         OscMessage message;
         int targets = 0;
         int tag = 0;
+        OscSender* place = nullptr;     // stage 15c: for `toPlace` (one of `places`, which lives as long as the scheduler)
     };
+
+    /** The sender for a place, made at its first use. Called with the lock held. */
+    OscSender* placeFor (const juce::String& host, int port);
 
     void run() override;
     void sendNow (double due, const Event& event);
@@ -107,6 +126,7 @@ private:
     std::vector<Sent> sentLog;
     juce::WaitableEvent wake;
     OscSender player, log;
+    std::map<juce::String, std::unique_ptr<OscSender>> places;     // stage 15c: by "host:port"; none is taken away while the scheduler lives
     bool realtime = false;
 
     JUCE_DECLARE_NON_COPYABLE (OscScheduler)

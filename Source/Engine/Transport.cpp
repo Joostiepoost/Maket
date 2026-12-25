@@ -73,9 +73,11 @@ Transport::Pass Transport::nextPass (const Pass* previous, double from, double c
     {
         unknown.clear();
         withoutPort.clear();
-        if (voiceTable.isEmpty() && instrumentLevels.empty() && voicesByPitch.isEmpty() && midiDestinations.empty())
+        withoutAddress.clear();
+        if (voiceTable.isEmpty() && instrumentLevels.empty() && voicesByPitch.isEmpty() && midiDestinations.empty() && openDestinations.empty())
         {
             prepared = playing::prepare (roll, engines, gainStep);
+            withoutAddress = openEngine::voicesWithoutAddress (prepared.open);      // stage 15c: as for a MIDI voice, below
             // Stage 8d: a VSTi/MIDI voice plays when it carries its port (the build surface's roll does).
             for (size_t v = 0; v < roll.voices.size() && v < engines.size(); ++v)
                 if (engines[v] == playing::VoiceEngine::midi && ! roll.voices[v].chords.empty() && roll.voices[v].playPort.isEmpty())
@@ -88,10 +90,11 @@ Transport::Pass Transport::nextPass (const Pass* previous, double from, double c
             whole.roll = std::make_shared<Roll> (roll);
             whole.length = 1.0e15;
             whole.engines = engines;
-            const auto made = rollOfNoteBlocks ({ whole }, voiceTable, instrumentLevels, voicesByPitch, midiDestinations);
+            const auto made = rollOfNoteBlocks ({ whole }, voiceTable, instrumentLevels, voicesByPitch, midiDestinations, openDestinations);
             prepared = playing::prepare (made.roll, made.engines, gainStep);
             unknown = made.unknownVoices;
             withoutPort = made.withoutPort;
+            withoutAddress = made.withoutAddress;
         }
         midiNotes = midi::notesOf (prepared.midi);
         midiSetup = midi::setupOf (prepared.midi);          // stage 8b.1
@@ -107,6 +110,7 @@ Transport::Pass Transport::nextPass (const Pass* previous, double from, double c
         auto notes = midi::messagesForPass (midiNotes, pass.rollFrom, pass.rollTo, controllerStep);
         pass.midi.insert (pass.midi.end(), std::make_move_iterator (notes.begin()), std::make_move_iterator (notes.end()));
     }
+    if (! prepared.open.voices.empty()) pass.open = openEngine::notesForPass (prepared.open, pass.rollFrom, pass.rollTo, &pass.tooLarge);      // stage 15c
     return pass;
 }
 
@@ -142,6 +146,19 @@ void Transport::schedule (const Pass& pass)
         if (plugins != nullptr && ! toPlugins.empty())  { plugins->addMidi (toPlugins, tag); midiMessages += (int) toPlugins.size(); }
     }
 
+    // Stage 15c: the notes of the open engine, each to the address of its instrument, at its moment and its
+    // instrument's delay after it. By the scheduler that serves the ePlayer, so that Stop forgets them with the rest.
+    if (! pass.open.empty())
+    {
+        std::vector<OscScheduler::Addressed> toPlaces;
+        toPlaces.reserve (pass.open.size());
+        for (const auto& n : pass.open)
+            toPlaces.push_back ({ pass.clockStart + (n.time - pass.rollFrom) + n.delay, n.host, n.port, n.message });
+        scheduler.sendAt (toPlaces, tag);
+        openNotes += (int) pass.open.size();
+    }
+    notesTooLarge += pass.tooLarge;
+
     // In order of time and a few thousand at once: the send thread has the first commands while the later ones
     // of a very large roll are still being handed over.
     std::vector<std::pair<double, OscMessage>> batch;
@@ -166,7 +183,7 @@ bool Transport::play (double from, double standardPitch, juce::String& problem)
 
     looping = loopOn && hasLoop() && from < loopTo;
     auto first = nextPass (nullptr, from, 0.0);
-    if (first.messages.empty() && first.synthNotes.empty() && first.midi.empty() && ! looping)
+    if (first.messages.empty() && first.synthNotes.empty() && first.midi.empty() && first.open.empty() && ! looping)
     {
         problem = "Nothing plays from there: no note that is not muted, in a voice that plays.";
         return false;
@@ -174,6 +191,8 @@ bool Transport::play (double from, double standardPitch, juce::String& problem)
 
     commands = 0;
     midiMessages = 0;
+    openNotes = 0;
+    notesTooLarge = 0;
     passes.clear();
     started = from;
     playing = true;
@@ -189,6 +208,7 @@ bool Transport::play (double from, double standardPitch, juce::String& problem)
     for (const auto& m : first.messages) endClock = std::max (endClock, first.clockStart + (m.time - first.rollFrom));
     for (const auto& n : first.synthNotes) endClock = std::max (endClock, first.clockStart + (n.end - first.rollFrom));
     for (const auto& m : first.midi) endClock = std::max (endClock, first.clockStart + (m.time - first.rollFrom) + (midi::isPluginPort (m.port) ? std::max (0.0, synthOffset) : 0.0));
+    for (const auto& n : first.open) endClock = std::max (endClock, first.clockStart + (n.time - first.rollFrom) + std::max (0.0, n.delay));     // stage 15c
     schedule (first);
     passes.push_back (std::move (first));
     service();

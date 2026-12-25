@@ -21,6 +21,11 @@
 // its MIDI messages are handed to the MIDI send thread (MidiScheduler) with
 // the same clock times as the ePlayer's commands.
 //
+// Since 15c a voice on the open engine whose instrument has an address plays
+// too: every note is one OSC message (OpenEngine.h), handed to the same send
+// thread as the ePlayer's commands, for the note's moment and the delay of
+// its instrument after it. Stop forgets the ones that wait.
+//
 // No interface code.
 
 #pragma once
@@ -33,6 +38,7 @@
 #include "ConTimbreMapping.h"
 #include "MidiMapping.h"
 #include "MidiScheduler.h"
+#include "OpenEngine.h"
 #include "OscScheduler.h"
 #include "Playing.h"
 #include "PluginRack.h"
@@ -100,6 +106,20 @@ public:
         midiDestinations = destinations;
         preparedValid = false;
     }
+    /** Stage 15c. Where the project's instruments on the open engine go, by name. A roll whose voices carry their
+        address already (the build surface's) needs no list. */
+    void setOpenDestinations (const openEngine::Destinations& destinations)
+    {
+        if (destinations == openDestinations) return;
+        openDestinations = destinations;
+        preparedValid = false;
+    }
+    /** After a play: the voices on the open engine that did not play because their instrument has no address. */
+    const juce::StringArray& voicesWithoutAddress() const   { return withoutAddress; }
+    /** How many notes the last play has handed over for the open engine so far, and how many it left out because
+        their message would not fit in one packet. */
+    int numOpenNotes() const                { return openNotes; }
+    int numNotesTooLarge() const            { return notesTooLarge; }
     /** After a play: the VSTi/MIDI voices that did not play because their instrument has no port. */
     const juce::StringArray& voicesWithoutPort() const      { return withoutPort; }
     /** Milliseconds between two values of a controller along a curve. */
@@ -160,6 +180,8 @@ public:
         std::vector<contimbre::TimedMessage> messages;     // for the ePlayer; times of the roll
         std::vector<SynthNote> synthNotes;                  // for the synth; times of the roll
         std::vector<midi::TimedMidi> midi;                  // stage 8d, for the MIDI ports; times of the roll
+        std::vector<openEngine::TimedNote> open;            // stage 15c, for the open engine; times of the roll
+        int tooLarge = 0;                                   //            notes left out: their message would not fit in one packet
         int firstNumber = 1, numbers = 0;
     };
 
@@ -193,6 +215,9 @@ private:
     mutable std::vector<midi::PlayNote> midiNotes;      // the roll's MIDI notes, made with `prepared`
     mutable std::vector<midi::TimedMidi> midiSetup;     // stage 8b.1: what every pass begins with
     mutable juce::StringArray withoutPort;
+    openEngine::Destinations openDestinations;          // stage 15c
+    mutable juce::StringArray withoutAddress;
+    int openNotes = 0, notesTooLarge = 0;
     double controllerStep = 10.0;
     int midiMessages = 0;
     NoteSink* synth = nullptr;

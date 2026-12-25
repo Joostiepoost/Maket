@@ -9,6 +9,7 @@
 // Stage 8d: an instrument on VSTi/MIDI goes to a MIDI port on a channel, chosen from a menu in "Plays on".
 // Stage 8a: or it plays through a plugin inside Maket, chosen from the same menu; under the list the page looks
 // for the plugins of this computer. The page knows nothing of plugins itself: it asks through the functions below.
+// Stage 15c: an instrument on the open engine sends every note as an OSC message; "Plays on" asks for its address.
 
 #pragma once
 
@@ -80,6 +81,7 @@ private:
     void askPlayerAddress();
     void askMidiPort (int row);         // stage 8d; with the plugins of stage 8a
     void askPitch (int row);            // stage 8b.1: how an instrument on VSTi/MIDI gets its exact pitch
+    void askOpenAddress (int row);      // stage 15c: where the notes of an instrument on the open engine go, and what they carry
 
     // Stage 8c.1: the routing table of the instrument that is chosen, in a panel under the list.
     juce::String shownInstrument;                               // its name; empty: none

@@ -1003,8 +1003,8 @@ void EditionPage::showEngineMenu (int voice)
         const bool possible = e != VoiceEngine::conTimbre || named;
         const auto label = maket::slots::engineLabel (e)
                            + (! possible ? "  (the voice needs a name)"
-                              : e == VoiceEngine::midi ? "  (to a MIDI port; a plugin later in step 8)"
-                              : e == VoiceEngine::open ? "  (silent until its engine exists)" : "");
+                              : e == VoiceEngine::midi ? "  (to a MIDI port or a plugin)"
+                              : e == VoiceEngine::open ? "  (every note as a message over OSC, to a patch of your own)" : "");
         menu.addItem (id++, label, possible, e == now);
     }
     // Stage 7b: the project's instruments, to point the voice at one of them.
@@ -1183,7 +1183,6 @@ void EditionPage::setVoiceEngine (int voice, maket::playing::VoiceEngine engine,
         return;
     const auto label = maket::slots::engineLabel (engine);
     setNotice ("Voice " + juce::String (voice + 1) + ": " + label
-               + (maket::slots::sounds (engine) || engine == maket::playing::VoiceEngine::silent ? juce::String() : " (silent for now)")
                + (lost > 0 ? ", " + juce::String (lost) + (lost == 1 ? " slot" : " slots") + " emptied" : juce::String()) + ".");
     view.grabKeyboardFocus();
 }
@@ -1729,6 +1728,7 @@ void EditionPage::startPlaying (double from, bool follow, const maket::Roll* onl
     transport.setMidiOut (midiOut ? midiOut() : nullptr);                                                              // stage 8d
     transport.setPlugins (plugins ? plugins() : nullptr);                                                              // stage 8a
     transport.setMidiDestinations (projectMidiDestinations ? projectMidiDestinations() : maket::midi::Destinations());
+    transport.setOpenDestinations (projectOpenDestinations ? projectOpenDestinations() : maket::openEngine::Destinations());       // stage 15c
     openAudioIfNeeded();
     const auto audioProblem = notice;
 
@@ -1749,6 +1749,11 @@ void EditionPage::startPlaying (double from, bool follow, const maket::Roll* onl
         silent.add ("Not in the project's instruments on conTimbre: " + transport.unknownVoices().joinIntoString (", "));
     if (! transport.voicesWithoutPort().isEmpty())           // stage 8d
         silent.add ("No port or plugin yet: " + transport.voicesWithoutPort().joinIntoString (", "));
+    if (! transport.voicesWithoutAddress().isEmpty())        // stage 15c
+        silent.add ("No address yet for the open engine: " + transport.voicesWithoutAddress().joinIntoString (", "));
+    if (transport.numNotesTooLarge() > 0)
+        silent.add (juce::String (transport.numNotesTooLarge()) + (transport.numNotesTooLarge() == 1 ? " note of the open engine holds" : " notes of the open engine hold")
+                    + " too much for one message (9000 bytes)");
     if (transport.numMidiMessages() > 0 && projectMidiDestinations)
     {
         juce::StringArray closed, notLoaded;
