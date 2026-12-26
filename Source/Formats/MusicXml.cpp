@@ -1246,7 +1246,7 @@ juce::String write (const Roll& roll, const quantize::Result& result, const Writ
         << "<!DOCTYPE score-partwise PUBLIC \"-//Recordare//DTD MusicXML 4.0 Partwise//EN\" \"http://www.musicxml.org/dtds/partwise.dtd\">\n"
         << "<score-partwise version=\"4.0\">\n";
     if (options.title.isNotEmpty()) xml << "<work><work-title>" << esc (options.title) << "</work-title></work>\n";
-    xml << "<identification><encoding><software>Maket " << esc (maket::appInfo().version) << " (stage " << esc (maket::appInfo().stage) << ")</software>";
+    xml << "<identification><encoding><software>Maket " << esc (maket::appInfo().shown) << "</software>";
     if (options.date) xml << "<encoding-date>" << juce::Time::getCurrentTime().formatted ("%Y-%m-%d") << "</encoding-date>";
     xml << "</encoding></identification>\n<part-list>\n";
     for (int v = 0; v < numParts; ++v)

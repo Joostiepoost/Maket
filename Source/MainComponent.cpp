@@ -16,8 +16,7 @@ MainComponent::MainComponent()
     setOpaque (true);
 
     const auto& app = maket::appInfo();
-    tabBar.setNote (juce::String (app.name) + " " + app.version
-                    + juce::String::fromUTF8 ("  \xc2\xb7  stage ") + app.stage);
+    tabBar.setNote (juce::String (app.name) + " " + app.shown);
     tabBar.onSelect = [this] (int index) { showTab (index); };
     tabBar.listButton.onClick      = [this] { setListShown (! listShown); };
     tabBar.inspectorButton.onClick = [this] { setInspectorShown (! inspectorShown); };

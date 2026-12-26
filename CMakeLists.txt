@@ -7,7 +7,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_ARCHITECTURES "arm64" CACHE STRING "")
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "")
 
-project(Maket VERSION 0.0.1 LANGUAGES C CXX)
+project(Maket VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -16,8 +16,9 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 endif()
 
-# The build stage this source stands at; shown at the right of the tab row,
-# so that it is clear which build is being tested.
+# The build stage this source stands at. Maket shows it behind its version
+# number as the release candidate ("0.2.0 rc15f"), at the right of the tab row
+# and in About Maket, so that it is clear which build is being tested.
 set(MAKET_BUILD_STAGE "15f")
 
 # --- JUCE --------------------------------------------------------------------

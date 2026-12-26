@@ -601,14 +601,21 @@ void testLastStage (const juce::File& work, const juce::File& temp, const juce::
 
         const auto& about = made[3].text;
         const auto& app = maket::appInfo();
-        bool aboutOk = about.contains (juce::String (app.version)) && about.contains (juce::String ("build stage ") + app.stage) && about.contains ("The credits as given.")
+        bool aboutOk = about.contains (juce::String ("version ") + app.shown) && ! about.contains ("build stage") && about.contains ("The credits as given.")
                        && about.contains ("Andrea Agostini and Daniele Ghisi") && about.contains ("Nothing of bach's code is in Maket")
                        && about.contains ("GNU Affero General Public License, version 3") && about.contains ("without any warranty");
         for (const auto* name : { "JUCE", "QuickJS", "Verovio 6.4.1", "Bravura", "TinySoundFont", "conTimbre" }) aboutOk = aboutOk && about.contains (name);
         const auto licence = sourceDir.getChildFile ("LICENSE.md").loadFileAsString();
         const auto credits = helpFolder.getChildFile ("credits.txt").loadFileAsString();
         aboutOk = aboutOk && licence.contains ("GNU AFFERO GENERAL PUBLIC LICENSE") && credits.trim().length() > 80;
-        checkRow (aboutOk, "The page *About Maket* holds the version and the stage, the credits (the file `Help/credits.txt`), the statement that bach is its makers' "
+        {
+            // His credits are lines of his own: two lines stay two on the page.
+            int ownLines = 0;
+            for (const auto& block : help::blocksOf (help::madeTopics (bindings, "A first line.\nA second line.")[3].text))
+                if (block.kind == help::Block::text && (block.words == "A first line." || block.words == "A second line.")) ++ownLines;
+            aboutOk = aboutOk && ownLines == 2;
+        }
+        checkRow (aboutOk, "The page *About Maket* holds the version as Maket shows it (`" + juce::String (app.shown) + "`, no build stage beside it), the credits (the file `Help/credits.txt`, each of its lines kept a line), the statement that bach is its makers' "
                            "work and that nothing of its code is in Maket, the licence in a few words (AGPL, version 3, no warranty) and what Maket is built on, each "
                            "with its licence: JUCE with QuickJS, Verovio, Bravura, TinySoundFont; the licence in full is the last topic");
     }

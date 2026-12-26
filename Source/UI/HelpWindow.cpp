@@ -302,7 +302,7 @@ public:
         g.drawText (app.name, head.removeFromTop (58).withTrimmedTop (18), juce::Justification::centredLeft, false);
         g.setColour (Theme::textMuted);
         g.setFont (Theme::font (13.0f));
-        g.drawText (juce::String ("Version ") + app.version + ", build stage " + app.stage
+        g.drawText (juce::String ("Version ") + app.shown
                     + juce::String::fromUTF8 ("  \xc2\xb7  an editor for composing with snippets"),
                     head, juce::Justification::topLeft, true);
         g.setColour (Theme::line);

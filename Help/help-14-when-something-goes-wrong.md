@@ -46,4 +46,4 @@ On a Mac, an app that was built there starts without any approval. An app that w
 
 ## Telling what happened
 
-Maket's version and build stage are at the right of the tab row and in Help > About Maket. When something goes wrong, note the stage, what you did, and the line Maket showed; a crash report of macOS says where it happened.
+Maket's version is at the right of the tab row and in Help > About Maket. When something goes wrong, note the version, what you did, and the line Maket showed; a crash report of macOS says where it happened.

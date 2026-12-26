@@ -1,7 +1,6 @@
-MAKET v0.50  
+MAKET v0.2.0 rc15f
 
-Open source under the GPLv3 license
+Open source under the AGPLv3 license
 Designed by Joost Van kerkhoven
 
-ACKNOWLEDGMENTS: The source code of Maket is inspired on the bach, cage & dada packages for Max/MSP by Daniele Ghisi & Andrea Agostini (www.bachproject.net & https://github.com/bachfamily). The concepts of the play-out engines, the build surface and the proportional strip are my own invention. A prototype was made with Max/MSP between 2019 and 2025 and refactored in C++ &
-Javascript with Claude AI by Anthropic.
+ACKNOWLEDGMENTS: The source code of Maket is inspired on the bach, cage & dada packages for Max/MSP by Daniele Ghisi & Andrea Agostini (www.bachproject.net & https://github.com/bachfamily). The concepts of the play-out engines, the build surface and the proportional strip are my own invention. A prototype was made with Max/MSP between 2019 and 2025 and refactored in C++ & Javascript with Claude AI by Anthropic.

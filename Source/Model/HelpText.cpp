@@ -112,6 +112,15 @@ juce::StringArray notices()
              "Nothing of conTimbre is in Maket: each user needs their own conTimbre ePlayer and points Maket at it. No soundfont is built in either." };
 }
 
+/** The credits are his own lines: each stays a line of its own on the page, where the reader of the topics would run them together. */
+static juce::String linesKept (const juce::String& text)
+{
+    juce::StringArray lines;
+    for (const auto& line : juce::StringArray::fromLines (text.replace ("\r\n", "\n")))
+        if (line.trim().isNotEmpty()) lines.add (line.trim());
+    return lines.joinIntoString ("\n\n");
+}
+
 std::vector<Topic> madeTopics (const Bindings& bindings, const juce::String& credits)
 {
     std::vector<Topic> topics;
@@ -182,8 +191,8 @@ std::vector<Topic> madeTopics (const Bindings& bindings, const juce::String& cre
         const auto& app = appInfo();
         juce::String t;
         t << "# " << about.title << "\n\n"
-          << app.name << " " << app.version << ", build stage " << app.stage << ".\n\n"
-          << "## Credits\n\n" << credits.trim() << "\n\n"
+          << app.name << ", version " << app.shown << ".\n\n"
+          << "## Credits\n\n" << linesKept (credits) << "\n\n"
           << "## bach\n\n" << bachStatement() << "\n\n"
           << "## Licence\n\n"
           << "Maket is free software, published under the GNU Affero General Public License, version 3: you may use it, study it, change it and pass it on, "

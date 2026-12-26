@@ -75,9 +75,11 @@ void testProgram (const juce::File& work, const juce::File& outDir)
     const auto digits = stage.initialSectionContainingOnly ("0123456789");
     const auto letters = stage.substring (digits.length()).upToFirstOccurrenceOf (".", false, false);
     const auto part = stage.fromFirstOccurrenceOf (".", false, false);
-    checkRow (digits.isNotEmpty() && letters.length() <= 1 && letters.containsOnly ("abcdefghijklmnopqrstuvwxyz")
+    checkRow (juce::String (app.shown) == version + " rc" + stage
+              && digits.isNotEmpty() && letters.length() <= 1 && letters.containsOnly ("abcdefghijklmnopqrstuvwxyz")
               && (! stage.containsChar ('.') || (letters.length() == 1 && isNumber (part))),
-              "The build stage reads as a step number and a letter, with the number of a part where there is one (`" + stage + "`)");
+              "The build stage reads as a step number and a letter, with the number of a part where there is one (`" + stage + "`), and Maket calls itself by the version "
+              "with the stage behind it as its release candidate (`" + juce::String (app.shown) + "`)");
 
     // A work folder in the system's temporary folder, used by the file tests of later steps.
     {
@@ -419,11 +421,11 @@ int main (int argc, char** argv)
     const juce::File sourceDir (juce::String::fromUTF8 (MAKET_SOURCE_DIR));
 
     md << "# Maket: test report\n\n";
-    md << app.name << " " << app.version << ", stage " << app.stage << ". "
+    md << app.name << " " << app.shown << ". "
        << "Machine: " << juce::SystemStats::getCpuModel() << ", " << juce::SystemStats::getOperatingSystemName()
        << ". Date: " << juce::Time::getCurrentTime().toString (true, true) << ".\n\n";
 
-    std::cout << app.name << " " << app.version << ", stage " << app.stage << std::endl;
+    std::cout << app.name << " " << app.shown << std::endl;
     std::cout << "The test program..." << std::endl;     testProgram (work, outDir);
     std::cout << "Settings..." << std::endl;             testSettings (work);
     std::cout << "Reading bach rolls..." << std::endl;   testBachReading (sourceDir.getChildFile ("Temp"));
