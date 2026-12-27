@@ -4915,6 +4915,18 @@ The preferences: *Model server*, *Model*, *Key*, *Tries for a request* (3), *Tim
 - The model is not trained on Maket. A trained one is the next step in the proposal.
 - The thinking of models that think first is switched off where the server knows how. One that thinks anyway is slow, and may use up its time.
 
+### What a small model did (on the cloud machine)
+
+Qwen 3.5 with 4 billion parameters, a model of 2.7 GB and smaller than what a Mac with 24 GB can run, went through the 24 requests twice:
+
+| | First round | After clearer instructions |
+|---|---|---|
+| Right at the first answer | 14 (58 %) | 16 (67 %) |
+| Right within three tries | 15 (62 %) | 17 (71 %) |
+| Ran, but did something else | 8 (33 %) | 3 (12 %) |
+
+The clearer instructions were written after reading its mistakes on these same requests, and for two of them the check was widened to take a second fair reading, to which one of the newly right ones may owe it. So the second column flatters it a little. What it got wrong most: `const notes = notes()`, which hides the function; new notes in the place of changed ones; a voice taken for a list. The time says nothing here: that machine has no graphics card, and a request took about a minute.
+
 ## Testing stage 18a
 
 1. `git pull`, then `./build.sh tests`. Expected last line: **All 962 checks passed.** Push `Measurements/report.md`. Section 74 is new, 17 rows (Test material is now section 75). No model is needed for it.

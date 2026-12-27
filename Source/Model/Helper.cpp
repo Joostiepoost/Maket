@@ -486,7 +486,7 @@ Attempt tryOut (const Ground& ground, const juce::String& text, script::Engine& 
 namespace
 {
     /** What the model is told of a trial that failed. */
-    juce::String correction (const Attempt& attempt, const NamedTexts& libraries)
+    juce::String correction (const Attempt& attempt, const NamedTexts& libraries, bool sameAgain)
     {
         juce::String text ("Maket tried this script on a copy and it failed.\n");
         if (attempt.line > 0)
@@ -508,6 +508,11 @@ namespace
         const auto hidden = attempt.outcome.upToFirstOccurrenceOf (" is not initialized", false, false).removeCharacters ("'\"").fromLastOccurrenceOf (" ", false, false).trim();
         if (attempt.outcome.contains ("is not initialized") && hidden.isNotEmpty())
             text << hidden << " is a name of Maket's, and the script declares a variable of the same name, which hides it. Give the variable another name.\n";
+        if (attempt.outcome.contains ("invalid redefinition"))
+            text << "That line declares a name that the script has declared already: take one of the two out, or give it another name.\n";
+        if (attempt.outcome.contains ("not a function"))
+            text << "Something on that line is called that is no function. Only lists have map, forEach, filter and so on: melody and chordSeq give a voice, not a list, and n.mc is a number.\n";
+        if (sameAgain) text << "This is the same script as the one before. Write it in another way.\n";
         text << "Correct it and give the whole script again, in the same form: PLAN: and one block of js.";
         return text;
     }
@@ -576,6 +581,7 @@ Result Helper::run (const Ground& ground, const Request& request)
                 return finish();
             }
         }
+        const bool sameAgain = ! result.attempts.empty() && result.attempts.back().script.trim() == attempt.script.trim();
         result.attempts.push_back (attempt);
         if (attempt.passed)
         {
@@ -588,7 +594,7 @@ Result Helper::run (const Ground& ground, const Request& request)
         tell ("Try " + juce::String (i + 1) + (attempt.line > 0 && ! attempt.outcome.startsWith ("Line ") ? ", line " + juce::String (attempt.line) : juce::String()) + ": " + attempt.outcome.trimCharactersAtEnd (". ") + "."
               + (i + 1 < tries ? " Handing it back to be corrected." : ""));
         talk.push_back ({ "assistant", answer.text });
-        talk.push_back ({ "user", correction (attempt, ground.libraries) });
+        talk.push_back ({ "user", correction (attempt, ground.libraries, sameAgain) });
     }
     result.problem = "None of " + juce::String (tries) + (tries == 1 ? " try" : " tries") + " gave a script that runs. Say it in other words, or in smaller steps.";
     return finish();

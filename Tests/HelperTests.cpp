@@ -538,7 +538,8 @@ void testHelper()
         hides.answers = { "```js\nconst notes = notes();\nreturn notes;\n```" };
         helper::Helper named (hides);
         named.run (g, request);
-        const bool hinted = hides.heard.size() == 3 && hides.heard[1].back().content.contains ("notes is a name of Maket's");
+        const bool hinted = hides.heard.size() == 3 && hides.heard[1].back().content.contains ("notes is a name of Maket's")
+                            && ! hides.heard[1].back().content.contains ("the same script") && hides.heard[2].back().content.contains ("the same script");
 
         StandIn slow;
         slow.answers = model.answers;
@@ -558,7 +559,7 @@ void testHelper()
         const auto broken = inTrial.run (g, request);
         third.join();
         checkRow (counted && hinted && ! tooLate.ok && tooLate.problem.contains ("was up") && tooLate.seconds < 3.0 && ended.stopped && ended.seconds < 1.0 && broken.stopped && broken.seconds < 2.0,
-                  "A script that calls what is not there, or hides a function behind a variable of the same name, is told so in words the model can use; the helper gives up after its three tries, and after its time; Stop ends it while the model writes, and while a script is on trial");
+                  "A script that calls what is not there, or hides a function behind a variable of the same name, is told so in words the model can use, and so is a script that comes back unchanged; the helper gives up after its three tries, and after its time; Stop ends it while the model writes, and while a script is on trial");
     }
     {
         // The script in the editor, and a question about it; a server that cuts the request; a library that does not read.
