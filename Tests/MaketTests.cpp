@@ -417,6 +417,14 @@ int main (int argc, char** argv)
             return runHelperBench (rest, outDir);
         }
 
+        // MaketTests --examples <address> [model]: no tests; scripts for a file of requests, to train a model on.
+        if (a == "--examples")
+        {
+            juce::StringArray rest;
+            for (int k = i + 1; k < argc; ++k) rest.add (juce::String::fromUTF8 (argv[k]));
+            return runHelperExamples (rest);
+        }
+
         if (a == "--out" && i + 1 < argc)
             outDir = juce::File::getCurrentWorkingDirectory().getChildFile (juce::String::fromUTF8 (argv[++i]));
     }

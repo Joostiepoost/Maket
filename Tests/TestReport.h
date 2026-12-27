@@ -210,3 +210,4 @@ void testLastStage (const juce::File& workFolder, const juce::File& tempFolder, 
 void testHelper();
 /** Stage 18a: the bench of the helper, with a real model: `--bench <address> [model]`. */
 int runHelperBench (const juce::StringArray& args, const juce::File& outDir);
+int runHelperExamples (const juce::StringArray& args);

@@ -5,6 +5,7 @@
 #   ./build.sh xcode    generate an Xcode project in build-xcode/ and open it
 #   ./build.sh tests    build and run the console test program (report in Measurements/)
 #   ./build.sh bench 127.0.0.1:11434 model    put the helper's test requests to a language model (stage 18a)
+#   ./build.sh examples 127.0.0.1:8000 model    let a model write scripts for your requests, to train on (stage 18b)
 set -e
 cd "$(dirname "$0")"
 JOBS="$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)"
@@ -15,7 +16,7 @@ if [ "$1" = "xcode" ]; then
     exit 0
 fi
 
-if [ "$1" = "tests" ] || [ "$1" = "bench" ]; then
+if [ "$1" = "tests" ] || [ "$1" = "bench" ] || [ "$1" = "examples" ]; then
     WHAT="$1"
     shift
     # Use the JUCE the app build already has, so that nothing is downloaded twice.
@@ -37,6 +38,9 @@ if [ "$1" = "tests" ] || [ "$1" = "bench" ]; then
     cmake --build build-tests --config Release --target MaketTests -j "$JOBS"
     if [ "$WHAT" = "bench" ]; then
         exec ./build-tests/MaketTests_artefacts/Release/MaketTests --out Measurements --bench "$@"
+    fi
+    if [ "$WHAT" = "examples" ]; then
+        exec ./build-tests/MaketTests_artefacts/Release/MaketTests --examples "$@"
     fi
     STATUS=0
     ./build-tests/MaketTests_artefacts/Release/MaketTests --out Measurements "$@" || STATUS=$?

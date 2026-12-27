@@ -6,7 +6,7 @@ Maket grows out of the Max/bach patch ScAst beta 4. It takes code and working me
 
 macOS, Apple Silicon only. Built with [JUCE](https://juce.com) 9 and CMake. The full design is in the Maket proposal doc.
 
-**Where the build stands: version 0.2.0 rc18a: the first full version** (0.2.0 rc15f, tested by Joost on 25 and 26 Dec 2026) **with the first version of the script helper.** Projects with a library of snippets in folders, the roll with all of bach.roll's editing and its slots, six engines (conTimbre, synth, soundfonts, plugins and MIDI ports, an open engine over OSC), the Edition commands and scripts with a debugger and, if you set one up, a helper that writes them with a language model on your own Mac, the build surface with containers, render, quantising with MusicXML, and a Help menu. See *Status* below; **if you are a colleague who wants to build and try Maket, read *Building* and *A first run* and then use Help inside the app**: the long sections further down are the record of how each stage was built and tested.
+**Where the build stands: version 0.2.0 rc18b: the first full version** (0.2.0 rc15f, tested by Joost on 25 and 26 Dec 2026) **with the first version of the script helper.** Projects with a library of snippets in folders, the roll with all of bach.roll's editing and its slots, six engines (conTimbre, synth, soundfonts, plugins and MIDI ports, an open engine over OSC), the Edition commands and scripts with a debugger and, if you set one up, a helper that writes them with a language model on your own Mac, the build surface with containers, render, quantising with MusicXML, and a Help menu. See *Status* below; **if you are a colleague who wants to build and try Maket, read *Building* and *A first run* and then use Help inside the app**: the long sections further down are the record of how each stage was built and tested.
 
 ## Building
 
@@ -157,7 +157,8 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 15 | The final step, for now. Its first two stages were added by Joost on 22 Dec after his test of 13b: 15a folders in the list of snippets (pulled forward and built as stage 13d.1 on 23 Dec), 15b a project made where he wants it and "Save as" (the whole project folder copied under a new name). Then the custom engine (playout over OSC, no live input) and sharing (a build for colleagues, when the whole first version stands). Put together by Joost on 22 Dec from what was left of steps 15 and 17. By his words of 23 Dec: *New Project* lets him choose the place (15b); capture is not built (he records with Loopback); plugins apart from Maket are not needed for now; search in the list of snippets and colours for folders (15g) and a debugger for scripts (15h) are built before sharing, which gets an extensive Help menu and stays last. By his words of 24 Dec: no Windows build; a build for Linux (15i) comes before sharing, and search and folder colours go into the sharing stage (15f), which is the very last. The order was 15b, 15c, 15d, 15h, 15i, 15f. By his word of 25 Dec the Linux build leaves the step: it is a step of its own after sharing, built apart from this one, and adds its part to this README then. Step 15 was then 15b, 15c, 15d, 15h, 15f; by his word of 25 Dec (evening) the last two are built as one stage, 15f, the last of the first full version | built and tested: 15b, 15c, 15d on 25 Dec, 15f on 25 and 26 Dec; the first full version, 0.2.0 rc15f, stands since 26 Dec |
 | 16 | Orchestra generator for conTimbre | set aside on 22 Dec by Joost's word |
 | 17 | Sharing | now part of step 15, by Joost's word of 22 Dec |
-| 18a | The script helper, first version; a step of its own after the first full version, by Joost's word of 26 Dec. **A field under the editor of the script window**: he describes a script in words, a language model on his own Mac (or in the home network) writes it, Maket tries it on a copy of the snippet and hands an error back with its line, three times at most. A script that ran comes into the editor, unsaved and not applied. *Change this script* sends the script in the editor along. Switched off as long as the preferences hold no address of a model server; an address on the internet is refused. **Copy for a chat** puts what Maket's scripts can do on the clipboard, for any assistant. **A bench** (`./build.sh bench`) puts 24 requests with a known answer to a model and counts | built, 26 Dec; waits for Joost's test |
+| 18a | The script helper, first version; a step of its own after the first full version, by Joost's word of 26 Dec. **A field under the editor of the script window**: he describes a script in words, a language model on his own Mac (or in the home network) writes it, Maket tries it on a copy of the snippet and hands an error back with its line, three times at most. A script that ran comes into the editor, unsaved and not applied. *Change this script* sends the script in the editor along. Switched off as long as the preferences hold no address of a model server; an address on the internet is refused. **Copy for a chat** puts what Maket's scripts can do on the clipboard, for any assistant. **A bench** (`./build.sh bench`) puts 24 requests with a known answer to a model and counts | signed off by Joost, 27 Dec (962 checks passed on his Mac; Qwen3.8-27B in oMLX wrote him a correct microtonal scale in about 3 minutes; the bench on his Mac still to be run) |
+| 18b | Toward a trained helper, first piece: **examples to train on**. `./build.sh examples` puts a file of his own requests to a stronger model on his own machine. Maket tries each script on a test roll of its own, the model checks once more whether it does what was asked, and what passes is kept in the form training programs read. Nothing in the app itself changes | built, 27 Dec; waits for Joost's requests |
 
 The plan's steps 5 and 6 (the slots) were built inside step 4 and closed with it. The steps from 9 on are in the order Joost set on 15 Dec 2026; their numbers are new (see "The order of the steps from 15 Dec" below).
 
@@ -4926,6 +4927,29 @@ Qwen 3.5 with 4 billion parameters, a model of 2.7 GB and smaller than what a Ma
 | Ran, but did something else | 8 (33 %) | 3 (12 %) |
 
 The clearer instructions were written after reading its mistakes on these same requests, and for two of them the check was widened to take a second fair reading, to which one of the newly right ones may owe it. So the second column flatters it a little. What it got wrong most: `const notes = notes()`, which hides the function; new notes in the place of changed ones; a voice taken for a list. The time says nothing here: that machine has no graphics card, and a request took about a minute.
+
+## Using stage 18b: examples to train on
+
+    ./build.sh examples 127.0.0.1:8000 name-of-the-model --key your-key
+
+A small model that is trained further on Maket scripts should write them faster than a large one, and better than it does now. It needs examples: a request with a script that is right. The large model that already works on the Mac (the teacher) writes them, and Maket sorts them.
+
+1. The first start makes `~/Documents/Maket/Training/requests.txt`. Write requests in it, one on a line, in the words you would type in the script window; `new:` in front when nothing is selected and the script makes new notes.
+2. Start it again. Each request gets a test roll of its own, never one of your snippets. The teacher has three tries, as in the app. A script that ran is put to it once more, with the notes before and after: does it do what was asked?
+3. `examples.jsonl` holds what passed; when an error came first, the correction is an example too. `doubtful.md` holds the scripts that ran but that the teacher itself doubted, with its reason. `done.txt` holds the requests that were put: break off with ctrl-C at any time, and the next start goes on where it was. To have a request put again, take its line out of `done.txt`.
+
+`--widen 200` asks the teacher for 200 more requests in the manner of yours and adds them to `requests.txt`; read them, take out what you would never ask, then start again without it. `--most 20` stops after twenty, `--seconds` is the time for one request (300), `--into` and `--scripts` name other folders.
+
+- **The 24 requests of the bench are left out**, and any that are nearly the same: they stay the measure, before training and after.
+- **A library marked as not for commercial use (FDSDB) is left out**, and scripts that name it, so that it does not decide what the trained model may be used for.
+- The folder is outside the repository. Your saved scripts can stand in the requests as examples for the model to look at, so read before you share it.
+- **The teacher's yes is no proof.** Read some of the kept ones; what is wrong there is learned. On the cloud machine a model of 4 billion parameters was no use as a teacher: it called a right major third wrong. One of 9 billion kept two right scripts out of two; that it turns wrong ones down was not tried with a larger model.
+
+## Testing stage 18b
+
+1. `git pull`, then `./build.sh tests`. Expected last line: **All 964 checks passed.** Two rows are new, at the end of section 74.
+2. `./build.sh examples` with the address, the model and the key: it names the file to write requests in. Write some.
+3. Start it again, with `--most 5` for a first look. Open `examples.jsonl` and `doubtful.md`.
 
 ## Testing stage 18a
 

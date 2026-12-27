@@ -393,11 +393,205 @@ namespace
     }
 }
 
+// --- Examples to train a model on (stage 18b) --------------------------------------------------------------
+
+namespace
+{
+    /** A test roll that is never twice the same, so that a model does not learn one roll by heart. */
+    helper::Ground variedGround (Selected which, juce::int64 seed)
+    {
+        auto g = ground (Selected::all);
+        juce::Random dice (seed);
+        auto& roll = g.session.roll;
+        const double stretch = 0.4 + 1.6 * dice.nextDouble(), begin = 250.0 * dice.nextInt (20);
+        const int steps[] = { 100, 50, 25, 1 };
+        const int step = steps[dice.nextInt (4)];
+        for (size_t v = 0; v < roll.voices.size(); ++v)
+        {
+            auto& chords = roll.voices[v].chords;
+            chords.resize ((size_t) (v == 0 ? 3 + dice.nextInt (10) : 1 + dice.nextInt (4)));
+            for (auto& chord : chords)
+            {
+                chord.onset = std::round (begin + (chord.onset - 1000.0) * stretch);
+                double low = (v == 0 ? 6000.0 : 4200.0) + step * dice.nextInt (1400 / step);
+                for (auto& note : chord.notes)
+                {
+                    note.cents = low;
+                    low += juce::jmax (step, 100 * (2 + dice.nextInt (5)));
+                    note.duration = juce::jmax (20.0, std::round (note.duration * stretch * (0.5 + 0.5 * dice.nextDouble())));
+                    note.velocity = 25 + dice.nextInt (100);
+                }
+            }
+        }
+        g.session.notes.clear();
+        for (int v = 0; v < (int) roll.voices.size(); ++v)
+        {
+            if (which == Selected::nothing || (which == Selected::upper && v == 1) || (which == Selected::lower && v == 0)) continue;
+            for (int c = 0; c < (int) roll.voices[(size_t) v].chords.size(); ++c)
+                for (int n = 0; n < (int) roll.voices[(size_t) v].chords[(size_t) c].notes.size(); ++n) g.session.notes.insert ({ v, c, n });
+        }
+        g.session.givenAtStart = (int) g.session.notes.size();
+        g.session.reading.title = "sketch";
+        g.session.reading.freeze (roll);
+        g.seed = seed;
+        return g;
+    }
+
+    /** One line of the file of requests: "new: ..." asks for new material, with nothing selected. */
+    struct Wish { juce::String words; bool makesNew = false; };
+
+    juce::StringArray wordsOf (const juce::String& text)
+    {
+        auto words = juce::StringArray::fromTokens (text.toLowerCase(), " .,;:!?()\"\t", "");
+        words.removeEmptyStrings();
+        words.removeDuplicates (false);
+        return words;
+    }
+
+    /** Shares most of its words with another request. */
+    bool nearlySame (const juce::String& a, const juce::String& b)
+    {
+        const auto one = wordsOf (a), other = wordsOf (b);
+        int both = 0;
+        for (const auto& w : one) if (other.contains (w)) ++both;
+        return both > 0 && both >= 0.75 * (one.size() + other.size() - both);
+    }
+
+    /** The bench's own requests are kept apart: a model that was trained on them would be measured on what it knows. */
+    bool isOfTheBench (const juce::String& words)
+    {
+        for (const auto& one : cases()) if (nearlySame (words, juce::String::fromUTF8 (one.words))) return true;
+        return false;
+    }
+
+    std::vector<Wish> wishesIn (const juce::String& text)
+    {
+        std::vector<Wish> list;
+        for (const auto& line : juce::StringArray::fromLines (text))
+        {
+            Wish wish { line.trim(), false };
+            if (wish.words.isEmpty() || wish.words.startsWithChar ('#')) continue;
+            if (wish.words.startsWithIgnoreCase ("new:")) { wish.makesNew = true; wish.words = wish.words.substring (4).trim(); }
+            if (wish.words.isEmpty() || isOfTheBench (wish.words)) continue;
+            if (std::none_of (list.begin(), list.end(), [&] (const Wish& w) { return w.words.equalsIgnoreCase (wish.words); })) list.push_back (wish);
+        }
+        return list;
+    }
+
+    /** Stands between the helper and the model, and keeps what was said. */
+    struct Listener : helper::Model
+    {
+        explicit Listener (helper::Model& m) : model (m) {}
+        helper::Answer ask (const std::vector<helper::Message>& messages, const std::atomic<bool>& stop, double seconds, const std::function<void (int, int)>& progress) override
+        {
+            const auto answer = model.ask (messages, stop, seconds, progress);
+            talk = messages;
+            talk.push_back ({ "assistant", answer.text });
+            return answer;
+        }
+        helper::Model& model;
+        std::vector<helper::Message> talk;
+    };
+
+    /** One example as one line of JSON, in the form training programs read. */
+    juce::String exampleLine (const std::vector<helper::Message>& talk, const juce::String& request, const juce::String& kind)
+    {
+        juce::Array<juce::var> messages;
+        for (const auto& one : talk)
+        {
+            auto* m = new juce::DynamicObject();
+            m->setProperty ("role", one.role);
+            m->setProperty ("content", one.content);
+            messages.add (juce::var (m));
+        }
+        auto* line = new juce::DynamicObject();
+        line->setProperty ("request", request);
+        line->setProperty ("kind", kind);
+        line->setProperty ("messages", messages);
+        return juce::JSON::toString (juce::var (line), true) + "\n";
+    }
+
+    /** What a talk that ended well gives: the request with the good script straight away, and, when an error came
+        first, also the talk with its last correction. */
+    juce::StringArray examplesFrom (const std::vector<helper::Message>& talk, const juce::String& request)
+    {
+        juce::StringArray lines;
+        if (talk.size() < 3) return lines;
+        lines.add (exampleLine ({ talk[0], talk[1], talk.back() }, request, "script"));
+        if (talk.size() > 3) lines.add (exampleLine ({ talk[0], talk[1], talk[talk.size() - 3], talk[talk.size() - 2], talk.back() }, request, "correction"));
+        return lines;
+    }
+
+    juce::String notesInWords (const std::vector<N>& list)
+    {
+        juce::String text;
+        for (size_t i = 0; i < list.size() && i < 40; ++i)
+            text << "voice " << list[i].voice << ", onset " << juce::roundToInt (list[i].onset) << ", mc " << juce::roundToInt (list[i].mc)
+                 << ", dur " << juce::roundToInt (list[i].dur) << ", vel " << juce::roundToInt (list[i].vel) << "\n";
+        if (list.size() > 40) text << "and " << (int) list.size() - 40 << " more\n";
+        return text;
+    }
+
+    /** That a script runs does not say that it does what was asked: the model reads it once more, with the notes
+        before and after. */
+    std::vector<helper::Message> askWhetherRight (const Wish& wish, const helper::Ground& g, const juce::String& text)
+    {
+        script::Engine engine;
+        script::Run run;
+        script::Product product;
+        helper::tryOut (g, text, engine, &run, &product);
+        std::set<maket::NoteRef> others;
+        const auto& voices = g.session.roll.voices;
+        for (int v = 0; v < (int) voices.size() && ! wish.makesNew; ++v)
+            for (int c = 0; c < (int) voices[(size_t) v].chords.size(); ++c)
+                for (int n = 0; n < (int) voices[(size_t) v].chords[(size_t) c].notes.size(); ++n)
+                    if (g.session.notes.count ({ v, c, n }) == 0) others.insert ({ v, c, n });
+
+        // What stood beside the selection is Maket's to compare, not the model's: it is told in a sentence.
+        juce::String after ("The script changes no notes: it writes in the console or runs commands.\n");
+        if (product.what != script::Product::nothing)
+        {
+            auto now = everyNote (product.roll);
+            int lost = 0;
+            for (const auto& one : notesOf (g.session.roll, others, g.session.reading))
+            {
+                const auto same = std::find_if (now.begin(), now.end(), [&one] (const N& n) { return sameTime (one, n) && near (one.mc, n.mc) && near (one.vel, n.vel); });
+                if (same == now.end()) ++lost; else now.erase (same);
+            }
+            after = (wish.makesNew ? "The notes it made:\n" : "What stands in the place of the selected notes after it ran:\n") + notesInWords (now);
+            if (! others.empty())
+                after << (lost == 0 ? juce::String ("The notes that were not selected are left out of these lists; they were not touched, as it should be.\n")
+                                    : "It also changed " + juce::String (lost) + " notes that were not selected.\n");
+        }
+        juce::String question;
+        question << "A composer asked for a script that does this: " << wish.words << "\n\nThis script was written:\n```js\n" << text.trim() << "\n```\n\n"
+                 << (wish.makesNew ? juce::String ("Nothing was selected.\n") : "The selected notes before (times in ms, mc is midicents: 100 is a semitone, 1200 an octave, 6000 is middle C):\n" + notesInWords (notesOf (g.session.roll, g.session.notes, g.session.reading)))
+                 << "\n" << after
+                 << "\nDoes the script do what was asked? Compare the notes with the request, number by number. Where the request leaves something open, any fair reading of it is right. "
+                    "Answer with one short sentence, and then on a line of its own YES or NO.";
+        return { { "system", "You check scripts for a music program. You are exact and brief." }, { "user", question } };
+    }
+
+    bool saysYes (const juce::String& answer)
+    {
+        auto lines = juce::StringArray::fromLines (answer.trim());
+        lines.removeEmptyStrings (true);
+        return ! lines.isEmpty() && lines[lines.size() - 1].retainCharacters ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz").equalsIgnoreCase ("yes");
+    }
+
+    const char* const requestsHead =
+        "# Requests for scripts, one on a line, in the words you would type in the script window.\n"
+        "# Put new: in front when nothing is selected and the script makes new notes.\n"
+        "# For instance (take the # away to use them):\n"
+        "# let the notes come closer together toward the end\n"
+        "# new: a slow row of chords, each a little denser than the one before\n\n";
+}
+
 // --- The ordinary checks -------------------------------------------------------------------------------
 
 void testHelper()
 {
-    line ("## 74. The helper that writes scripts (stage 18a)");
+    line ("## 74. The helper that writes scripts (stages 18a and 18b)");
     line();
     line ("With the address of a model server in the preferences, the script window has a field in which a script is described in words. A language model on this computer or in the home "
           "network writes it; Maket tries it on a copy of the roll and hands an error back with its line; only a script that ran comes into the editor, and it is not applied. "
@@ -694,6 +888,52 @@ void testHelper()
                   "The bench has " + juce::String ((int) all.size()) + " requests, each with a check of the result; a script written by hand passes each of them, and one that does something else passes none"
                       + (not_.isEmpty() ? juce::String() : " (not: " + not_ + ")"));
     }
+
+    // --- Examples to train a model on (stage 18b) ---
+    {
+        bool fine = true;
+        juce::StringArray told;
+        for (int seed = 1; seed <= 60; ++seed)
+        {
+            const auto which = seed % 3 == 0 ? Selected::nothing : seed % 3 == 1 ? Selected::upper : Selected::lower;
+            const auto g = variedGround (which, seed);
+            script::Engine engine;
+            helper::Request request;
+            request.words = "x";
+            told.addIfNotAlreadyThere (helper::requestText (g, request));
+            const auto tried = helper::tryOut (g, which == Selected::nothing ? "return melody([6000, 6100], 200);" : "return mapNotes(n => { n.mc += 50; });", engine);
+            fine = fine && tried.passed && (g.session.notes.empty() == (which == Selected::nothing));
+        }
+        const auto wishes = wishesIn ("# a remark\n\nlet the notes come closer together\nnew: a slow row of chords\nLet the notes come closer together\nmake every note half as long but keep the onsets\nnew:\n");
+        checkRow (fine && told.size() > 45 && wishes.size() == 2 && ! wishes[0].makesNew && wishes[1].makesNew && wishes[1].words == "a slow row of chords",
+                  "For examples to train on, each request gets a test roll of its own, and a script runs on each of sixty; the file of requests leaves out remarks, a request that is there twice, and the bench's own requests, which stay the measure");
+    }
+    {
+        const auto g = variedGround (Selected::upper, 7);
+        StandIn model;
+        model.answers = { "PLAN: higher\n```js\nreturn mapNotes(n => { n.mc += wrong; });\n```", "PLAN: a semitone higher\n```js\nreturn mapNotes(n => { n.mc += 100; });\n```" };
+        Listener listener (model);
+        helper::Helper h (listener);
+        helper::Request request;
+        request.words = "a semitone higher";
+        const auto result = h.run (g, request);
+        const auto lines = examplesFrom (listener.talk, request.words);
+        bool ok = result.ok && lines.size() == 2;
+        for (int i = 0; ok && i < 2; ++i)
+        {
+            const auto read = juce::JSON::parse (lines[i]);
+            const auto* messages = read["messages"].getArray();
+            ok = lines[i].trimEnd().containsChar ('\n') == false && messages != nullptr && messages->size() == (i == 0 ? 3 : 5)
+                 && (*messages)[0]["content"].toString() == helper::card() && (*messages)[1]["content"].toString() == helper::requestText (g, request)
+                 && messages->getLast()["role"].toString() == "assistant" && messages->getLast()["content"].toString() == model.answers[1]
+                 && read["kind"].toString() == (i == 0 ? "script" : "correction");
+        }
+        const auto question = askWhetherRight ({ request.words, false }, g, result.script).back().content;
+        const auto was = notesOf (g.session.roll, g.session.notes, g.session.reading);
+        checkRow (ok && ! was.empty() && question.contains ("mc " + juce::String (juce::roundToInt (was[0].mc)) + ",") && question.contains ("mc " + juce::String (juce::roundToInt (was[0].mc + 100)) + ",") && question.contains ("they were not touched")
+                      && saysYes ("It raises all.\n**YES**") && ! saysYes ("Yes, but the last note stays.\nNO") && ! saysYes (""),
+                  "A script that passed gives an example with exactly the words Maket sends, and a second one with the error and its correction when one came first; the model is asked once more whether the script does what was asked, with the notes before and after");
+    }
     line();
 }
 
@@ -783,5 +1023,132 @@ int runHelperBench (const juce::StringArray& args, const juce::File& outDir)
     std::cout << "Right at once " << percent (atOnce) << ", within three tries " << percent (passed) << ", ran but did something else " << percent (wrong) << std::endl;
     if (remark.isNotEmpty()) std::cout << remark << std::endl;
     std::cout << "Written to " << file.getFullPathName() << std::endl;
+    return 0;
+}
+
+// --- Examples, the tool ------------------------------------------------------------------------------------
+
+int runHelperExamples (const juce::StringArray& args)
+{
+    juce::String where, modelName, key;
+    const auto maketFolder = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Maket");
+    const auto here = juce::File::getCurrentWorkingDirectory();
+    auto folder = maketFolder.getChildFile ("Scripts"), out = maketFolder.getChildFile ("Training");
+    int most = 1000000, widen = 0;
+    double seconds = 300.0;
+    for (int i = 0; i < args.size(); ++i)
+    {
+        const auto next = [&] { return i + 1 < args.size() ? args[++i] : juce::String(); };
+        if (args[i] == "--key") key = next();
+        else if (args[i] == "--scripts") folder = here.getChildFile (next());
+        else if (args[i] == "--into") out = here.getChildFile (next());
+        else if (args[i] == "--most") most = next().getIntValue();
+        else if (args[i] == "--widen") widen = next().getIntValue();
+        else if (args[i] == "--seconds") seconds = next().getDoubleValue();
+        else if (where.isEmpty()) where = args[i];
+        else modelName = args[i];
+    }
+    const auto requests = out.getChildFile ("requests.txt"), kept = out.getChildFile ("examples.jsonl"), doubtful = out.getChildFile ("doubtful.md"), done = out.getChildFile ("done.txt");
+    out.createDirectory();
+    if (! requests.existsAsFile()) requests.replaceWithText (requestsHead, false, false, "\n");
+    auto wishes = wishesIn (requests.loadFileAsString());
+    if (wishes.empty())
+    {
+        std::cout << "Write your requests in " << requests.getFullPathName() << ", one on a line, and start this again." << std::endl;
+        return 1;
+    }
+    helper::Address address;
+    if (const auto read = helper::readAddress (where, address); read.failed())
+    {
+        std::cout << read.getErrorMessage() << std::endl << "./build.sh examples 127.0.0.1:8000 name-of-the-model --key your-key" << std::endl;
+        return 1;
+    }
+    helper::ServerModel server (address, modelName, key);
+    std::atomic<bool> stop { false };
+
+    if (widen > 0)
+    {
+        // More requests in the manner of his own. They go into the same file, under a line that says so, for him to read.
+        juce::Random dice;
+        const auto own = wishes;
+        int added = 0;
+        requests.appendText ("\n# Added by the model " + juce::Time::getCurrentTime().toString (true, false) + ": take out what you would never ask\n", false, false, "\n");
+        for (int round = 0; added < widen && round < 3 + widen / 4; ++round)
+        {
+            juce::String question ("A composer asks for small scripts that change the selected notes of a piano roll or make new ones. A note has an onset and a duration in milliseconds, a pitch in midicents (microtones are welcome), a velocity, a voice, and curves for the synth. These are some of the requests:\n\n");
+            for (int k = 0; k < 8; ++k) { const auto& w = own[(size_t) dice.nextInt ((int) own.size())]; question << (w.makesNew ? "new: " : "") << w.words << "\n"; }
+            question << "\nWrite 15 other requests this composer could type, each on one line, without numbers or marks in front. Vary the subject, the length and the wording: some vague, some exact with numbers. "
+                        "Put new: in front of those that make new notes from nothing. Give only the 15 lines.";
+            const auto answer = server.ask ({ { "user", question } }, stop, seconds, {});
+            if (! answer.ok) { std::cout << answer.error << std::endl; return 1; }
+            for (const auto& wish : wishesIn (answer.text.fromLastOccurrenceOf ("</think>", false, false)))
+            {
+                if (added >= widen || wish.words.length() < 8 || wish.words.length() > 400 || wish.words.startsWith ("```")) continue;
+                if (std::any_of (wishes.begin(), wishes.end(), [&] (const Wish& w) { return nearlySame (w.words, wish.words); })) continue;
+                wishes.push_back (wish);
+                requests.appendText ((wish.makesNew ? "new: " : "") + wish.words + "\n", false, false, "\n");
+                ++added;
+            }
+            std::cout << "  " << added << " of " << widen << " requests added" << std::endl;
+        }
+        std::cout << "Read them in " << requests.getFullPathName() << ", take out what is no use, and start this again without --widen." << std::endl;
+        return 0;
+    }
+
+    const script::Shelf shelf (folder);
+    helper::NamedTexts scripts, libraries;
+    for (const auto& name : shelf.saved()) if (const auto text = shelf.sourceOf (name); ! text.contains ("FDSDB")) scripts.push_back ({ name, text });
+    // (A library that may not be used freely stays out, so that it does not decide what a trained model may be used for.)
+    juce::StringArray leftOut;
+    for (const auto& library : shelf.libraries())
+        if (library.second.contains ("BY-NC")) leftOut.add (library.first); else libraries.push_back (library);
+    std::cout << "Examples for training: " << (int) wishes.size() << " requests, " << address.shown() << (modelName.isNotEmpty() ? ", " + modelName : juce::String()) << std::endl;
+    if (! leftOut.isEmpty()) std::cout << "Left out for its licence (no commercial use): " << leftOut.joinIntoString (", ") << std::endl;
+
+    // What was done on another evening is not done again.
+    auto before = juce::StringArray::fromLines (done.loadFileAsString());
+    int asked = 0, good = 0, doubted = 0, failed = 0, lines = 0;
+    for (const auto& wish : wishes)
+    {
+        if (asked >= most) break;
+        if (before.contains (wish.words)) continue;
+        const Selected some[] = { Selected::all, Selected::upper, Selected::upper, Selected::lower };
+        const auto seed = (juce::int64) (wish.words.hashCode64() & 0x7fffffff);
+        auto g = variedGround (wish.makesNew ? Selected::nothing : some[seed % 4], seed);
+        g.libraries = libraries;
+        g.scripts = scripts;
+        helper::Request request;
+        request.words = wish.words;
+        request.seconds = seconds;
+        Listener listener (server);
+        helper::Helper h (listener);
+        const auto result = h.run (g, request);
+        if (result.attempts.empty() && ! result.problem.contains ("was up")) { std::cout << result.problem << std::endl; return 1; }
+        if (result.remark.isNotEmpty()) { std::cout << result.remark << std::endl; return 1; }
+        ++asked;
+        juce::String verdict ("no script that runs");
+        if (result.ok)
+        {
+            const auto answer = server.ask (askWhetherRight (wish, g, result.script), stop, seconds, {});
+            if (! answer.ok) { std::cout << answer.error << std::endl; return 1; }
+            const auto said = answer.text.fromLastOccurrenceOf ("</think>", false, false).trim();
+            if (saysYes (said))
+            {
+                verdict = "kept";
+                ++good;
+                for (const auto& line : examplesFrom (listener.talk, wish.words)) { kept.appendText (line, false, false, "\n"); ++lines; }
+            }
+            else
+            {
+                verdict = "doubtful";
+                ++doubted;
+                doubtful.appendText ("## " + wish.words + "\n\n```js\n" + result.script.trim() + "\n```\n\n" + said + "\n\n", false, false, "\n");
+            }
+        }
+        else ++failed;
+        done.appendText (wish.words + "\n", false, false, "\n");
+        std::cout << "  " << asked << ". " << wish.words << ": " << verdict << ", " << (int) result.attempts.size() << (result.attempts.size() == 1 ? " try, " : " tries, ") << juce::roundToInt (result.seconds) << " s" << std::endl;
+    }
+    std::cout << good << " kept (" << lines << " examples), " << doubted << " doubtful, " << failed << " without a script that runs" << std::endl << "Written into " << out.getFullPathName() << std::endl;
     return 0;
 }
