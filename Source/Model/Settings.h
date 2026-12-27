@@ -35,7 +35,9 @@ enum class SettingKind
     count,          // a whole number from 1 to 100 (stage 4c.2)
     slotList,       // slot numbers, 1 to 30, with spaces between them; none at all is allowed (stage 4e.4)
     step,           // a step in time in whole ms: 0 for "no steps", or 10 to 2000 (stage 4e.8)
-    noteValues      // note values as parts of a whole note with spaces between them, such as 1/16 1/12 (stage 11e)
+    noteValues,     // note values as parts of a whole note with spaces between them, such as 1/16 1/12 (stage 11e)
+    server,         // the address of a model server on this Mac or in the home network, such as 127.0.0.1:11434 (stage 18a)
+    words           // a few words, kept as they are typed (stage 18a)
 };
 
 struct SettingInfo

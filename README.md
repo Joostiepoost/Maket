@@ -6,7 +6,7 @@ Maket grows out of the Max/bach patch ScAst beta 4. It takes code and working me
 
 macOS, Apple Silicon only. Built with [JUCE](https://juce.com) 9 and CMake. The full design is in the Maket proposal doc.
 
-**Where the build stands: version 0.2.0 rc15f, the first full version** (tested by Joost on 25 and 26 Dec 2026). Projects with a library of snippets in folders, the roll with all of bach.roll's editing and its slots, six engines (conTimbre, synth, soundfonts, plugins and MIDI ports, an open engine over OSC), the Edition commands and scripts with a debugger, the build surface with containers, render, quantising with MusicXML, and a Help menu. See *Status* below; **if you are a colleague who wants to build and try Maket, read *Building* and *A first run* and then use Help inside the app**: the long sections further down are the record of how each stage was built and tested.
+**Where the build stands: version 0.2.0 rc18a: the first full version** (0.2.0 rc15f, tested by Joost on 25 and 26 Dec 2026) **with the first version of the script helper.** Projects with a library of snippets in folders, the roll with all of bach.roll's editing and its slots, six engines (conTimbre, synth, soundfonts, plugins and MIDI ports, an open engine over OSC), the Edition commands and scripts with a debugger and, if you set one up, a helper that writes them with a language model on your own Mac, the build surface with containers, render, quantising with MusicXML, and a Help menu. See *Status* below; **if you are a colleague who wants to build and try Maket, read *Building* and *A first run* and then use Help inside the app**: the long sections further down are the record of how each stage was built and tested.
 
 ## Building
 
@@ -157,6 +157,7 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 15 | The final step, for now. Its first two stages were added by Joost on 22 Dec after his test of 13b: 15a folders in the list of snippets (pulled forward and built as stage 13d.1 on 23 Dec), 15b a project made where he wants it and "Save as" (the whole project folder copied under a new name). Then the custom engine (playout over OSC, no live input) and sharing (a build for colleagues, when the whole first version stands). Put together by Joost on 22 Dec from what was left of steps 15 and 17. By his words of 23 Dec: *New Project* lets him choose the place (15b); capture is not built (he records with Loopback); plugins apart from Maket are not needed for now; search in the list of snippets and colours for folders (15g) and a debugger for scripts (15h) are built before sharing, which gets an extensive Help menu and stays last. By his words of 24 Dec: no Windows build; a build for Linux (15i) comes before sharing, and search and folder colours go into the sharing stage (15f), which is the very last. The order was 15b, 15c, 15d, 15h, 15i, 15f. By his word of 25 Dec the Linux build leaves the step: it is a step of its own after sharing, built apart from this one, and adds its part to this README then. Step 15 was then 15b, 15c, 15d, 15h, 15f; by his word of 25 Dec (evening) the last two are built as one stage, 15f, the last of the first full version | built and tested: 15b, 15c, 15d on 25 Dec, 15f on 25 and 26 Dec; the first full version, 0.2.0 rc15f, stands since 26 Dec |
 | 16 | Orchestra generator for conTimbre | set aside on 22 Dec by Joost's word |
 | 17 | Sharing | now part of step 15, by Joost's word of 22 Dec |
+| 18a | The script helper, first version; a step of its own after the first full version, by Joost's word of 26 Dec. **A field under the editor of the script window**: he describes a script in words, a language model on his own Mac (or in the home network) writes it, Maket tries it on a copy of the snippet and hands an error back with its line, three times at most. A script that ran comes into the editor, unsaved and not applied. *Change this script* sends the script in the editor along. Switched off as long as the preferences hold no address of a model server; an address on the internet is refused. **Copy for a chat** puts what Maket's scripts can do on the clipboard, for any assistant. **A bench** (`./build.sh bench`) puts 24 requests with a known answer to a model and counts | built, 26 Dec; waits for Joost's test |
 
 The plan's steps 5 and 6 (the slots) were built inside step 4 and closed with it. The steps from 9 on are in the order Joost set on 15 Dec 2026; their numbers are new (see "The order of the steps from 15 Dec" below).
 
@@ -4870,3 +4871,61 @@ Joost tested 15f on 25 and 26 Dec: all 945 checks on his Mac, rows 484 to 506 an
 No check was added: the second row of section 1 now also holds that Maket calls itself by the version with the stage behind it as its release candidate, and the row on the page *About Maket* in section 73 that his lines stay lines. `./build.sh tests` ends with `All 945 checks passed.`, and the report begins `Maket 0.2.0 rc15f.`
 
 What comes after this, each on his word: his own long round of testing with real projects; the Linux build, a step of its own; the script helper with a local model.
+
+## Using stage 18a: a helper that writes scripts
+
+The same is in the app's Help, in the topic *The script helper*. The design is in the helper's own proposal doc.
+
+### What is needed beside Maket
+
+Maket holds no model. A program on the Mac runs one and answers at an address; Maket speaks the form that Ollama, LM Studio, oMLX and llama.cpp share (`/v1/chat/completions`). With Ollama:
+
+1. Install it from ollama.com and start it. In its settings set the **context length to 16000 or more**. What Maket tells a model is about 6,000 tokens, and Ollama's own standard can be 4,000: the model would then not see the beginning, and Maket says so in the console.
+2. In Terminal: `ollama pull` and the name of a model. On a Mac with 24 GB begin with one whose file is 6 to 10 GB, so that Max and the ePlayer keep their memory.
+3. In Maket: *Utilities > Preferences > Script helper > Model server*: `127.0.0.1:11434`. (LM Studio: `127.0.0.1:1234`; oMLX: `127.0.0.1:8000`, with its key if it asks for one.)
+
+Without an address there is no field, no thread and no connection. An address on the internet is refused, and so is `https`: only this Mac and the home network are taken.
+
+### The helper in the script window
+
+- **The field under the editor**: say what the script should do, then Return or *Write*. The line beside *Console* tells what it is doing; the console shows the plan in one sentence, what went wrong at each try, and what the script did on the copy (*On a copy: 12 notes changed*).
+- **The script comes into the editor and nothing is applied.** Read it, then *Try* or *Run*. If the text that stood there was not saved, Maket asks about it first.
+- ***Change this script***: the text in the editor goes with the request, and the helper changes it, or answers a question about it. It switches itself on after the helper has written, and off when another script is chosen.
+- ***Stop*** (or ⌘.) ends it at once, while the model writes and while a script is on trial.
+- **The button at the right** names the model and lists those the server has.
+- ***Copy for a chat***, beside the line for an expression, needs no model: it copies what a script can do, the voices of the open snippet and the script in the editor. The selected notes are not in it.
+
+### How it works
+
+What a model is told is made when it is needed from Maket's own tables, so it does not grow old: the rules, every function `help()` lists, every Edition command a script can call with its settings, four examples. With a request go the voices of the snippet, the first 16 selected notes, up to ten library functions that share words with the request (with the call from the library's *Examples* script) and up to two short scripts that do. The model answers with one sentence and one script; Maket runs it on a copy, exactly as *Run* would, but without touching the roll. A script that fails, that returns nothing, that changes nothing, or that takes every note away goes back with the reason and its line.
+
+The preferences: *Model server*, *Model*, *Key*, *Tries for a request* (3), *Time for a request* (3 minutes), *The helper sees the selected notes* (on), *Your saved scripts serve as examples* (on).
+
+### The bench
+
+    ./build.sh bench 127.0.0.1:11434 name-of-the-model
+
+24 requests, each with a test roll and a check of the notes that come out. It counts what was right at the first answer, what within three tries, what ran but did something else, and the seconds, and writes them with every script to `Measurements/helper-bench-<model>.md`. The aims: 85 in 100 right within three tries, at most 5 in 100 that run but do something else, 20 seconds. The scripts in `~/Documents/Maket/Scripts` take part, as they would in the app; `--scripts <folder>` names another folder. The report is written after every request, so a bench that is broken off leaves what it had.
+
+### Limits, known (stage 18a)
+
+- **That a script ran does not mean it is the one you asked for.** Maket cannot check the meaning; that is what the bench measures, and what reading the script is for.
+- One request at a time, and no conversation: each request stands alone, but for the script in the editor.
+- The helper writes scripts, not libraries.
+- The model is not trained on Maket. A trained one is the next step in the proposal.
+- The thinking of models that think first is switched off where the server knows how. One that thinks anyway is slow, and may use up its time.
+
+## Testing stage 18a
+
+1. `git pull`, then `./build.sh tests`. Expected last line: **All 962 checks passed.** Push `Measurements/report.md`. Section 74 is new, 17 rows (Test material is now section 75). No model is needed for it.
+2. `./build.sh`. Script window (⌥⌘E): no field for the helper yet, and *Copy for a chat* at the bottom right.
+3. Set up a model server as above and type its address in *Utilities > Preferences > Script helper*. Type `api.example.com:80` first: refused, with the reason.
+4. Open a snippet, select some notes, open the script window. Click the model's button: the models of your server. Choose one.
+5. `a quarter tone higher`, Return. Read what the console says and the script. *Run*, then ⌘Z in the roll.
+6. With *Change this script* on: `the same, but every second note only`. Then a question: `what does line 2 do?`
+7. Nothing selected: `a line of 20 quarter-tone pitches that gets faster`. *Run* gives a new snippet.
+8. A request of your own, one you would really use, and one that needs your OpenMusic libraries.
+9. *Stop* while it writes.
+10. Quit the model server and ask again: the console says that nobody answers.
+11. *Copy for a chat*, paste it into an assistant with a request under it, and bring the script back.
+12. `./build.sh bench 127.0.0.1:11434 name-of-the-model`, for one or two models, when the Mac has nothing else to do. Push `Measurements`.

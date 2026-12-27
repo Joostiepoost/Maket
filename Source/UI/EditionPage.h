@@ -35,6 +35,7 @@
 #include "EditionPanel.h"
 #include "EngravedPreview.h"
 #include "../Model/Script.h"
+#include "../Model/Helper.h"
 #include "../Model/Edition.h"
 #include "ChordField.h"
 #include "../Model/Bindings.h"
@@ -368,6 +369,8 @@ public:
     void runScript (const juce::String& name, const juce::String& source, const scriptdesk::How&);
     /** One expression, answered in the console; nothing is changed. */
     void runExpression (const juce::String& expression);
+    /** Stage 18a: a copy of what a script would get now, for the helper to try its scripts on. */
+    void fillGround (maket::helper::Ground&) const;
     /** What a script would act on, in a few words (for the script window). */
     juce::String scriptActsOn() const;
     /** The list of saved scripts changed: the panel shows it anew. */

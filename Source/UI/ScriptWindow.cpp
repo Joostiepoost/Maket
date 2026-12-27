@@ -244,9 +244,29 @@ ScriptBoard::ScriptBoard()
     newSeedButton.onClick = [this] { run (true); };
     stopButton.setTooltip ("Ends the script that runs. Nothing is changed by a script that was stopped");
     stopButton.setEnabled (false);
-    stopButton.onClick = [] { if (scriptdesk::desk().stop) scriptdesk::desk().stop(); };
+    stopButton.onClick = [this] { if (helping != nullptr) stopHelper(); if (scriptdesk::desk().stop) scriptdesk::desk().stop(); };
     clearButton.setTooltip ("Empties the console");
     clearButton.onClick = [this] { console.clear(); };
+
+    // Stage 18a: the helper's field and buttons.
+    request.setFont (Theme::font (14.0f));
+    request.setTooltip ("Say what the script should do, and press Return. The model of the preferences writes it, Maket tries it on a copy of the roll, and a script that runs comes into the editor. "
+                        "The roll is not changed before you press Run");
+    request.onReturnKey = [this] { askHelper(); };
+    request.addKeyListener (this);
+    addChildComponent (request);
+    changeThis.setColour (juce::ToggleButton::textColourId, Theme::text);
+    changeThis.setColour (juce::ToggleButton::tickColourId, Theme::accent);
+    changeThis.setTooltip ("On: the helper gets the script in the editor and changes it as you say (\"the same, but in quarter tones\"), or answers a question about it. Off: it writes a new script");
+    writeButton.onClick = [this] { if (helping != nullptr) stopHelper(); else askHelper(); };
+    modelButton.setTooltip ("The language model that writes; a click lists the models the server has");
+    modelButton.onClick = [this] { askForModels(); };
+    for (auto* b : std::initializer_list<juce::Button*> { &changeThis, &writeButton, &modelButton }) { quiet (*b); addChildComponent (*b); }
+    chatButton.setTooltip ("Copies what a language model has to know to write scripts for Maket (the functions, the Edition commands, the voices of the open snippet and the script in the editor), "
+                           "to paste into any assistant with your request under it. The selected notes are not in it");
+    chatButton.onClick = [this] { copyForChat(); };
+    quiet (chatButton);
+    addAndMakeVisible (chatButton);
 
     // What is said about a run arrives here; what was said before this window was there is shown first.
     auto& desk = scriptdesk::desk();
@@ -282,6 +302,8 @@ ScriptBoard::ScriptBoard()
 
 ScriptBoard::~ScriptBoard()
 {
+    stopTimer();
+    helping.reset();
     auto& desk = scriptdesk::desk();
     desk.console = nullptr;
     desk.textOf = nullptr;
@@ -316,7 +338,7 @@ void ScriptBoard::refresh (const juce::String& wanted)
 
 void ScriptBoard::showScript (const juce::String& wanted)
 {
-    if (wanted.isEmpty() || (wanted == name && ! isLibrary) || isChanged()) return;
+    if (wanted.isEmpty() || (wanted == name && ! isLibrary) || isChanged() || helping != nullptr) return;
     if (shelf().sourceOf (wanted).isNotEmpty()) load (wanted);
 }
 
@@ -390,6 +412,7 @@ void ScriptBoard::load (const juce::String& scriptName, bool asLibrary)
 {
     name = scriptName;
     isLibrary = asLibrary;
+    changeThis.setToggleState (false, juce::dontSendNotification);
     clearMarks();
     document.replaceAllContent (asLibrary ? shelf().librarySourceOf (scriptName) : shelf().sourceOf (scriptName));
     document.clearUndoHistory();
@@ -419,6 +442,7 @@ void ScriptBoard::newScript()
     {
         name = {};
         isLibrary = false;
+        changeThis.setToggleState (false, juce::dontSendNotification);
         clearMarks();
         document.replaceAllContent (maket::script::Shelf::blank());
         document.clearUndoHistory();
@@ -453,6 +477,7 @@ void ScriptBoard::newLibrary()
 
 void ScriptBoard::leaveThen (std::function<void()> then)
 {
+    if (helping != nullptr) { say ("The helper is at work: Stop ends it.", scriptdesk::Line::problem); return; }
     if (! isChanged()) { then(); return; }
     const auto shown = name.isNotEmpty() ? "\"" + name + "\"" : isLibrary ? juce::String ("the new library") : juce::String ("the new script");
     juce::Component::SafePointer<ScriptBoard> safe (this);
@@ -551,7 +576,7 @@ void ScriptBoard::checkLibrary()
 
 void ScriptBoard::run (bool withNewSeed, bool tryOnly, bool stepFromStart)
 {
-    if (running || standingLine > 0) return;
+    if (running || standingLine > 0 || helping != nullptr) return;
     if (isLibrary) { checkLibrary(); return; }
     scriptdesk::How how;
     how.newSeed = withNewSeed;
@@ -652,19 +677,27 @@ void ScriptBoard::sendOn (bool step)
 
 void ScriptBoard::showButtons()
 {
-    const bool stands = standingLine > 0;
+    const bool stands = standingLine > 0, helped = helping != nullptr;
     // (Stage 9f.2: a library is not run: it is checked.)
     runButton.setButtonText (isLibrary ? "Check" : stands ? "Continue" : "Run");
     runButton.setTooltip (isLibrary ? "Reads the library as a script would get it and tells what is wrong with it, if anything. A library is not run itself: its functions are there for every script once it is saved"
                           : stands ? juce::String::fromUTF8 ("Sends the run on to the next marked line, or to its end  (\xe2\x8c\x98Return)")
                                    : juce::String::fromUTF8 ("Runs the script on the selected notes  (\xe2\x8c\x98Return). With lines marked, the run stands still at each of them"));
-    runButton.setEnabled (stands || ! running);
+    runButton.setEnabled (stands || (! running && ! helped));
     stepButton.setTooltip (stands ? juce::String::fromUTF8 ("Sends the run one line on: to the next line on which a statement begins, also inside a function that is called  (\xe2\x8c\xa5\xe2\x8c\x98Return)")
                                   : juce::String::fromUTF8 ("Begins a run that stands still at its first line; Step then goes on line by line  (\xe2\x8c\xa5\xe2\x8c\x98Return)"));
-    stepButton.setEnabled (! isLibrary && (stands || ! running));
-    tryButton.setEnabled (! isLibrary && ! running && ! stands);
-    newSeedButton.setEnabled (! isLibrary && ! running && ! stands);
-    stopButton.setEnabled (running || stands);
+    stepButton.setEnabled (! isLibrary && (stands || (! running && ! helped)));
+    tryButton.setEnabled (! isLibrary && ! running && ! stands && ! helped);
+    newSeedButton.setEnabled (! isLibrary && ! running && ! stands && ! helped);
+    stopButton.setEnabled (running || stands || helped);
+    // Stage 18a.
+    writeButton.setButtonText (helped ? "Stop" : "Write");
+    writeButton.setTooltip (helped ? "Ends the helper. Nothing is changed" : "The helper writes the script that is described here  (Return)");
+    writeButton.setEnabled (helped || (! running && ! stands));
+    modelButton.setEnabled (! helped);
+    changeThis.setEnabled (! helped && ! isLibrary);
+    request.setReadOnly (helped);
+    if (! stands) editor.setReadOnly (helped);
 }
 
 void ScriptBoard::say (const juce::String& text, scriptdesk::Line kind)
@@ -704,13 +737,14 @@ bool ScriptBoard::keyPressed (const juce::KeyPress& key, juce::Component*)
     }
     if (key.isKeyCode ('B') || key.isKeyCode ('b')) { toggleMark (editor.getCaretPos().getLineNumber() + 1); return true; }
     if (key.isKeyCode ('S') || key.isKeyCode ('s')) { if (mods.isShiftDown()) saveAs(); else if (saveButton.isEnabled()) save(); return true; }
+    if (key.isKeyCode ('.') && helping != nullptr) { stopHelper(); return true; }
     if (key.isKeyCode ('.')) { if (scriptdesk::desk().stop) scriptdesk::desk().stop(); return true; }
     return false;
 }
 
 void ScriptBoard::visibilityChanged()
 {
-    if (isShowing()) refresh();
+    if (isShowing()) { lookAtHelper(); refresh(); }
 }
 
 void ScriptBoard::resized()
@@ -746,7 +780,21 @@ void ScriptBoard::resized()
     consoleHeadArea = bottom.removeFromTop (26);
     clearButton.setBounds (consoleHeadArea.withTrimmedLeft (consoleHeadArea.getWidth() - 62).reduced (4, 3));
     actsOnArea = consoleHeadArea.withTrimmedRight (66).withTrimmedLeft (78);
-    expression.setBounds (bottom.removeFromBottom (30).reduced (6, 3));
+    auto lowest = bottom.removeFromBottom (30).reduced (6, 3);
+    chatButton.setBounds (lowest.removeFromRight (124));
+    lowest.removeFromRight (6);
+    expression.setBounds (lowest);
+    if (helperShown)
+    {
+        auto row = area.removeFromBottom (36).reduced (6, 5);
+        modelButton.setBounds (row.removeFromRight (juce::jlimit (90, 180, row.getWidth() / 5)));
+        row.removeFromRight (6);
+        writeButton.setBounds (row.removeFromRight (60));
+        row.removeFromRight (6);
+        changeThis.setBounds (row.removeFromRight (152));
+        row.removeFromRight (6);
+        request.setBounds (row);
+    }
     // Stage 15f: with lines marked or a run standing still, the values of the script's names beside the console.
     values.setVisible (debugShown());
     valuesHeadArea = {};
@@ -785,6 +833,7 @@ void ScriptBoard::paint (juce::Graphics& g)
     g.drawText ("CONSOLE", consoleHeadArea.withTrimmedLeft (10), juce::Justification::centredLeft, true);
     g.setFont (Theme::font (12.0f));
     g.drawText (standingLine > 0 ? "The run stands still at line " + juce::String (standingLine)
+                                 : helping != nullptr ? "The helper: " + helperSays
                                  : running ? juce::String::fromUTF8 ("A script runs\xe2\x80\xa6") : (actsOn ? actsOn() : juce::String()), actsOnArea, juce::Justification::centredLeft, true);
     if (! valuesHeadArea.isEmpty())
     {
@@ -792,6 +841,195 @@ void ScriptBoard::paint (juce::Graphics& g)
         g.drawText (standingLine > 0 ? "NAMES AT LINE " + juce::String (standingLine) : juce::String ("NAMES (when a run stands still at a marked line)"),
                     valuesHeadArea.withTrimmedLeft (2), juce::Justification::centredLeft, true);
     }
+}
+
+// --- Stage 18a: the helper ---------------------------------------------------------------------
+
+/** The helper on its own thread, or the question which models the server has. */
+struct ScriptBoard::Helping : public juce::Thread
+{
+    Helping (const HelperSetup& setup) : juce::Thread ("Maket helper", 4 * 1024 * 1024), model (setup.address, setup.model, setup.key), helper (model)
+    {
+        helper.onTold = [this] (const maket::helper::Told& one)
+        {
+            const juce::ScopedLock lock (toldLock);
+            if (one.kind == maket::helper::Told::waiting) now = one.text;
+            else fresh.add (one.text);
+        };
+    }
+    ~Helping() override         { stop(); stopThread (6000); }
+
+    void stop()                 { stopAsked = true; helper.stop(); }
+    void run() override
+    {
+        if (forModels) names = model.models (stopAsked, 8.0, trouble);
+        else result = helper.run (ground, wanted);
+    }
+
+    maket::helper::ServerModel model;
+    maket::helper::Helper helper;
+    maket::helper::Ground ground;
+    maket::helper::Request wanted;
+    maket::helper::Result result;
+    bool change = false;                // the script in the editor is to be changed
+    bool forModels = false;
+    juce::StringArray names;
+    juce::String trouble;
+    std::atomic<bool> stopAsked { false };
+    juce::CriticalSection toldLock;
+    juce::StringArray fresh;            // lines for the console that were not shown yet
+    juce::String now;                   // what it is doing
+};
+
+void ScriptBoard::lookAtHelper()
+{
+    const auto setup = helperSetup ? helperSetup() : HelperSetup();
+    const bool shown = setup.address.isSet();
+    modelButton.setButtonText (setup.model.isNotEmpty() ? setup.model.fromLastOccurrenceOf ("/", false, false) : juce::String ("First model"));
+    request.setTextToShowWhenEmpty (juce::String::fromUTF8 ("Describe what the script should do\xe2\x80\xa6"), Theme::textMuted);
+    if (shown == helperShown) return;
+    helperShown = shown;
+    for (auto* c : std::initializer_list<juce::Component*> { &request, &changeThis, &writeButton, &modelButton }) c->setVisible (shown);
+    resized();
+}
+
+void ScriptBoard::askHelper()
+{
+    if (helping != nullptr || running || standingLine > 0) return;
+    const auto words = request.getText().trim();
+    if (words.isEmpty()) { say ("Say in the field what the script should do.", scriptdesk::Line::problem); return; }
+    if (changeThis.getToggleState() && ! isLibrary) { startHelper (words, true); return; }
+    // (A new script takes the place of the text in the editor: what is not saved there is asked about first.)
+    leaveThen ([this, words] { startHelper (words, false); });
+}
+
+void ScriptBoard::startHelper (const juce::String& words, bool change)
+{
+    const auto setup = helperSetup ? helperSetup() : HelperSetup();
+    if (helping != nullptr || ! setup.address.isSet()) return;
+    auto job = std::make_unique<Helping> (setup);
+    if (! helperGround || ! helperGround (job->ground)) { say ("Open a snippet first: the helper tries its scripts on a copy of the snippet in front.", scriptdesk::Line::problem); return; }
+    job->wanted.words = words;
+    job->wanted.tries = setup.tries;
+    job->wanted.seconds = setup.seconds;
+    job->change = change;
+    if (change) job->wanted.script = document.getAllContent();
+    say ("Asked: " + words, scriptdesk::Line::heading);
+    helping = std::move (job);
+    helperSays = "begins";
+    helping->startThread();
+    showButtons();
+    startTimer (80);
+}
+
+void ScriptBoard::askForModels()
+{
+    const auto setup = helperSetup ? helperSetup() : HelperSetup();
+    if (helping != nullptr || ! setup.address.isSet()) return;
+    helping = std::make_unique<Helping> (setup);
+    helping->forModels = true;
+    helperSays = "asks the server for its models";
+    helping->startThread();
+    showButtons();
+    startTimer (80);
+}
+
+void ScriptBoard::stopHelper()
+{
+    if (helping == nullptr) return;
+    helperSays = "stops";
+    helping->stop();
+    repaint (actsOnArea);
+}
+
+void ScriptBoard::timerCallback()
+{
+    if (helping == nullptr) { stopTimer(); return; }
+    // (Looked at before the lines are taken, so that none of them is missed at the end.)
+    const bool ended = ! helping->isThreadRunning();
+    juce::StringArray lines;
+    juce::String now;
+    {
+        const juce::ScopedLock lock (helping->toldLock);
+        lines.swapWith (helping->fresh);
+        now = helping->now;
+    }
+    for (const auto& line : lines) say (line, scriptdesk::Line::plain);
+    if (now.isNotEmpty() && now != helperSays && ! helping->stopAsked) { helperSays = now; repaint (actsOnArea); }
+    if (ended) helperDone();
+}
+
+void ScriptBoard::helperDone()
+{
+    using Line = scriptdesk::Line;
+    stopTimer();
+    helping->waitForThreadToExit (-1);
+    const auto job = std::move (helping);
+    helperSays.clear();
+    showButtons();
+    repaint (actsOnArea);
+
+    if (job->forModels)
+    {
+        if (job->stopAsked) return;
+        if (job->names.isEmpty()) { say (job->trouble, Line::problem); return; }
+        juce::PopupMenu menu;
+        const auto chosen = helperSetup ? helperSetup().model : juce::String();
+        for (int i = 0; i < job->names.size(); ++i) menu.addItem (i + 1, job->names[i], true, job->names[i] == chosen);
+        juce::Component::SafePointer<ScriptBoard> safe (this);
+        const auto names = job->names;
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&modelButton), [safe, names] (int picked)
+        {
+            if (safe == nullptr || picked < 1 || picked > names.size() || ! safe->onModelChosen) return;
+            const auto done = safe->onModelChosen (names[picked - 1]);
+            if (done.failed()) safe->say (done.getErrorMessage(), Line::problem);
+            safe->lookAtHelper();
+        });
+        return;
+    }
+
+    const auto& result = job->result;
+    const auto took = " (" + juce::String (juce::roundToInt (result.seconds)) + " s)";
+    if (result.remark.isNotEmpty()) say (result.remark, Line::problem);
+    if (result.stopped) { say ("The helper was stopped. Nothing was changed.", Line::plain); return; }
+    if (result.words.isNotEmpty()) { say (result.words + took, Line::posted); request.selectAll(); return; }
+    if (! result.ok)
+    {
+        say ("The helper wrote no script. " + result.problem + took, Line::problem);
+        // (What it had last is shown, not put in the editor: it does not run.)
+        if (! result.attempts.empty() && result.attempts.back().script.isNotEmpty()) say ("Its last try, which does not run:\n" + result.attempts.back().script, Line::heading);
+        return;
+    }
+    if (! job->change)
+    {
+        name = {};
+        isLibrary = false;
+        list.repaint();
+    }
+    clearMarks();
+    document.newTransaction();
+    document.replaceAllContent (result.script);
+    document.newTransaction();
+    if (! job->change) { document.clearUndoHistory(); textAsSaved = maket::script::Shelf::blank(); }
+    editor.moveCaretToTop (false);
+    editor.scrollToLine (0);
+    changeThis.setToggleState (true, juce::dontSendNotification);
+    request.selectAll();
+    showName();
+    say ("On a copy: " + result.outcome + (result.attempts.size() > 1 ? ", at try " + juce::String ((int) result.attempts.size()) : juce::String()) + took
+         + ". The script is in the editor and nothing is applied yet: read it, then Run.", Line::value);
+}
+
+void ScriptBoard::copyForChat()
+{
+    maket::helper::Ground ground;
+    const bool open = helperGround && helperGround (ground);
+    const auto text = document.getAllContent();
+    const bool holds = ! isLibrary && text.trim() != maket::script::Shelf::blank().trim();
+    const auto copied = maket::helper::textForChat (open ? &ground : nullptr, holds ? text : juce::String());
+    juce::SystemClipboard::copyTextToClipboard (copied);
+    say ("Copied for a chat: paste it into any assistant and write your request under it. It holds what a script can call" + juce::String (open ? ", the voices of the open snippet" : "")
+         + (holds ? ", the script in the editor" : "") + "; the notes are not in it.", scriptdesk::Line::plain);
 }
 
 // --- The window -------------------------------------------------------------------------------

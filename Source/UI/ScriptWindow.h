@@ -23,6 +23,12 @@
 // marked line), Step goes one line on (Alt-Cmd-Return), Stop ends the run.
 // Step with no run going begins one that stands still at its first line.
 // Try runs the script and lists what it would change, and changes nothing.
+//
+// Stage 18a, the helper. With a model server set in the preferences, a field
+// stands under the editor: what is asked there is written by a language model
+// (Model/Helper), tried on a copy of the roll, and put in the editor when it
+// ran. It is never applied: Run stays with the composer. "Copy for a chat"
+// copies what the helper would be told, for any other assistant.
 
 #pragma once
 
@@ -30,12 +36,14 @@
 #include <functional>
 
 #include "../Model/Script.h"
+#include "../Model/Helper.h"
 #include "ScriptDesk.h"
 
 class ScriptBoard : public juce::Component,
                     private juce::ListBoxModel,
                     private juce::KeyListener,
-                    private juce::CodeDocument::Listener
+                    private juce::CodeDocument::Listener,
+                    private juce::Timer
 {
 public:
     ScriptBoard();
@@ -53,6 +61,21 @@ public:
     /** What is selected in the snippet in front, in a few words (shown beside Run). */
     std::function<juce::String()> actsOn;
 
+    // Stage 18a: the helper as the preferences set it, what it works on (false: no snippet is open), and a model
+    // picked from the server's list.
+    struct HelperSetup
+    {
+        maket::helper::Address address;
+        juce::String model, key;
+        int tries = 3;
+        double seconds = 180.0;
+    };
+    std::function<HelperSetup()> helperSetup;
+    std::function<bool (maket::helper::Ground&)> helperGround;
+    std::function<juce::Result (const juce::String& model)> onModelChosen;
+    /** The preferences may have changed: the helper's field is shown or put away. */
+    void lookAtHelper();
+
     /** Reads the folder again; with `name` given that script is shown (the one of the Edition panel, at first). */
     void refresh (const juce::String& name = {});
     /** The script the Edition panel names is shown, unless the editor holds something unsaved. */
@@ -60,12 +83,12 @@ public:
     juce::String currentName() const        { return name; }
 
     // What the menu's keys do while this window has them (see MainComponent::perform).
-    void editCut()          { if (expressionHasKeys()) expression.cut(); else editor.cutToClipboard(); }
-    void editCopy()         { if (expressionHasKeys()) expression.copy(); else if (console.hasKeyboardFocus (false)) console.copy(); else editor.copyToClipboard(); }
-    void editPaste()        { if (expressionHasKeys()) expression.paste(); else editor.pasteFromClipboard(); }
-    void editUndo()         { editor.undo(); }
-    void editRedo()         { editor.redo(); }
-    void editSelectAll()    { if (expressionHasKeys()) expression.selectAll(); else if (console.hasKeyboardFocus (false)) console.selectAll(); else editor.selectAll(); }
+    void editCut()          { if (auto* f = fieldWithKeys()) f->cut(); else editor.cutToClipboard(); }
+    void editCopy()         { if (auto* f = fieldWithKeys()) f->copy(); else if (console.hasKeyboardFocus (false)) console.copy(); else editor.copyToClipboard(); }
+    void editPaste()        { if (auto* f = fieldWithKeys()) f->paste(); else editor.pasteFromClipboard(); }
+    void editUndo()         { if (helping == nullptr) editor.undo(); }
+    void editRedo()         { if (helping == nullptr) editor.redo(); }
+    void editSelectAll()    { if (auto* f = fieldWithKeys()) f->selectAll(); else if (console.hasKeyboardFocus (false)) console.selectAll(); else editor.selectAll(); }
     void newScript();
     /** Stage 9f.2: a new file of own functions. */
     void newLibrary();
@@ -90,7 +113,8 @@ private:
 
     maket::script::Shelf shelf() const;
     bool isChanged() const;
-    bool expressionHasKeys() const          { return expression.hasKeyboardFocus (true); }
+    /** The field of one line that has the keys: the expression, or what is asked of the helper. */
+    juce::TextEditor* fieldWithKeys()       { return expression.hasKeyboardFocus (true) ? &expression : request.hasKeyboardFocus (true) ? &request : nullptr; }
     void load (const juce::String& scriptName, bool asLibrary = false);
     /** Stage 9f.2: reads the library in the editor as a script would get it, and says what is wrong with it, if anything. */
     void checkLibrary();
@@ -122,6 +146,16 @@ private:
     bool debugShown() const             { return standingLine > 0 || ! marks.empty(); }
     void say (const juce::String& text, scriptdesk::Line kind);
 
+    // Stage 18a: the helper at work, on a thread of its own.
+    struct Helping;
+    void askHelper();
+    void startHelper (const juce::String& words, bool change);
+    void askForModels();
+    void stopHelper();
+    void helperDone();
+    void timerCallback() override;
+    void copyForChat();
+
     juce::StringArray saved, examples, libraries;
     bool isLibrary = false;         // stage 9f.2: the editor holds a file of own functions
     juce::String name;              // "" for a script that was never saved
@@ -143,6 +177,13 @@ private:
     juce::Rectangle<int> nameArea, listHeadArea, consoleHeadArea, actsOnArea;
     bool running = false;
 
+    std::unique_ptr<Helping> helping;
+    juce::String helperSays;            // what it is doing at the moment
+    bool helperShown = false;
+    juce::TextEditor request;
+    juce::ToggleButton changeThis { "Change this script" };
+    juce::TextButton writeButton { "Write" }, modelButton { "Model" }, chatButton { "Copy for a chat" };
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ScriptBoard)
 };
 
@@ -152,7 +193,7 @@ public:
     ScriptWindow();
     void closeButtonPressed() override      { setVisible (false); }
     /** (What is selected in the roll may have changed while the roll's window was in front.) */
-    void activeWindowStatusChanged() override       { juce::DocumentWindow::activeWindowStatusChanged(); board.repaint(); }
+    void activeWindowStatusChanged() override       { juce::DocumentWindow::activeWindowStatusChanged(); board.lookAtHelper(); board.repaint(); }
     ScriptBoard board;
 
 private:

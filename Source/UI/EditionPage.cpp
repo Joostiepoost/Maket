@@ -4059,6 +4059,30 @@ juce::String EditionPage::scriptSource (const juce::String& name) const
     return maket::script::Shelf (settings.getFolder ("scriptsFolder")).sourceOf (name);
 }
 
+void EditionPage::fillGround (maket::helper::Ground& ground) const
+{
+    if (! view.hasRoll() || document == nullptr) return;
+    const auto* command = maket::edition::find (maket::edition::scriptCommand);
+    const auto& memory = maket::edition::memory();
+    auto& session = ground.session;
+    session.roll = *document;
+    session.notes = editionNotes();
+    session.reading = scriptReading();
+    session.reading.freeze (*document);
+    session.presets = maket::edition::presets();
+    session.givenAtStart = (int) maket::script::given (*document, session.notes).size();
+    const maket::script::Shelf shelf (settings.getFolder ("scriptsFolder"));
+    ground.libraries = shelf.libraries();
+    ground.scripts.clear();
+    if (settings.isOn ("helperUsesScripts"))
+        for (const auto& name : shelf.saved()) ground.scripts.push_back ({ name, shelf.sourceOf (name) });
+    // (The seed and the tick of the panel: what a run would give is what the trial gives.)
+    if (command != nullptr) ground.seed = (juce::int64) juce::roundToInt (memory.valuesOf (*command).at ("seed"));
+    ground.asNew = memory.asNewSnippet && makeSnippetOf != nullptr;
+    ground.limitSeconds = (double) juce::jlimit (1, 100, settings.getInt ("scriptSeconds"));
+    ground.showNotes = settings.isOn ("helperSeesNotes");
+}
+
 juce::String EditionPage::scriptActsOn() const
 {
     if (! view.hasRoll() || document == nullptr) return "No snippet is open.";

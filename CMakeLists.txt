@@ -17,9 +17,9 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 # The build stage this source stands at. Maket shows it behind its version
-# number as the release candidate ("0.2.0 rc15f"), at the right of the tab row
+# number as the release candidate ("0.2.0 rc18a"), at the right of the tab row
 # and in About Maket, so that it is clear which build is being tested.
-set(MAKET_BUILD_STAGE "15f")
+set(MAKET_BUILD_STAGE "18a")
 
 # --- JUCE --------------------------------------------------------------------
 # By default JUCE is downloaded automatically (first build takes a few minutes).
@@ -124,6 +124,8 @@ set(MAKET_CORE_SOURCES
     Source/Model/Edition.cpp
     Source/Model/Formula.cpp
     Source/Model/Script.cpp
+    Source/Model/HelperServer.cpp
+    Source/Model/Helper.cpp
     Source/Model/RollExport.cpp
     Source/Model/RollImport.cpp
     Source/Model/VoiceEdit.cpp
@@ -303,7 +305,7 @@ if(MAKET_BUILD_TESTS)
     juce_generate_juce_header(MaketTests)
     target_sources(MaketTests PRIVATE Tests/MaketTests.cpp Tests/BachTests.cpp Tests/BachWriteTests.cpp Tests/OscTests.cpp Tests/TimingTests.cpp Tests/MappingTests.cpp Tests/StudyTests.cpp Tests/NotationTests.cpp Tests/PlayingTests.cpp Tests/SynthTests.cpp Tests/SpeedTests.cpp Tests/StateTests.cpp Tests/ProjectTests.cpp Tests/SoundTests.cpp Tests/SurfaceTests.cpp Tests/EditTests.cpp Tests/MouseEditTests.cpp Tests/KeyEditTests.cpp Tests/LinearEditTests.cpp Tests/ClipTests.cpp Tests/SlotTests.cpp Tests/GlideTests.cpp Tests/SlotEditTests.cpp Tests/CurveTests.cpp Tests/SlotClipTests.cpp Tests/DynamicsTests.cpp Tests/DynamicsApplyTests.cpp Tests/RollExportTests.cpp Tests/RollImportTests.cpp Tests/VoiceEditTests.cpp Tests/MarkerEditTests.cpp Tests/SoundfontTests.cpp Tests/ClosingTests.cpp Tests/InstrumentTests.cpp Tests/ClosingStep7Tests.cpp Tests/MidiTests.cpp Tests/PluginTests.cpp Tests/PitchTests.cpp Tests/ClosingStep8Tests.cpp Tests/EditionTests.cpp Tests/ScriptTests.cpp Tests/MidiFileTests.cpp Tests/OpenMusicTests.cpp Tests/SpearTests.cpp Tests/ShelfTests.cpp Tests/BarTests.cpp Tests/ScoreTests.cpp Tests/QuantizeTests.cpp Tests/MusicXmlTests.cpp Tests/MusicalTimeTests.cpp Tests/ProportionTests.cpp Tests/RollStripTests.cpp Tests/ComfortTests.cpp
         Tests/StretchTests.cpp Tests/ContainerTests.cpp Tests/FolderTests.cpp Tests/LinkTests.cpp Tests/RenderTests.cpp Tests/OpenEngineTests.cpp
-    Tests/OpenFollowTests.cpp Tests/LastStageTests.cpp ${MAKET_CORE_SOURCES})
+    Tests/OpenFollowTests.cpp Tests/LastStageTests.cpp Tests/HelperTests.cpp ${MAKET_CORE_SOURCES})
     target_compile_definitions(MaketTests PRIVATE
         ${MAKET_DEFINITIONS} JUCE_STANDALONE_APPLICATION=1
         MAKET_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")

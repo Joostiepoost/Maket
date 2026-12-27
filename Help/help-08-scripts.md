@@ -21,6 +21,7 @@ A script is a piece of JavaScript that gets the selected notes and gives notes b
 - post(...) writes a line in the console.
 - random(a, b), randInt(a, b) and seed(n) draw from the seed the panel shows; the same seed gives the same result.
 - help() lists every function with a line on what it does.
+- A script can also be described in words and written by a language model on your own Mac: see the topic The script helper.
 
 A first script:
 

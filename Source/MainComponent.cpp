@@ -726,6 +726,30 @@ void MainComponent::showScriptWindow()
             commandManager.commandStatusChanged();
         };
         board.actsOn = [this] { return editor() != nullptr ? editor()->scriptActsOn() : juce::String ("No snippet is open."); };
+        // Stage 18a: the helper, as it is set in the preferences, and what it works on.
+        board.helperSetup = [this]
+        {
+            ScriptBoard::HelperSetup setup;
+            maket::helper::readAddress (settings.get ("helperAddress"), setup.address);
+            setup.model = settings.get ("helperModel");
+            setup.key = settings.get ("helperKey");
+            setup.tries = juce::jlimit (1, 10, settings.getInt ("helperTries"));
+            setup.seconds = 60.0 * settings.getInt ("helperMinutes");
+            return setup;
+        };
+        board.helperGround = [this] (maket::helper::Ground& ground)
+        {
+            auto* edition = editor();
+            if (edition == nullptr || ! edition->hasRoll()) return false;
+            edition->fillGround (ground);
+            return true;
+        };
+        board.onModelChosen = [this] (const juce::String& model)
+        {
+            auto done = settings.set ("helperModel", model);
+            if (done.wasOk()) done = settings.save();
+            return done;
+        };
     }
     juce::String named;
     if (const auto* command = maket::edition::find (maket::edition::scriptCommand))

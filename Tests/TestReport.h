@@ -205,3 +205,8 @@ void testOpenFollow (const juce::File& workFolder, const juce::File& tempFolder)
 /** Stage 15f, the last of the first build: the debugger for scripts, the list searched, colours for folders, Help
     (Tests/LastStageTests.cpp). `sourceDir` is the repository, for the Help texts. */
 void testLastStage (const juce::File& workFolder, const juce::File& tempFolder, const juce::File& sourceDir);
+
+/** Stage 18a: the helper that writes scripts, with a stand-in for the model (Tests/HelperTests.cpp). */
+void testHelper();
+/** Stage 18a: the bench of the helper, with a real model: `--bench <address> [model]`. */
+int runHelperBench (const juce::StringArray& args, const juce::File& outDir);

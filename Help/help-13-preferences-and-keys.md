@@ -10,6 +10,7 @@ Utilities > Preferences holds the settings of this Mac. A click on one shows wha
 - Sound from Maket: the audio output, the levels of the synth and the soundfonts, the synth's timing against the ePlayer and its fades.
 - Editing a roll: the length of a new note, the snaps and the time grid, entry note by note, and everything View settings shows and hides.
 - Scripts: how long a script may run.
+- Script helper: the address of a model server, the model, and what it is shown. No address when new: no helper.
 - Build surface: whether blocks show the colour of their snippet's folder.
 - Tests: the switch Show the test pages in Utilities, and what those pages use.
 

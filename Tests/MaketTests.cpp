@@ -145,7 +145,8 @@ void testSettings (const juce::File& work)
                                 : s.kind == SettingKind::milliseconds ? "milliseconds"
                                 : s.kind == SettingKind::duration ? "length"
                                 : s.kind == SettingKind::onOff ? "on or off" : s.kind == SettingKind::count ? "count"
-                                : s.kind == SettingKind::slotList ? "slot numbers" : s.kind == SettingKind::step ? "step" : s.kind == SettingKind::noteValues ? "note values" : "port";
+                                : s.kind == SettingKind::slotList ? "slot numbers" : s.kind == SettingKind::step ? "step" : s.kind == SettingKind::noteValues ? "note values"
+                                : s.kind == SettingKind::server ? "model server" : s.kind == SettingKind::words ? "words" : "port";
         const juce::String def (s.defaultValue);
         line ("| " + juce::String (s.group) + ": " + s.label + " | " + kind + " | "
               + (def.isEmpty() ? "not set" : "`" + def + "`") + " | `" + s.key + "` |");
@@ -322,7 +323,7 @@ juce::String plainName (const juce::String& name)
 
 void testMaterial (const juce::File& temp)
 {
-    line ("## 74. Test material");
+    line ("## 75. Test material");
     line();
     line ("The files Joost puts in the repository's `Temp` folder are what the coming steps are tested on. "
           "This section lists what the program finds there; nothing is read yet. A missing file is not a "
@@ -406,6 +407,14 @@ int main (int argc, char** argv)
             const auto comparison = maket::contimbre::compareWithLog (maket::contimbre::messagesForRoll (roll), log);
             std::cout << maket::contimbre::describe (comparison) << std::endl;
             return comparison.usable && comparison.numOnlyInLog == 0 && comparison.numOnlyInMaket == 0 ? 0 : 1;
+        }
+
+        // MaketTests --bench <address> [model]: no tests, only the requests of the helper's bench, put to a model.
+        if (a == "--bench")
+        {
+            juce::StringArray rest;
+            for (int k = i + 1; k < argc; ++k) rest.add (juce::String::fromUTF8 (argv[k]));
+            return runHelperBench (rest, outDir);
         }
 
         if (a == "--out" && i + 1 < argc)
@@ -499,6 +508,7 @@ int main (int argc, char** argv)
     std::cout << "The open engine..." << std::endl;      testOpenEngine (work, sourceDir.getChildFile ("Temp"));
     std::cout << "The open engine, the rest..." << std::endl; testOpenFollow (work, sourceDir.getChildFile ("Temp"));
     std::cout << "The last stage..." << std::endl;       testLastStage (work, sourceDir.getChildFile ("Temp"), sourceDir);
+    std::cout << "The helper..." << std::endl;           testHelper();
     std::cout << "Test material..." << std::endl;        testMaterial (sourceDir.getChildFile ("Temp"));
 
     work.deleteRecursively();

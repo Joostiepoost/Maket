@@ -1,6 +1,7 @@
 // Settings.cpp
 
 #include "Settings.h"
+#include "HelperServer.h"
 
 namespace maket
 {
@@ -141,6 +142,23 @@ const std::vector<SettingInfo>& Settings::all()
 
         { "scriptSeconds", "Scripts", "How long a script may run", SettingKind::count, "20", false,
           "In seconds, from 1 to 100. A script that runs longer is stopped, and nothing is changed by it. Stop in the script window ends one sooner." },
+
+        // Stage 18a: the helper that writes scripts, with a language model on this Mac or in the home network.
+        { "helperAddress", "Script helper", "Model server", SettingKind::server, "", true,
+          "The address of a program that runs a language model on this Mac or in the home network, such as 127.0.0.1:11434 (Ollama), 127.0.0.1:1234 (LM Studio) or 127.0.0.1:8000 (oMLX). "
+          "Not set: there is no helper, and Maket sends nothing anywhere. An address on the internet is refused." },
+        { "helperModel", "Script helper", "Model", SettingKind::words, "", true,
+          "The name of the model as the server lists it; the button at the right of the helper's field in the script window lists them. Not set: the first model the server has." },
+        { "helperKey", "Script helper", "Key", SettingKind::words, "", true,
+          "Only for a model server that asks for one. It is kept in Maket's settings file as plain text and sent to the model server alone." },
+        { "helperTries", "Script helper", "Tries for a request", SettingKind::count, "3", false,
+          "How often the helper may write a script for one request. Each is tried on a copy of the roll, and what went wrong is handed back with its line. At most 10." },
+        { "helperMinutes", "Script helper", "Time for a request (minutes)", SettingKind::count, "3", false,
+          "After so many minutes the helper gives up. Stop in the script window ends it sooner." },
+        { "helperSeesNotes", "Script helper", "The helper sees the selected notes", SettingKind::onOff, "on", false,
+          "On: the first 16 selected notes go with a request, so that the helper can follow what is there. Off: it is told only how many are selected, and in which voices." },
+        { "helperUsesScripts", "Script helper", "Your saved scripts serve as examples", SettingKind::onOff, "on", false,
+          "On: saved scripts that share words with a request go with it, so that the helper writes as you do. Off: only Maket's own examples do." },
 
         // Stage 15f.
         { "folderColoursOnBlocks", "Build surface", "Blocks show the colour of their snippet's folder", SettingKind::onOff, "on", false,
@@ -323,6 +341,21 @@ juce::Result Settings::validate (const SettingInfo& info, const juce::String& va
             juce::StringArray tidy;
             for (int n : numbers) tidy.add (juce::String (n));
             tidied = tidy.joinIntoString (" ");
+            return juce::Result::ok();
+        }
+
+        case SettingKind::server:
+        {
+            helper::Address address;
+            const auto read = helper::readAddress (text, address);
+            if (read.wasOk()) tidied = address.shown();
+            return read;
+        }
+
+        case SettingKind::words:
+        {
+            if (text.length() > 300) return juce::Result::fail ("That is too long.");
+            tidied = text;
             return juce::Result::ok();
         }
 

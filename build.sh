@@ -4,6 +4,7 @@
 #   ./build.sh debug    build a Debug version and launch
 #   ./build.sh xcode    generate an Xcode project in build-xcode/ and open it
 #   ./build.sh tests    build and run the console test program (report in Measurements/)
+#   ./build.sh bench 127.0.0.1:11434 model    put the helper's test requests to a language model (stage 18a)
 set -e
 cd "$(dirname "$0")"
 JOBS="$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)"
@@ -14,7 +15,8 @@ if [ "$1" = "xcode" ]; then
     exit 0
 fi
 
-if [ "$1" = "tests" ]; then
+if [ "$1" = "tests" ] || [ "$1" = "bench" ]; then
+    WHAT="$1"
     shift
     # Use the JUCE the app build already has, so that nothing is downloaded twice.
     JUCE_ARG=()
@@ -33,6 +35,9 @@ if [ "$1" = "tests" ]; then
     fi
     cmake -B build-tests -DCMAKE_BUILD_TYPE=Release -DMAKET_BUILD_TESTS=ON "${JUCE_ARG[@]}"
     cmake --build build-tests --config Release --target MaketTests -j "$JOBS"
+    if [ "$WHAT" = "bench" ]; then
+        exec ./build-tests/MaketTests_artefacts/Release/MaketTests --out Measurements --bench "$@"
+    fi
     STATUS=0
     ./build-tests/MaketTests_artefacts/Release/MaketTests --out Measurements "$@" || STATUS=$?
     echo "Report: Measurements/report.md"
