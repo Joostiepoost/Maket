@@ -1,4 +1,4 @@
-MAKET v0.2.0 rc15f
+MAKET v0.2.0 alfa rc18c
 
 Open source under the AGPLv3 license
 Designed by Joost Van kerkhoven
