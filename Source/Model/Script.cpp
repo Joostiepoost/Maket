@@ -1692,15 +1692,35 @@ juce::StringArray functionsIn (const juce::String& source)
 std::vector<std::pair<juce::String, juce::String>> helpIn (const juce::String& source)
 {
     std::vector<std::pair<juce::String, juce::String>> all;
-    static const std::regex pattern (R"RX(^(?:async\s+)?function\s*\*?\s*([A-Za-z$][\w$]*\s*\([^)]*\)))RX");
+    static const std::regex pattern (R"RX(^(?:async\s+)?function\s*\*?\s*([A-Za-z$][\w$]*\s*)\()RX");
     juce::StringArray above;
-    for (const auto& line : juce::StringArray::fromLines (source))
+    const auto lines = juce::StringArray::fromLines (source);
+    for (int i = 0; i < lines.size(); ++i)
     {
+        const auto& line = lines[i];
         if (line.startsWith ("//")) { above.add (line.substring (2).trim()); continue; }
         const std::string text = line.toStdString();
         std::smatch found;
         if (std::regex_search (text, found, pattern))
-            all.push_back ({ juce::String::fromUTF8 (found[1].str().c_str()), above.joinIntoString (" ").trim() });
+        {
+            // The arguments up to the bracket that closes them: one of them may hold a call itself, and a long row of
+            // them may go on over the next lines.
+            auto rest = juce::String::fromUTF8 (found.suffix().str().c_str());
+            for (int k = i + 1; k < juce::jmin (i + 6, lines.size()); ++k) rest << " " << lines[k].trim();
+            juce::String arguments;
+            int depth = 1;
+            juce::juce_wchar quote = 0;
+            for (auto p = rest.getCharPointer(); *p != 0 && depth > 0; ++p)
+            {
+                const auto c = *p;
+                if (quote != 0) { if (c == quote) quote = 0; }
+                else if (c == '"' || c == '\'' || c == '`') quote = c;
+                else if (c == '(' || c == '[' || c == '{') ++depth;
+                else if (c == ')' || c == ']' || c == '}') --depth;
+                if (depth > 0) arguments << juce::String::charToString (c);
+            }
+            if (depth == 0) all.push_back ({ juce::String::fromUTF8 (found[1].str().c_str()).trim() + "(" + arguments.trim() + ")", above.joinIntoString (" ").trim() });
+        }
         above.clear();
     }
     return all;

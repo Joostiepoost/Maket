@@ -438,7 +438,8 @@ namespace
     }
 
     /** One line of the file of requests: "new: ..." asks for new material, with nothing selected. */
-    struct Wish { juce::String words; bool makesNew = false; };
+    // "[spGen] ...": for this one the library function spGen is meant, and only a script that calls it is kept.
+    struct Wish { juce::String words; bool makesNew = false; juce::String function {}; };
 
     juce::StringArray wordsOf (const juce::String& text)
     {
@@ -471,6 +472,13 @@ namespace
         {
             Wish wish { line.trim(), false };
             if (wish.words.isEmpty() || wish.words.startsWithChar ('#')) continue;
+            const auto takeFunction = [&wish]
+            {
+                if (! wish.words.startsWithChar ('[') || ! wish.words.containsChar (']')) return;
+                wish.function = wish.words.substring (1).upToFirstOccurrenceOf ("]", false, false).trim();
+                wish.words = wish.words.fromFirstOccurrenceOf ("]", false, false).trim();
+            };
+            takeFunction();
             if (wish.words.startsWithIgnoreCase ("new:")) { wish.makesNew = true; wish.words = wish.words.substring (4).trim(); }
             if (wish.words.isEmpty() || isOfTheBench (wish.words)) continue;
             if (std::none_of (list.begin(), list.end(), [&] (const Wish& w) { return w.words.equalsIgnoreCase (wish.words); })) list.push_back (wish);
@@ -494,7 +502,7 @@ namespace
     };
 
     /** One example as one line of JSON, in the form training programs read. */
-    juce::String exampleLine (const std::vector<helper::Message>& talk, const juce::String& request, const juce::String& kind)
+    juce::String exampleLine (const std::vector<helper::Message>& talk, const juce::String& request, const juce::String& kind, const juce::StringArray& libraries)
     {
         juce::Array<juce::var> messages;
         for (const auto& one : talk)
@@ -507,18 +515,21 @@ namespace
         auto* line = new juce::DynamicObject();
         line->setProperty ("request", request);
         line->setProperty ("kind", kind);
+        juce::Array<juce::var> used;
+        for (const auto& name : libraries) used.add (name);
+        line->setProperty ("libraries", used);       // whose functions the script calls or the request tells of
         line->setProperty ("messages", messages);
         return juce::JSON::toString (juce::var (line), true) + "\n";
     }
 
     /** What a talk that ended well gives: the request with the good script straight away, and, when an error came
         first, also the talk with its last correction. */
-    juce::StringArray examplesFrom (const std::vector<helper::Message>& talk, const juce::String& request)
+    juce::StringArray examplesFrom (const std::vector<helper::Message>& talk, const juce::String& request, const juce::StringArray& libraries = {})
     {
         juce::StringArray lines;
         if (talk.size() < 3) return lines;
-        lines.add (exampleLine ({ talk[0], talk[1], talk.back() }, request, "script"));
-        if (talk.size() > 3) lines.add (exampleLine ({ talk[0], talk[1], talk[talk.size() - 3], talk[talk.size() - 2], talk.back() }, request, "correction"));
+        lines.add (exampleLine ({ talk[0], talk[1], talk.back() }, request, "script", libraries));
+        if (talk.size() > 3) lines.add (exampleLine ({ talk[0], talk[1], talk[talk.size() - 3], talk[talk.size() - 2], talk.back() }, request, "correction", libraries));
         return lines;
     }
 
@@ -563,8 +574,10 @@ namespace
                 after << (lost == 0 ? juce::String ("The notes that were not selected are left out of these lists; they were not touched, as it should be.\n")
                                     : "It also changed " + juce::String (lost) + " notes that were not selected.\n");
         }
+        juce::String known;
+        for (const auto& one : helper::functionsCalled (g.libraries, text)) known << one.call << ": " << one.help.substring (0, 400) << "\n";
         juce::String question;
-        question << "A composer asked for a script that does this: " << wish.words << "\n\nThis script was written:\n```js\n" << text.trim() << "\n```\n\n"
+        question << "A composer asked for a script that does this: " << wish.words << "\n\nThis script was written:\n```js\n" << text.trim() << "\n```\n\n" << (known.isNotEmpty() ? "It calls these functions of the composer's libraries:\n" + known + "\n" : juce::String())
                  << (wish.makesNew ? juce::String ("Nothing was selected.\n") : "The selected notes before (times in ms, mc is midicents: 100 is a semitone, 1200 an octave, 6000 is middle C):\n" + notesInWords (notesOf (g.session.roll, g.session.notes, g.session.reading)))
                  << "\n" << after
                  << "\nDoes the script do what was asked? Compare the notes with the request, number by number. Where the request leaves something open, any fair reading of it is right. "
@@ -591,7 +604,7 @@ namespace
 
 void testHelper()
 {
-    line ("## 74. The helper that writes scripts (stages 18a and 18b)");
+    line ("## 74. The helper that writes scripts (stages 18a to 18c)");
     line();
     line ("With the address of a model server in the preferences, the script window has a field in which a script is described in words. A language model on this computer or in the home "
           "network writes it; Maket tries it on a copy of the roll and hands an error back with its line; only a script that ran comes into the editor, and it is not applied. "
@@ -934,6 +947,37 @@ void testHelper()
                       && saysYes ("It raises all.\n**YES**") && ! saysYes ("Yes, but the last note stays.\nNO") && ! saysYes (""),
                   "A script that passed gives an example with exactly the words Maket sends, and a second one with the error and its correction when one came first; the model is asked once more whether the script does what was asked, with the notes before and after");
     }
+    {
+        // His libraries (stage 18c): found by words that say nearly the same, named for certain, told of again after an error.
+        auto g = ground (Selected::upper);
+        g.libraries.push_back ({ "Spectra", "// The harmonic series of a fundamental.\nfunction seriesOn(fund = 3600, count = 8) { return repeatN(i => fToMc(mcToF(fund) * (i + 1)), count); }\n"
+                                            "// Between two rows of pitches.\nfunction rowsBetween(a, b, field = arithmSer(6000, 7100, 100), steps = [1, 2],\n                     mode = \"a) or b)\") {\n  if (!Array.isArray(a)) throw new Error('the first row is no list');\n  return a;\n}\n" });
+        g.libraries.push_back ({ "Plain things", "// Sorts a list of numbers.\nfunction sorted(l) { return l; }\n" });
+        const auto kin = helper::functionsNear (g.libraries, {}, "add the overtones above every note");
+        const auto named = helper::functionsNear (g.libraries, {}, "with rowsBetween, please");
+        const auto helps = script::helpIn (g.libraries[g.libraries.size() - 2].second);
+        const bool found = ! kin.empty() && kin[0].call.startsWith ("seriesOn(") && ! named.empty() && named[0].call.startsWith ("rowsBetween(")
+                           && helps.size() == 2 && helps[1].first == "rowsBetween(a, b, field = arithmSer(6000, 7100, 100), steps = [1, 2], mode = \"a) or b)\")";
+        const auto called = helper::functionsCalled (g.libraries, "// sorted(1)\nconst x = seriesOn (3600);\nx.sorted(2);\n");
+
+        StandIn model;
+        model.answers = { "PLAN: x\n```js\nconst p = rowsBetween(6000, [1]);\nreturn melody(p, 100);\n```", "PLAN: x\n```js\nconst p = seriesOn(notes()[0].mc);\nreturn notes().concat(p.map(mc => ({ ...notes()[0], id: undefined, mc })));\n```" };
+        helper::Helper h (model);
+        helper::Request request;
+        request.words = "sort nothing";
+        request.mustOffer = "seriesOn";
+        const auto result = h.run (g, request);
+        checkRow (found && called.size() == 1 && called[0].library == "Spectra" && result.ok && model.heard.size() == 2 && model.heard[0].back().content.contains ("- seriesOn(fund = 3600, count = 8): The harmonic series")
+                      && model.heard[0].back().content.contains ("The composer wants them used") && model.heard[1].back().content.contains ("ibrary function") && model.heard[1].back().content.contains ("rowsBetween(a, b,"),
+                  "The composer's libraries come first: \"overtones\" finds the function for the harmonic series, a function that is named is always told of, arguments that hold a call or go on over a line are read whole, and after an error the function that was called is explained once more");
+    }
+    {
+        const auto wishes = wishesIn ("[spGen] new: a chord of partials\n[rmo] ring modulate the chords\nplain words\n");
+        const auto read = juce::JSON::parse (examplesFrom ({ { "system", "a" }, { "user", "b" }, { "assistant", "c" } }, "x", { "FDSDB" })[0]);
+        checkRow (wishes.size() == 3 && wishes[0].function == "spGen" && wishes[0].makesNew && wishes[0].words == "a chord of partials" && wishes[1].function == "rmo" && ! wishes[1].makesNew && wishes[2].function.isEmpty()
+                      && read["libraries"][0].toString() == "FDSDB",
+                  "A request for examples can name the library function it is there for, and an example says which libraries it touches, so that those of one library can be left out later");
+    }
     line();
 }
 
@@ -1034,8 +1078,9 @@ int runHelperExamples (const juce::StringArray& args)
     const auto maketFolder = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Maket");
     const auto here = juce::File::getCurrentWorkingDirectory();
     auto folder = maketFolder.getChildFile ("Scripts"), out = maketFolder.getChildFile ("Training");
-    int most = 1000000, widen = 0;
+    int most = 1000000, widen = 0, forLibraries = 0;
     double seconds = 300.0;
+    juce::StringArray without;
     for (int i = 0; i < args.size(); ++i)
     {
         const auto next = [&] { return i + 1 < args.size() ? args[++i] : juce::String(); };
@@ -1044,6 +1089,8 @@ int runHelperExamples (const juce::StringArray& args)
         else if (args[i] == "--into") out = here.getChildFile (next());
         else if (args[i] == "--most") most = next().getIntValue();
         else if (args[i] == "--widen") widen = next().getIntValue();
+        else if (args[i] == "--libraries") forLibraries = next().getIntValue();
+        else if (args[i] == "--without") without.add (next());
         else if (args[i] == "--seconds") seconds = next().getDoubleValue();
         else if (where.isEmpty()) where = args[i];
         else modelName = args[i];
@@ -1052,7 +1099,7 @@ int runHelperExamples (const juce::StringArray& args)
     out.createDirectory();
     if (! requests.existsAsFile()) requests.replaceWithText (requestsHead, false, false, "\n");
     auto wishes = wishesIn (requests.loadFileAsString());
-    if (wishes.empty())
+    if (wishes.empty() && forLibraries == 0)
     {
         std::cout << "Write your requests in " << requests.getFullPathName() << ", one on a line, and start this again." << std::endl;
         return 1;
@@ -1097,17 +1144,49 @@ int runHelperExamples (const juce::StringArray& args)
 
     const script::Shelf shelf (folder);
     helper::NamedTexts scripts, libraries;
-    for (const auto& name : shelf.saved()) if (const auto text = shelf.sourceOf (name); ! text.contains ("FDSDB")) scripts.push_back ({ name, text });
-    // (A library that may not be used freely stays out, so that it does not decide what a trained model may be used for.)
-    juce::StringArray leftOut;
-    for (const auto& library : shelf.libraries())
-        if (library.second.contains ("BY-NC")) leftOut.add (library.first); else libraries.push_back (library);
-    std::cout << "Examples for training: " << (int) wishes.size() << " requests, " << address.shown() << (modelName.isNotEmpty() ? ", " + modelName : juce::String()) << std::endl;
-    if (! leftOut.isEmpty()) std::cout << "Left out for its licence (no commercial use): " << leftOut.joinIntoString (", ") << std::endl;
+    const auto isOut = [&without] (const juce::String& text) { return std::any_of (without.begin(), without.end(), [&text] (const juce::String& w) { return w.isNotEmpty() && text.contains (w); }); };
+    for (const auto& name : shelf.saved()) if (const auto text = shelf.sourceOf (name); ! isOut (name) && ! isOut (text)) scripts.push_back ({ name, text });
+    for (const auto& library : shelf.libraries()) if (! isOut (library.first)) libraries.push_back (library);
+
+    if (forLibraries > 0)
+    {
+        // Requests that a function of a library answers, a few functions at a time, so that each has its turn.
+        std::vector<std::pair<juce::String, juce::String>> functions;
+        for (const auto& library : libraries)
+            for (const auto& one : script::helpIn (library.second))
+                if (one.second.length() > 20 && std::none_of (wishes.begin(), wishes.end(), [&] (const Wish& w) { return w.function == one.first.upToFirstOccurrenceOf ("(", false, false).trim(); })) functions.push_back (one);
+        juce::Random dice;
+        for (int k = (int) functions.size() - 1; k > 0; --k) std::swap (functions[(size_t) k], functions[(size_t) dice.nextInt (k + 1)]);
+        requests.appendText ("\n# For functions of the libraries, by the model " + juce::Time::getCurrentTime().toString (true, false) + ": take out what you would never ask\n", false, false, "\n");
+        int added = 0;
+        for (size_t k = 0; k < functions.size() && added < forLibraries; k += 6)
+        {
+            juce::String question ("A composer works with a piano roll whose scripts can call functions from libraries. A script changes the selected notes or makes new ones. Here are six functions:\n\n");
+            for (size_t n = k; n < juce::jmin (k + 6, functions.size()); ++n) question << "- " << functions[n].first << ": " << functions[n].second.substring (0, 400) << "\n";
+            question << "\nFor each of them write one request that this composer could type and that the function answers, alone or as a part of the script. Say what should happen to the music, in the composer's plain words: "
+                        "never name the function, and do not repeat its description. Pass over a function that gives nothing for notes. One line for each, with the name of the function in square brackets in front, and new: after the brackets when new notes are made from nothing, like this:\n"
+                        "[nameOfFunction] the request\n[nameOfFunction] new: the request\nGive only these lines.";
+            const auto answer = server.ask ({ { "user", question } }, stop, seconds, {});
+            if (! answer.ok) { std::cout << answer.error << std::endl; return 1; }
+            for (const auto& wish : wishesIn (answer.text.fromLastOccurrenceOf ("</think>", false, false)))
+            {
+                const bool known = std::any_of (functions.begin() + (int) k, functions.begin() + (int) juce::jmin (k + 6, functions.size()),
+                                                [&] (const auto& f) { return f.first.upToFirstOccurrenceOf ("(", false, false).trim() == wish.function; });
+                if (! known || added >= forLibraries || wish.words.length() < 8 || wish.words.length() > 400 || wish.words.contains (wish.function)) continue;
+                requests.appendText ("[" + wish.function + "] " + (wish.makesNew ? "new: " : "") + wish.words + "\n", false, false, "\n");
+                ++added;
+            }
+            std::cout << "  " << added << " of " << forLibraries << " requests added" << std::endl;
+        }
+        std::cout << "Read them in " << requests.getFullPathName() << ", take out what is no use, and start this again without --libraries." << std::endl;
+        return 0;
+    }
+    std::cout << "Examples for training: " << (int) wishes.size() << " requests, " << address.shown() << (modelName.isNotEmpty() ? ", " + modelName : juce::String())
+              << ", with " << (int) libraries.size() << " libraries and " << (int) scripts.size() << " scripts" << std::endl;
 
     // What was done on another evening is not done again.
     auto before = juce::StringArray::fromLines (done.loadFileAsString());
-    int asked = 0, good = 0, doubted = 0, failed = 0, lines = 0;
+    int asked = 0, good = 0, doubted = 0, failed = 0, lines = 0, withLibrary = 0;
     for (const auto& wish : wishes)
     {
         if (asked >= most) break;
@@ -1119,6 +1198,7 @@ int runHelperExamples (const juce::StringArray& args)
         g.scripts = scripts;
         helper::Request request;
         request.words = wish.words;
+        request.mustOffer = wish.function;
         request.seconds = seconds;
         Listener listener (server);
         helper::Helper h (listener);
@@ -1129,14 +1209,22 @@ int runHelperExamples (const juce::StringArray& args)
         juce::String verdict ("no script that runs");
         if (result.ok)
         {
+            const auto called = helper::functionsCalled (libraries, result.script);
+            juce::StringArray names, from;
+            for (const auto& one : called) { names.addIfNotAlreadyThere (one.call.upToFirstOccurrenceOf ("(", false, false).trim()); from.addIfNotAlreadyThere (one.library); }
+            for (const auto& library : libraries)
+                for (const auto& one : script::helpIn (library.second)) if (listener.talk[1].content.contains ("\n- " + one.first.substring (0, 200))) { from.addIfNotAlreadyThere (library.first); break; }
             const auto answer = server.ask (askWhetherRight (wish, g, result.script), stop, seconds, {});
             if (! answer.ok) { std::cout << answer.error << std::endl; return 1; }
-            const auto said = answer.text.fromLastOccurrenceOf ("</think>", false, false).trim();
-            if (saysYes (said))
+            auto said = answer.text.fromLastOccurrenceOf ("</think>", false, false).trim();
+            const bool callsIt = wish.function.isEmpty() || names.contains (wish.function);
+            if (! callsIt) said = "It does not call " + wish.function + ", which this request is there for.\n" + said;
+            if (! called.empty()) ++withLibrary;
+            if (callsIt && saysYes (said))
             {
                 verdict = "kept";
                 ++good;
-                for (const auto& line : examplesFrom (listener.talk, wish.words)) { kept.appendText (line, false, false, "\n"); ++lines; }
+                for (const auto& line : examplesFrom (listener.talk, wish.words, from)) { kept.appendText (line, false, false, "\n"); ++lines; }
             }
             else
             {
@@ -1145,10 +1233,15 @@ int runHelperExamples (const juce::StringArray& args)
                 doubtful.appendText ("## " + wish.words + "\n\n```js\n" + result.script.trim() + "\n```\n\n" + said + "\n\n", false, false, "\n");
             }
         }
-        else ++failed;
+        else
+        {
+            ++failed;
+            doubtful.appendText ("## " + wish.words + "\n\nNo script that runs.\n\n", false, false, "\n");
+            for (const auto& attempt : result.attempts) doubtful.appendText ("```js\n" + attempt.script.trim() + "\n```\n\n" + attempt.outcome + (attempt.line > 0 ? " (line " + juce::String (attempt.line) + ")" : juce::String()) + "\n\n", false, false, "\n");
+        }
         done.appendText (wish.words + "\n", false, false, "\n");
         std::cout << "  " << asked << ". " << wish.words << ": " << verdict << ", " << (int) result.attempts.size() << (result.attempts.size() == 1 ? " try, " : " tries, ") << juce::roundToInt (result.seconds) << " s" << std::endl;
     }
-    std::cout << good << " kept (" << lines << " examples), " << doubted << " doubtful, " << failed << " without a script that runs" << std::endl << "Written into " << out.getFullPathName() << std::endl;
+    std::cout << good << " kept (" << lines << " examples), " << doubted << " doubtful, " << failed << " without a script that runs; " << withLibrary << " called a library" << std::endl << "Written into " << out.getFullPathName() << std::endl;
     return 0;
 }

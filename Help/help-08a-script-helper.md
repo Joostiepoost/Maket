@@ -46,7 +46,7 @@ A script that ran is not always the script you meant. Maket checks that it runs 
 
 - What Maket's scripts can do: the functions, the Edition commands, four examples.
 - The voices of the open snippet and how many notes are selected; and the first 16 of them, unless the preference The helper sees the selected notes is off.
-- The library functions that share words with the request, up to ten, and up to two scripts that do. Your own saved scripts are among those, unless the preference Your saved scripts serve as examples is off.
+- The functions of your libraries that share words with the request or say nearly the same, up to 18, and up to two scripts that do. The model is asked to use them where they fit. To be certain of one, name it: use nSpGen, or with OMTristan. Your own saved scripts are among those, unless the preference Your saved scripts serve as examples is off.
 - Your request, and the script in the editor when it is to be changed.
 
 All of it goes to the address in the preferences and nowhere else.

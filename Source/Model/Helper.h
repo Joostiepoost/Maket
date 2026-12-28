@@ -44,6 +44,7 @@ struct Request
 {
     juce::String words;
     juce::String script;                // the script in the editor, when that is to be changed ("" for a new one)
+    juce::String mustOffer;             // a library function that is told of in any case
     int tries = 3;
     double seconds = 180.0;             // for all of it
 };
@@ -84,7 +85,9 @@ juce::String situation (const Ground&);
 
 /** The functions of the libraries that share words with the request, the nearest first. */
 struct Offered { juce::String call, help, example, library; };
-std::vector<Offered> functionsNear (const NamedTexts& libraries, const NamedTexts& scripts, const juce::String& words, int most = 10);
+std::vector<Offered> functionsNear (const NamedTexts& libraries, const NamedTexts& scripts, const juce::String& words, int most = 18);
+/** The functions of the libraries that a script calls. */
+std::vector<Offered> functionsCalled (const NamedTexts& libraries, const juce::String& script);
 /** The scripts that share words with the request, the nearest first (short ones only). */
 NamedTexts scriptsNear (const NamedTexts& scripts, const juce::String& words, int most = 2);
 

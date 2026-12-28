@@ -6,7 +6,7 @@ Maket grows out of the Max/bach patch ScAst beta 4. It takes code and working me
 
 macOS, Apple Silicon only. Built with [JUCE](https://juce.com) 9 and CMake. The full design is in the Maket proposal doc.
 
-**Where the build stands: version 0.2.0 rc18b: the first full version** (0.2.0 rc15f, tested by Joost on 25 and 26 Dec 2026) **with the first version of the script helper.** Projects with a library of snippets in folders, the roll with all of bach.roll's editing and its slots, six engines (conTimbre, synth, soundfonts, plugins and MIDI ports, an open engine over OSC), the Edition commands and scripts with a debugger and, if you set one up, a helper that writes them with a language model on your own Mac, the build surface with containers, render, quantising with MusicXML, and a Help menu. See *Status* below; **if you are a colleague who wants to build and try Maket, read *Building* and *A first run* and then use Help inside the app**: the long sections further down are the record of how each stage was built and tested.
+**Where the build stands: version 0.2.0 rc18c: the first full version** (0.2.0 rc15f, tested by Joost on 25 and 26 Dec 2026) **with the first version of the script helper.** Projects with a library of snippets in folders, the roll with all of bach.roll's editing and its slots, six engines (conTimbre, synth, soundfonts, plugins and MIDI ports, an open engine over OSC), the Edition commands and scripts with a debugger and, if you set one up, a helper that writes them with a language model on your own Mac, the build surface with containers, render, quantising with MusicXML, and a Help menu. See *Status* below; **if you are a colleague who wants to build and try Maket, read *Building* and *A first run* and then use Help inside the app**: the long sections further down are the record of how each stage was built and tested.
 
 ## Building
 
@@ -159,6 +159,7 @@ Each step is cut into sub-stages that add one thing and are tested on Joost's Ma
 | 17 | Sharing | now part of step 15, by Joost's word of 22 Dec |
 | 18a | The script helper, first version; a step of its own after the first full version, by Joost's word of 26 Dec. **A field under the editor of the script window**: he describes a script in words, a language model on his own Mac (or in the home network) writes it, Maket tries it on a copy of the snippet and hands an error back with its line, three times at most. A script that ran comes into the editor, unsaved and not applied. *Change this script* sends the script in the editor along. Switched off as long as the preferences hold no address of a model server; an address on the internet is refused. **Copy for a chat** puts what Maket's scripts can do on the clipboard, for any assistant. **A bench** (`./build.sh bench`) puts 24 requests with a known answer to a model and counts | signed off by Joost, 27 Dec (962 checks passed on his Mac; Qwen3.8-27B in oMLX wrote him a correct microtonal scale in about 3 minutes; the bench on his Mac still to be run) |
 | 18b | Toward a trained helper, first piece: **examples to train on**. `./build.sh examples` puts a file of his own requests to a stronger model on his own machine. Maket tries each script on a test roll of its own, the model checks once more whether it does what was asked, and what passes is kept in the form training programs read. Nothing in the app itself changes | built, 27 Dec; waits for Joost's requests |
+| 18c | **The helper uses the composer's libraries.** The functions told to the model are found better (words that say nearly the same, a function or library that is named, functions whose arguments run over several lines), up to 18 of them; the model is told to prefer them to code of its own; after an error the function that was called is explained once more. `./build.sh examples --libraries` makes requests for training that the libraries answer | built, 28 Dec; waits for Joost's test |
 
 The plan's steps 5 and 6 (the slots) were built inside step 4 and closed with it. The steps from 9 on are in the order Joost set on 15 Dec 2026; their numbers are new (see "The order of the steps from 15 Dec" below).
 
@@ -4898,7 +4899,7 @@ Without an address there is no field, no thread and no connection. An address on
 
 ### How it works
 
-What a model is told is made when it is needed from Maket's own tables, so it does not grow old: the rules, every function `help()` lists, every Edition command a script can call with its settings, four examples. With a request go the voices of the snippet, the first 16 selected notes, up to ten library functions that share words with the request (with the call from the library's *Examples* script) and up to two short scripts that do. The model answers with one sentence and one script; Maket runs it on a copy, exactly as *Run* would, but without touching the roll. A script that fails, that returns nothing, that changes nothing, or that takes every note away goes back with the reason and its line.
+What a model is told is made when it is needed from Maket's own tables, so it does not grow old: the rules, every function `help()` lists, every Edition command a script can call with its settings, four examples. With a request go the voices of the snippet, the first 16 selected notes, up to 18 library functions that share words with the request (with the call from the library's *Examples* script) and up to two short scripts that do. The model answers with one sentence and one script; Maket runs it on a copy, exactly as *Run* would, but without touching the roll. A script that fails, that returns nothing, that changes nothing, or that takes every note away goes back with the reason and its line.
 
 The preferences: *Model server*, *Model*, *Key*, *Tries for a request* (3), *Time for a request* (3 minutes), *The helper sees the selected notes* (on), *Your saved scripts serve as examples* (on).
 
@@ -4936,18 +4937,24 @@ A small model that is trained further on Maket scripts should write them faster 
 
 1. The first start makes `~/Documents/Maket/Training/requests.txt`. Write requests in it, one on a line, in the words you would type in the script window; `new:` in front when nothing is selected and the script makes new notes.
 2. Start it again. Each request gets a test roll of its own, never one of your snippets. The teacher has three tries, as in the app. A script that ran is put to it once more, with the notes before and after: does it do what was asked?
-3. `examples.jsonl` holds what passed; when an error came first, the correction is an example too. `doubtful.md` holds the scripts that ran but that the teacher itself doubted, with its reason. `done.txt` holds the requests that were put: break off with ctrl-C at any time, and the next start goes on where it was. To have a request put again, take its line out of `done.txt`.
+3. `examples.jsonl` holds what passed; when an error came first, the correction is an example too. `doubtful.md` holds the scripts that ran but that the teacher itself doubted, with its reason, and those that did not run, with the error. `done.txt` holds the requests that were put: break off with ctrl-C at any time, and the next start goes on where it was. To have a request put again, take its line out of `done.txt`.
 
-`--widen 200` asks the teacher for 200 more requests in the manner of yours and adds them to `requests.txt`; read them, take out what you would never ask, then start again without it. `--most 20` stops after twenty, `--seconds` is the time for one request (300), `--into` and `--scripts` name other folders.
+`--widen 200` asks the teacher for 200 more requests in the manner of yours and adds them to `requests.txt`; read them, take out what you would never ask, then start again without it. `--libraries 200` asks it for 200 requests that functions of your libraries answer: such a line begins with the function in square brackets, `[spGen]`, and its script is kept only if it calls that function; you can write such lines yourself. `--most 20` stops after twenty, `--seconds` is the time for one request (300), `--into` and `--scripts` name other folders.
 
 - **The 24 requests of the bench are left out**, and any that are nearly the same: they stay the measure, before training and after.
-- **A library marked as not for commercial use (FDSDB) is left out**, and scripts that name it, so that it does not decide what the trained model may be used for.
+- **Every example says which libraries it touches** (`libraries` in its line), so that those of one library can be left out of a training later; `--without FDSDB` leaves a library, and the scripts that name it, out from the start. FDSDB is under CC BY-NC-SA: free for one's own, non-commercial use; whoever passes on something made from it names it, keeps it non-commercial and gives it the same licence.
 - The folder is outside the repository. Your saved scripts can stand in the requests as examples for the model to look at, so read before you share it.
 - **The teacher's yes is no proof.** Read some of the kept ones; what is wrong there is learned. On the cloud machine a model of 4 billion parameters was no use as a teacher: it called a right major third wrong. One of 9 billion kept two right scripts out of two; that it turns wrong ones down was not tried with a larger model.
 
+## Using stage 18c: the helper and the libraries
+
+A model does not know the libraries; it sees only what Maket tells it with each request: the functions that share words with it, with their arguments, their help line and one call. So the comment above a function decides whether it is found. That holds for functions of your own too: write above it, in the words you would use in a request, what it does.
+
+You can always name one: *use nSpGen*, or a library: *with OMTristan*. Then it is among them for certain.
+
 ## Testing stage 18b
 
-1. `git pull`, then `./build.sh tests`. Expected last line: **All 964 checks passed.** Two rows are new, at the end of section 74.
+1. `git pull`, then `./build.sh tests`. Expected last line: **All 966 checks passed.** Four rows are new since stage 18a, at the end of section 74.
 2. `./build.sh examples` with the address, the model and the key: it names the file to write requests in. Write some.
 3. Start it again, with `--most 5` for a first look. Open `examples.jsonl` and `doubtful.md`.
 

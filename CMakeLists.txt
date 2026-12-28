@@ -17,9 +17,9 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 # The build stage this source stands at. Maket shows it behind its version
-# number as the release candidate ("0.2.0 rc18b"), at the right of the tab row
+# number as the release candidate ("0.2.0 rc18c"), at the right of the tab row
 # and in About Maket, so that it is clear which build is being tested.
-set(MAKET_BUILD_STAGE "18b")
+set(MAKET_BUILD_STAGE "18c")
 
 # --- JUCE --------------------------------------------------------------------
 # By default JUCE is downloaded automatically (first build takes a few minutes).

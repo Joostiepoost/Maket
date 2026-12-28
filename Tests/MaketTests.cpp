@@ -33,6 +33,7 @@
 #include "../Source/Engine/TimingTest.h"
 #include "../Source/Formats/BachRoll.h"
 #include "TestReport.h"
+#include "../Source/Model/Helper.h"
 
 #include <cstring>
 #include <iostream>
@@ -415,6 +416,19 @@ int main (int argc, char** argv)
             juce::StringArray rest;
             for (int k = i + 1; k < argc; ++k) rest.add (juce::String::fromUTF8 (argv[k]));
             return runHelperBench (rest, outDir);
+        }
+
+        // MaketTests --near <folder of scripts> "words" ...: which library functions the helper tells a model of.
+        if (a == "--near" && i + 1 < argc)
+        {
+            const maket::script::Shelf shelf (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String::fromUTF8 (argv[i + 1])));
+            for (int k = i + 2; k < argc; ++k)
+            {
+                std::cout << argv[k] << std::endl;
+                for (const auto& one : maket::helper::functionsNear (shelf.libraries(), {}, juce::String::fromUTF8 (argv[k])))
+                    std::cout << "    " << one.library << ": " << one.call << "   " << one.help.substring (0, 110) << std::endl;
+            }
+            return 0;
         }
 
         // MaketTests --examples <address> [model]: no tests; scripts for a file of requests, to train a model on.

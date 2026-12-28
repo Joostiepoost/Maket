@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <regex>
 #include <set>
 
 namespace maket::helper
@@ -47,7 +48,7 @@ Nothing after the script. Write short comments in it that say what each part doe
 RULES
 - The text of the script is the body of a function: end with `return`, at the top level. No import, no export, no console, no async, no files. post(...) writes a line for the composer.
 - A note is { id, voice, onset, mc, dur, vel, sound, glide, slots }. onset and dur are in milliseconds, vel is 1 to 127, voice counts from 0.
-- mc is one number, the pitch in midicents: 100 is a semitone, 50 a quarter tone, 25 an eighth tone, 1200 an octave. 6000 is middle C, 6900 the A above it, 7200 the C an octave above middle C.
+- mc is one number, the pitch in midicents: 100 is a semitone, 50 a quarter tone, 25 an eighth tone, 1200 an octave. 6000 is middle C, 6900 the A above it, 7200 the C an octave above middle C. C2 is 3600, C3 4800, C4 6000, C5 7200; above each C: D +200, E +400, F +500, G +700, A +900, B +1100, so a low E (E2) is 4000.
 - notes() gives the selected notes in the order of time. mapNotes(f) calls f(note, index) on each: change the note inside f; return null to take it out, or a list to put several in its place. `return mapNotes(n => { n.mc += 50; });` is a whole script.
 - What the script returns takes the place of the selected notes. Notes that should stay must be returned too: `return notes().concat(added)`.
 - A new note needs { voice, onset, mc, dur, vel } and no id. To copy a note: `({ ...n, id: undefined, onset: n.onset + 500 })`.
@@ -214,25 +215,72 @@ namespace
         return all;
     }
 
-    /** Which entries share the rarest words with what is asked: their places, the nearest first. `names` count double. */
-    std::vector<int> nearest (const std::vector<std::set<juce::String>>& names, const std::vector<std::set<juce::String>>& texts, const juce::String& asked, int most)
+    /** Words that say nearly the same in a composer's request and in the help of a library: "partials" also finds
+        "harmonic", "spectrum" and "overtone". By their stems, as wordsOf gives them. */
+    const std::map<juce::String, std::set<juce::String>>& kin()
+    {
+        static const std::map<juce::String, std::set<juce::String>> all = []
+        {
+            const char* const groups[] =
+            {
+                "partial harmonic overtone spectrum spectral", "retrograde backwards reverse crab", "inversion inverted invert mirror upside reflect",
+                "stretch stretched compress squeeze pressed expand widen augment", "accelerando accelerate accel faster speed", "ritardando ritenuto slower slow ral rall rallentando",
+                "interpolate interpolation interpol morph transform transition between gradually", "random chance aleatoric stochastic", "fm frequency modulation modulate",
+                "rm ring modulation modulate modulator", "scale mode ladder gamut", "microtonal microtone microtones quarter eighth cents approx micro", "chord harmony harmonies chords", "harmonize harmony tonal key progression harmonise",
+                "melody line tune melodic", "rhythm rhythmic durations duration length lengths", "canon imitation imitate", "range ambitus register compass", "repeat repeated repetition repetitions",
+                "remove delete omit leave takes", "series row serial twelve dodecaphonic", "rotate rotation rotations rotated circular", "permute permutation permutations permut shuffle reorder",
+                "transpose transposition transposed shift", "multiply multiplication multiplied boulez", "arpeggio arpeggiate arpeggios arp", "ornament trill grace ornaments embellish", "hocket divide distribute split",
+                "curve bpf breakpoint line envelope", "fundamental root bass", "dense density thicker denser", "chaos chaotic attractor fractal lorenz henon", "proportion proportions ratio shape profile", "fill fit within target",
+                "bend distort distorted distortion inharmonic", "analyse analyze analysis", "group cut segment partition", "nearest closest pull snap attract quantize approx", "interval intervals distance", "silence rest pause", "sieve crible xenakis", "euclidean euclid"
+            };
+            std::map<juce::String, std::set<juce::String>> made;
+            for (const auto* group : groups)
+            {
+                const auto words = wordsOf (group);
+                for (const auto& a : words) for (const auto& b : words) if (a != b) made[a].insert (b);
+            }
+            return made;
+        }();
+        return all;
+    }
+
+    /** Which entries share the rarest words with what is asked: their places, the nearest first. `names` count double,
+        a word that says nearly the same counts for less, and an entry that answers to several of the words for more. */
+    std::vector<int> nearest (const std::vector<std::set<juce::String>>& names, const std::vector<std::set<juce::String>>& texts, const juce::String& asked, int most,
+                              const std::function<double (int, double)>& adjust = {})
     {
         const auto words = wordsOf (asked);
         const int count = (int) texts.size();
         std::vector<double> score ((size_t) count, 0.0);
-        for (const auto& word : words)
+        std::vector<int> met ((size_t) count, 0);
+        const auto weightOf = [&] (const juce::String& word)
         {
             int holds = 0;
             for (int i = 0; i < count; ++i) if (names[(size_t) i].count (word) + texts[(size_t) i].count (word) > 0) ++holds;
-            if (holds == 0) continue;
-            const double weight = std::log (1.0 + (double) count / (double) holds);
-            for (int i = 0; i < count; ++i) score[(size_t) i] += names[(size_t) i].count (word) > 0 ? 2.0 * weight : texts[(size_t) i].count (word) > 0 ? weight : 0.0;
+            return holds == 0 ? 0.0 : std::log (1.0 + (double) count / (double) holds);
+        };
+        for (const auto& word : words)
+        {
+            std::vector<double> best ((size_t) count, 0.0);
+            const auto take = [&] (const juce::String& w, double part)
+            {
+                const double weight = part * weightOf (w);
+                if (weight <= 0.0) return;
+                for (int i = 0; i < count; ++i)
+                    best[(size_t) i] = juce::jmax (best[(size_t) i], names[(size_t) i].count (w) > 0 ? 2.0 * weight : texts[(size_t) i].count (w) > 0 ? weight : 0.0);
+            };
+            take (word, 1.0);
+            if (const auto near = kin().find (word); near != kin().end()) for (const auto& other : near->second) take (other, 0.6);
+            for (int i = 0; i < count; ++i) if (best[(size_t) i] > 0.0) { score[(size_t) i] += best[(size_t) i]; ++met[(size_t) i]; }
         }
+        for (int i = 0; i < count; ++i) score[(size_t) i] *= 1.0 + 0.35 * juce::jmax (0, met[(size_t) i] - 1);
+        if (adjust) for (int i = 0; i < count; ++i) score[(size_t) i] = adjust (i, score[(size_t) i]);
         std::vector<int> order;
         for (int i = 0; i < count; ++i) if (score[(size_t) i] > 0.0) order.push_back (i);
         std::stable_sort (order.begin(), order.end(), [&score] (int a, int b) { return score[(size_t) a] > score[(size_t) b]; });
+        const double ceiling = order.empty() ? 0.0 : score[(size_t) order[(size_t) juce::jmin (2, (int) order.size() - 1)]];
         // (What shares much less than the nearest one does would only lead away.)
-        const double least = order.empty() ? 0.0 : score[(size_t) order.front()] * 0.45;
+        const double least = order.empty() ? 0.0 : juce::jmin (score[(size_t) order.front()], ceiling) * 0.4;
         while (! order.empty() && ((int) order.size() > most || score[(size_t) order.back()] < least)) order.pop_back();
         return order;
     }
@@ -249,6 +297,22 @@ namespace
     }
 }
 
+namespace
+{
+    /** The example scripts of the libraries hold one call of every function: "  gs: () => gs(100, 2),". */
+    juce::String exampleOf (const NamedTexts& scripts, const juce::String& call)
+    {
+        const auto mark = "\n  " + call.upToFirstOccurrenceOf ("(", false, false).trim() + ": () => ";
+        for (const auto& s : scripts)
+            if (s.first.startsWith ("Examples - ") && s.second.contains (mark))
+            {
+                const auto line = s.second.fromFirstOccurrenceOf (mark, false, false).upToFirstOccurrenceOf ("\n", false, false).trim();
+                return line.length() < 200 ? line.trimCharactersAtEnd (",") : juce::String();
+            }
+        return {};
+    }
+}
+
 std::vector<Offered> functionsNear (const NamedTexts& libraries, const NamedTexts& scripts, const juce::String& words, int most)
 {
     std::vector<Offered> all;
@@ -260,22 +324,43 @@ std::vector<Offered> functionsNear (const NamedTexts& libraries, const NamedText
             names.push_back (wordsOf (one.first.upToFirstOccurrenceOf ("(", false, false)));
             texts.push_back (wordsOf (one.second));
         }
+    // A function that is named is always among them, and a library that is named comes before the others.
+    const auto asked = " " + words.toLowerCase().replaceCharacters (".,;:!?()\"'\n\t", "             ") + " ";
+    const auto named = [&asked] (const juce::String& name) { return name.length() > 1 && asked.contains (" " + name.toLowerCase() + " "); };
+    std::set<juce::String> wanted;
+    for (const auto& library : libraries) if (named (library.first)) wanted.insert (library.first);
     std::vector<Offered> near;
-    for (int i : nearest (names, texts, words, most))
+    for (int i : nearest (names, texts, words, most, [&] (int k, double score)
+    {
+        const auto& one = all[(size_t) k];
+        const auto name = one.call.upToFirstOccurrenceOf ("(", false, false).trim();
+        // (In a request "stretch" is a word; "spGen" can only be the function.)
+        const bool certain = name.toLowerCase() != name || name.containsAnyOf ("0123456789");
+        return (wanted.count (one.library) > 0 ? 3.0 * score + 1.0 : score) + (named (name) ? (certain ? 1000.0 : 4.0) : 0.0);
+    }))
     {
         auto one = all[(size_t) i];
-        // (The example scripts of the libraries hold one call of every function: "  gs: () => gs(100, 2),".)
-        const auto mark = "\n  " + one.call.upToFirstOccurrenceOf ("(", false, false).trim() + ": () => ";
-        for (const auto& s : scripts)
-            if (s.first.startsWith ("Examples - ") && s.second.contains (mark))
-            {
-                const auto line = s.second.fromFirstOccurrenceOf (mark, false, false).upToFirstOccurrenceOf ("\n", false, false).trim();
-                if (line.length() < 200) one.example = line.trimCharactersAtEnd (",");
-                break;
-            }
+        one.example = exampleOf (scripts, one.call);
         near.push_back (std::move (one));
     }
     return near;
+}
+
+std::vector<Offered> functionsCalled (const NamedTexts& libraries, const juce::String& text)
+{
+    std::set<juce::String> called;
+    static const std::regex pattern (R"RX((^|[^.\w$])([A-Za-z$][\w$]*)\s*\()RX");
+    for (const auto& line : juce::StringArray::fromLines (text))
+    {
+        const std::string bare = line.upToFirstOccurrenceOf ("//", false, false).toStdString();
+        for (std::sregex_iterator it (bare.begin(), bare.end(), pattern), end; it != end; ++it) called.insert (juce::String::fromUTF8 ((*it)[2].str().c_str()));
+    }
+    std::vector<Offered> all;
+    if (called.empty()) return all;
+    for (const auto& library : libraries)
+        for (const auto& one : script::helpIn (library.second))
+            if (called.count (one.first.upToFirstOccurrenceOf ("(", false, false).trim()) > 0) all.push_back ({ one.first, one.second, {}, library.first });
+    return all;
 }
 
 NamedTexts scriptsNear (const NamedTexts& scripts, const juce::String& words, int most)
@@ -358,9 +443,23 @@ juce::String requestText (const Ground& ground, const Request& request)
     juce::String text;
     text << "THE OPEN SNIPPET\n" << situation (ground);
 
-    if (const auto near = functionsNear (ground.libraries, ground.scripts, request.words); ! near.empty())
+    auto near = functionsNear (ground.libraries, ground.scripts, request.words);
+    if (request.mustOffer.isNotEmpty())
     {
-        text << "\nLIBRARY FUNCTIONS that share words with the request. They can be called as they are; use one only if it does what is asked:\n";
+        const auto isIt = [&request] (const Offered& o) { return o.call.upToFirstOccurrenceOf ("(", false, false).trim() == request.mustOffer; };
+        if (std::none_of (near.begin(), near.end(), isIt))
+            if (auto meant = functionsCalled (ground.libraries, request.mustOffer + "()"); ! meant.empty())
+            {
+                // (Somewhere among the others: a place of its own would give it away.)
+                meant[0].example = exampleOf (ground.scripts, meant[0].call);
+                near.insert (near.begin() + (int) ((size_t) request.words.length() % (near.size() + 1)), meant[0]);
+            }
+    }
+    if (! near.empty())
+    {
+        text << "\nLIBRARY FUNCTIONS. These are from the composer's own libraries, most after OpenMusic, chosen because they share words with the request. They can be called as they are. "
+                "The composer wants them used: when one of them does what is asked, or a part of it, call it instead of writing the same yourself, and say its name in the PLAN. "
+                "Leave alone those that do something else. The names and the order of the arguments are as shown, and what stands after = is taken when you leave it out:\n";
         for (const auto& one : near)
             text << "- " << shortened (one.call, 200) << (one.help.isNotEmpty() ? ": " + shortened (one.help, 260) : juce::String())
                  << (one.example.isNotEmpty() ? " For example: " + one.example : juce::String()) << "\n";
@@ -370,10 +469,10 @@ juce::String requestText (const Ground& ground, const Request& request)
     auto scripts = ground.scripts;
     for (const auto& name : script::Shelf::examples())
         if (! name.contains ("a fault to find")) scripts.push_back ({ name, script::Shelf::exampleSource (name) });
-    if (const auto near = scriptsNear (scripts, request.words); ! near.empty())
+    if (const auto alike = scriptsNear (scripts, request.words); ! alike.empty())
     {
         text << "\nSCRIPTS that share words with the request, to see how they are written:\n";
-        for (const auto& one : near) text << "```js\n" << one.second.trim() << "\n```\n";
+        for (const auto& one : alike) text << "```js\n" << one.second.trim() << "\n```\n";
     }
 
     if (request.script.trim().isNotEmpty())
@@ -512,6 +611,11 @@ namespace
             text << "That line declares a name that the script has declared already: take one of the two out, or give it another name.\n";
         if (attempt.outcome.contains ("not a function"))
             text << "Something on that line is called that is no function. Only lists have map, forEach, filter and so on: melody and chordSeq give a voice, not a list, and n.mc is a number.\n";
+        // (An error inside a library names no line of the script: then every function it calls is told of again.)
+        const auto where = attempt.line > 0 ? juce::StringArray::fromLines (attempt.script)[attempt.line - 1] : attempt.script;
+        int told = 0;
+        for (const auto& one : functionsCalled (libraries, where))
+            if (++told <= 4) text << (attempt.line > 0 ? "The library function on that line: " : "A library function it calls: ") << shortened (one.call, 200) << (one.help.isNotEmpty() ? ": " + shortened (one.help, 260) : juce::String()) << "\n";
         if (sameAgain) text << "This is the same script as the one before. Write it in another way.\n";
         text << "Correct it and give the whole script again, in the same form: PLAN: and one block of js.";
         return text;
